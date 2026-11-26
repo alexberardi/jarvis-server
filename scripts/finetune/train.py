@@ -2,7 +2,7 @@
 """LoRA fine-tune of a catalogue model on build_dataset.py examples, rendered exactly as jarvisd
 serves them: system messages folded (internal/modules/llm/fold.go) when the catalogue flags the
 model, then the catalogue's chat template with the call's own tools and chat_template_kwargs.
-Loss is on the reply only. One example per sequence: Qwen 3.5's linear-attention layers ignore
+Loss is on the reply only, with logits computed for the reply alone. One example per sequence: Qwen 3.5's linear-attention layers ignore
 attention masks, so the 1.7B's 4D-mask packing doesn't carry over.
 
   train.py --model HF_DIR --template qwen3.5.jinja --data train.jsonl --out DIR [--fold] [--epochs 2]
@@ -68,6 +68,23 @@ def selftest():
     print("selftest ok")
 
 
+def expand_gva_heads():
+    """flash-linear-attention 0.4 (the newest that runs on torch 2.8's triton 3.4) has no grouped value
+    heads and returns NaN for Qwen 3.5's 16 query/key heads over 32 value heads; transformers' torch
+    fallback is correct but ~25 s a step on an A40. Repeat q and k per value head, as that fallback does."""
+    import sys
+    for mod in [m for n, m in list(sys.modules.items()) if n.endswith("modeling_qwen3_5")]:
+        fast = mod.torch_chunk_gated_delta_rule
+        if getattr(fast, "__wrapped__", None) is None or getattr(fast, "_gva", False):
+            continue  # no fast kernel installed, or already patched
+
+        def rule(q, k, v, *args, _fast=fast, **kw):
+            r = v.shape[2] // q.shape[2]
+            return _fast(q.repeat_interleave(r, 2), k.repeat_interleave(r, 2), v, *args, **kw) if r > 1 else _fast(q, k, v, *args, **kw)
+        rule._gva = True
+        mod.torch_chunk_gated_delta_rule = rule
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model"); ap.add_argument("--template"); ap.add_argument("--data"); ap.add_argument("--out")
@@ -76,34 +93,46 @@ def main():
     ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--rank", type=int, default=16)
     ap.add_argument("--max-len", type=int, default=16384, help="longer examples are dropped (and counted)")
+    ap.add_argument("--no-checkpointing", action="store_true", help="faster; the longest example runs first, so an OOM shows at once")
     ap.add_argument("--selftest", action="store_true")
+    ap.add_argument("--render", help="write each example's rendered prompt and reply here (JSONL) and stop: "
+                    "to compare with llama-server's /apply-template before training")
     a = ap.parse_args()
     if a.selftest:
         return selftest()
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
+    import transformers.models.qwen3_5.modeling_qwen3_5  # noqa: F401  (so expand_gva_heads finds it)
     from peft import LoraConfig, get_peft_model
 
     tok = AutoTokenizer.from_pretrained(a.model)
     tmpl = open(a.template).read()
 
+    def call(t):  # arguments as a dict, as llama-server parses them: the template renders each parameter itself
+        args = t["function"].get("arguments") or "{}"
+        return {"type": "function", "function": {"name": t["function"]["name"],
+                                                 "arguments": json.loads(args) if isinstance(args, str) else args}}
+
     def encode(ex):
         msgs = fold(ex["messages"]) if a.fold else ex["messages"]
+        msgs = [dict(m, tool_calls=[call(t) for t in m["tool_calls"]]) if m.get("tool_calls") else m for m in msgs]
         kw = dict(tools=ex.get("tools"), chat_template=tmpl, tokenize=False, **(ex.get("chat_template_kwargs") or {}))
         prompt = tok.apply_chat_template(msgs, add_generation_prompt=True, **kw)
         answer = {"role": "assistant", "content": ex["target"]}
-        if ex.get("tool_calls"):  # arguments as a dict: the template renders each parameter itself
-            answer["tool_calls"] = [{"type": "function", "function": {"name": t["function"]["name"],
-                                     "arguments": json.loads(t["function"]["arguments"] or "{}")}} for t in ex["tool_calls"]]
+        if ex.get("tool_calls"):
+            answer["tool_calls"] = [call(t) for t in ex["tool_calls"]]
         full = tok.apply_chat_template(msgs + [answer], **kw)
         # The template's last assistant turn must extend the generation prompt, or the loss trains a text
         # the engine never continues from.
         assert full.startswith(prompt), "template is not prefix-stable for this example"
         p = tok(prompt, add_special_tokens=False).input_ids
         c = tok(full[len(prompt):].rstrip("\n"), add_special_tokens=False).input_ids
+        if a.render:
+            rendered.append({"messages": msgs, "tools": ex.get("tools"), "kwargs": ex.get("chat_template_kwargs"),
+                             "prompt": prompt, "reply": full[len(prompt):]})
         return p, c
 
-    data, dropped = [], 0
+    data, dropped, rendered = [], 0, []
     for ex in map(json.loads, open(a.data)):
         p, c = encode(ex)
         if len(p) + len(c) > a.max_len:
@@ -112,13 +141,18 @@ def main():
             data.append((p, c))
     print(f"{len(data)} examples, {dropped} over {a.max_len} tokens dropped; "
           f"mean {sum(len(p) + len(c) for p, c in data) / max(1, len(data)):.0f} tokens", flush=True)
+    if a.render:
+        open(a.render, "w").writelines(json.dumps(r) + "\n" for r in rendered)
+        return
 
+    expand_gva_heads()
     try:
         model = AutoModelForCausalLM.from_pretrained(a.model, torch_dtype=torch.bfloat16).cuda()
     except ValueError:  # Qwen3_5ForConditionalGeneration is a vision model: the image-text class loads it
         from transformers import AutoModelForImageTextToText
         model = AutoModelForImageTextToText.from_pretrained(a.model, torch_dtype=torch.bfloat16).cuda()
-    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    if not a.no_checkpointing:
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     model.enable_input_require_grads()
     # Every linear layer of the language model (attention, linear attention, MLP); not the vision tower or lm_head.
     targets = sorted({n.split(".")[-1] for n, m in model.named_modules() if isinstance(m, torch.nn.Linear)
@@ -139,10 +173,15 @@ def main():
     for step in range(steps):
         if step % len(data) == 0:
             rng.shuffle(order)
+            if step == 0:  # the longest first: its memory peak shows in the first step
+                i = max(order, key=lambda j: len(data[j][0]) + len(data[j][1]))
+                order.remove(i); order.insert(0, i)
         p, c = data[order[step % len(data)]]
         ids = torch.tensor([p + c]).cuda()
-        labels = torch.tensor([[-100] * len(p) + c]).cuda()
-        loss = model(input_ids=ids, labels=labels).loss
+        # Logits only where the reply is predicted: the whole sequence's are vocab (248k) x length in
+        # fp32, 9.5 GiB at 10k tokens, which ran an A40 out of memory.
+        logits = model(input_ids=ids, logits_to_keep=len(c) + 1).logits[0, :-1].float()
+        loss = torch.nn.functional.cross_entropy(logits, ids[0, -len(c):])
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step(); sched.step(); opt.zero_grad(set_to_none=True)
