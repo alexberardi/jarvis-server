@@ -6,7 +6,11 @@ Loss is on the reply only, with logits computed for the reply alone. One example
 attention masks, so the 1.7B's 4D-mask packing doesn't carry over.
 
   train.py --model HF_DIR --template qwen3.5.jinja --data train.jsonl --out DIR [--fold] [--epochs 2]
+  train.py --model HF_DIR --merge ADAPTER_DIR --out DIR   # merge a saved adapter (train.py does it too)
   train.py --selftest            # the fold port against fold.go's rules; needs no model
+
+Convert the merged model with the llama.cpp release jarvisd's engine runs (its engines/llama-server/bNNNNN
+directory): a newer convert_hf_to_gguf.py names Qwen 3.5's tensors differently (ssm_beta, b11457).
 """
 import argparse, json, math, random, time
 
@@ -85,6 +89,47 @@ def expand_gva_heads():
         mod.torch_chunk_gated_delta_rule = rule
 
 
+def save_merged(model, base, out):
+    """The merged model, plus every base tensor transformers didn't load: Qwen 3.5's multi-token
+    prediction layer (mtp.*) isn't in the model class, and llama.cpp wants it (blk.32). LoRA never
+    touched those, so the base's are exact."""
+    import glob, os, shutil
+    from safetensors import safe_open
+    from safetensors.torch import save_file
+    model.save_pretrained(out, safe_serialization=True)
+    have = set()
+    for f in glob.glob(os.path.join(out, "*.safetensors")):
+        with safe_open(f, "pt") as st:
+            have |= set(st.keys())
+    extra = {}
+    for f in sorted(glob.glob(os.path.join(base, "*.safetensors"))):
+        with safe_open(f, "pt") as st:
+            extra.update({k: st.get_tensor(k) for k in st.keys() if k not in have})
+    if extra:
+        save_file(extra, os.path.join(out, "model-extra.safetensors"), metadata={"format": "pt"})
+        idx = os.path.join(out, "model.safetensors.index.json")
+        if os.path.exists(idx):
+            j = json.load(open(idx)); j["weight_map"].update({k: "model-extra.safetensors" for k in extra})
+            json.dump(j, open(idx, "w"), indent=1)
+        elif os.path.exists(os.path.join(out, "model.safetensors")):
+            wm = {k: "model.safetensors" for k in have} | {k: "model-extra.safetensors" for k in extra}
+            json.dump({"metadata": {}, "weight_map": wm}, open(idx, "w"), indent=1)
+    for f in os.listdir(base):  # tokenizer, processor and template files as the base has them
+        src = os.path.join(base, f)
+        if os.path.isfile(src) and not f.endswith((".safetensors", ".safetensors.index.json")) and not os.path.exists(os.path.join(out, f)):
+            shutil.copy(src, out)
+    print(f"merged into {out}; {len(extra)} base tensors kept as they were", flush=True)
+
+
+def load_model(path, torch):
+    from transformers import AutoModelForCausalLM
+    try:
+        return AutoModelForCausalLM.from_pretrained(path, torch_dtype=torch.bfloat16)
+    except ValueError:  # Qwen3_5ForConditionalGeneration is a vision model: the image-text class loads it
+        from transformers import AutoModelForImageTextToText
+        return AutoModelForImageTextToText.from_pretrained(path, torch_dtype=torch.bfloat16)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model"); ap.add_argument("--template"); ap.add_argument("--data"); ap.add_argument("--out")
@@ -94,6 +139,7 @@ def main():
     ap.add_argument("--rank", type=int, default=16)
     ap.add_argument("--max-len", type=int, default=16384, help="longer examples are dropped (and counted)")
     ap.add_argument("--no-checkpointing", action="store_true", help="faster; the longest example runs first, so an OOM shows at once")
+    ap.add_argument("--merge", metavar="ADAPTER", help="merge this saved adapter into --model, write --out, and stop")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--render", help="write each example's rendered prompt and reply here (JSONL) and stop: "
                     "to compare with llama-server's /apply-template before training")
@@ -101,10 +147,13 @@ def main():
     if a.selftest:
         return selftest()
     import torch
-    from transformers import AutoModelForCausalLM, AutoTokenizer
+    from transformers import AutoTokenizer
     import transformers.models.qwen3_5.modeling_qwen3_5  # noqa: F401  (so expand_gva_heads finds it)
     from peft import LoraConfig, get_peft_model
 
+    if a.merge:
+        from peft import PeftModel
+        return save_merged(PeftModel.from_pretrained(load_model(a.model, torch), a.merge).merge_and_unload(), a.model, a.out)
     tok = AutoTokenizer.from_pretrained(a.model)
     tmpl = open(a.template).read()
 
@@ -146,11 +195,7 @@ def main():
         return
 
     expand_gva_heads()
-    try:
-        model = AutoModelForCausalLM.from_pretrained(a.model, torch_dtype=torch.bfloat16).cuda()
-    except ValueError:  # Qwen3_5ForConditionalGeneration is a vision model: the image-text class loads it
-        from transformers import AutoModelForImageTextToText
-        model = AutoModelForImageTextToText.from_pretrained(a.model, torch_dtype=torch.bfloat16).cuda()
+    model = load_model(a.model, torch).cuda()
     if not a.no_checkpointing:
         model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     model.enable_input_require_grads()
@@ -192,8 +237,8 @@ def main():
                   f"{el / 60:.1f}m eta {el / (step + 1) * (steps - step - 1) / 60:.1f}m "
                   f"mem {torch.cuda.max_memory_allocated() / 2**30:.1f}G", flush=True)
     model.save_pretrained(a.out)
-    model.merge_and_unload().save_pretrained(a.out + "/merged", safe_serialization=True)
     tok.save_pretrained(a.out + "/merged")
+    save_merged(model.merge_and_unload(), a.model, a.out + "/merged")
     print("saved", a.out)
 
 

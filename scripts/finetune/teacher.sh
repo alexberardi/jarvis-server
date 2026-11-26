@@ -86,7 +86,8 @@ PY
 }
 
 # swap: the tuned GGUF over the installed catalogue model's file (e.g. teacher.sh up --model
-# qwen3.5-9b, then swap); jarvisd's supervisor restarts the engine on it.
+# qwen3.5-9b, then swap); jarvisd's supervisor restarts the engine on it. Make the GGUF with the
+# llama.cpp release the pod's engine is (engines/llama-server/bNNNNN): see train.py.
 swap() {
   local file=$1 name
   [ -f "$file" ] || die "swap: no file $file"
@@ -96,7 +97,12 @@ swap() {
   say "uploading $(du -h "$file" | cut -f1) as $name"
   scp -q -i ~/.ssh/id_ed25519 -P "$port" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
     "$file" "root@$host:/root/swap.gguf"
-  remote "p=\$(find /root/jhome -name '$name' -type f | head -1) && [ -n \"\$p\" ] && mv /root/swap.gguf \"\$p\" && pkill -x llama-server; echo \$p" \
+  # mv is atomic (a missing file for a moment makes the engine give up); then the engine's Retry.
+  remote "p=\$(find /root/jhome -name '$name' -type f | head -1) && [ -n \"\$p\" ] && mv /root/swap.gguf \"\$p\" && pkill -x llama-server
+    T=\$(curl -sf -X POST http://127.0.0.1:7701/auth/login -H 'Content-Type: application/json' \
+      -d '{\"email\":\"test@jarvisautomation.io\",\"password\":\"DevPass123!\"}' | python3 -c 'import json,sys;print(json.load(sys.stdin)[\"access_token\"])')
+    sleep 5; for e in \$(curl -sf http://127.0.0.1:7704/v1/hardware -H \"Authorization: Bearer \$T\" | grep -o '\"llama-[0-9a-f]*\"' | tr -d '\"' | sort -u); do
+      curl -s -X POST http://127.0.0.1:7704/v1/hardware/engines/\$e/retry -H \"Authorization: Bearer \$T\" >/dev/null; done" \
     || die "swap: $name isn't installed on the pod"
   for _ in $(seq 60); do
     curl -sf -m 60 "http://127.0.0.1:$LPORT/v1/models" | grep -q "\"$MODEL\"" && remote "pgrep -x llama-server >/dev/null" && { say "swapped; serving $file"; return; }
