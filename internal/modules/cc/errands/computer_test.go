@@ -947,6 +947,31 @@ func TestSpreadsheetAfterReadIsACheckpoint(t *testing.T) {
 	}
 }
 
+// A read of a download planned with the task that downloads it guesses the name (the 9B planned
+// ~/Downloads/card-2026-06.csv for card-statement-2026-06.csv, 2026-11-28): the checkpoint reads
+// the real files instead (readDownloads).
+func TestGuessedDownloadReadIsACheckpoint(t *testing.T) {
+	task := Step{Command: cmdComputer, Args: servertools.Obj("goal", "download it"), Label: "Download"}
+	read := func(p string) Step {
+		return Step{Command: cmdReadFile, Args: servertools.Obj("path", p), Label: "Read"}
+	}
+	sheet := Step{Command: cmdWriteSheet, Args: servertools.Obj("name", "Budget"), Label: "Write it"}
+	got := checkpointGuessedReads(checkpointSpreadsheet([]Step{task, task, read("~/Downloads/card-2026-06.csv"), sheet}))
+	if len(got) != 3 || got[2].Command != cmdReplan || got[2].Label != "Write it" {
+		t.Fatalf("read then sheet: %+v", got)
+	}
+	got = checkpointGuessedReads([]Step{task, read("~/Downloads/a.csv"), read("~/Downloads/b.csv")})
+	if len(got) != 2 || got[1].Command != cmdReplan {
+		t.Fatalf("reads only: %+v", got)
+	}
+	// A file read without a download before it (the user's own file) stays.
+	for _, steps := range [][]Step{{read("~/Downloads/a.csv"), sheet}, {task, read("~/Documents/a.csv")}} {
+		if got := checkpointGuessedReads(steps); len(got) != len(steps) || got[len(got)-1].Command != steps[len(steps)-1].Command {
+			t.Fatalf("kept %+v -> %+v", steps, got)
+		}
+	}
+}
+
 // The checkpoint right after a computer task that downloaded files reads each of them, then
 // waits for what they say, without asking the planner for the files' names.
 func TestCheckpointReadsTheDownloads(t *testing.T) {
