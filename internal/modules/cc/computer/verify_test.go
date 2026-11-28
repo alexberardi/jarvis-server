@@ -380,3 +380,20 @@ func TestVerifyScreenAfterConcreteChecks(t *testing.T) {
 		t.Fatalf("a failed download still asked the screen: %d calls", len(e.llm.reqs))
 	}
 }
+
+// The prompt a small model gets (not only the conversation) says a press downloaded its file:
+// the page doesn't change, and Gemma 4 12B pressed "Download CSV" twenty times (2026-11-28).
+func TestPromptHistoryNamesADownloadLive(t *testing.T) {
+	e := newEnv(t)
+	e.exec.files = map[string]FileInfo{"list ~/Downloads": {Entries: []FileEntry{{Name: "statement-2026-10.csv", Bytes: 900}}}}
+	e.exec.onAct = func() {
+		e.exec.files["list ~/Downloads"] = FileInfo{Entries: []FileEntry{{Name: "statement-2026-10.csv", Bytes: 900},
+			{Name: "card-statement-2026-10.csv", Bytes: 800}}}
+	}
+	e.script(actions(press("e3", "Download it")), doneAnswer)
+	e.run()
+	if len(e.llm.reqs) < 2 || !strings.Contains(userText(e.llm.reqs[1]),
+		`"Download it": ok. A file was downloaded: card-statement-2026-10.csv (now in Downloads).`) {
+		t.Fatalf("the next prompt doesn't name the download:\n%s", userText(e.llm.reqs[1]))
+	}
+}
