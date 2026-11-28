@@ -192,7 +192,8 @@ def main():
         head = next((i for i in range(min(len(gen), len(turn))) if gen[i] != turn[i]), min(len(gen), len(turn)))
         if head < len(gen):  # diverged inside the header's tail: cut at its last line, never mid-token
             head = gen.rfind("\n", 0, head) + 1
-        assert head > 0, "the assistant turn shares no header with the generation prompt"
+        # after a tool result Gemma 4 continues the open model turn: no new header, the prompt adds nothing
+        assert head > 0 or not gen, "the assistant turn shares no header with the generation prompt"
         full = prompt + turn[head:]
         if a.render:
             rendered.append({"messages": msgs, "tools": ex.get("tools"), "kwargs": ex.get("chat_template_kwargs"),
