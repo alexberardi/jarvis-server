@@ -93,7 +93,13 @@ const (
 // genericComputerNames are what the model passes when the user named no computer.
 var genericComputerNames = map[string]bool{"": true, "this": true, "here": true, "computer": true, "thiscomputer": true,
 	"thecomputer": true, "mycomputer": true, "thismachine": true, "mymachine": true, "thislaptop": true, "mylaptop": true,
-	"jarvis": true} // "my Jarvis documents" is a folder: the assistant's name is no computer's
+	"jarvis": true, // "my Jarvis documents" is a folder: the assistant's name is no computer's
+	// Apps, not computers: "a LibreOffice document" put LibreOffice here in every Gemma 4 12B run
+	// (2026-11-28), whatever computerProp said. shortcut: a computer named after one of these apps
+	// is then found as the only/current computer, not by name; list the computers if that bites.
+	"libreoffice": true, "libreofficewriter": true, "libreofficecalc": true, "writer": true, "calc": true,
+	"word": true, "microsoftword": true, "excel": true, "microsoftexcel": true, "googledocs": true,
+	"googlesheets": true, "pages": true, "numbers": true, "notepad": true, "textedit": true}
 
 // computerKey is a computer's name as the model passed it, compacted (genericComputerNames).
 func computerKey(named string) string {
