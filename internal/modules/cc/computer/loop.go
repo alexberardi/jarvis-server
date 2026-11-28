@@ -576,9 +576,8 @@ func (l *Loop) round(ctx context.Context, r *round) (Outcome, bool) {
 	if stop != nil {
 		return *stop, true
 	}
-	if r.turns {
-		l.noteOutcome(ctx, r, obs)
-	}
+	// Both loops: the conversation shows the outcome, the prompt its download note (renderHistory).
+	l.noteOutcome(ctx, r, obs)
 	reply, err := l.ask(ctx, r, obs)
 	if err != nil {
 		return Outcome{State: StateFailed, lost: true, Summary: err.Error()}, true
