@@ -171,7 +171,11 @@ func renderHistory(b *strings.Builder, in promptInput) {
 		case e.Ref != "":
 			ref = " " + e.Ref
 		}
-		fmt.Fprintf(b, "- round %d: %s%s %q: %s\n", e.Round, e.Kind, ref, e.Intent, e.Result)
+		note := ""
+		if i := strings.Index(e.Outcome, downloadedSuffix); strings.HasPrefix(e.Outcome, downloadedPrefix) && i > 0 {
+			note = ". " + defang(e.Outcome[:i+len(downloadedSuffix)]) // a site names the file; the page cannot show a download
+		}
+		fmt.Fprintf(b, "- round %d: %s%s %q: %s%s\n", e.Round, e.Kind, ref, e.Intent, e.Result, note)
 	}
 	if in.Desktop && len(h) > 0 && justSaved(h[len(h)-1]) && !saveDialog(in.Obs.Title) {
 		b.WriteString(saveWentThrough + "\n")

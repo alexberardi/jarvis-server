@@ -708,6 +708,15 @@ func TestReplayStrictStaysOnTheWorkflowsSites(t *testing.T) {
 	if h := offSite([]string{"bank.example.com"}, "https://login.bank.example.com/"); h != "" {
 		t.Errorf("a subdomain counted as leaving: %q", h)
 	}
+	// A port is not another site: a step for 127.0.0.1 was refused 127.0.0.1:40033's other page (2026-11-28).
+	for _, sites := range [][]string{{"127.0.0.1"}, {"127.0.0.1:40033"}} {
+		if h := offSite(sites, "http://127.0.0.1:40033/card/"); h != "" {
+			t.Errorf("offSite(%q) counted a port as leaving: %q", sites, h)
+		}
+	}
+	if h := offSite([]string{"127.0.0.1"}, "http://example.com:8080/"); h != "example.com" {
+		t.Errorf("another site with a port: %q, want example.com", h)
+	}
 }
 
 // A step's expectation is for the run's values, not the recorded ones.

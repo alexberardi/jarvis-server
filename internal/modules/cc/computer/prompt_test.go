@@ -333,3 +333,19 @@ func TestPromptSaveDialogIsNotASave(t *testing.T) {
 		t.Fatal("an open Save dialog is taken for a finished save")
 	}
 }
+
+// A download changes nothing on the page: the prompt (not only the conversation) must say a
+// press downloaded its file, or the 12B pressed "Download CSV" ten more times (2026-11-28).
+func TestPromptHistoryNamesDownloads(t *testing.T) {
+	got := renderPrompt(promptInput{Goal: "g", Obs: Observation{Title: "t"}, History: []Entry{
+		{Round: 1, Kind: "press", Intent: "Open the statement", Result: "ok", Outcome: "it now shows /card/2026-10."},
+		{Round: 2, Kind: "press", Intent: "Download it", Result: "ok",
+			Outcome: downloadedPrefix + "card-statement-2026-10.csv (now in Downloads). nothing visibly changed"},
+	}})
+	if !strings.Contains(got, `"Download it": ok. A file was downloaded: card-statement-2026-10.csv (now in Downloads).`+"\n") {
+		t.Errorf("history does not name the download:\n%s", got)
+	}
+	if strings.Contains(got, "/card/2026-10") || strings.Contains(got, "nothing visibly changed") {
+		t.Errorf("history carries outcomes other than downloads:\n%s", got)
+	}
+}

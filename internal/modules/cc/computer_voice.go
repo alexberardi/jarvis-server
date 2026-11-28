@@ -92,7 +92,8 @@ const (
 
 // genericComputerNames are what the model passes when the user named no computer.
 var genericComputerNames = map[string]bool{"": true, "this": true, "here": true, "computer": true, "thiscomputer": true,
-	"thecomputer": true, "mycomputer": true, "thismachine": true, "mymachine": true, "thislaptop": true, "mylaptop": true}
+	"thecomputer": true, "mycomputer": true, "thismachine": true, "mymachine": true, "thislaptop": true, "mylaptop": true,
+	"jarvis": true} // "my Jarvis documents" is a folder: the assistant's name is no computer's
 
 // computerKey is a computer's name as the model passed it, compacted (genericComputerNames).
 func computerKey(named string) string {
@@ -206,7 +207,8 @@ func joinLast(xs []string, last string) string {
 }
 
 func computerProp() *pyjson.Object {
-	return strProp("Only if the user named one")
+	// "a LibreOffice document" put "LibreOffice" here and stopped the 12B's write_document (2026-11-28)
+	return strProp("Only if the user named a computer (\"the office PC\"); never an app (LibreOffice, Writer, Excel) or a site")
 }
 
 // setComputerControl turns target's switch on or off through its agent and says what it did.

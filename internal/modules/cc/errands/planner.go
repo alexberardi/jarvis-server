@@ -626,6 +626,33 @@ func checkpointSpreadsheet(steps []Step) []Step {
 	return steps
 }
 
+// checkpointGuessedReads turns reads of ~/Downloads files planned right after the computer tasks
+// that download them into the checkpoint that reads what they really downloaded (readDownloads):
+// a name planned before the download is a guess (the 9B read card-2026-06.csv for the site's
+// card-statement-2026-06.csv, 2026-11-28).
+func checkpointGuessedReads(steps []Step) []Step {
+	download := func(st Step) bool {
+		return st.Command == cmdReadFile && strings.HasPrefix(truthyStr(st.Args, "path"), computer.DownloadsDir+"/")
+	}
+	var out []Step
+	for i := 0; i < len(steps); i++ {
+		if !download(steps[i]) || len(out) == 0 || out[len(out)-1].Command != cmdComputer {
+			out = append(out, steps[i])
+			continue
+		}
+		j := i
+		for j < len(steps) && download(steps[j]) {
+			j++
+		}
+		if j == len(steps) || steps[j].Command != cmdReplan {
+			out = append(out, Step{Command: cmdReplan, Label: "Read the downloads",
+				Args: servertools.Obj("reason", "the files downloaded above: read them, then finish the goal")})
+		}
+		i = j - 1
+	}
+	return out
+}
+
 // mergeComputerSteps joins adjacent computer tasks on the same target and site (the same web
 // address when they were given one: a bank's and a card's statements may share a host) into one, whose
 // goal is theirs in order ("find it, then order it") and whose success check is the last's
@@ -1194,7 +1221,7 @@ func (s *Service) planErrand(ctx context.Context, goal string, menu []MenuEntry,
 		}
 		allowed, risky, free := allowedOf(menu)
 		plan, err := planFromData(data, allowed, goal, risky, free, true)
-		plan.Steps = checkpointSpreadsheet(splitComputerSteps(mergeComputerSteps(foldResearchIntoDocument(sheetFromResults(goal, attachmentWork(goal, dropAttachmentReads(dropUnaskedRemember(goal, appWorkNotDocument(goal, plan.Steps, menu))), menu))))))
+		plan.Steps = checkpointGuessedReads(checkpointSpreadsheet(splitComputerSteps(mergeComputerSteps(foldResearchIntoDocument(sheetFromResults(goal, attachmentWork(goal, dropAttachmentReads(dropUnaskedRemember(goal, appWorkNotDocument(goal, plan.Steps, menu))), menu)))))))
 		return plan, err
 	}
 	prompt := buildPrompt(goal, menu, live)
@@ -1250,7 +1277,7 @@ func (s *Service) ReplanFromProgress(ctx context.Context, goal string, done []St
 			fallback = "continue"
 		}
 		plan, err := planFromData(data, allowed, fallback, risky, free, false)
-		plan.Steps = checkpointSpreadsheet(foldResearchIntoDocument(sheetFromResults(goal, attachmentWork(goal, dropAttachmentReads(dropUnaskedRemember(goal, appWorkNotDocument(goal, plan.Steps, menu))), menu))))
+		plan.Steps = checkpointGuessedReads(checkpointSpreadsheet(foldResearchIntoDocument(sheetFromResults(goal, attachmentWork(goal, dropAttachmentReads(dropUnaskedRemember(goal, appWorkNotDocument(goal, plan.Steps, menu))), menu)))))
 		return plan, err
 	}
 	plan, err := once(reason)
