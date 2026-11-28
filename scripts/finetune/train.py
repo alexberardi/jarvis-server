@@ -121,8 +121,17 @@ def save_merged(model, base, out):
     print(f"merged into {out}; {len(extra)} base tensors kept as they were", flush=True)
 
 
-def load_model(path, torch):
+def images_of(msgs):
+    """The data URLs of a request's images, in message order (as the template places them)."""
+    return [p["image_url"]["url"] for m in msgs if isinstance(m.get("content"), list)
+            for p in m["content"] if p.get("type") == "image_url"]
+
+
+def load_model(path, torch, vision=False):
     from transformers import AutoModelForCausalLM
+    if vision:  # the text-only class drops the vision tower, and pixel_values with it
+        from transformers import AutoModelForImageTextToText
+        return AutoModelForImageTextToText.from_pretrained(path, torch_dtype=torch.bfloat16)
     try:
         return AutoModelForCausalLM.from_pretrained(path, torch_dtype=torch.bfloat16)
     except ValueError:  # Qwen3_5ForConditionalGeneration is a vision model: the image-text class loads it
@@ -153,7 +162,10 @@ def main():
 
     if a.merge:
         from peft import PeftModel
-        return save_merged(PeftModel.from_pretrained(load_model(a.model, torch), a.merge).merge_and_unload(), a.model, a.out)
+        from safetensors import safe_open
+        with safe_open(a.merge + "/adapter_model.safetensors", "pt") as st:  # trained on the image-text class?
+            vision = any(".language_model." in k for k in st.keys())
+        return save_merged(PeftModel.from_pretrained(load_model(a.model, torch, vision), a.merge).merge_and_unload(), a.model, a.out)
     tok = AutoTokenizer.from_pretrained(a.model)
     tmpl = open(a.template).read()
 
@@ -171,41 +183,73 @@ def main():
         if ex.get("tool_calls"):
             answer["tool_calls"] = [call(t) for t in ex["tool_calls"]]
         full = tok.apply_chat_template(msgs + [answer], **kw)
-        # The template's last assistant turn must extend the generation prompt, or the loss trains a text
-        # the engine never continues from.
-        assert full.startswith(prompt), "template is not prefix-stable for this example"
-        p = tok(prompt, add_special_tokens=False).input_ids
-        c = tok(full[len(prompt):].rstrip("\n"), add_special_tokens=False).input_ids
+        # The engine continues from the generation prompt, so the reply is trained after it. Gemma 4's
+        # prompt ends in an empty thought block (thinking off) that its rendered assistant turn leaves
+        # out: keep the turn's header, which both share, and take the reply after it.
+        base = tok.apply_chat_template(msgs, add_generation_prompt=False, **kw)
+        assert prompt.startswith(base) and full.startswith(base), "template renders the history differently"
+        gen, turn = prompt[len(base):], full[len(base):]
+        head = next((i for i in range(min(len(gen), len(turn))) if gen[i] != turn[i]), min(len(gen), len(turn)))
+        if head < len(gen):  # diverged inside the header's tail: cut at its last line, never mid-token
+            head = gen.rfind("\n", 0, head) + 1
+        assert head > 0, "the assistant turn shares no header with the generation prompt"
+        full = prompt + turn[head:]
         if a.render:
             rendered.append({"messages": msgs, "tools": ex.get("tools"), "kwargs": ex.get("chat_template_kwargs"),
                              "prompt": prompt, "reply": full[len(prompt):]})
-        return p, c
+        urls = images_of(msgs)
+        if urls:  # the processor expands each <|image_pad|> to the image's patch count; pixels are made per step
+            p, c, _ = vision_inputs(prompt, full.rstrip("\n"), urls)
+            return p, c, (prompt, full.rstrip("\n"), urls)
+        p = tok(prompt, add_special_tokens=False).input_ids
+        c = tok(full[len(prompt):].rstrip("\n"), add_special_tokens=False).input_ids
+        return p, c, None
+
+    proc = None
+
+    def vision_inputs(prompt, full, urls):
+        nonlocal proc
+        import base64, io
+        from PIL import Image
+        from transformers import AutoProcessor
+        proc = proc or AutoProcessor.from_pretrained(a.model)
+        imgs = [Image.open(io.BytesIO(base64.b64decode(u.split(",", 1)[1]))).convert("RGB") for u in urls]
+        p = proc(text=[prompt], images=imgs, return_tensors="pt")
+        f = proc(text=[full], images=imgs, return_tensors="pt")
+        ids = f.input_ids[0].tolist()
+        n = p.input_ids.shape[1]
+        assert ids[:n] == p.input_ids[0].tolist(), "image expansion is not prefix-stable"
+        # mm_token_type_ids (newer transformers) places the multimodal RoPE; pass whatever it returns
+        return ids[:n], ids[n:], {k: v for k, v in f.items() if k not in ("input_ids", "attention_mask")}
 
     data, dropped, rendered = [], 0, []
     for ex in map(json.loads, open(a.data)):
-        p, c = encode(ex)
+        p, c, vis = encode(ex)
         if len(p) + len(c) > a.max_len:
             dropped += 1
         else:
-            data.append((p, c))
+            data.append((p, c, vis))
     print(f"{len(data)} examples, {dropped} over {a.max_len} tokens dropped; "
-          f"mean {sum(len(p) + len(c) for p, c in data) / max(1, len(data)):.0f} tokens", flush=True)
+          f"mean {sum(len(p) + len(c) for p, c, _ in data) / max(1, len(data)):.0f} tokens", flush=True)
     if a.render:
         open(a.render, "w").writelines(json.dumps(r) + "\n" for r in rendered)
         return
 
     expand_gva_heads()
-    model = load_model(a.model, torch).cuda()
+    dev = "cuda" if torch.cuda.is_available() else "cpu"  # cpu: a tiny model's smoke test
+    model = load_model(a.model, torch, vision=any(v for _, _, v in data)).to(dev)
     if not a.no_checkpointing:
         model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     model.enable_input_require_grads()
-    # Every linear layer of the language model (attention, linear attention, MLP); not the vision tower or lm_head.
+    # Every linear layer of the language model (attention, linear attention, MLP); not the vision or audio
+    # towers (Gemma 4's unified model has both), their projectors, or lm_head.
+    towers = ("visual", "vision", "audio", "embed_vision", "embed_audio")
     targets = sorted({n.split(".")[-1] for n, m in model.named_modules() if isinstance(m, torch.nn.Linear)
-                      and "visual" not in n and "vision" not in n and not n.endswith("lm_head")})
+                      and not any(t in n for t in towers) and not n.endswith("lm_head")})
     print("lora targets", targets, flush=True)
     model = get_peft_model(model, LoraConfig(r=a.rank, lora_alpha=2 * a.rank, lora_dropout=0.05,
                                              task_type="CAUSAL_LM", target_modules=targets,
-                                             exclude_modules=r".*(visual|vision).*"))
+                                             exclude_modules=r".*(visual|vision|audio).*"))
     model.print_trainable_parameters()
 
     steps = math.ceil(len(data) * a.epochs)
@@ -221,11 +265,15 @@ def main():
             if step == 0:  # the longest first: its memory peak shows in the first step
                 i = max(order, key=lambda j: len(data[j][0]) + len(data[j][1]))
                 order.remove(i); order.insert(0, i)
-        p, c = data[order[step % len(data)]]
-        ids = torch.tensor([p + c]).cuda()
+        p, c, vis = data[order[step % len(data)]]
+        ids = torch.tensor([p + c]).to(dev)
+        extra = {}
+        if vis:
+            _, _, px = vision_inputs(*vis)
+            extra = {k: v.to(dev, torch.bfloat16) if v.is_floating_point() else v.to(dev) for k, v in px.items()}
         # Logits only where the reply is predicted: the whole sequence's are vocab (248k) x length in
         # fp32, 9.5 GiB at 10k tokens, which ran an A40 out of memory.
-        logits = model(input_ids=ids, logits_to_keep=len(c) + 1).logits[0, :-1].float()
+        logits = model(input_ids=ids, logits_to_keep=len(c) + 1, **extra).logits[0, :-1].float()
         loss = torch.nn.functional.cross_entropy(logits, ids[0, -len(c):])
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -235,7 +283,7 @@ def main():
             el = time.time() - t0
             print(f"step {step + 1}/{steps} loss {sum(run[-20:]) / len(run[-20:]):.4f} lr {sched.get_last_lr()[0]:.2e} "
                   f"{el / 60:.1f}m eta {el / (step + 1) * (steps - step - 1) / 60:.1f}m "
-                  f"mem {torch.cuda.max_memory_allocated() / 2**30:.1f}G", flush=True)
+                  f"mem {torch.cuda.max_memory_allocated() / 2**30 if dev == 'cuda' else 0:.1f}G", flush=True)
     model.save_pretrained(a.out)
     tok.save_pretrained(a.out + "/merged")
     save_merged(model.merge_and_unload(), a.model, a.out + "/merged")

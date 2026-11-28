@@ -16,6 +16,9 @@ screenshot (the first student run is text only).
 
   --pipeline DIR (repeatable): a `pipeline run --out DIR` directory; every model call of a passing
   scenario run becomes a voice example (both rounds: the tool call, and the reply after its result).
+  --stable keeps a scenario only when every repeat passed, from one run (the student's own stable
+  answers anchor what it already does right); --skip FILE leaves those scenario names out (the
+  teacher's runs, for the scenarios the student already passes).
   Never point it at blind set D: that set is the regression check and stays out of training.
 """
 import glob
@@ -28,6 +31,13 @@ KINDS = [  # system prompt start → kind
     ("You are Jarvis giving the user the FINAL report", "report"),
     ("You are a research analyst", "research"),
     ("You are Jarvis, a function calling voice assistant", "voice"),
+    # Desktop and document steps (kept with --ccsuite): the screen check, the pointer's locate passes,
+    # the order check and the document writer.
+    ("You check a screenshot of the user's computer for Jarvis", "screen_check"),
+    ("This is a screenshot of an app. Jarvis is about to do this step", "locate"),
+    ("This is part of a screenshot of an app. Jarvis is about to do this step", "locate"),
+    ("You check an order for Jarvis", "order_check"),
+    ("You write and edit a household's documents", "writer"),
 ]
 
 
@@ -67,12 +77,16 @@ def owner(runs, t):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--log", required=True)
+    ap.add_argument("--log", default=None, help="the tap's llm.jsonl, for --runs")
     ap.add_argument("--runs", action="append", default=[])
     ap.add_argument("--pipeline", action="append", default=[])
+    ap.add_argument("--stable", action="store_true", help="--pipeline: only scenarios that passed every repeat, one passing run each")
+    ap.add_argument("--skip", help="--pipeline: a file of scenario names (one a line) to leave out")
+    ap.add_argument("--ccsuite", action="append", default=[], help="a `ccsuite run --out` directory: every call of "
+                    "a passing case run is kept, screenshots included (the trainer feeds them to the vision tower)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
-    calls = [json.loads(l) for l in open(a.log)]
+    calls = [json.loads(l) for l in open(a.log)] if a.log else []
     runs = []
     for d in a.runs:
         verdicts = json.load(open(os.path.join(d, "verdicts.json")))
@@ -113,12 +127,19 @@ def main():
                             ex[key] = req[key]
                     out.write(json.dumps(ex) + "\n")
                     n[k] += 1
+        skip = set(open(a.skip).read().splitlines()) if a.skip else set()
         for d in a.pipeline:
-            for f in sorted(glob.glob(os.path.join(d, "*.json"))):
-                rec = json.load(open(f))
+            recs = [json.load(open(f)) for f in sorted(glob.glob(os.path.join(d, "*.json")))]
+            stable = {r["name"] for r in recs} - {r["name"] for r in recs if not r.get("pass")}
+            used = set()
+            for rec in recs:
                 if not rec.get("pass"):
                     why["scenario run failed"] += 1
                     continue
+                if rec["name"] in skip or (a.stable and (rec["name"] not in stable or rec["name"] in used)):
+                    why["scenario left out (--skip/--stable)"] += 1
+                    continue
+                used.add(rec["name"])
                 for c in (x for t in rec["turns"] for x in t.get("llm") or []):
                     req, reply = c["request"], c.get("reply") or {}
                     if kind_of(req) != "voice" or c.get("status") != 200 or not (reply.get("content") or reply.get("tool_calls")):
@@ -133,6 +154,27 @@ def main():
                             ex[key] = req[key]
                     out.write(json.dumps(ex) + "\n")
                     n["voice (scenarios)"] += 1
+        for d in a.ccsuite:
+            for case in json.load(open(os.path.join(d, "report.json")))["cases"]:
+                for rr in case.get("run_results") or []:
+                    if not rr.get("passed"):
+                        why["case run failed"] += 1
+                        continue
+                    for c in map(json.loads, open(os.path.join(d, rr["dir"], "llm.jsonl"))):
+                        req, reply = c["request"], c.get("reply") or {}
+                        k = kind_of(req)
+                        if k is None or c.get("status") != 200 or not (reply.get("content") or reply.get("tool_calls")):
+                            why["case call not kept"] += 1
+                            continue
+                        ex = {"kind": k, "run": f"ccsuite:{case['name']}/{rr['dir'].rsplit('/', 1)[-1]}",
+                              "messages": req["messages"], "target": reply.get("content") or ""}
+                        if reply.get("tool_calls"):
+                            ex["tool_calls"] = reply["tool_calls"]
+                        for key in ("response_format", "chat_template_kwargs", "tools"):
+                            if req.get(key):
+                                ex[key] = req[key]
+                        out.write(json.dumps(ex) + "\n")
+                        n[k + (" (image)" if has_image(req) else "")] += 1
     print(f"{sum(n.values())} examples {dict(n)}; skipped {dict(why)}", file=sys.stderr)
 
 
