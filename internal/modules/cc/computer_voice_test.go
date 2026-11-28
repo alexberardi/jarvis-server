@@ -95,6 +95,12 @@ func TestComputerControlTargeting(t *testing.T) {
 	if out := runTool(t, enable, `{"computer": "Jarvis"}`, ve.recTurn(7)); out["message"] != "Computer control is on for the MacBook." || len(agent.calls) != 2 {
 		t.Fatalf("Jarvis as the computer: %v %v", out, agent.calls)
 	}
+	// "a LibreOffice document": an app is no computer either (Gemma 4 12B, every run, 2026-11-28).
+	for _, app := range []string{"LibreOffice", "LibreOffice Writer", "Excel", "Google Docs"} {
+		if out := runTool(t, enable, `{"computer": "`+app+`"}`, ve.recTurn(7)); out["error"] == "which_computer" {
+			t.Fatalf("%s as the computer: %v", app, out)
+		}
+	}
 	agent.calls = agent.calls[:1]
 	ve.addComputer("node-imac", 7, "iMac", "off")
 	out := runTool(t, enable, "", ve.recTurn(7))
