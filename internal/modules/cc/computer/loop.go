@@ -2055,6 +2055,12 @@ func saveDialog(title string) bool {
 	return title == "save" || title == "save as" || strings.HasPrefix(title, "save ")
 }
 
+// A round's download note, which the prompt's history repeats (renderHistory).
+const (
+	downloadedPrefix = "A file was downloaded: "
+	downloadedSuffix = " (now in Downloads)."
+)
+
 // noteOutcome writes what the last answer changed on the screen into its history entry, from the
 // screen it was decided on (r.prev) and the screen now. An answer that ran in an earlier call
 // (an approved purchase) has no screen to compare with: it gets where the screen is now.
@@ -2091,7 +2097,7 @@ func (l *Loop) noteOutcome(ctx context.Context, r *round, obs Observation) {
 			}
 			sort.Strings(names)
 			if len(names) > 0 {
-				got := "A file was downloaded: " + strings.Join(names, ", ") + " (now in Downloads)."
+				got := downloadedPrefix + strings.Join(names, ", ") + downloadedSuffix
 				if strings.HasPrefix(last.Outcome, "nothing visibly changed") {
 					last.Outcome = ""
 				}

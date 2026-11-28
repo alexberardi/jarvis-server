@@ -295,8 +295,9 @@ func offSite(sites []string, raw string) string {
 	if err != nil || u.Host == "" || len(sites) == 0 {
 		return ""
 	}
-	host := strings.ToLower(u.Host)
+	host := strings.ToLower(u.Hostname()) // a port is not another site; sites name hosts (siteHost)
 	for _, s := range sites {
+		s = siteHost(s)
 		if host == s || strings.HasSuffix(host, "."+s) || strings.HasSuffix(s, "."+host) {
 			return ""
 		}
