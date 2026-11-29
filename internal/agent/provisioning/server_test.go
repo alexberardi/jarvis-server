@@ -16,13 +16,14 @@ import (
 )
 
 // fakeWiFi records calls; connectErr/apErr make them fail, and block (when set) holds Connect
-// until it is closed.
+// until it is closed; entered (when set) is closed once Connect is held.
 type fakeWiFi struct {
 	mu         sync.Mutex
 	calls      []string
 	connectErr error
 	apErr      error
 	block      chan struct{}
+	entered    chan struct{}
 }
 
 func (f *fakeWiFi) note(s string) {
@@ -42,6 +43,9 @@ func (f *fakeWiFi) ScanNetworks(context.Context) ([]NetworkInfo, error) {
 }
 func (f *fakeWiFi) Connect(_ context.Context, ssid, pw string) error {
 	if f.block != nil {
+		if f.entered != nil {
+			close(f.entered)
+		}
 		<-f.block
 	}
 	f.note("connect " + ssid + " " + pw)
@@ -326,10 +330,11 @@ func TestProvisionPanicIsInternalError(t *testing.T) {
 
 func TestProvisionBusy(t *testing.T) {
 	r := newRig(t, nil)
-	r.wifi.block = make(chan struct{})
+	r.wifi.block, r.wifi.entered = make(chan struct{}), make(chan struct{})
 	if code, body := r.do("POST", "/api/v1/provision", r.provisionBody()); code != 200 || !strings.Contains(body, `"success":true`) {
 		t.Fatalf("first: %d %s", code, body)
 	}
+	<-r.wifi.entered // the attempt runs on: its status is read once it reached Connect (CI raced it at 10%)
 	code, body := r.do("POST", "/api/v1/provision", r.provisionBody())
 	if code != 200 || body != `{"success":false,"message":"Provisioning already in progress"}` {
 		t.Errorf("second: %d %s", code, body)
