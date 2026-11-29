@@ -161,8 +161,11 @@ func (m *Module) computerControlHint(ctx context.Context, conv *conversation, ut
 }
 
 // computerOnHint is the turn's line for a request that needs a computer with the switch on.
+// "every web address" alone made Gemma 4 12B write "the wiki page at [URL]" for "this wiki page",
+// and the planner made a 404 address up for it (2026-11-28): a page the user has open stays theirs.
 const computerOnHint = "[computer control: on. Do this with run_errand, with the user's whole request (every " +
-	"detail and web address) as the goal: it runs on the computer and asks the user on their phone before " +
+	"detail, and any web address they gave) as the goal; \"this page\" means the page open in their browser, so say that, " +
+	"never a made-up address or a placeholder: it runs on the computer and asks the user on their phone before " +
 	"paying or sending. Don't use the browser or desktop tools for it yourself.]"
 
 // needsComputer is whether a request (an utterance, an errand's goal) asks Jarvis to act on a
