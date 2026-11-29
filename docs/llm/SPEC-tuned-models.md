@@ -73,7 +73,7 @@ Lessons that shape B:
 
 ## 5. Design
 
-Folded from TM1–TM9. TQ10 is still open and could change this section.
+Folded from TM1–TM9. TQ10 passed on the 4B (see its findings in §6); the 9B and 12B still need a pod run.
 
 **A. Published builds.** The 4B, 8B, 9B and 12B tuned builds are LoRA merged into GGUF Q4_K_M,
 published on Hugging Face with their scores against stock on the model card (TM7), and added to
@@ -100,6 +100,10 @@ card has the same columns.
 6. **Runtime.** The engine loads each node's active adapter and applies it per request, by the node
    the request comes from. In v1 that means voice tool calls only (TM2). An adapter is bound to its
    base file's sha, and on a mismatch it is skipped and the node shows "needs retraining" (TM6).
+   The engine starts with every active adapter loaded at scale 0. It restarts when a node's
+   adapter changes, because llama-server can't load one while running. Every request sends the
+   `lora` field. The most active nodes get their own slot (`id_slot`) when memory allows, so
+   switching between nodes doesn't reprocess the prompt; other nodes share a slot (TQ10).
 
 **Follow-ups:** computer-control training from runs collected on the household's desktop agent
 (TM2's fast follow); local GPUs (TM4).
@@ -118,8 +122,35 @@ Asked one at a time. Each answer is recorded here as TM1, TM2, and so on, then f
 
 ### Queue
 
-10. **TQ10 (technical, measure before building): runtime adapters on our bases.** Does llama-server
-    b11457's per-request `lora` field work with GGUF LoRAs for Qwen3 4B/8B, Qwen 3.5 9B (hybrid
-    linear attention) and Gemma 4 12B? What does it cost in speed and memory per adapter? Does adding
-    an adapter need an engine restart (it is believed to)? Is per-request switching fast enough for
-    voice? This decides whether TM6 is buildable as stated.
+- **TQ10, still open for the 9B and 12B: runtime adapters on our bases.** This needs a short pod
+  run, because those models don't fit on the dev box's 12 GB card.
+
+### TQ10 findings, Qwen3 4B (2026-11-29, dev box, CPU)
+
+llama-server b11457 (the engine's release, CPU build) ran the stock `Qwen3-4B-Q4_K_M.gguf` with the
+q4b-v1 adapter converted to an f16 GGUF LoRA (66 MB) by b11457's `convert_lora_to_gguf.py`. The test
+replayed 12 saved 4B prompts (each about 3.7k tokens) at temperature 0. These are training prompts,
+so they show whether the adapter is applied, not how good the model is. Evidence is in
+`~/jarvis-ft/jarvis-models/tq10/` (local).
+
+- **It applies, and matches the merged build.** With the per-request field set
+  (`"lora": [{"id": 0, "scale": 1}, …]`), output matched the merged tuned GGUF on 11 of 12 prompts.
+  It fixed all 3 of stock's mistakes (device name, a direct answer instead of `recall`, a timer
+  read as ambient chatter). The 12th prompt differed in a small-talk reply: base Q4 plus an f16 LoRA
+  is not the same numbers as merging first and quantizing after.
+- **Two adapters cost about 130 MB of memory.** Generation was about 11% slower with the adapter on
+  (12.0 vs 13.5 tok/s on CPU).
+- **The engine can't load an adapter while running.** `--lora-init-without-apply` plus
+  `POST /lora-adapters` and the per-request field only change the scale of adapters loaded at
+  start, so adding or replacing a node's adapter means an engine restart. The listing reports scale
+  1.0 even with `--lora-init-without-apply`, so every request must send the `lora` field
+  explicitly.
+- **Switching adapters drops the prompt cache.** On one slot, any change of adapter (or back to
+  none) reprocessed the full ~3.7k-token prompt: about 35 s on CPU, versus about 2 s with the cache
+  kept.
+- **One slot per adapter keeps each cache.** With `-np 2`, each adapter's requests pinned to its own
+  slot by `id_slot`, and alternating requests, every repeat reused its cache (1 new prompt token).
+  The cost is one KV cache per slot: about 1.2 GB per 8k context on the 4B. So a GPU fits only a few
+  per-node slots, and the rest share a slot and pay the reprocess.
+
+These findings are folded into §5 B.6.
