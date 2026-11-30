@@ -1,6 +1,6 @@
 # Spec: Jarvis-tuned models in the admin panel
 
-Status: **draft, in interview** (started 2026-11-29). Questions are asked one at a time; the queue
+Status: **decided, not built** (interview 2026-11-29). Questions are asked one at a time; the queue
 and the answers live in [§6](#6-questions). This reverses part of PLAN §7 decision 9 (LoRA cut), and
 needs a decision record once the questions are settled.
 
@@ -73,7 +73,7 @@ Lessons that shape B:
 
 ## 5. Design
 
-Folded from TM1–TM9. TQ10 passed on the 4B (see its findings in §6); the 9B and 12B still need a pod run.
+Folded from TM1–TM9 and the TQ10 measurements (§6).
 
 **A. Published builds.** The 4B, 8B, 9B and 12B tuned builds are LoRA merged into GGUF Q4_K_M,
 published on Hugging Face with their scores against stock on the model card (TM7), and added to
@@ -94,9 +94,10 @@ card has the same columns.
    answer against the expected call. The student base is then trained on the graded answers. A limit
    that holds on RunPod's side stops billing if jarvisd goes away (TM5).
 4. **Evaluate.** The held-out set runs 3 times on the base and 3 times on base plus adapter (TM3's
-   method).
+   method), with the adapter applied per request exactly as it will run, never merged (TQ10).
 5. **Result.** jarvisd downloads the adapter (GGUF LoRA), terminates the pod, and shows the results
-   with any regressed scenarios. It asks whether to switch the node to the new adapter (TM7).
+   with any regressed scenarios and the measured slowdown. It asks whether to switch the node to the new
+   adapter (TM7).
 6. **Runtime.** The engine loads each node's active adapter and applies it per request, by the node
    the request comes from. In v1 that means voice tool calls only (TM2). An adapter is bound to its
    base file's sha, and on a mismatch it is skipped and the node shows "needs retraining" (TM6).
@@ -122,8 +123,7 @@ Asked one at a time. Each answer is recorded here as TM1, TM2, and so on, then f
 
 ### Queue
 
-- **TQ10, still open for the 9B and 12B: runtime adapters on our bases.** This needs a short pod
-  run, because those models don't fit on the dev box's 12 GB card.
+Empty. TQ10 was measured on all four bases (below).
 
 ### TQ10 findings, Qwen3 4B (2026-11-29, dev box, CPU)
 
@@ -154,3 +154,39 @@ so they show whether the adapter is applied, not how good the model is. Evidence
   per-node slots, and the rest share a slot and pay the reprocess.
 
 These findings are folded into §5 B.6.
+
+### TQ10 findings, Qwen 3.5 9B and Gemma 4 12B (2026-11-29, A40 pod, CUDA)
+
+llama-server b11457 (the CUDA release) ran the catalogue's stock GGUFs at their pinned revisions,
+each with two copies of its adapter: v3 for the 9B (87 MB, including the linear-attention
+`in_proj_*`/`out_proj`) and g12-v1 for the 12B (131 MB). Both were converted locally by b11457's
+`convert_lora_to_gguf.py`, and every adapter tensor converted (496 and 656). The test replayed 12
+saved training prompts per model with the catalogue's chat template (the 9B with jarvisd's system
+folding), at temperature 0. The merged tuned builds ran the same prompts on the dev box's CPU as the
+reference. The pod ran about 25 minutes (about $0.25). Evidence is in
+`~/jarvis-ft/jarvis-models/tq10/pod/` (local).
+
+| | 9B | 12B |
+|---|---|---|
+| Output with the adapter on, matching the merged build | 11/12 (the other differs only in wording) | 6/12 |
+| Stock run vs stock rerun (noise) | 12/12 | 10/12 |
+| VRAM, two adapters loaded | +168 MB (5,901 → 6,069) | +252 MB (8,437 → 8,689) |
+| Generation, adapter on vs off | 68 vs 84 tok/s (−20%) | 46 vs 58 tok/s (−21%) |
+| Prompt reading, adapter on vs off | 2,650 vs 3,580 tok/s (−26%) | 1,680 vs 2,300 tok/s (−27%) |
+| Adapter switch on one slot (full reprocess) | ~2.5 s for ~5.5k tokens | ~3.5–5 s for ~4.6–7k tokens |
+| Same adapter again, cached | ~0.5–0.9 s | ~0.6–1.2 s |
+| One slot per adapter (`id_slot`) | repeats reuse their cache (4 new tokens) | repeats reuse their cache (1 new token) |
+
+- **The mechanism works on all four bases.** On the 9B, the adapter at runtime behaves like the
+  merged build.
+- **On the 12B it is not the same as the merged build.** It matched only half the time. Some of
+  that is the 12B's own GPU noise (2 of 12 stock reruns differed), and most of the rest is
+  wording. But one prompt changed behavior: "set a timer for seven o'clock" stayed a `reminder`
+  as in stock, while the merged build chose `set_timer`. The 12B adapter was trained at a low
+  learning rate (5e-5), so its changes are small next to Q4 rounding of the base, and adding them
+  to the quantized base doesn't reproduce merging before quantizing. **So a job must benchmark the
+  adapter exactly as it will run (stock GGUF plus a per-request LoRA), never a merged build** (§5
+  B.4 already does).
+- **Per-request adapters cost about 20% of generation speed and 26% of prompt speed** on these
+  GPUs, on top of any cache loss from switching. That is a reason to keep the published builds (A)
+  merged, and to show the slowdown on the job's result page next to the scores (TM7).
