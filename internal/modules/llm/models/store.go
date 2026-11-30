@@ -189,6 +189,9 @@ func (s *Store) LookupModel(ctx context.Context, id string) (engine.ModelInfo, e
 		return engine.ModelInfo{}, fmt.Errorf("model file missing: %w", err)
 	}
 	info := engine.ModelInfo{ID: m.ID, Kind: m.Kind, Path: m.Path, MMProjID: m.MMProjID, ContextDefault: m.ContextDefault}
+	if len(m.Files) > 0 {
+		info.SHA256 = m.Files[0].SHA256
+	}
 	if e, ok := CatalogEntry(m.CatalogID); ok && m.Kind == engine.ModelLLM {
 		// The catalog's pinned template and fold flag (ID12) describe exactly this file: a
 		// catalog install is verified against the entry's sha256.

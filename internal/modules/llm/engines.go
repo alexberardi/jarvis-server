@@ -35,6 +35,7 @@ func (s stackResolver) Resolve(ctx context.Context, label string) (Endpoint, err
 		FoldSystemMessages: ep.FoldSystemMessages, API: ep.API, NoReasoningBudget: ep.NoReasoningBudget,
 		ThinkingControls: ep.ThinkingControls, Grammar: enforcesSchema(ep),
 		Timeout: time.Duration(ep.TimeoutMS) * time.Millisecond, Fallback: ep.Fallback,
+		AdapterNodes: ep.AdapterNodes,
 	}, nil
 }
 
@@ -69,6 +70,15 @@ func (m *Module) attachStack() {
 	}
 	m.stack = st
 	m.Resolver = stackResolver{st.Resolver}
+	if src, ok := st.Resolver.Source.(engine.SettingsSource); ok {
+		src.Adapters = func(ctx context.Context, sha string) []engine.Adapter {
+			if m.NodeAdapters == nil {
+				return nil
+			}
+			return m.NodeAdapters(ctx, sha)
+		}
+		st.Resolver.Source = src
+	}
 	st.Resolver.SpeechFallback = m.SpeechFallback
 	st.Manager.SpeechFallback = m.SpeechFallback
 	st.Resolver.OnReady = func(labels []string) {
@@ -77,6 +87,14 @@ func (m *Module) attachStack() {
 			return err
 		}
 		warmEngine(context.Background(), chat, labels, m.OnEngineReady, m.log())
+	}
+}
+
+// AdaptersChanged reloads the engines after a node's adapter was set or removed: a changed
+// set restarts the engine of the model they were trained on.
+func (m *Module) AdaptersChanged() {
+	if m.stack != nil && m.stack.Resolver != nil {
+		m.stack.Resolver.Notify()
 	}
 }
 

@@ -149,6 +149,9 @@ type Module struct {
 	// values of llm.tool_calling and llm.thinking_switch (llmmode.go). Nil: text tools, no
 	// thinking suffix, the force-tools guard armed.
 	LiveModelTraits func(ctx context.Context) llm.ModelTraits
+	// AdaptersChanged, if set, reloads the LLM engines after a node's adapter changed
+	// (llm.Module.AdaptersChanged).
+	AdaptersChanged func()
 	// Endpoints resolves an llm slot ("live", "background") for its capabilities: vision for
 	// chat images, the context size for compaction (chat_images.go, compaction.go). Nil: no
 	// images, no compaction.

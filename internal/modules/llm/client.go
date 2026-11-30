@@ -46,6 +46,25 @@ type chatPayload struct {
 	ReasoningEffort string `json:"reasoning_effort,omitempty"`
 	// ResponseFormat is sent only as ResponseSchema, to an engine that enforces it.
 	ResponseFormat *ResponseFormat `json:"response_format,omitempty"`
+	// LoRA sets every loaded adapter's scale for this request (llama-server).
+	LoRA []loraScale `json:"lora,omitempty"`
+}
+
+type loraScale struct {
+	ID    int     `json:"id"`
+	Scale float64 `json:"scale"`
+}
+
+// applyLoRA turns on node's adapter and every other one off. It is sent whenever the engine
+// loaded any: an adapter's listed scale is not to be trusted when a request names none.
+func (p *chatPayload) applyLoRA(ep Endpoint, node string) {
+	for i, n := range ep.AdapterNodes {
+		s := 0.0
+		if node != "" && n == node {
+			s = 1
+		}
+		p.LoRA = append(p.LoRA, loraScale{ID: i, Scale: s})
+	}
 }
 
 type streamOptions struct {

@@ -203,7 +203,7 @@ func (m *Module) runEngine(ctx context.Context, in engineInput) (engineResult, [
 		nextMax = baseMax
 		temp := loopTemperature
 		req := llm.ChatRequest{Label: m.conversationSlot(ctx), Messages: toLLM(msgs), MaxTokens: &maxTok, Temperature: &temp,
-			ReasoningBudget: budget}
+			ReasoningBudget: budget, NodeID: conv.nodeID}
 		if doubleChecked && maxTok == doubleCheckMaxTokens {
 			b := doubleCheckThinkBudget // the double-check pass ends in /think: let it reason, briefly
 			req.ReasoningBudget = &b

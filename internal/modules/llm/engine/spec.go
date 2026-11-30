@@ -34,7 +34,10 @@ type instanceKey struct {
 	// ChatTemplate is the pinned template's file, named by its digest, so another template is
 	// another instance (ID12).
 	ChatTemplate string `json:"tpl,omitempty"`
-	ExtraArgs    string `json:"extra,omitempty"`
+	// LoRA is the adapters' files, comma-separated in load order: another set is another
+	// instance, so a node's new adapter restarts the engine (llama-server can't add one live).
+	LoRA      string `json:"lora,omitempty"`
+	ExtraArgs string `json:"extra,omitempty"`
 	// GPUMemory, ToolParser, ReasoningParser and Vision are a vLLM engine's (vllmTune).
 	GPUMemory       float64 `json:"gpu_mem,omitempty"`
 	ToolParser      string  `json:"tools,omitempty"`
@@ -72,6 +75,13 @@ func keyFor(c LabelConfig, f Flavour, binary string) instanceKey {
 		k.Context, k.Parallel = c.Context, c.Parallel
 		k.SplitMode, k.TensorSplit = c.SplitMode, normList(c.TensorSplit)
 		k.KVCacheType, k.Embedding = c.KVCacheType, c.Embedding
+		var lora []string
+		for _, a := range c.Adapters {
+			if !strings.Contains(a.Path, ",") { // llama-server splits --lora on commas
+				lora = append(lora, a.Path)
+			}
+		}
+		k.LoRA = strings.Join(lora, ",")
 	}
 	if f == FlavourCPU {
 		k.GPULayers, k.Devices, k.SplitMode, k.TensorSplit = 0, "", "", ""
@@ -172,6 +182,10 @@ func (k instanceKey) args(port int, alias string) ([]string, error) {
 		}
 		if k.MMProj != "" {
 			a = append(a, "--mmproj", k.MMProj)
+		}
+		if k.LoRA != "" {
+			// Loaded at scale 0: a request applies its node's adapter by its "lora" field.
+			a = append(a, "--lora", k.LoRA, "--lora-init-without-apply")
 		}
 		if !slices.Contains(extra, "--cache-ram") && !slices.Contains(extra, "-cram") {
 			// Sized from the host rather than left at upstream's 8 GiB; off for embeddings,

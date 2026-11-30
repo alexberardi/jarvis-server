@@ -362,6 +362,9 @@ type LabelConfig struct {
 	// model's catalog flag, never for remote).
 	FoldMode           string `json:"fold_system_messages"`
 	FoldSystemMessages bool   `json:"fold_system_messages_effective"`
+	// Adapters are the nodes' LoRA adapters trained on this model's file (SettingsSource.Adapters):
+	// a llama-server engine loads them all, applied per request by node (tuned-models §5 B.6).
+	Adapters []Adapter `json:"adapters,omitempty"`
 
 	RemoteURL    string `json:"remote_url"`
 	RemoteModel  string `json:"remote_model"`
@@ -399,6 +402,8 @@ type ModelInfo struct {
 	// ChatTemplate and FoldSystemMessages come from the model's catalog entry (ID12).
 	ChatTemplate       string
 	FoldSystemMessages bool
+	// SHA256 is the model file's digest ("" when unknown): node adapters are bound to it.
+	SHA256 string
 }
 
 // ErrModelNotFound is returned by a ModelLookup for an unknown or not-ready id.
@@ -426,6 +431,15 @@ type SettingsSource struct {
 	Models   ModelLookup
 	// Platform is the host's, for picking a model directory's engine; zero = Host().
 	Platform Platform
+	// Adapters lists the node adapters trained on the model file with this sha256, ordered by
+	// node; nil = none.
+	Adapters func(ctx context.Context, baseSHA256 string) []Adapter
+}
+
+// Adapter is one node's LoRA adapter (a GGUF LoRA file) for the model it was trained on.
+type Adapter struct {
+	NodeID string `json:"node_id"`
+	Path   string `json:"path"`
 }
 
 // ErrUnknownLabel is returned for a label that isn't in LabelDefs.
@@ -609,6 +623,11 @@ func (s SettingsSource) resolveModels(ctx context.Context, d LabelDef, c *LabelC
 		if !py {
 			// A Python engine reads the template from the model directory.
 			c.ChatTemplate = info.ChatTemplate
+			if s.Adapters != nil && info.SHA256 != "" {
+				// An adapter trained on another file is never loaded: it would apply its
+				// deltas to weights it wasn't trained on (TM6).
+				c.Adapters = s.Adapters(ctx, info.SHA256)
+			}
 		}
 		if autoFold {
 			c.FoldSystemMessages = info.FoldSystemMessages
