@@ -168,25 +168,26 @@ reference. The pod ran about 25 minutes (about $0.25). Evidence is in
 
 | | 9B | 12B |
 |---|---|---|
-| Output with the adapter on, matching the merged build | 11/12 (the other differs only in wording) | 6/12 |
+| Output with the adapter on, matching the merged build (GPU vs CPU, see below) | 11/12 (the other differs only in wording) | 6/12 |
 | Stock run vs stock rerun (noise) | 12/12 | 10/12 |
 | VRAM, two adapters loaded | +168 MB (5,901 → 6,069) | +252 MB (8,437 → 8,689) |
-| Generation, adapter on vs off | 68 vs 84 tok/s (−20%) | 46 vs 58 tok/s (−21%) |
-| Prompt reading, adapter on vs off | 2,650 vs 3,580 tok/s (−26%) | 1,680 vs 2,300 tok/s (−27%) |
+| Generation, adapter on vs off (rough) | 68 vs 84 tok/s (−20%) | 46 vs 58 tok/s (−21%) |
+| Prompt reading, adapter on vs off (rough) | 2,650 vs 3,580 tok/s (−26%) | 1,680 vs 2,300 tok/s (−27%) |
 | Adapter switch on one slot (full reprocess) | ~2.5 s for ~5.5k tokens | ~3.5–5 s for ~4.6–7k tokens |
 | Same adapter again, cached | ~0.5–0.9 s | ~0.6–1.2 s |
 | One slot per adapter (`id_slot`) | repeats reuse their cache (4 new tokens) | repeats reuse their cache (1 new token) |
 
 - **The mechanism works on all four bases.** On the 9B, the adapter at runtime behaves like the
   merged build.
-- **On the 12B it is not the same as the merged build.** It matched only half the time. Some of
-  that is the 12B's own GPU noise (2 of 12 stock reruns differed), and most of the rest is
-  wording. But one prompt changed behavior: "set a timer for seven o'clock" stayed a `reminder`
-  as in stock, while the merged build chose `set_timer`. The 12B adapter was trained at a low
-  learning rate (5e-5), so its changes are small next to Q4 rounding of the base, and adding them
-  to the quantized base doesn't reproduce merging before quantizing. **So a job must benchmark the
+- **On the 12B, adapter vs merged build is unresolved.** They matched on 6 of 12 prompts, but the
+  comparison is confounded: the adapter ran on the pod's GPU and the merged build on the dev box's
+  CPU, and the 12B's own GPU reruns already differed on 2 of 12. Most differences are wording; one
+  changed behavior ("set a timer for seven o'clock": `reminder` with the adapter, as in stock;
+  `set_timer` merged). The cause is not established. A same-GPU comparison (merged and adapter on
+  one card, several runs) would settle it; until then the rule stands that **a job benchmarks the
   adapter exactly as it will run (stock GGUF plus a per-request LoRA), never a merged build** (§5
   B.4 already does).
-- **Per-request adapters cost about 20% of generation speed and 26% of prompt speed** on these
-  GPUs, on top of any cache loss from switching. That is a reason to keep the published builds (A)
-  merged, and to show the slowdown on the job's result page next to the scores (TM7).
+- **Speed figures are rough.** They come from one run of 12 prompts with differing output lengths
+  and no warm-up control, so the 20–27% slowdown is an indication, not a measurement. In seconds it
+  is about +0.2 s per call on the 9B and +0.3 s on the 12B for a typical voice turn. The job's
+  result page shows the slowdown it measured itself, next to the scores (TM7).
