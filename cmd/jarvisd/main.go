@@ -206,6 +206,8 @@ func modules(env config.Env) []module.Module {
 	// A local engine that (re)starts gets cc's recent prompt warm-ups again (decision
 	// 2026-10-20-prompt-diet), after the llm module loaded it with a one-token call.
 	llm.OnEngineReady = cc.EngineReady
+	llm.NodeAdapters = cc.NodeAdapters
+	cc.AdaptersChanged = llm.AdaptersChanged
 	cc.STT = sttm
 	cc.TTS = ccmod.TTSFrom(ttsm)
 	cc.Notify = notif

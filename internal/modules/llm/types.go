@@ -57,6 +57,8 @@ type Endpoint struct {
 	Timeout time.Duration
 	// Fallback is a remote stt label's fallback setting (off, cpu: Module.ResolveCPU).
 	Fallback string
+	// AdapterNodes is the node of each LoRA adapter the engine loaded, by adapter id.
+	AdapterNodes []string
 }
 
 // Endpoint dialects (engine.APIOpenAI, engine.APIAnthropic).
@@ -262,6 +264,8 @@ type ChatRequest struct {
 	// Priority is "live" (default) or "background": a background call waits for live calls on
 	// its engine (autonomy PLAN §0.1).
 	Priority string `json:"priority,omitempty"`
+	// NodeID applies that node's adapter, when the engine has one (in-process callers only).
+	NodeID string `json:"-"`
 }
 
 // Usage is token usage.

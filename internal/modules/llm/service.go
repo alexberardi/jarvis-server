@@ -551,6 +551,7 @@ func (s *Service) payload(ctx context.Context, ep Endpoint, label string, req *C
 		}
 	}
 	p.applyThinking(s.budget(ctx, label, req), ep)
+	p.applyLoRA(ep, req.NodeID)
 	if rf := req.ResponseFormat; rf != nil && rf.Type == ResponseSchema && ep.Grammar && len(rf.JSONSchema) > 0 {
 		p.ResponseFormat = rf
 	}
@@ -731,6 +732,7 @@ func (s *Service) retryJSON(ctx context.Context, ep Endpoint, label string, req 
 	p := &chatPayload{Model: ep.Model, Messages: retry, Temperature: &rt,
 		MaxTokens: &mt, TopP: req.TopP, Seed: req.Seed}
 	p.applyThinking(s.budget(ctx, label, req), ep)
+	p.applyLoRA(ep, req.NodeID)
 	s.log.Warn("llm: JSON invalid, retrying once", "label", label)
 	c, err := s.complete(ctx, ep, p)
 	if err != nil {

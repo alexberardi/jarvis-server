@@ -32,6 +32,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/alexberardi/jarvis-server/internal/modules/llm/engine"
 	"github.com/alexberardi/jarvis-server/internal/modules/llm/models"
 	"github.com/alexberardi/jarvis-server/internal/platform/authn"
 	pconfig "github.com/alexberardi/jarvis-server/internal/platform/config"
@@ -88,6 +89,9 @@ type Module struct {
 	// OnEngineReady, if set, runs after a local engine became healthy and was warmed, with the
 	// labels it serves (command-center re-warms its prompts there).
 	OnEngineReady func(labels []string)
+	// NodeAdapters, if set, lists the node LoRA adapters trained on the model file with this
+	// sha256 (cc's cc_node_adapters); call AdaptersChanged after changing them.
+	NodeAdapters func(ctx context.Context, baseSHA256 string) []engine.Adapter
 	// SpeechFallback, if set, reports a remote speech label's fallback ("stt", "tts": its counts,
 	// last path and remote error) for the labels API.
 	SpeechFallback func(label string) (fallback.Status, bool)

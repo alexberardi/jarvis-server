@@ -75,6 +75,9 @@ type Endpoint struct {
 	// Grammar: the engine holds an answer to a JSON schema as it writes it (a local
 	// llama-server's response_format json_schema).
 	Grammar bool `json:"-"`
+	// AdapterNodes is the node of each LoRA adapter the engine loaded, by adapter id ("" for
+	// one no node of this label's config owns); a request names its node's (§5 B.6).
+	AdapterNodes []string `json:"adapter_nodes,omitempty"`
 }
 
 // ErrNotConfigured is returned for a label with no model (or engine=off): 01 §3.9 "not
@@ -586,6 +589,19 @@ func (r *Resolver) fill(ep Endpoint, c LabelConfig, inst *instance) Endpoint {
 	ep.FoldSystemMessages = c.FoldSystemMessages
 	ep.ContextLength, ep.Parallel = inst.key.Context, inst.key.Parallel
 	ep.Vision = inst.key.MMProj != "" || inst.key.Vision
+	if inst.key.LoRA != "" {
+		// By the running instance's files: an engine kept through a GPU problem may hold
+		// another set than c's.
+		for _, p := range strings.Split(inst.key.LoRA, ",") {
+			node := ""
+			for _, a := range c.Adapters {
+				if a.Path == p {
+					node = a.NodeID
+				}
+			}
+			ep.AdapterNodes = append(ep.AdapterNodes, node)
+		}
+	}
 	ep.Grammar = c.Kind == KindLlama
 	if e, ok := c.Kind.Python(); ok {
 		ep.Model = e.RequestModel
