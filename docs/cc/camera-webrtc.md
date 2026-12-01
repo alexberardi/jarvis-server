@@ -145,6 +145,14 @@ Order follows D8: prove the server in a browser first, then the Nest, then the a
 | W9 | **Mobile player** (D1, D9): `react-native-webrtc` + its Expo config plugin; `CameraViewScreen` on WebRTC with automatic HLS fallback; hold-to-talk with mic permission | mobile | Plays the sandbox camera on the harness Android emulator and the iOS simulator; falls back to HLS when WebRTC can't connect | jest/tsc; `scripts/mobile-shot`; by hand on device | **yes** (`app.json`/plugins; ships to testers) |
 | W10 | **Hardware:** the Reolink through W1–W7 when it's installed (with camera-link task 9) | — | Live view, door audio, talk-back on the real doorbell | by hand | — |
 
+W8 as built (2026-12-01): household keys `cameras.turn_url` (turn:/turns:), `cameras.turn_username`
+and `cameras.turn_credential` (secret, write-only) in the household settings allowlist; a household
+admin sets them through the household settings API, the superuser through Settings → cameras. jarvisd's
+peer gathers a relayed candidate (tested against a pion TURN on loopback), which is enough for a phone
+away from home to connect, as the phone reaches the relay and jarvisd grants it permission. The
+same server goes to clients in RFC 9725 `Link` headers for later use (ICE restarts). The web
+Household page has no TURN card yet; it comes with W9's mobile setting screen.
+
 Order: W1 → W2 → W3 (server proven in a browser) → W4 → W5 (the Nest) → W6 → W7 → W8 → W9.
 W4 can start beside W1. After W3, the browser shows `camerasim`; after W5, the user's Nest.
 

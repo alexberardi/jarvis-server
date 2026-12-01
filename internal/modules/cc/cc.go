@@ -61,7 +61,7 @@ func Definitions() []settings.Definition {
 		voiceDefinitions(prompts.DefaultPersona), followUpGateDefinitions(), packageDefinitions(), smartHomeDefinitions(),
 		memoryDefinitions(), signalDefinitions(), phone.Definitions(), errands.Definitions(), slotDefinitions(),
 		householdSettingDefinitions(), compactionDefinitions(), watchDefinitions(),
-		recordingDefinitions(), computerDefinitions())))
+		recordingDefinitions(), computerDefinitions(), cameraTurnDefinitions())))
 }
 
 func nodeDefinitions() []settings.Definition {
