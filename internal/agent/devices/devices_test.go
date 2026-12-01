@@ -234,3 +234,25 @@ func TestAuthReadyStoresTheCredentials(t *testing.T) {
 		t.Fatalf("calls = %v", api.calls)
 	}
 }
+
+// camera-stream: the request goes to the sidecar as the camera's details (extension included
+// when jarvisd extends); the answer or the error is posted to the camera-stream sink.
+func TestCameraStreamPostsTheFamilysStream(t *testing.T) {
+	res := map[string]any{"stream": map[string]any{"url": "rtsps://x", "expires_at": nil, "extension": map[string]any{}}}
+	fam := &fakeFamilies{results: map[string]map[string]any{"device_live_stream": res}}
+	api := &fakeAPI{}
+	n := newNode(fam)
+	n.Handle(context.Background(), api, TopicCameraStream, []byte(`{"request_id":"r1","entity_id":"camera.door","protocol":"nest","cloud_id":"c1","extension":{"token":"e"}}`))
+	det, _ := fam.params["device_live_stream"]["details"].(map[string]any)
+	if det["cloud_id"] != "c1" || det["extension"].(map[string]any)["token"] != "e" {
+		t.Fatalf("details = %v", fam.params)
+	}
+	if got := api.posted("/api/v0/camera-stream-results/r1"); !reflect.DeepEqual(got, res) {
+		t.Fatalf("posted %v", got)
+	}
+	fam.err = errors.New("sidecar down")
+	n.Handle(context.Background(), api, TopicCameraStream, []byte(`{"request_id":"r2","entity_id":"camera.door"}`))
+	if got := api.posted("/api/v0/camera-stream-results/r2"); !reflect.DeepEqual(got, map[string]any{"error": "sidecar down"}) {
+		t.Fatalf("error posted %v", got)
+	}
+}
