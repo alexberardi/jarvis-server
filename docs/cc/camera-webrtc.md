@@ -1,7 +1,7 @@
 # Spec: camera WebRTC (live view, talk-back, WebRTC-only cameras)
 
 Module of [porch-map.md](porch-map.md), extending [camera-link.md](camera-link.md). Status:
-**spec complete, awaiting the user's approval** (D1–D9, 2026-11-30). Next: the build plan.
+**spec approved by the user 2026-11-30** (D1–D9). Build plan below: awaiting review.
 
 ## Objective
 
@@ -127,3 +127,31 @@ app mic ─► jarvisd ─► camera speaker (RTSP backchannel G.711 / provider 
 - ~~Q7 — Admin web~~ → D8. Was: live view there too, and when.
 - ~~Q8 — HLS fallback~~ → D9. Was: when the app uses it (old app versions, WebRTC failure), and whether it
   stays for street-speed clips.
+
+## Build plan (draft for review)
+
+Order follows D8: prove the server in a browser first, then the Nest, then the app.
+
+| # | Task | Repo | Acceptance | Verify | Review hold |
+| --- | --- | --- | --- | --- | --- |
+| W1 | **Hub:** one camera session fans out to every consumer. `camera.Live` becomes a source feeding subscribers (the HLS muxer, WebRTC peers). Adds `pion/webrtc` (pure Go) | server | One RTSP session serves HLS and N WebRTC peers; the last one leaving closes the camera | unit tests with `cameratest` | no |
+| W2 | **WHEP routes** (D2): `POST …/cameras/{id}/webrtc` (offer → answer, `Location`), `DELETE …/webrtc/{session}`; non-trickle ICE; household access; idle sessions end | server | A pion test client gets video from `cameratest` through the real routes; other households 403, no token 401 | handler tests; tier tests | **yes** (new routes) |
+| W3 | **Browser player** (D8): a camera page in the web app with live view and hold-to-talk (talk wired in W6) | server (web) | Plays `tools/camerasim` in headless Chrome | `scripts/e2e web` (fake media), screenshots, design audit, `e2e/coverage.json` | no (uses W2's routes) |
+| W4 | **SDK offer/answer hook:** `get_webrtc_stream(device, offer_sdp)` → `WebRtcStream(answer_sdp, expires_at, extension)` and `extend_webrtc_stream`; 0.21.0 | SDK | Hooks optional, typed, documented | pytest | no |
+| W5 | **Nest in:** the Nest package implements W4 (`GenerateWebRtcStream` / `ExtendWebRtcStream`); jarvisd builds a client offer to Google's rules (D7: audio recvonly Opus, video H264, data channel, in that order; answer used within 30 s) and feeds the hub; the agent passes `offer_sdp` on `camera-stream`; SDK pin moves to 0.21.0 | package, server | The user's Nest doorbell plays in the browser player with sound, extended past 5 minutes | package tests (fake SDM), jarvisd tests (a fake WebRTC provider), **devbox with the real Nest** | no |
+| W6 | **Talk-back** (D4, D5, D7): the peer's PCMU track → the camera speaker over the ONVIF RTSP backchannel (gortsplib); a `speaker` capability gates the talk button; door audio ducked while talking; a take-over hook for the door screener (D25) | server (+web) | Audio sent from the browser arrives at `camerasim`'s backchannel; no talk button on the Nest | unit + e2e web | no |
+| W7 | **AAC decode** (D6): tphakala/go-aac → PCM → PCMU to peers (and 16 kHz PCM for camera-link task 5) | server | `cameratest` AAC audio reaches a WebRTC peer as PCMU | unit; decode a recorded Reolink sample when available | no (dependency named in D6) |
+| W8 | **TURN setting** (D3): household admin setting (URL, username, credential as a secret); ICE servers for pion and in WHEP `Link` headers for clients | server (+web) | With a test coturn/pion TURN, a peer connects via relay; unset = LAN only | unit + a local TURN in tests | **yes** (settings tier + secret handling) |
+| W9 | **Mobile player** (D1, D9): `react-native-webrtc` + its Expo config plugin; `CameraViewScreen` on WebRTC with automatic HLS fallback; hold-to-talk with mic permission | mobile | Plays the sandbox camera on the harness Android emulator and the iOS simulator; falls back to HLS when WebRTC can't connect | jest/tsc; `scripts/mobile-shot`; by hand on device | **yes** (`app.json`/plugins; ships to testers) |
+| W10 | **Hardware:** the Reolink through W1–W7 when it's installed (with camera-link task 9) | — | Live view, door audio, talk-back on the real doorbell | by hand | — |
+
+Order: W1 → W2 → W3 (server proven in a browser) → W4 → W5 (the Nest) → W6 → W7 → W8 → W9.
+W4 can start beside W1. After W3, the browser shows `camerasim`; after W5, the user's Nest.
+
+**Risks**
+- `pion/webrtc` is a large dependency (pure Go, widely used); it adds to jarvisd's binary.
+- Nest SDP rules are strict and only documented loosely; W5's devbox run is the real check.
+- The Nest's Opus audio can't go into MPEG-TS HLS: the HLS fallback (D9) for a Nest is video-only
+  unless HLS moves to fMP4 (Opus in fMP4 isn't playable everywhere).
+- go-aac is young; W7 checks it on real Reolink audio before the door screener relies on it.
+- `react-native-webrtc` and Expo SDK upgrades must move together (W9 onward).
