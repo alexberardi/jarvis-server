@@ -434,7 +434,7 @@ func (m *Module) cleanupSmartHome(ctx context.Context, now time.Time) error {
 	return nil
 }
 
-// --- cameras (D29: deferred) ---
+// --- cameras (list; streaming is camera_live.go) ---
 
 func (m *Module) handleListCameras(w http.ResponseWriter, r *http.Request, a provAuth) {
 	ctx := r.Context()
@@ -452,43 +452,8 @@ func (m *Module) handleListCameras(w http.ResponseWriter, r *http.Request, a pro
 	for _, d := range devs {
 		out = append(out, map[string]any{
 			"device_id": d.id, "entity_id": d.entityID, "name": d.name, "protocol": nullable(d.protocol),
-			"cloud_id": nullable(d.cloudID), "room_name": nullable(d.roomName), "is_streaming": false,
+			"cloud_id": nullable(d.cloudID), "room_name": nullable(d.roomName), "is_streaming": m.cams.streaming(d.id),
 		})
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
-}
-
-// errCamerasDeferred is the "not available" answer for every streaming route (D29).
-const errCamerasDeferred = "Camera streaming is not available in this version"
-
-func (m *Module) handleStartCameraStream(w http.ResponseWriter, r *http.Request, a provAuth) {
-	ctx := r.Context()
-	hh := r.PathValue("household_id")
-	if err := m.householdAccess(ctx, a, hh); err != nil {
-		m.writeErr(w, err)
-		return
-	}
-	var n int
-	if err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM cc_devices WHERE id = ? AND household_id = ? AND domain = 'camera'`,
-		r.PathValue("device_id"), hh).Scan(&n); err != nil {
-		m.internalError(w, err)
-		return
-	}
-	if n == 0 {
-		detail(w, http.StatusNotFound, "Camera not found")
-		return
-	}
-	detail(w, http.StatusNotImplemented, errCamerasDeferred)
-}
-
-func (m *Module) handleStopCameraStream(w http.ResponseWriter, r *http.Request, a provAuth) {
-	if err := m.householdAccess(r.Context(), a, r.PathValue("household_id")); err != nil {
-		m.writeErr(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"status": "not_streaming"})
-}
-
-func (m *Module) handleCameraProxy(w http.ResponseWriter, _ *http.Request, _ provAuth) {
-	detail(w, http.StatusNotFound, "Stream not found")
 }

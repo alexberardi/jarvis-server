@@ -1,0 +1,248 @@
+// Package camera connects jarvisd to a household's cameras (docs/cc/camera-link.md). Nothing here
+// runs until someone asks for it: a Live exists only while a member is watching.
+package camera
+
+import (
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"path"
+	"sync"
+	"time"
+
+	"github.com/bluenviron/gohlslib/v2"
+	"github.com/bluenviron/gohlslib/v2/pkg/codecs"
+	"github.com/bluenviron/gortsplib/v5"
+	"github.com/bluenviron/gortsplib/v5/pkg/base"
+	"github.com/bluenviron/gortsplib/v5/pkg/format"
+	"github.com/bluenviron/gortsplib/v5/pkg/format/rtph264"
+	"github.com/pion/rtp"
+)
+
+// PlaylistName is the playlist the mobile app asks for (jarvis-node-mobile cameraApi.ts);
+// it is served as the muxer's own index.m3u8.
+const PlaylistName = "stream.m3u8"
+
+// Live is one camera's RTSP stream repackaged as HLS (MPEG-TS segments, no transcoding) for as
+// long as someone is watching. H.264 video is required; AAC audio is passed through when the
+// camera sends it.
+type Live struct {
+	client *gortsplib.Client
+	mux    *gohlslib.Muxer
+
+	mu         sync.Mutex
+	idle       *time.Timer
+	touchAfter time.Duration
+	closed     bool
+	onEnd      func()
+}
+
+// StartLive connects to rtspURL and starts muxing. idleAfter closes the stream when no HLS
+// request has arrived for that long (the app was killed without stopping it); onEnd runs once
+// when the stream ends for any reason.
+func StartLive(rtspURL string, idleAfter time.Duration, log *slog.Logger, onEnd func()) (*Live, error) {
+	u, err := base.ParseURL(rtspURL)
+	if err != nil {
+		return nil, fmt.Errorf("camera: bad stream URL: %w", err)
+	}
+	c := &gortsplib.Client{Scheme: u.Scheme, Host: u.Host}
+	if err := c.Start(); err != nil {
+		return nil, fmt.Errorf("camera: connect: %w", err)
+	}
+	l := &Live{client: c, onEnd: onEnd, touchAfter: idleAfter}
+	if err := l.setup(u, log); err != nil {
+		c.Close()
+		if l.mux != nil {
+			l.mux.Close()
+		}
+		return nil, err
+	}
+	l.mu.Lock()
+	l.idle = time.AfterFunc(idleAfter, l.Close)
+	l.mu.Unlock()
+	go func() {
+		err := c.Wait() // returns when the camera drops us or Close is called
+		if err != nil && !l.isClosed() {
+			log.Info("camera: stream ended", "err", err)
+		}
+		l.Close()
+	}()
+	return l, nil
+}
+
+func (l *Live) setup(u *base.URL, log *slog.Logger) error {
+	desc, _, err := l.client.Describe(u)
+	if err != nil {
+		return fmt.Errorf("camera: describe: %w", err)
+	}
+	var h264 *format.H264
+	videoMedia := desc.FindFormat(&h264)
+	if videoMedia == nil {
+		return errors.New("camera: the stream has no H.264 video (H.265 main streams: use the sub-stream)")
+	}
+	videoTrack := &gohlslib.Track{Codec: &codecs.H264{SPS: h264.SPS, PPS: h264.PPS}, ClockRate: h264.ClockRate()}
+	tracks := []*gohlslib.Track{videoTrack}
+
+	var aac *format.MPEG4Audio
+	audioMedia := desc.FindFormat(&aac)
+	var audioTrack *gohlslib.Track
+	if audioMedia != nil && aac.Config != nil {
+		audioTrack = &gohlslib.Track{Codec: &codecs.MPEG4Audio{Config: *aac.Config}, ClockRate: aac.ClockRate()}
+		tracks = append(tracks, audioTrack)
+	}
+
+	l.mux = &gohlslib.Muxer{Variant: gohlslib.MuxerVariantMPEGTS, Tracks: tracks, SegmentMinDuration: time.Second}
+	if err := l.mux.Start(); err != nil {
+		return fmt.Errorf("camera: hls: %w", err)
+	}
+
+	medias := desc.Medias[:0:0]
+	medias = append(medias, videoMedia)
+	if audioTrack != nil {
+		medias = append(medias, audioMedia)
+	}
+	for _, m := range medias {
+		if _, err := l.client.Setup(desc.BaseURL, m, 0, 0); err != nil {
+			return fmt.Errorf("camera: setup: %w", err)
+		}
+	}
+
+	videoDec, err := h264.CreateDecoder()
+	if err != nil {
+		return err
+	}
+	params := paramSets{sps: h264.SPS, pps: h264.PPS}
+	l.client.OnPacketRTP(videoMedia, h264, func(pkt *rtp.Packet) {
+		pts, ok := l.client.PacketPTS(videoMedia, pkt)
+		if !ok {
+			return
+		}
+		au, err := videoDec.Decode(pkt)
+		if err != nil {
+			if !errors.Is(err, rtph264.ErrNonStartingPacketAndNoPrevious) && !errors.Is(err, rtph264.ErrMorePacketsNeeded) {
+				log.Debug("camera: h264", "err", err)
+			}
+			return
+		}
+		au = params.withParams(au)
+		ntp, ok := l.client.PacketNTP(videoMedia, pkt)
+		if !ok {
+			ntp = time.Now()
+		}
+		if err := l.mux.WriteH264(videoTrack, ntp, pts, au); err != nil {
+			log.Debug("camera: mux h264", "err", err)
+		}
+	})
+	if audioTrack != nil {
+		audioDec, err := aac.CreateDecoder()
+		if err != nil {
+			return err
+		}
+		l.client.OnPacketRTP(audioMedia, aac, func(pkt *rtp.Packet) {
+			pts, ok := l.client.PacketPTS(audioMedia, pkt)
+			if !ok {
+				return
+			}
+			aus, err := audioDec.Decode(pkt)
+			if err != nil {
+				return
+			}
+			ntp, ok := l.client.PacketNTP(audioMedia, pkt)
+			if !ok {
+				ntp = time.Now()
+			}
+			if err := l.mux.WriteMPEG4Audio(audioTrack, ntp, pts, aus); err != nil {
+				log.Debug("camera: mux aac", "err", err)
+			}
+		})
+	}
+	if _, err := l.client.Play(nil); err != nil {
+		return fmt.Errorf("camera: play: %w", err)
+	}
+	return nil
+}
+
+// Handle serves the playlist and segments; file is the last path element of the request.
+// Every request keeps the stream alive.
+func (l *Live) Handle(w http.ResponseWriter, r *http.Request, file string) {
+	l.mu.Lock()
+	if l.closed {
+		l.mu.Unlock()
+		http.NotFound(w, r)
+		return
+	}
+	l.idle.Reset(l.touchAfter)
+	l.mu.Unlock()
+	if file == PlaylistName {
+		file = "index.m3u8"
+	}
+	r2 := r.Clone(r.Context())
+	r2.URL.Path = "/" + path.Base(file)
+	l.mux.Handle(w, r2)
+}
+
+// Close stops the stream. Safe to call more than once and from any goroutine.
+func (l *Live) Close() {
+	l.mu.Lock()
+	if l.closed {
+		l.mu.Unlock()
+		return
+	}
+	l.closed = true
+	if l.idle != nil {
+		l.idle.Stop()
+	}
+	l.mu.Unlock()
+	l.client.Close()
+	l.mux.Close()
+	if l.onEnd != nil {
+		l.onEnd()
+	}
+}
+
+func (l *Live) isClosed() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.closed
+}
+
+// paramSets keeps the latest H.264 SPS/PPS: from the SDP at first, then from the stream.
+// Cameras that only announce them in the SDP (ffmpeg, some IP cameras) send keyframes without
+// them, and the HLS muxer cannot start a segment without them.
+type paramSets struct{ sps, pps []byte }
+
+const (
+	nalIDR = 5
+	nalSPS = 7
+	nalPPS = 8
+)
+
+// withParams records in-band SPS/PPS and puts the known ones in front of a keyframe that lacks them.
+func (p *paramSets) withParams(au [][]byte) [][]byte {
+	idr, hasSPS, hasPPS := false, false, false
+	for _, nalu := range au {
+		if len(nalu) == 0 {
+			continue
+		}
+		switch nalu[0] & 0x1f {
+		case nalIDR:
+			idr = true
+		case nalSPS:
+			hasSPS, p.sps = true, nalu
+		case nalPPS:
+			hasPPS, p.pps = true, nalu
+		}
+	}
+	if !idr || (hasSPS && hasPPS) || p.sps == nil || p.pps == nil {
+		return au
+	}
+	out := make([][]byte, 0, len(au)+2)
+	if !hasSPS {
+		out = append(out, p.sps)
+	}
+	if !hasPPS {
+		out = append(out, p.pps)
+	}
+	return append(out, au...)
+}
