@@ -158,7 +158,7 @@ These are worth fixing upstream regardless of Go:
 - Follow-up STT sends no `conversation_id`.
 - Button MQTT publishes are denied by the ACL.
 - `bluetooth-release` and `bluetooth-auto-connect` are documented as dead but are published.
-- `camera-credentials` has no route.
+- `camera-credentials` has no route. Its replacement is the `camera-stream` topic (`internal/agent/devices`), which calls the family's `get_live_stream` / `extend_live_stream` (SDK 0.20.0) and posts to `/camera-stream-results/{rid}` (docs/cc/camera-link.md task 10).
 - `N:core/echo_cancel.py:22-24` claims capture goes through Pulse; it goes through dsnoop (so
   N:'s echo cancel never engages on a Pi; the Go node's 17b gives Pulse a source on the same
   dsnoop instead, §3.16).

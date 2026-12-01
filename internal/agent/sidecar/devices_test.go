@@ -3,6 +3,7 @@ package sidecar
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -343,5 +344,39 @@ func TestSidecarListsEachPackagesSecretKeys(t *testing.T) {
 	}
 	if got := keys["lights"]; !slices.Contains(got, SecretKey{Key: "CLOUDY_TOKEN", Scope: "integration"}) {
 		t.Fatalf("keys = %+v", keys)
+	}
+}
+
+// device_live_stream asks the camera's family for a stream, or to extend one; failures come
+// back without the family's exception text (it may carry a URL).
+func TestSidecarLiveStream(t *testing.T) {
+	sc, _ := startLights(t)
+	call := func(details map[string]any) map[string]any {
+		t.Helper()
+		res, err := sc.DeviceCall("device_live_stream", map[string]any{"details": details})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	res := call(map[string]any{"entity_id": "camera.porch", "protocol": "fakelight", "cloud_id": "c1", "domain": "camera"})
+	s, _ := res["stream"].(map[string]any)
+	if s["url"] != "rtsp://cam.local/c1?token=t1" || s["expires_at"] != nil || s["extension"].(map[string]any)["token"] != "e1" {
+		t.Fatalf("stream = %v", res)
+	}
+	res = call(map[string]any{"entity_id": "camera.porch", "protocol": "fakelight", "cloud_id": "c1",
+		"extension": map[string]any{"token": "e1", "url": "rtsp://cam.local/c1?token=t1"}})
+	s, _ = res["stream"].(map[string]any)
+	if s["url"] != "rtsp://cam.local/c1?token=t1" || s["expires_at"] != "2026-12-01T12:00:00+00:00" || s["extension"].(map[string]any)["token"] != "e2" {
+		t.Fatalf("extended = %v", res)
+	}
+	if res := call(map[string]any{"entity_id": "camera.other", "protocol": "fakelight"}); res["stream"] != nil || res["error"] != nil {
+		t.Fatalf("no stream = %v", res)
+	}
+	if res := call(map[string]any{"entity_id": "camera.broken", "protocol": "fakelight"}); res["error"] != "get_live_stream failed" {
+		t.Fatalf("failure = %v", res)
+	}
+	if res := call(map[string]any{"entity_id": "camera.x", "protocol": "nope"}); !strings.Contains(fmt.Sprint(res["error"]), "no device family") {
+		t.Fatalf("unknown family = %v", res)
 	}
 }

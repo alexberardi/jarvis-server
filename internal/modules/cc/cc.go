@@ -411,7 +411,7 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	// Then each click's keyframe and its crop (recording_keyframes.go).
 	mux.HandleFunc("PUT "+v0+"/computer/recordings/{id}/keyframes/{seq}", m.node(m.handlePutKeyframe(false)))
 	mux.HandleFunc("PUT "+v0+"/computer/recordings/{id}/keyframes/{seq}/crop", m.node(m.handlePutKeyframe(true)))
-	for _, p := range []string{"/device-control-results/", "/device-state-results/", "/mobile/node-tool-reports/"} {
+	for _, p := range []string{"/device-control-results/", "/device-state-results/", "/mobile/node-tool-reports/", "/camera-stream-results/"} {
 		mux.HandleFunc("POST "+v0+p+"{request_id}", m.node(m.handleResult))
 	}
 	mux.HandleFunc("POST "+v0+"/mobile/voice-profile-results/{request_id}", m.node(m.handleVoiceProfileResult))

@@ -28,7 +28,7 @@ func TestWireDevicesSubscribesAndReports(t *testing.T) {
 	}
 	sort.Strings(topics)
 	sort.Strings(verbs)
-	if !slices.Equal(topics, []string{"device-list", "device-scan", "device-state", "k2/provision"}) {
+	if !slices.Equal(topics, []string{"camera-stream", "device-list", "device-scan", "device-state", "k2/provision"}) {
 		t.Fatalf("topics %v", topics)
 	}
 	if !slices.Equal(verbs, []string{"device_removed", "enroll_voice", "invalidate_device_cache"}) {
