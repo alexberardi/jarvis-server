@@ -50,6 +50,22 @@ type camLives struct {
 	byName   map[string]*liveEntry
 	byDevice map[string]string
 	peers    map[string]*peerEntry // WebRTC sessions, by WHEP session id
+	webrtc   map[string]bool       // devices found to stream only over WebRTC
+}
+
+func (c *camLives) isWebRTCOnly(dev string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.webrtc[dev]
+}
+
+func (c *camLives) markWebRTCOnly(dev string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.webrtc == nil {
+		c.webrtc = map[string]bool{}
+	}
+	c.webrtc[dev] = true
 }
 
 // peerEntry is one WHEP session: whose it is and the peer.
@@ -92,12 +108,20 @@ var (
 
 // liveSource is where a stream comes from: its URL and, for a package camera, how to keep it.
 type liveSource struct {
-	url       string
+	url       string // RTSP; empty for a WebRTC-only camera
+	webrtc    bool   // the camera streams only over WebRTC (camera-webrtc W5): jarvisd offers, the node answers
 	expires   time.Time
 	extension map[string]any
 	node      string
 	dev       *deviceRow
 }
+
+// errNoCameraStream is a WebRTC-only camera whose family returned no answer; errCameraNodeTimeout,
+// a node that didn't answer the offer in time.
+var (
+	errNoCameraStream    = errors.New("no stream")
+	errCameraNodeTimeout = errors.New(errNodeTimeout)
+)
 
 func (m *Module) handleStartCameraStream(w http.ResponseWriter, r *http.Request, a provAuth) {
 	if name, ok := m.openLive(w, r, a); ok {
@@ -150,9 +174,37 @@ func (m *Module) openLive(w http.ResponseWriter, r *http.Request, a provAuth) (s
 
 	name := randomStreamName()
 	e := &liveEntry{household: hh, device: dev}
-	live, err := camera.StartLive(src.url, liveIdle, m.deps.Log, func() { e.end(); c.remove(name) })
+	onEnd := func() { e.end(); c.remove(name) }
+	var live *camera.Live
+	if src.webrtc {
+		live, err = camera.StartLiveWebRTC(func(offer string) (string, error) {
+			res, ok := m.askCameraStream(r.Context(), src.node, src.dev, map[string]any{"offer_sdp": offer})
+			if !ok {
+				return "", errCameraNodeTimeout
+			}
+			if e, _ := res["error"].(string); e != "" {
+				return "", errors.New(e)
+			}
+			answer, next := parseWebRTCStream(res)
+			if answer == "" {
+				return "", errNoCameraStream
+			}
+			src.expires, src.extension = next.expires, next.extension
+			return answer, nil
+		}, liveIdle, m.deps.Log, onEnd)
+		if errors.Is(err, errNoCameraStream) {
+			detail(w, http.StatusNotImplemented, "This camera has no local stream")
+			return "", false
+		}
+		if errors.Is(err, errCameraNodeTimeout) {
+			detail(w, http.StatusGatewayTimeout, errNodeTimeout)
+			return "", false
+		}
+	} else {
+		live, err = camera.StartLive(src.url, liveIdle, m.deps.Log, onEnd)
+	}
 	if err != nil {
-		m.deps.Log.Warn("camera: stream did not start", "device", dev, "err", redactURL(err, src.url))
+		m.deps.Log.Warn("camera: stream did not start", "device", dev, "webrtc", src.webrtc, "err", redactURL(err, src.url))
 		detail(w, http.StatusBadGateway, "The camera's stream could not be opened")
 		return "", false
 	}
@@ -196,6 +248,9 @@ func (m *Module) packageStream(w http.ResponseWriter, r *http.Request, hh, dev s
 		detail(w, http.StatusServiceUnavailable, "MQTT not available")
 		return liveSource{}, false
 	}
+	if m.cams.isWebRTCOnly(dev) { // known from an earlier try: skip the RTSP request
+		return liveSource{webrtc: true, node: node.nodeID, dev: d}, true
+	}
 	res, ok := m.askCameraStream(ctx, node.nodeID, d, nil)
 	if !ok {
 		detail(w, http.StatusGatewayTimeout, errNodeTimeout)
@@ -207,25 +262,41 @@ func (m *Module) packageStream(w http.ResponseWriter, r *http.Request, hh, dev s
 		return liveSource{}, false
 	}
 	src, ok := parseLiveStream(res)
-	if !ok {
-		detail(w, http.StatusNotImplemented, "This camera has no local stream")
-		return liveSource{}, false
+	if !ok { // no RTSP stream: a WebRTC-only camera (newer Nest doorbells) is offered WebRTC next
+		m.cams.markWebRTCOnly(dev)
+		return liveSource{webrtc: true, node: node.nodeID, dev: d}, true
 	}
 	src.node, src.dev = node.nodeID, d
 	return src, true
 }
 
-// askCameraStream publishes camera-stream to the node and waits for its answer; extension,
-// when set, asks to extend that stream instead of starting one.
-func (m *Module) askCameraStream(ctx context.Context, nodeID string, d *deviceRow, extension map[string]any) (map[string]any, bool) {
+// parseWebRTCStream reads a WebRTC answer from the node ({"webrtc": WebRtcStream.to_dict() | null}):
+// the SDP answer ("" for none; also "" on an extension) and its expiry and extension.
+func parseWebRTCStream(res map[string]any) (string, liveSource) {
+	st, _ := res["webrtc"].(map[string]any)
+	answer, _ := st["answer_sdp"].(string)
+	var src liveSource
+	if s, _ := st["expires_at"].(string); s != "" {
+		if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
+			src.expires = t
+		}
+	}
+	src.extension, _ = st["extension"].(map[string]any)
+	return answer, src
+}
+
+// askCameraStream publishes camera-stream to the node and waits for its answer. extra adds to
+// the request: "extension" (extend that stream instead of starting one), "offer_sdp" (a
+// WebRTC-only camera: answer jarvisd's offer) and "kind": "webrtc" (with an extension).
+func (m *Module) askCameraStream(ctx context.Context, nodeID string, d *deviceRow, extra map[string]any) (map[string]any, bool) {
 	rid := uuid4()
 	req := map[string]any{
 		"request_id": rid, "entity_id": d.entityID, "domain": "camera", "name": d.name,
 		"protocol": nullable(d.protocol), "source": d.sourceOr(), "cloud_id": nullable(d.cloudID),
 		"model": nullable(d.model), "local_ip": nullable(d.localIP), "mac_address": nullable(d.mac),
 	}
-	if extension != nil {
-		req["extension"] = extension
+	for k, v := range extra {
+		req[k] = v
 	}
 	return m.awaitNode(ctx, nodeID, rid, cameraStreamWait, func() error {
 		return m.bus.Publish(nodeID, "camera-stream", req)
@@ -261,8 +332,18 @@ func (m *Module) keepAlive(e *liveEntry, src liveSource) {
 	e.extend = time.AfterFunc(max(time.Until(src.expires)-cameraExtendLead, 0), func() {
 		ctx, cancel := context.WithTimeout(context.Background(), cameraStreamWait+5*time.Second)
 		defer cancel()
-		res, ok := m.askCameraStream(ctx, src.node, src.dev, src.extension)
-		next, good := parseLiveStream(res)
+		var ok bool
+		var next liveSource
+		var good bool
+		if src.webrtc {
+			res, answered := m.askCameraStream(ctx, src.node, src.dev, map[string]any{"extension": src.extension, "kind": "webrtc"})
+			_, next = parseWebRTCStream(res)
+			ok, good, next.webrtc = answered, next.extension != nil, true
+		} else {
+			var res map[string]any
+			res, ok = m.askCameraStream(ctx, src.node, src.dev, map[string]any{"extension": src.extension})
+			next, good = parseLiveStream(res)
+		}
 		if !ok || !good || next.expires.IsZero() {
 			m.deps.Log.Info("camera: stream could not be extended; ending it", "device", e.device, "answered", ok)
 			e.live.Close()
