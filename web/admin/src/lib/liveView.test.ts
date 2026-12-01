@@ -14,10 +14,17 @@ class FakePC extends EventTarget {
   closed = false
   ontrack: ((e: { streams: unknown[]; track: unknown }) => void) | null = null
   constructor() { super(); FakePC.last = this }
-  addTransceiver(kind: string, init: unknown) { this.transceivers.push([kind, init]) }
+  /** The audio direction the answer settles on (null: the answer has no audio). */
+  static answeredAudio: RTCRtpTransceiverDirection | null = 'sendrecv'
+  sent: unknown[] = []
+  audio = { currentDirection: null as RTCRtpTransceiverDirection | null, sender: { replaceTrack: async (t: unknown) => { this.sent.push(t) } } }
+  addTransceiver(kind: string, init: unknown) {
+    this.transceivers.push([kind, init])
+    return this.audio
+  }
   async createOffer() { return { type: 'offer', sdp: 'offer-no-candidates' } }
   async setLocalDescription() { this.localDescription = { sdp: 'offer-no-candidates' } }
-  async setRemoteDescription(d: unknown) { this.remote = d }
+  async setRemoteDescription(d: unknown) { this.remote = d; this.audio.currentDirection = FakePC.answeredAudio }
   close() { this.closed = true }
   gather() { this.localDescription = { sdp: 'offer-with-candidates' }; this.iceGatheringState = 'complete'; this.dispatchEvent(new Event('icegatheringstatechange')) }
 }
@@ -25,9 +32,9 @@ vi.stubGlobal('RTCPeerConnection', FakePC)
 
 const answered = { status: 201, data: 'answer-sdp', headers: { location: '/api/v0/cameras/webrtc/s1' } }
 const tick = () => new Promise((r) => setTimeout(r, 0))
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => { vi.clearAllMocks(); FakePC.answeredAudio = 'sendrecv' })
 
-it('posts a recvonly offer once ICE gathering is complete, and applies the answer', async () => {
+it('posts a video-recvonly, audio-sendrecv offer once ICE gathering is complete, and applies the answer', async () => {
   vi.mocked(apiClient.post).mockResolvedValue(answered)
   vi.mocked(apiClient.delete).mockResolvedValue({})
   const opening = openLiveView('hh/1', 'cam', () => {}, new AbortController().signal)
@@ -35,7 +42,7 @@ it('posts a recvonly offer once ICE gathering is complete, and applies the answe
   expect(apiClient.post).not.toHaveBeenCalled() // no trickle: waits for every candidate
   FakePC.last.gather()
   const view = await opening
-  expect(FakePC.last.transceivers).toEqual([['video', { direction: 'recvonly' }]])
+  expect(FakePC.last.transceivers).toEqual([['video', { direction: 'recvonly' }], ['audio', { direction: 'sendrecv' }]])
   expect(apiClient.post).toHaveBeenCalledWith('/api/cc/api/v0/households/hh%2F1/cameras/cam/webrtc', 'offer-with-candidates',
     expect.objectContaining({ headers: { 'Content-Type': 'application/sdp' } }))
   expect(FakePC.last.remote).toEqual({ type: 'answer', sdp: 'answer-sdp' })
@@ -80,4 +87,30 @@ it('refuses an answer without a session to end', async () => {
   FakePC.last.gather()
   await expect(opening).rejects.toThrow('did not return a live view session')
   expect(FakePC.last.closed).toBe(true)
+})
+
+it.each([
+  ['sendrecv', 'talk'],
+  ['recvonly', 'listen'], // cc answered sendonly: the camera has no speaker
+  ['inactive', 'none'],
+  [null, 'none'],
+] as const)('an answered audio direction of %s means %s', async (dir, audio) => {
+  FakePC.answeredAudio = dir
+  vi.mocked(apiClient.post).mockResolvedValue(answered)
+  const opening = openLiveView('hh', 'cam', () => {}, new AbortController().signal)
+  await tick()
+  FakePC.last.gather()
+  expect((await opening).audio).toBe(audio)
+})
+
+it('talks by putting the microphone on the audio sender, and stops with null', async () => {
+  vi.mocked(apiClient.post).mockResolvedValue(answered)
+  const opening = openLiveView('hh', 'cam', () => {}, new AbortController().signal)
+  await tick()
+  FakePC.last.gather()
+  const view = await opening
+  const mic = { kind: 'audio' }
+  await view.talk(mic as unknown as MediaStreamTrack)
+  await view.talk(null)
+  expect(FakePC.last.sent).toEqual([mic, null])
 })
