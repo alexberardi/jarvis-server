@@ -58,14 +58,21 @@ app mic ─► jarvisd ─► camera speaker (RTSP backchannel G.711 / provider 
   upgrades; the camera screen gets a native `RTCView`, the mic for talk-back through the
   module; the admin web (Q7) needs its own browser player, which shares only the signaling.
   HLS stays as the fallback (Q8).
+- **D2 (2026-11-30): signaling is WHEP-style HTTP (Q2 option a, RFC 9725).** The app POSTs its
+  SDP offer to the existing API (`…/cameras/{id}/webrtc`) and gets the answer in the response;
+  DELETE ends the session. Same auth and tiers as the other camera routes (new routes, so their
+  PR waits for review). Non-trickle ICE (gather, then answer); the talk-back audio track is in
+  the first offer (sendrecv, muted until the member talks), so no renegotiation. Camera status
+  ("offline") reaches the app through the existing push/poll paths, not the session. Trickle
+  ICE (WHEP PATCH) can be added later if remote setup (Q3) proves slow.
 
 ## Question queue
 
 - ~~Q1 — How the app plays WebRTC~~ → D1. Was: a WebView page (no new native dependency) or
   `react-native-webrtc` (native module).
-- **Q2 — Signaling** (asking now) between app and jarvisd: WHEP-style HTTP offer/answer on the existing API, or
+- ~~Q2 — Signaling~~ → D2. Was: between app and jarvisd: WHEP-style HTTP offer/answer on the existing API, or
   a WebSocket.
-- Q3 — Away from home: LAN only, or reachable remotely (STUN; TURN through what).
+- **Q3 — Away from home** (asking now): LAN only, or reachable remotely (STUN; TURN through what).
 - Q4 — Talk-back UX and rights: hold-to-talk or a toggle; any member or admins only.
 - Q5 — Audio conversion in pure Go: which Opus/G.711/AAC codecs, or video + one-way audio first.
 - Q6 — Cloud talk-back: does Nest's WebRTC accept our audio (sendrecv), and if not, what the
