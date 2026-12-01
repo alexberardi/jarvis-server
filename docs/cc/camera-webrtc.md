@@ -1,0 +1,68 @@
+# Spec: camera WebRTC (live view, talk-back, WebRTC-only cameras)
+
+Module of [porch-map.md](porch-map.md), extending [camera-link.md](camera-link.md). Status:
+specifying (started 2026-11-30); questions one at a time, answers under Decisions.
+
+## Objective
+
+One WebRTC path for cameras, built right from the start (user 2026-11-30: "do it the right way
+from the start"), not HLS first and WebRTC later:
+
+1. **Out to the app:** members watch a camera live with sub-second latency, and talk through
+   it (door D25: live view and talk-back over Jarvis). HLS (camera-link task 0) stays only as
+   a fallback.
+2. **In from WebRTC-only cameras:** a camera whose provider offers only WebRTC (the user's Nest
+   doorbell: `supportedProtocols: ['WEB_RTC']`, H264 + Opus) streams through the same path. jarvisd
+   is the WebRTC client toward the provider; the device package does the provider call (the
+   SDK hook grows an offer/answer form beside the RTSP `LiveStream`).
+3. **Talk-back:** a member's voice goes from the app to the camera's speaker (RTSP backchannel
+   G.711 on the Reolink; whatever the provider supports for cloud cameras), and in Talk mode the
+   door screener uses the same speaker path.
+
+**Done means:** the user's Nest doorbell plays in the app (video and audio) with under a second of
+delay; the Reolink plays the same way when it arrives; a member can hold to talk and be heard at
+the door; HLS still works for a client without WebRTC.
+
+## What exists (verified 2026-11-30)
+
+- jarvisd: RTSP in (gortsplib), HLS out (gohlslib), package cameras over `camera-stream`
+  (`camera_live.go`); pion is in go.mod only indirectly (rtp, sdp, ice…), not `pion/webrtc`.
+- SDK 0.20.0 `get_live_stream` / `extend_live_stream` (RTSP URL); Nest package implements the RTSP
+  variant (`GenerateRtspStream`), which Google refuses (400) for WebRTC-only devices.
+- Mobile: `CameraViewScreen` plays HLS with expo-av; the app already ships
+  `react-native-webview` 13.15 (WebView WebRTC: Android WebView and iOS WKWebView ≥ 14.3,
+  microphone included) and `expo-video`; no `react-native-webrtc`.
+- Devbox proof (2026-11-30): Google sign-in through the relay on Android (with mobile #179),
+  token refresh against Google, `camera-stream` reaching the Nest package and Google.
+
+## Design sketch (to settle through the questions)
+
+```
+Nest (WebRTC) ──► jarvisd (pion: client toward the provider) ─┐
+Reolink (RTSP) ─► jarvisd (gortsplib)                         ├─► one track fan-out ─► app (pion: server, WHEP-like)
+                                                              └─► HLS fallback
+app mic ─► jarvisd ─► camera speaker (RTSP backchannel G.711 / provider talk-back)
+```
+
+- Video is forwarded, never transcoded (H264 in, H264 out).
+- Audio: Opus is native to WebRTC; G.711 (Reolink speaker) and AAC (Reolink mic) need conversion
+  in pure Go (`CGO_ENABLED=0`, no ffmpeg in jarvisd): a decoder/encoder choice is a question.
+
+## Decisions
+
+_None yet._
+
+## Question queue
+
+- **Q1 — How the app plays WebRTC** (asking now): a WebView page (no new native dependency) or
+  `react-native-webrtc` (native module).
+- Q2 — Signaling between app and jarvisd: WHEP-style HTTP offer/answer on the existing API, or
+  a WebSocket.
+- Q3 — Away from home: LAN only, or reachable remotely (STUN; TURN through what).
+- Q4 — Talk-back UX and rights: hold-to-talk or a toggle; any member or admins only.
+- Q5 — Audio conversion in pure Go: which Opus/G.711/AAC codecs, or video + one-way audio first.
+- Q6 — Cloud talk-back: does Nest's WebRTC accept our audio (sendrecv), and if not, what the
+  app shows.
+- Q7 — Admin web: live view there too, and when.
+- Q8 — HLS fallback: when the app uses it (old app versions, WebRTC failure), and whether it
+  stays for street-speed clips.
