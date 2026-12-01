@@ -476,6 +476,20 @@ func (s *Sidecar) RemindersDue(_ context.Context) ([]DueReminder, int, error) {
 	return res.Due, res.Pending, nil
 }
 
+// TokenRefresh is one run of the Python node's token refresh agent in the child: every
+// package command and device family with requires_background_refresh gets its OAuth token
+// renewed (once per provider) when it is close to expiry. The answer is each provider's
+// outcome ("ok", "fresh", "failed", "error"; per user "u<id>:ok, ..."), never a token.
+func (s *Sidecar) TokenRefresh(_ context.Context) (map[string]string, error) {
+	var res struct {
+		Results map[string]string `json:"results"`
+	}
+	if err := s.roundTrip("token_refresh", map[string]any{}, &res); err != nil {
+		return nil, err
+	}
+	return res.Results, nil
+}
+
 // AgentDef is one installed package's background agent (an IJarvisAgent) and its schedule.
 type AgentDef struct {
 	Name, Package string

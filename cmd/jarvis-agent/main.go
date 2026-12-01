@@ -1348,6 +1348,8 @@ func (f *toolFlags) addCommon(ctx context.Context, log *slog.Logger, st *nodeset
 		// that keeps failing marks its package failed in the app. A Forge test install's run too.
 		f.agents = &pkgagents.Scheduler{Sidecar: live, Alerts: f.alerts, Log: log}
 		go f.agents.Run(ctx)
+		// The packages' OAuth tokens (requires_background_refresh), renewed before they expire.
+		startTokenRefresh(ctx, live, log)
 		// The packages' daemons (a chat channel's connection), each in a process of its own
 		// with the node's storage and backends, until ctx ends.
 		opts := sidecar.Options{Storage: storage}

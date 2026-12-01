@@ -208,6 +208,14 @@ func (l *Live) DeviceCall(method string, params map[string]any) (map[string]any,
 	return nil, ErrNoPackages
 }
 
+// TokenRefresh is Sidecar.TokenRefresh on the sidecar in service.
+func (l *Live) TokenRefresh(ctx context.Context) (map[string]string, error) {
+	if sc := l.Current(); sc != nil {
+		return sc.TokenRefresh(ctx)
+	}
+	return nil, ErrNoPackages
+}
+
 // StoreAuth is Sidecar.StoreAuth on the sidecar in service.
 func (l *Live) StoreAuth(provider string, values map[string]any, uid any) (string, error) {
 	if sc := l.Current(); sc != nil {
