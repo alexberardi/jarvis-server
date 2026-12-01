@@ -162,6 +162,27 @@ viewer hears 1 kHz. A camera whose AAC go-aac can't decode (HE-AAC) keeps HLS so
 web player asks for video only, and plays muted; its sound control comes with W6's talk button.
 The Nest's Opus is still dropped (pass-through is a separate step).
 
+W6 server as built (2026-12-01):
+- **Speaker:** jarvisd asks every RTSP camera for the ONVIF backchannel (`Require:
+  www.onvif.org/ver20/backchannel`) and dials again without it if the camera refuses (551).
+  A mu-law 8 kHz mono backchannel is the camera's speaker (`Live.HasSpeaker`).
+- **Answer:** one audio m-line, PCMU only. It is `sendrecv` when the camera has sound and a
+  speaker, `sendonly` (listen only) without a speaker, so the answer's direction is the app's
+  talk-button gate (D7) with no extra API. pion upgrades a sendonly transceiver for a sendrecv
+  offer, so for a camera without a speaker the offer's audio is marked receive-only first.
+- **Talk:** the member's RTP payloads go to the backchannel unchanged (`Live.Speak`). One
+  talker at a time: the speaker stays with the last talker until 1 s after their last
+  packet. Digital silence (a muted track) doesn't count as talk.
+- **Hold to talk (client contract):** while the button is up, the app sends nothing
+  (`replaceTrack(null)`), not a disabled track.
+- **Ducking (D4):** the door's sound to a talking member drops about 12 dB until 300 ms after
+  their last word.
+- **Tests:** `cameratest.ServeSpeaker` records the backchannel, and
+  `ServeRefusingBackChannel` stands in for an older camera.
+- **Still to do:** the take-over hook for the door screener (D25) comes with the screener. The
+  browser's talk button and sound control come in the W6 web PR. A Nest's Opus isn't forwarded
+  yet, and its answer never offers talk.
+
 Order: W1 → W2 → W3 (server proven in a browser) → W4 → W5 (the Nest) → W6 → W7 → W8 → W9.
 W4 can start beside W1. After W3, the browser shows `camerasim`; after W5, the user's Nest.
 

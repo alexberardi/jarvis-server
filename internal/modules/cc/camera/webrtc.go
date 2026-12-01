@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/pion/sdp/v3"
 	"github.com/pion/webrtc/v4"
 	"github.com/pion/webrtc/v4/pkg/media"
 )
@@ -50,13 +52,39 @@ func Answer(live *Live, offerSDP string, iceServers []webrtc.ICEServer, log *slo
 	}
 	go drainRTCP(sender)
 	var sound *webrtc.TrackLocalStaticSample
-	if live.HasAudio() {
-		if sound, err = addAudioTrack(pc); err != nil {
+	if live.HasAudio() || live.HasSpeaker() {
+		if sound, err = addAudio(pc, live.HasAudio(), live.HasSpeaker()); err != nil {
 			pc.Close()
 			return nil, "", err
 		}
 	}
+	var talked atomic.Int64 // unix nanos of the member's last packet that reached the speaker
+	p := &Peer{pc: pc, onEnd: onEnd}
+	if live.HasSpeaker() {
+		pc.OnTrack(func(tr *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
+			if tr.Kind() != webrtc.RTPCodecTypeAudio || tr.Codec().MimeType != webrtc.MimeTypePCMU {
+				return
+			}
+			for {
+				pkt, _, err := tr.ReadRTP()
+				if err != nil {
+					return
+				}
+				if live.Speak(p, pkt.Payload) {
+					talked.Store(time.Now().UnixNano())
+				}
+			}
+		})
+	}
 
+	if !live.HasSpeaker() {
+		// pion upgrades a sendonly transceiver to sendrecv for a sendrecv offer; the answer must say
+		// listen-only so the app shows no talk button (D7).
+		if offerSDP, err = listenOnly(offerSDP); err != nil {
+			pc.Close()
+			return nil, "", fmt.Errorf("camera: bad offer: %w", err)
+		}
+	}
 	if err := pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: offerSDP}); err != nil {
 		pc.Close()
 		return nil, "", fmt.Errorf("camera: bad offer: %w", err)
@@ -73,7 +101,7 @@ func Answer(live *Live, offerSDP string, iceServers []webrtc.ICEServer, log *slo
 	}
 	<-gathered
 
-	p := &Peer{pc: pc, release: live.Hold(), onEnd: onEnd}
+	p.release = live.Hold()
 	clock := live.ClockRate()
 	if clock == 0 {
 		clock = 90000
@@ -98,7 +126,8 @@ func Answer(live *Live, offerSDP string, iceServers []webrtc.ICEServer, log *slo
 	})
 	removeAudio := func() {}
 	if sound != nil {
-		removeAudio = live.AddAudioSink(pcmuSink(sound, log))
+		ducked := func() bool { return time.Since(time.Unix(0, talked.Load())) < duckFor }
+		removeAudio = live.AddAudioSink(pcmuSink(sound, ducked, log))
 	}
 	p.remove = func() { removeVideo(); removeAudio() }
 	pc.OnConnectionStateChange(func(s webrtc.PeerConnectionState) {
@@ -111,6 +140,9 @@ func Answer(live *Live, offerSDP string, iceServers []webrtc.ICEServer, log *slo
 }
 
 var errClosed = errors.New("closed")
+
+// duckFor keeps the door's sound low this long after the member's last word (D4).
+const duckFor = 300 * time.Millisecond
 
 // Close ends the peer and lets go of the Live. Safe to call more than once.
 func (p *Peer) Close() {
@@ -141,4 +173,27 @@ func annexB(au [][]byte) []byte {
 		b.Write(n)
 	}
 	return b.Bytes()
+}
+
+// listenOnly marks the offer's sending audio as receive-only (the viewer may listen, not talk).
+func listenOnly(offer string) (string, error) {
+	var d sdp.SessionDescription
+	if err := d.UnmarshalString(offer); err != nil {
+		return "", err
+	}
+	for _, m := range d.MediaDescriptions {
+		if m.MediaName.Media != "audio" {
+			continue
+		}
+		for i, a := range m.Attributes {
+			switch a.Key {
+			case "sendrecv":
+				m.Attributes[i].Key = "recvonly"
+			case "sendonly":
+				m.Attributes[i].Key = "inactive"
+			}
+		}
+	}
+	b, err := d.Marshal()
+	return string(b), err
 }
