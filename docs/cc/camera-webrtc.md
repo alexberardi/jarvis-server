@@ -79,6 +79,9 @@ app mic ─► jarvisd ─► camera speaker (RTSP backchannel G.711 / provider 
   holding, the door audio played to the member is ducked, because the door side has no confirmed
   echo cancellation. Talking takes over from Jarvis (door D25: "one moment", Jarvis stops
   speaking). The app shows clearly when the member's voice is going out.
+- **D5 (2026-11-30): any household member who can watch can talk (Q4b option a).** Answering the
+  door is an everyday household act; it matches the door screener's "everyone sees the same
+  door". Nothing said is recorded (door D26).
 
 ## Question queue
 
@@ -88,8 +91,8 @@ app mic ─► jarvisd ─► camera speaker (RTSP backchannel G.711 / provider 
   a WebSocket.
 - ~~Q3 — Away from home~~ → D3. Was: LAN only, or reachable remotely (STUN; TURN through what).
 - ~~Q4 — Talk-back UX~~ → D4
-- **Q4b — Talk-back rights** (asking now): any member or admins only. Was: talk-back UX and rights: hold-to-talk or a toggle; any member or admins only.
-- Q5 — Audio conversion in pure Go: which Opus/G.711/AAC codecs, or video + one-way audio first.
+- ~~Q4b — Talk-back rights~~ → D5. Was: any member or admins only. Was: talk-back UX and rights: hold-to-talk or a toggle; any member or admins only.
+- **Q5 — Audio conversion in pure Go** (asking now): which Opus/G.711/AAC codecs, or video + one-way audio first.
 - Q6 — Cloud talk-back: does Nest's WebRTC accept our audio (sendrecv), and if not, what the
   app shows.
 - Q7 — Admin web: live view there too, and when.
