@@ -50,13 +50,20 @@ app mic ─► jarvisd ─► camera speaker (RTSP backchannel G.711 / provider 
 
 ## Decisions
 
-_None yet._
+- **D1 (2026-11-30): the app plays WebRTC natively with `react-native-webrtc` (Q1 option b).**
+  The user prefers the native, "right" way and accepts that player changes ship as app
+  releases ("I'd rather do everything the right way and require a release than hack something
+  in"). Consequences: a new native dependency and its Expo config plugin (mobile repo; changes
+  `app.json`/plugins, so its PRs wait for the user's review), kept in step with Expo SDK
+  upgrades; the camera screen gets a native `RTCView`, the mic for talk-back through the
+  module; the admin web (Q7) needs its own browser player, which shares only the signaling.
+  HLS stays as the fallback (Q8).
 
 ## Question queue
 
-- **Q1 — How the app plays WebRTC** (asking now): a WebView page (no new native dependency) or
+- ~~Q1 — How the app plays WebRTC~~ → D1. Was: a WebView page (no new native dependency) or
   `react-native-webrtc` (native module).
-- Q2 — Signaling between app and jarvisd: WHEP-style HTTP offer/answer on the existing API, or
+- **Q2 — Signaling** (asking now) between app and jarvisd: WHEP-style HTTP offer/answer on the existing API, or
   a WebSocket.
 - Q3 — Away from home: LAN only, or reachable remotely (STUN; TURN through what).
 - Q4 — Talk-back UX and rights: hold-to-talk or a toggle; any member or admins only.
