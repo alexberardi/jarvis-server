@@ -15,6 +15,7 @@ import (
 	"github.com/bluenviron/gohlslib/v2/pkg/codecs"
 	"github.com/bluenviron/gortsplib/v5"
 	"github.com/bluenviron/gortsplib/v5/pkg/base"
+	"github.com/bluenviron/gortsplib/v5/pkg/description"
 	"github.com/bluenviron/gortsplib/v5/pkg/format"
 	"github.com/bluenviron/gortsplib/v5/pkg/format/rtph264"
 	"github.com/pion/rtp"
@@ -43,7 +44,9 @@ type Live struct {
 	audioSinks map[int]AudioSink // sound subscribers (WebRTC peers)
 	nextSink   int
 	aac        *aacDecoder // the camera's AAC, decoded for the audio sinks; nil: no sound
-	clockRate  int         // the video's RTP clock, for sample durations
+	speaker    *speaker    // the camera's ONVIF backchannel; nil: no talk-back
+	now        func() time.Time
+	clockRate  int // the video's RTP clock, for sample durations
 }
 
 // VideoSink receives each H.264 access unit (SPS/PPS in front of keyframes) and its
@@ -109,12 +112,15 @@ func StartLive(rtspURL string, idleAfter time.Duration, log *slog.Logger, onEnd 
 	if err != nil {
 		return nil, fmt.Errorf("camera: bad stream URL: %w", err)
 	}
-	c := &gortsplib.Client{Scheme: u.Scheme, Host: u.Host}
-	if err := c.Start(); err != nil {
-		return nil, fmt.Errorf("camera: connect: %w", err)
+	c, desc, err := dial(u, true)
+	if err != nil { // a camera that refuses ONVIF's backchannel Require (551) still plays
+		c, desc, err = dial(u, false)
 	}
-	l := &Live{client: c, closeSrc: c.Close, onEnd: onEnd, touchAfter: idleAfter}
-	if err := l.setup(u, log); err != nil {
+	if err != nil {
+		return nil, err
+	}
+	l := &Live{client: c, closeSrc: c.Close, onEnd: onEnd, touchAfter: idleAfter, now: time.Now}
+	if err := l.setup(desc, log); err != nil {
 		c.Close()
 		if l.mux != nil {
 			l.mux.Close()
@@ -134,11 +140,21 @@ func StartLive(rtspURL string, idleAfter time.Duration, log *slog.Logger, onEnd 
 	return l, nil
 }
 
-func (l *Live) setup(u *base.URL, log *slog.Logger) error {
-	desc, _, err := l.client.Describe(u)
-	if err != nil {
-		return fmt.Errorf("camera: describe: %w", err)
+// dial connects and describes the stream, asking for the ONVIF backchannel when backChannel.
+func dial(u *base.URL, backChannel bool) (*gortsplib.Client, *description.Session, error) {
+	c := &gortsplib.Client{Scheme: u.Scheme, Host: u.Host, RequestBackChannels: backChannel}
+	if err := c.Start(); err != nil {
+		return nil, nil, fmt.Errorf("camera: connect: %w", err)
 	}
+	desc, _, err := c.Describe(u)
+	if err != nil {
+		c.Close()
+		return nil, nil, fmt.Errorf("camera: describe: %w", err)
+	}
+	return c, desc, nil
+}
+
+func (l *Live) setup(desc *description.Session, log *slog.Logger) error {
 	var h264 *format.H264
 	videoMedia := desc.FindFormat(&h264)
 	if videoMedia == nil {
@@ -165,6 +181,14 @@ func (l *Live) setup(u *base.URL, log *slog.Logger) error {
 	medias = append(medias, videoMedia)
 	if audioTrack != nil {
 		medias = append(medias, audioMedia)
+	}
+	if m, g := findSpeaker(desc); m != nil {
+		enc, err := g.CreateEncoder()
+		if err != nil {
+			return err
+		}
+		l.speaker = &speaker{media: m, enc: enc}
+		medias = append(medias, m)
 	}
 	for _, m := range medias {
 		if _, err := l.client.Setup(desc.BaseURL, m, 0, 0); err != nil {

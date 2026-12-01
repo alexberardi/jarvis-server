@@ -90,30 +90,62 @@ func (a *aacDecoder) decode(au []byte) ([]int16, error) {
 	return pcm, nil
 }
 
-// addAudioTrack gives a viewer a sound track: G.711 PCMU at 8 kHz (D6: no pure-Go Opus
-// encoder, so phone quality).
-func addAudioTrack(pc *webrtc.PeerConnection) (*webrtc.TrackLocalStaticSample, error) {
-	track, err := webrtc.NewTrackLocalStaticSample(
-		webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypePCMU, ClockRate: 8000}, "audio", "jarvis-camera")
+// addAudio gives a viewer the camera's audio m-line, G.711 PCMU at 8 kHz both ways (D6: no
+// pure-Go Opus encoder, so phone quality; the app's mic goes to the speaker unchanged): the
+// camera's sound when listen, the member's voice when talk (D7: only a camera with a speaker).
+// The answer's direction says which, so the app shows a talk button only when it can talk.
+// The returned track carries the camera's sound (nil without listen).
+func addAudio(pc *webrtc.PeerConnection, listen, talk bool) (*webrtc.TrackLocalStaticSample, error) {
+	dir := webrtc.RTPTransceiverDirectionSendrecv
+	switch {
+	case !listen:
+		dir = webrtc.RTPTransceiverDirectionRecvonly
+	case !talk:
+		dir = webrtc.RTPTransceiverDirectionSendonly
+	}
+	pcmu := webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypePCMU, ClockRate: 8000}
+	var track *webrtc.TrackLocalStaticSample
+	var tr *webrtc.RTPTransceiver
+	var err error
+	if listen {
+		if track, err = webrtc.NewTrackLocalStaticSample(pcmu, "audio", "jarvis-camera"); err != nil {
+			return nil, err
+		}
+		tr, err = pc.AddTransceiverFromTrack(track, webrtc.RTPTransceiverInit{Direction: dir})
+	} else {
+		tr, err = pc.AddTransceiverFromKind(webrtc.RTPCodecTypeAudio, webrtc.RTPTransceiverInit{Direction: dir})
+	}
 	if err != nil {
 		return nil, err
 	}
-	sender, err := pc.AddTrack(track)
-	if err != nil {
+	if err := tr.SetCodecPreferences([]webrtc.RTPCodecParameters{{RTPCodecCapability: pcmu, PayloadType: 0}}); err != nil {
 		return nil, err
 	}
-	go drainRTCP(sender)
+	if listen {
+		go drainRTCP(tr.Sender())
+	}
 	return track, nil
 }
 
-// pcmuSink feeds the camera's sound to track, resampled to 8 kHz and mu-law encoded.
-func pcmuSink(track *webrtc.TrackLocalStaticSample, log *slog.Logger) AudioSink {
+// duckGain is the door's sound to a member while they talk (D4: the door side has no
+// confirmed echo cancellation): about -12 dB.
+const duckGain = 4
+
+// pcmuSink feeds the camera's sound to track, resampled to 8 kHz and mu-law encoded; quieter
+// while ducked reports true.
+func pcmuSink(track *webrtc.TrackLocalStaticSample, ducked func() bool, log *slog.Logger) AudioSink {
 	var rs *audio.Resampler
 	return func(pcm []int16, rate int) {
 		if rs == nil {
 			rs = audio.NewResampler(rate, 8000)
 		}
-		ulaw := live.MulawEncode(rs.Process(pcm, nil))
+		out := rs.Process(pcm, nil)
+		if ducked() {
+			for i := range out {
+				out[i] /= duckGain
+			}
+		}
+		ulaw := live.MulawEncode(out)
 		if len(ulaw) == 0 {
 			return
 		}

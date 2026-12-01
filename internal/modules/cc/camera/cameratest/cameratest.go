@@ -11,11 +11,13 @@ import (
 	"math"
 	"net"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/pion/rtp"
 	"github.com/pion/turn/v5"
 	"github.com/pion/webrtc/v4"
 	"github.com/pion/webrtc/v4/pkg/media"
@@ -64,9 +66,21 @@ func accessUnits() (sps, pps []byte, aus [][][]byte, err error) {
 	return sps, pps, aus, nil
 }
 
-type handler struct{ stream *gortsplib.ServerStream }
+type handler struct {
+	stream *gortsplib.ServerStream
+	opts   options
+}
 
-func (h *handler) OnDescribe(*gortsplib.ServerHandlerOnDescribeCtx) (*base.Response, *gortsplib.ServerStream, error) {
+// options are the test camera's variants.
+type options struct {
+	speaker chan []byte // an ONVIF backchannel (PCMU, 8 kHz) whose payloads go here
+	refuse  bool        // refuse a DESCRIBE that requires the backchannel (an older camera: 551)
+}
+
+func (h *handler) OnDescribe(ctx *gortsplib.ServerHandlerOnDescribeCtx) (*base.Response, *gortsplib.ServerStream, error) {
+	if h.opts.refuse && len(ctx.Request.Header["Require"]) > 0 {
+		return &base.Response{StatusCode: base.StatusOptionNotSupported}, nil, nil
+	}
 	return &base.Response{StatusCode: base.StatusOK}, h.stream, nil
 }
 
@@ -74,7 +88,18 @@ func (h *handler) OnSetup(*gortsplib.ServerHandlerOnSetupCtx) (*base.Response, *
 	return &base.Response{StatusCode: base.StatusOK}, h.stream, nil
 }
 
-func (h *handler) OnPlay(*gortsplib.ServerHandlerOnPlayCtx) (*base.Response, error) {
+func (h *handler) OnPlay(ctx *gortsplib.ServerHandlerOnPlayCtx) (*base.Response, error) {
+	if heard := h.opts.speaker; heard != nil {
+		ctx.Session.OnPacketRTPAny(func(m *description.Media, _ format.Format, pkt *rtp.Packet) {
+			if !m.IsBackChannel {
+				return
+			}
+			select {
+			case heard <- slices.Clone(pkt.Payload):
+			default: // the test stopped listening
+			}
+		})
+	}
 	return &base.Response{StatusCode: base.StatusOK}, nil
 }
 
@@ -82,7 +107,27 @@ func (h *handler) OnPlay(*gortsplib.ServerHandlerOnPlayCtx) (*base.Response, err
 // frames faster than their timestamps (tests want the stream now, not in real time).
 func Serve(t testing.TB) string {
 	t.Helper()
-	url, stop, err := serve(FreeAddr(t), 5*time.Millisecond)
+	return serveTest(t, options{})
+}
+
+// ServeSpeaker is Serve with a speaker (an ONVIF backchannel, G.711 mu-law at 8 kHz, as a
+// Reolink has): what is sent to it arrives on heard, one RTP payload at a time.
+func ServeSpeaker(t testing.TB) (url string, heard <-chan []byte) {
+	t.Helper()
+	ch := make(chan []byte, 1024)
+	return serveTest(t, options{speaker: ch}), ch
+}
+
+// ServeRefusingBackChannel is Serve as an older camera that answers a DESCRIBE requiring the
+// ONVIF backchannel with 551 Option Not Supported.
+func ServeRefusingBackChannel(t testing.TB) string {
+	t.Helper()
+	return serveTest(t, options{refuse: true})
+}
+
+func serveTest(t testing.TB, o options) string {
+	t.Helper()
+	url, stop, err := serve(FreeAddr(t), 5*time.Millisecond, o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,10 +138,10 @@ func Serve(t testing.TB) string {
 // ServeAddr starts the camera on addr (host:port) at the clip's real 10 fps, for a player
 // that shows it (a browser's jitter buffer needs frames on time): its rtsp:// URL and stop.
 func ServeAddr(addr string) (url string, stop func(), err error) {
-	return serve(addr, time.Second/10)
+	return serve(addr, time.Second/10, options{})
 }
 
-func serve(addr string, pace time.Duration) (string, func(), error) {
+func serve(addr string, pace time.Duration, o options) (string, func(), error) {
 	var audioEnc *rtpmpeg4audio.Encoder
 	sps, pps, aus, err := accessUnits()
 	if err != nil {
@@ -111,9 +156,14 @@ func serve(addr string, pace time.Duration) (string, func(), error) {
 	aacForma := &format.MPEG4Audio{PayloadTyp: 97, SizeLength: 13, IndexLength: 3, IndexDeltaLength: 3,
 		Config: &mpeg4audio.AudioSpecificConfig{Type: mpeg4audio.ObjectTypeAACLC, SampleRate: toneRate, ChannelConfig: 1}}
 	audioMedia := &description.Media{Type: description.MediaTypeAudio, Formats: []format.Format{aacForma}}
-	h := &handler{}
+	medias := []*description.Media{media, audioMedia}
+	if o.speaker != nil {
+		medias = append(medias, &description.Media{Type: description.MediaTypeAudio, IsBackChannel: true,
+			Formats: []format.Format{&format.G711{PayloadTyp: 0, MULaw: true, SampleRate: 8000, ChannelCount: 1}}})
+	}
+	h := &handler{opts: o}
 	srv := &gortsplib.Server{Handler: h, RTSPAddress: addr}
-	h.stream = &gortsplib.ServerStream{Server: srv, Desc: &description.Session{Medias: []*description.Media{media, audioMedia}}}
+	h.stream = &gortsplib.ServerStream{Server: srv, Desc: &description.Session{Medias: medias}}
 	if err := srv.Start(); err != nil {
 		return "", nil, err
 	}
