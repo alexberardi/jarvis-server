@@ -6,6 +6,8 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"io"
+	"mime"
 	"net/http"
 	"strings"
 	"sync"
@@ -47,6 +49,13 @@ type camLives struct {
 	mu       sync.Mutex
 	byName   map[string]*liveEntry
 	byDevice map[string]string
+	peers    map[string]*peerEntry // WebRTC sessions, by WHEP session id
+}
+
+// peerEntry is one WHEP session: whose it is and the peer.
+type peerEntry struct {
+	household string
+	peer      *camera.Peer
 }
 
 func (c *camLives) streaming(device string) bool {
@@ -91,11 +100,19 @@ type liveSource struct {
 }
 
 func (m *Module) handleStartCameraStream(w http.ResponseWriter, r *http.Request, a provAuth) {
+	if name, ok := m.openLive(w, r, a); ok {
+		writeStreamStarted(w, name)
+	}
+}
+
+// openLive is the camera's running stream, started if none is: the stream name, or false with
+// the error answer written. Viewers of either kind (HLS, WebRTC) share it.
+func (m *Module) openLive(w http.ResponseWriter, r *http.Request, a provAuth) (string, bool) {
 	ctx := r.Context()
 	hh, dev := r.PathValue("household_id"), r.PathValue("device_id")
 	if err := m.householdAccess(ctx, a, hh); err != nil {
 		m.writeErr(w, err)
-		return
+		return "", false
 	}
 	var enc sql.NullString
 	err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT s.rtsp_url_enc FROM cc_devices d
@@ -103,19 +120,18 @@ func (m *Module) handleStartCameraStream(w http.ResponseWriter, r *http.Request,
 		WHERE d.id = ? AND d.household_id = ? AND d.domain = 'camera'`, dev, hh).Scan(&enc)
 	if errors.Is(err, sql.ErrNoRows) {
 		detail(w, http.StatusNotFound, "Camera not found")
-		return
+		return "", false
 	}
 	if err != nil {
 		m.internalError(w, err)
-		return
+		return "", false
 	}
 
 	c := &m.cams
 	c.mu.Lock()
 	if name, ok := c.byDevice[dev]; ok { // a second viewer shares the stream
 		c.mu.Unlock()
-		writeStreamStarted(w, name)
-		return
+		return name, true
 	}
 	c.mu.Unlock()
 
@@ -123,12 +139,12 @@ func (m *Module) handleStartCameraStream(w http.ResponseWriter, r *http.Request,
 	if enc.Valid {
 		if src.url, err = m.smart.cipher.decrypt(enc.String); err != nil {
 			m.internalError(w, err)
-			return
+			return "", false
 		}
 	} else {
 		var ok bool
 		if src, ok = m.packageStream(w, r, hh, dev); !ok {
-			return
+			return "", false
 		}
 	}
 
@@ -138,15 +154,14 @@ func (m *Module) handleStartCameraStream(w http.ResponseWriter, r *http.Request,
 	if err != nil {
 		m.deps.Log.Warn("camera: stream did not start", "device", dev, "err", redactURL(err, src.url))
 		detail(w, http.StatusBadGateway, "The camera's stream could not be opened")
-		return
+		return "", false
 	}
 	e.live = live
 	c.mu.Lock()
 	if other, ok := c.byDevice[dev]; ok { // lost a race with another viewer: keep theirs
 		c.mu.Unlock()
 		live.Close()
-		writeStreamStarted(w, other)
-		return
+		return other, true
 	}
 	if c.byName == nil {
 		c.byName, c.byDevice = map[string]*liveEntry{}, map[string]string{}
@@ -157,7 +172,7 @@ func (m *Module) handleStartCameraStream(w http.ResponseWriter, r *http.Request,
 	if !src.expires.IsZero() {
 		m.keepAlive(e, src)
 	}
-	writeStreamStarted(w, name)
+	return name, true
 }
 
 // packageStream asks the camera's node for a URL; it writes the error answer itself.
@@ -344,4 +359,70 @@ func addCamera(ctx context.Context, d *db.DB, c *tokenCipher, hh, name, rtspURL 
 		return err
 	})
 	return id, err
+}
+
+// whepOfferMax bounds an SDP offer (a browser's is a few KB).
+const whepOfferMax = 64 << 10
+
+// handleWHEPOffer is WHEP's POST (RFC 9725; camera-webrtc D2): an application/sdp offer in, the
+// answer out (201, Location: the session). The viewer shares the camera's stream with the other
+// viewers (HLS and WebRTC).
+func (m *Module) handleWHEPOffer(w http.ResponseWriter, r *http.Request, a provAuth) {
+	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "application/sdp" {
+		detail(w, http.StatusUnsupportedMediaType, "The offer must be application/sdp")
+		return
+	}
+	offer, err := io.ReadAll(io.LimitReader(r.Body, whepOfferMax+1))
+	if err != nil || len(offer) == 0 || len(offer) > whepOfferMax {
+		detail(w, http.StatusBadRequest, "The SDP offer is missing or too large")
+		return
+	}
+	name, ok := m.openLive(w, r, a)
+	if !ok {
+		return
+	}
+	e := m.cams.get(name)
+	if e == nil || e.live == nil { // ended between open and here
+		detail(w, http.StatusServiceUnavailable, "The camera's stream ended; try again")
+		return
+	}
+	c := &m.cams
+	sid := randomStreamName()
+	peer, answer, err := camera.Answer(e.live, string(offer), nil, m.deps.Log, func() {
+		c.mu.Lock()
+		delete(c.peers, sid)
+		c.mu.Unlock()
+	})
+	if err != nil {
+		detail(w, http.StatusBadRequest, "The SDP offer could not be answered")
+		return
+	}
+	c.mu.Lock()
+	if c.peers == nil {
+		c.peers = map[string]*peerEntry{}
+	}
+	c.peers[sid] = &peerEntry{household: e.household, peer: peer}
+	c.mu.Unlock()
+	w.Header().Set("Content-Type", "application/sdp")
+	w.Header().Set("Location", "/api/v0/cameras/webrtc/"+sid)
+	w.WriteHeader(http.StatusCreated)
+	_, _ = io.WriteString(w, answer)
+}
+
+// handleWHEPDelete ends a WHEP session (only its household's members may).
+func (m *Module) handleWHEPDelete(w http.ResponseWriter, r *http.Request, a provAuth) {
+	c := &m.cams
+	c.mu.Lock()
+	pe := c.peers[r.PathValue("session_id")]
+	c.mu.Unlock()
+	if pe == nil {
+		detail(w, http.StatusNotFound, "Session not found")
+		return
+	}
+	if err := m.householdAccess(r.Context(), a, pe.household); err != nil {
+		m.writeErr(w, err)
+		return
+	}
+	pe.peer.Close() // onEnd removes it
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"status": "stopped"})
 }
