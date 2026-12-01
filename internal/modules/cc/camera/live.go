@@ -28,8 +28,10 @@ const PlaylistName = "stream.m3u8"
 // long as someone is watching. H.264 video is required; AAC audio is passed through when the
 // camera sends it.
 type Live struct {
-	client *gortsplib.Client
-	mux    *gohlslib.Muxer
+	client   *gortsplib.Client // the RTSP source, or nil
+	closeSrc func()            // closes the source (RTSP client or WebRTC session)
+	mux      *gohlslib.Muxer
+	videoHLS *gohlslib.Track
 
 	mu         sync.Mutex
 	idle       *time.Timer
@@ -109,7 +111,7 @@ func StartLive(rtspURL string, idleAfter time.Duration, log *slog.Logger, onEnd 
 	if err := c.Start(); err != nil {
 		return nil, fmt.Errorf("camera: connect: %w", err)
 	}
-	l := &Live{client: c, onEnd: onEnd, touchAfter: idleAfter}
+	l := &Live{client: c, closeSrc: c.Close, onEnd: onEnd, touchAfter: idleAfter}
 	if err := l.setup(u, log); err != nil {
 		c.Close()
 		if l.mux != nil {
@@ -141,6 +143,7 @@ func (l *Live) setup(u *base.URL, log *slog.Logger) error {
 		return errors.New("camera: the stream has no H.264 video (H.265 main streams: use the sub-stream)")
 	}
 	videoTrack := &gohlslib.Track{Codec: &codecs.H264{SPS: h264.SPS, PPS: h264.PPS}, ClockRate: h264.ClockRate()}
+	l.videoHLS = videoTrack
 	tracks := []*gohlslib.Track{videoTrack}
 
 	var aac *format.MPEG4Audio
@@ -190,14 +193,7 @@ func (l *Live) setup(u *base.URL, log *slog.Logger) error {
 		if !ok {
 			ntp = time.Now()
 		}
-		if err := l.mux.WriteH264(videoTrack, ntp, pts, au); err != nil {
-			log.Debug("camera: mux h264", "err", err)
-		}
-		l.mu.Lock()
-		for _, sink := range l.sinks {
-			sink(au, pts)
-		}
-		l.mu.Unlock()
+		l.deliver(au, pts, ntp, log)
 	})
 	if audioTrack != nil {
 		audioDec, err := aac.CreateDecoder()
@@ -259,7 +255,7 @@ func (l *Live) Close() {
 		l.idle.Stop()
 	}
 	l.mu.Unlock()
-	l.client.Close()
+	l.closeSrc()
 	l.mux.Close()
 	if l.onEnd != nil {
 		l.onEnd()
@@ -310,4 +306,16 @@ func (p *paramSets) withParams(au [][]byte) [][]byte {
 		out = append(out, p.pps)
 	}
 	return append(out, au...)
+}
+
+// deliver hands one H.264 access unit to HLS and every video subscriber.
+func (l *Live) deliver(au [][]byte, pts int64, ntp time.Time, log *slog.Logger) {
+	if err := l.mux.WriteH264(l.videoHLS, ntp, pts, au); err != nil {
+		log.Debug("camera: mux h264", "err", err)
+	}
+	l.mu.Lock()
+	for _, sink := range l.sinks {
+		sink(au, pts)
+	}
+	l.mu.Unlock()
 }
