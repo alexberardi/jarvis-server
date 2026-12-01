@@ -27,6 +27,9 @@ Source: `jarvis-command-center` (about 62k LOC, `app/`).
 | — | [phone-followups.md](phone-followups.md) | Call follow-ups: proposable actions offered on the Call finished card (model picks, server checks) |
 | — | [door-screener.md](door-screener.md) | Front-door screener spec: doorbell camera in the live loop, faces, visitor categories, chime mute (not built) |
 | — | [street-speed.md](street-speed.md) | Street speed watch spec: speeding cars from the doorbell camera, report, alerts, clips (not built) |
+| — | [porch-map.md](porch-map.md) | Capability map of the front-of-house camera features: modules, dependencies, build order (approved) |
+| — | [camera-link.md](camera-link.md) | camera-link spec: the camera connection (ONVIF, Reolink, events, media, health) and its build plan; live view tasks 0 and 10 merged |
+| — | [camera-webrtc.md](camera-webrtc.md) | WebRTC live view and talk-back: WHEP, Nest, TURN, AAC, mobile player (W1–W10) |
 | 12 | [12-packages-and-command-data.md](12-packages-and-command-data.md) | Package install/uninstall/revert, test install, mobile command-data browser, node tools view |
 | 13 | [13-mobile-chat-inbox-settings.md](13-mobile-chat-inbox-settings.md) | Mobile SSE chat, inbox notifications, callbacks, household settings, settings definitions |
 
