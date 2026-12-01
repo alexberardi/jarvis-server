@@ -40,8 +40,10 @@ type Live struct {
 	onEnd      func()
 	viewers    int               // WebRTC peers holding the stream open (Hold)
 	sinks      map[int]VideoSink // video subscribers (WebRTC peers)
+	audioSinks map[int]AudioSink // sound subscribers (WebRTC peers)
 	nextSink   int
-	clockRate  int // the video's RTP clock, for sample durations
+	aac        *aacDecoder // the camera's AAC, decoded for the audio sinks; nil: no sound
+	clockRate  int         // the video's RTP clock, for sample durations
 }
 
 // VideoSink receives each H.264 access unit (SPS/PPS in front of keyframes) and its
@@ -200,6 +202,11 @@ func (l *Live) setup(u *base.URL, log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
+		if asc, err := aac.Config.Marshal(); err == nil {
+			if l.aac, err = newAACDecoder(asc); err != nil {
+				log.Info("camera: sound not decodable, HLS only", "err", err) // HE-AAC: go-aac does AAC-LC only
+			}
+		}
 		l.client.OnPacketRTP(audioMedia, aac, func(pkt *rtp.Packet) {
 			pts, ok := l.client.PacketPTS(audioMedia, pkt)
 			if !ok {
@@ -215,6 +222,9 @@ func (l *Live) setup(u *base.URL, log *slog.Logger) error {
 			}
 			if err := l.mux.WriteMPEG4Audio(audioTrack, ntp, pts, aus); err != nil {
 				log.Debug("camera: mux aac", "err", err)
+			}
+			if l.aac != nil {
+				l.deliverAudio(aus, log)
 			}
 		})
 	}

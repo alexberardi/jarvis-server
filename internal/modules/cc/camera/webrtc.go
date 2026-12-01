@@ -48,14 +48,14 @@ func Answer(live *Live, offerSDP string, iceServers []webrtc.ICEServer, log *slo
 		pc.Close()
 		return nil, "", err
 	}
-	go func() { // RTCP from the viewer (receiver reports, NACKs): read so the interceptors run
-		buf := make([]byte, 1500)
-		for {
-			if _, _, err := sender.Read(buf); err != nil {
-				return
-			}
+	go drainRTCP(sender)
+	var sound *webrtc.TrackLocalStaticSample
+	if live.HasAudio() {
+		if sound, err = addAudioTrack(pc); err != nil {
+			pc.Close()
+			return nil, "", err
 		}
-	}()
+	}
 
 	if err := pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: offerSDP}); err != nil {
 		pc.Close()
@@ -80,7 +80,7 @@ func Answer(live *Live, offerSDP string, iceServers []webrtc.ICEServer, log *slo
 	}
 	var started bool
 	var last int64
-	p.remove = live.AddVideoSink(func(au [][]byte, pts int64) {
+	removeVideo := live.AddVideoSink(func(au [][]byte, pts int64) {
 		if !started { // a viewer starts on a keyframe
 			if !hasIDR(au) {
 				return
@@ -96,6 +96,11 @@ func Answer(live *Live, offerSDP string, iceServers []webrtc.ICEServer, log *slo
 			log.Debug("camera: webrtc write", "err", err)
 		}
 	})
+	removeAudio := func() {}
+	if sound != nil {
+		removeAudio = live.AddAudioSink(pcmuSink(sound, log))
+	}
+	p.remove = func() { removeVideo(); removeAudio() }
 	pc.OnConnectionStateChange(func(s webrtc.PeerConnectionState) {
 		switch s {
 		case webrtc.PeerConnectionStateFailed, webrtc.PeerConnectionStateDisconnected, webrtc.PeerConnectionStateClosed:
