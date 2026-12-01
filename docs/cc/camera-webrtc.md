@@ -91,6 +91,14 @@ app mic ─► jarvisd ─► camera speaker (RTSP backchannel G.711 / provider 
   limit: no mature pure-Go Opus encoder, so Reolink audio reaches the app at 8 kHz phone quality.
   Before relying on it: check its current release and decode real Reolink AAC samples
   (camera-link task 9, the hardware probe).
+- **D7 (2026-11-30): talk-back follows camera capabilities; Nest is watch-and-listen only (Q6
+  option a).** Google's SDM WebRTC stream requires `a=recvonly` audio, Opus only, m-lines in the order
+  audio, video, application, and the answer used within 30 s; talkback is not supported and
+  renegotiating to add a mic track fails (Google docs: camera-wired, doorbell-battery,
+  CameraLiveStream trait; Nest community report 2025). The hold-to-talk button appears only on
+  cameras whose capabilities include a reachable speaker (camera-link D2); on the Nest the app
+  says once that Google doesn't allow talking through Nest cameras from other apps. A Nest can
+  never be the door screener's camera (it needs a speaker and a chime mute).
 
 ## Question queue
 
@@ -102,8 +110,8 @@ app mic ─► jarvisd ─► camera speaker (RTSP backchannel G.711 / provider 
 - ~~Q4 — Talk-back UX~~ → D4
 - ~~Q4b — Talk-back rights~~ → D5. Was: any member or admins only. Was: talk-back UX and rights: hold-to-talk or a toggle; any member or admins only.
 - ~~Q5 — Audio conversion in pure Go~~ → D6. Was: which Opus/G.711/AAC codecs, or video + one-way audio first.
-- **Q6 — Cloud talk-back** (asking now): does Nest's WebRTC accept our audio (sendrecv), and if not, what the
+- ~~Q6 — Cloud talk-back~~ → D7. Was: does Nest's WebRTC accept our audio (sendrecv), and if not, what the
   app shows.
-- Q7 — Admin web: live view there too, and when.
+- **Q7 — Admin web** (asking now): live view there too, and when.
 - Q8 — HLS fallback: when the app uses it (old app versions, WebRTC failure), and whether it
   stays for street-speed clips.
