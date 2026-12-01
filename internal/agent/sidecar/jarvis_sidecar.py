@@ -1066,6 +1066,109 @@ def reminders_due() -> dict:
     return {"due": due, "pending": pending}
 
 
+def token_refresh(commands: dict) -> dict:
+    """One run of N:agents/token_refresh_agent.py (the Go agent owns its 5-minute schedule): for
+    every loaded command and device family whose authentication has requires_background_refresh,
+    once per provider, refresh the OAuth token with a refresh_token grant when its
+    TOKEN_EXPIRES_AT_<PROVIDER> is within refresh_interval_seconds (or unknown), and store the new
+    tokens through the owner's store_auth_values, as the user whose token it is. Answers each
+    provider's outcome ("ok", "fresh", "failed", per user "u<id>:..."); never a token."""
+    owners = list(commands.values()) + list(FAMILIES.values())
+    seen, results = set(), {}
+    for owner in owners:
+        try:
+            auth = getattr(owner, "authentication", None)
+        except Exception:
+            continue
+        if not auth or not getattr(auth, "requires_background_refresh", False) or auth.provider in seen:
+            continue
+        seen.add(auth.provider)
+        try:
+            if _refresh_scope(auth, owner) == "user":
+                users = sorted({r["user_id"] for r in (_ask("storage.all_secrets", {"scope": "user", "user_id": None}) or [])
+                                if r.get("key") == auth.refresh_token_secret_key and r.get("user_id") is not None
+                                and r.get("value")})
+                if users:
+                    results[auth.provider] = ", ".join(f"u{u}:{_refresh_one(auth, owner, u)}" for u in users)
+                    continue
+                # a token stored before tokens were per user: the integration row (as N:)
+            results[auth.provider] = _refresh_one(auth, owner, None)
+        except Exception as exc:
+            print(f"sidecar: token refresh for {auth.provider} failed: {type(exc).__name__}", file=sys.stderr)
+            results[auth.provider] = "error"
+    return {"results": results}
+
+
+def _refresh_scope(auth, owner) -> str:
+    """The declared scope of the provider's refresh-token secret (N:'s _refresh_token_scope)."""
+    for attr in ("all_possible_secrets", "required_secrets"):
+        try:
+            declared = getattr(owner, attr, None) or []
+        except Exception:
+            declared = []
+        for secret in declared:
+            if getattr(secret, "key", None) == auth.refresh_token_secret_key:
+                return getattr(secret, "scope", "integration") or "integration"
+    return "integration"
+
+
+def _refresh_one(auth, owner, user_id) -> str:
+    """"fresh" when the token has more than refresh_interval_seconds left, else the grant's outcome."""
+    from datetime import datetime, timedelta, timezone
+
+    from jarvis_command_sdk.storage import get_backend
+
+    STORAGE = get_backend()
+    scope = "user" if user_id is not None else "integration"
+    expiry_key = f"TOKEN_EXPIRES_AT_{auth.provider.upper()}"
+    raw = STORAGE.get_secret(expiry_key, scope, user_id=user_id)
+    if raw:
+        try:
+            exp = datetime.fromisoformat(raw)
+            if exp.tzinfo is None:
+                exp = exp.replace(tzinfo=timezone.utc)
+            if (exp - datetime.now(timezone.utc)).total_seconds() >= auth.refresh_interval_seconds:
+                return "fresh"
+        except (TypeError, ValueError):
+            pass  # unreadable: refresh, as N:
+    if not auth.refresh_token_secret_key or not auth.exchange_url:
+        return "failed"
+    refresh = STORAGE.get_secret(auth.refresh_token_secret_key, scope, user_id=user_id)
+    if not refresh:
+        return "failed"
+    form = {"grant_type": "refresh_token", "refresh_token": refresh, "client_id": auth.client_id}
+    if auth.client_secret:
+        form["client_secret"] = auth.client_secret
+    import urllib.parse
+    import urllib.request
+
+    req = urllib.request.Request(auth.exchange_url, data=urllib.parse.urlencode(form).encode(),
+                                 headers={"Content-Type": "application/x-www-form-urlencoded",
+                                          "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode() or "{}")
+    except Exception as exc:  # the URL and body carry no token; the exception names the status
+        print(f"sidecar: token refresh request for {auth.provider} failed: {type(exc).__name__}: "
+              f"{getattr(exc, 'code', '')}", file=sys.stderr)
+        return "failed"
+    access = data.get("access_token")
+    if not access:
+        return "failed"
+    values = {"access_token": access}
+    if data.get("refresh_token"):
+        values["refresh_token"] = data["refresh_token"]
+    set_current_user_id(user_id)
+    try:
+        owner.store_auth_values(values)
+    finally:
+        set_current_user_id(None)
+    if data.get("expires_in"):
+        exp = datetime.now(timezone.utc) + timedelta(seconds=int(data["expires_in"]))
+        STORAGE.set_secret(expiry_key, exp.isoformat(), scope, user_id=user_id)
+    return "ok"
+
+
 def load(target: str) -> dict:
     return load_packages(target) if target.endswith(".json") else load_commands(target)
 
@@ -2074,6 +2177,8 @@ def main() -> None:
                 reply = {"id": msg_id, "result": agent_run(msg.get("params") or {})}
             elif method == "agent_context":
                 reply = {"id": msg_id, "result": agent_context()}
+            elif method == "token_refresh":
+                reply = {"id": msg_id, "result": token_refresh(commands)}
             elif method == "reminders_due":
                 if "reminder" not in commands:
                     raise RuntimeError("no built-in reminder command in this sidecar")
