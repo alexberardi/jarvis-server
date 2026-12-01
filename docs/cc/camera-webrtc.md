@@ -153,6 +153,15 @@ away from home to connect, as the phone reaches the relay and jarvisd grants it 
 same server goes to clients in RFC 9725 `Link` headers for later use (ICE restarts). The web
 Household page has no TURN card yet; it comes with W9's mobile setting screen.
 
+W7 as built (2026-12-01): tphakala/go-aac v0.7.2 (`pcm.FrameDecoder`, raw access units plus
+the SDP's AudioSpecificConfig). `Live.AddAudioSink` gives mono 16-bit PCM at the camera's rate,
+decoded only while a sink listens. Each WHEP viewer that offers audio gets a PCMU track at 8 kHz
+(`audio.Resampler` + the phone's mu-law encoder); camera-link task 5 adds its own 16 kHz sink.
+`cameratest` now serves a 1 kHz AAC-LC tone beside the video, and the test checks that the
+viewer hears 1 kHz. A camera whose AAC go-aac can't decode (HE-AAC) keeps HLS sound only. The
+web player asks for video only, and plays muted; its sound control comes with W6's talk button.
+The Nest's Opus is still dropped (pass-through is a separate step).
+
 Order: W1 → W2 → W3 (server proven in a browser) → W4 → W5 (the Nest) → W6 → W7 → W8 → W9.
 W4 can start beside W1. After W3, the browser shows `camerasim`; after W5, the user's Nest.
 

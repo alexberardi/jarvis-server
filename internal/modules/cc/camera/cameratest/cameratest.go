@@ -6,7 +6,9 @@ package cameratest
 import (
 	"bytes"
 	_ "embed"
+	"encoding/binary"
 	"fmt"
+	"math"
 	"net"
 	"regexp"
 	"strings"
@@ -22,7 +24,10 @@ import (
 	"github.com/bluenviron/gortsplib/v5/pkg/base"
 	"github.com/bluenviron/gortsplib/v5/pkg/description"
 	"github.com/bluenviron/gortsplib/v5/pkg/format"
+	"github.com/bluenviron/gortsplib/v5/pkg/format/rtpmpeg4audio"
 	"github.com/bluenviron/mediacommon/v2/pkg/codecs/h264"
+	"github.com/bluenviron/mediacommon/v2/pkg/codecs/mpeg4audio"
+	aacpcm "github.com/tphakala/go-aac/pcm"
 )
 
 //go:embed clip.h264
@@ -92,15 +97,23 @@ func ServeAddr(addr string) (url string, stop func(), err error) {
 }
 
 func serve(addr string, pace time.Duration) (string, func(), error) {
+	var audioEnc *rtpmpeg4audio.Encoder
 	sps, pps, aus, err := accessUnits()
+	if err != nil {
+		return "", nil, err
+	}
+	sound, err := Tone()
 	if err != nil {
 		return "", nil, err
 	}
 	forma := &format.H264{PayloadTyp: 96, PacketizationMode: 1, SPS: sps, PPS: pps}
 	media := &description.Media{Type: description.MediaTypeVideo, Formats: []format.Format{forma}}
+	aacForma := &format.MPEG4Audio{PayloadTyp: 97, SizeLength: 13, IndexLength: 3, IndexDeltaLength: 3,
+		Config: &mpeg4audio.AudioSpecificConfig{Type: mpeg4audio.ObjectTypeAACLC, SampleRate: toneRate, ChannelConfig: 1}}
+	audioMedia := &description.Media{Type: description.MediaTypeAudio, Formats: []format.Format{aacForma}}
 	h := &handler{}
 	srv := &gortsplib.Server{Handler: h, RTSPAddress: addr}
-	h.stream = &gortsplib.ServerStream{Server: srv, Desc: &description.Session{Medias: []*description.Media{media}}}
+	h.stream = &gortsplib.ServerStream{Server: srv, Desc: &description.Session{Medias: []*description.Media{media, audioMedia}}}
 	if err := srv.Start(); err != nil {
 		return "", nil, err
 	}
@@ -109,6 +122,12 @@ func serve(addr string, pace time.Duration) (string, func(), error) {
 		return "", nil, err
 	}
 	enc, err := forma.CreateEncoder()
+	if err == nil {
+		var aenc *rtpmpeg4audio.Encoder
+		if aenc, err = aacForma.CreateEncoder(); err == nil {
+			audioEnc = aenc
+		}
+	}
 	if err != nil {
 		h.stream.Close()
 		srv.Close()
@@ -119,7 +138,8 @@ func serve(addr string, pace time.Duration) (string, func(), error) {
 		defer close(done)
 		tick := time.NewTicker(pace)
 		defer tick.Stop()
-		var pts uint32
+		var pts, apts uint32
+		var ai int
 		for i := 0; ; i++ {
 			select {
 			case <-stop:
@@ -135,6 +155,18 @@ func serve(addr string, pace time.Duration) (string, func(), error) {
 				_ = h.stream.WritePacketRTP(media, p)
 			}
 			pts += 90000 / 10
+			for uint64(apts)*90000 < uint64(pts)*toneRate { // the sound keeps up with the video clock
+				pkts, err := audioEnc.Encode([][]byte{sound[ai%len(sound)]})
+				if err != nil {
+					return
+				}
+				for _, p := range pkts {
+					p.Timestamp = apts
+					_ = h.stream.WritePacketRTP(audioMedia, p)
+				}
+				ai++
+				apts += 1024
+			}
 		}
 	}()
 	var once sync.Once
@@ -265,3 +297,34 @@ func TURN(t *testing.T) (url, username, password string) {
 	t.Cleanup(func() { srv.Close() })
 	return "turn:" + udp.LocalAddr().String() + "?transport=udp", user, pass
 }
+
+// The test camera's sound: a ToneHz sine, mono AAC-LC at toneRate, like a Reolink's microphone.
+const (
+	ToneHz   = 1000
+	toneRate = 48000
+)
+
+var tone = sync.OnceValues(func() ([][]byte, error) {
+	const frames = 47 // about a second, looped
+	pcm := make([]byte, 2*1024*frames)
+	for i := range 1024 * frames {
+		v := int16(8000 * math.Sin(2*math.Pi*ToneHz*float64(i)/toneRate))
+		binary.LittleEndian.PutUint16(pcm[2*i:], uint16(v))
+	}
+	var adts bytes.Buffer
+	if err := aacpcm.EncodeInterleaved(&adts, aacpcm.Config{SampleRate: toneRate, BitDepth: 16, Channels: 1}, pcm); err != nil {
+		return nil, err
+	}
+	var pkts mpeg4audio.ADTSPackets
+	if err := pkts.Unmarshal(adts.Bytes()); err != nil {
+		return nil, err
+	}
+	aus := make([][]byte, len(pkts))
+	for i, p := range pkts {
+		aus[i] = p.AU
+	}
+	return aus, nil
+})
+
+// Tone is the test camera's sound as raw AAC access units (1024 samples each).
+func Tone() ([][]byte, error) { return tone() }
