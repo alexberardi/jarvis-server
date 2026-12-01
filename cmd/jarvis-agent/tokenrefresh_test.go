@@ -29,9 +29,9 @@ func (f *fakeRefresher) TokenRefresh(context.Context) (map[string]string, error)
 	return f.res[i], f.errs[i]
 }
 
-// One refresh per tick; no packages yet is quiet, "fresh" is quiet, anything else is logged
-// (provider and outcome only).
-func TestTokenRefreshRunsOnEveryTick(t *testing.T) {
+// The first refresh runs at once; no packages yet is quiet and retried soon, then every 5
+// minutes; "fresh" is quiet, anything else is logged (provider and outcome only).
+func TestTokenRefreshRunsAtOnceThenOnSchedule(t *testing.T) {
 	f := &fakeRefresher{ran: make(chan struct{}),
 		res:  []map[string]string{nil, {"nest": "fresh"}, {"nest": "failed", "google": "u7:ok"}},
 		errs: []error{sidecar.ErrNoPackages, nil, nil}}
@@ -44,15 +44,27 @@ func TestTokenRefreshRunsOnEveryTick(t *testing.T) {
 	}), nil))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	tick := make(chan time.Time)
+	waits := make(chan time.Duration)
+	fire := make(chan time.Time)
+	wait := func(d time.Duration) <-chan time.Time { waits <- d; return fire }
 	done := make(chan struct{})
-	go func() { runTokenRefresh(ctx, f, tick, log); close(done) }()
-	for range 3 {
-		tick <- time.Time{}
-		<-f.ran
+	go func() { runTokenRefresh(ctx, f, wait, log); close(done) }()
+	var got []time.Duration
+	for i := range 3 {
+		<-f.ran // the first one without any wait
+		got = append(got, <-waits)
+		if i < 2 {
+			fire <- time.Time{}
+		}
 	}
 	cancel()
 	<-done
+	want := []time.Duration{tokenRefreshRetry, tokenRefreshEvery, tokenRefreshEvery}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("waits %v, want %v", got, want)
+		}
+	}
 	mu.Lock()
 	out := buf.String()
 	mu.Unlock()
