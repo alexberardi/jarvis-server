@@ -120,6 +120,8 @@ Auth key:
 ### 2.2 Routes: `cameras.py`
 
 > **Changed by D29:** cameras are deferred. In v1 the list route still lists imported camera rows; the stream start/stop and HLS proxy return a clear "not available" error; `camera-credentials` is not published or awaited.
+>
+> **Superseded 2026-12-01 ([camera-link.md](camera-link.md) tasks 0 and 10):** these routes stream again, RTSP → HLS in pure Go (`camera_live.go`). A camera with a stored stream URL (`cc_camera_streams`, `jarvisd camera add`) plays directly; a package camera (Nest) gets a short-lived URL from its node over `camera-stream` → `POST /camera-stream-results/{rid}` (SDK `get_live_stream`), extended before it expires. `camera-credentials` and its go2rtc source stay retired.
 
 | Method and path | Auth | Caller | Line |
 |---|---|---|---|

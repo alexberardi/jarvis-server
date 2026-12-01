@@ -1654,6 +1654,34 @@ def device_removed(params: dict) -> dict:
     return {"ran": True}
 
 
+def device_live_stream(params: dict) -> dict:
+    """The body for POST /camera-stream-results/{rid}: the camera's live stream from its family
+    (get_live_stream, or extend_live_stream when details carry an "extension"), as
+    LiveStream.to_dict(); {"stream": None} when the family has none. The URL is never logged."""
+    from jarvis_command_sdk import DiscoveredDevice
+
+    details = params.get("details") or {}
+    protocol = details.get("protocol") or ""
+    fam = FAMILIES.get(protocol)
+    if fam is None:
+        return {"error": f"no device family {protocol!r} on this node"}
+    entity_id = details.get("entity_id") or ""
+    dev = DiscoveredDevice(name=details.get("name") or "", domain=details.get("domain") or "camera",
+                           manufacturer=protocol, model=details.get("model") or "", protocol=protocol,
+                           entity_id=entity_id, local_ip=details.get("local_ip"),
+                           mac_address=details.get("mac_address"), cloud_id=details.get("cloud_id"))
+    extension = details.get("extension")
+    hook = "extend_live_stream" if extension is not None else "get_live_stream"
+    if not hasattr(fam, hook):  # a family built on an SDK before 0.20.0
+        return {"stream": None}
+    try:
+        stream = _run(fam.extend_live_stream(dev, extension) if extension is not None else fam.get_live_stream(dev))
+    except Exception as exc:
+        print(f"sidecar: {protocol}: {hook} failed for {entity_id}: {type(exc).__name__}", file=sys.stderr)
+        return {"error": f"{hook} failed"}
+    return {"stream": stream.to_dict() if stream is not None else None}
+
+
 def store_auth(commands: dict, params: dict) -> dict:
     """OAuth credentials jarvisd holds for provider, stored by the command or family whose
     authentication names it (N:'s _pull_auth_credentials), as the user who ran the flow."""
@@ -1970,6 +1998,7 @@ def callback(commands: dict, params: dict) -> dict:
 
 
 DEVICE_METHODS = {"device_scan": device_scan, "device_list": device_list, "device_state": device_state,
+                  "device_live_stream": device_live_stream,
                   "device_removed": device_removed, "device_families": lambda params: device_families(),
                   "test_events": test_events, "secret_keys": secret_keys}
 

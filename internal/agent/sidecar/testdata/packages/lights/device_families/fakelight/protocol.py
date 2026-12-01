@@ -65,3 +65,23 @@ class FakeLight(IJarvisDeviceProtocol):
 
     async def on_removed(self, device, **kwargs):
         JarvisStorage("fakelight").save("removed", {"entity_id": kwargs.get("entity_id"), "ip": device.local_ip})
+
+    async def get_live_stream(self, device):
+        from jarvis_command_sdk import LiveStream  # SDK 0.20.0
+
+        if device.entity_id == "camera.broken":
+            raise RuntimeError("rtsp://secret@leak must not be logged")
+        if device.entity_id != "camera.porch":
+            return None
+        return LiveStream(f"rtsp://cam.local/{device.cloud_id}?token=t1",
+                          extension={"token": "e1", "url": f"rtsp://cam.local/{device.cloud_id}?token=t1"})
+
+    async def extend_live_stream(self, device, extension):
+        from datetime import datetime, timezone
+
+        from jarvis_command_sdk import LiveStream
+
+        if extension.get("token") != "e1":
+            return None
+        return LiveStream(extension["url"], expires_at=datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc),
+                          extension={"token": "e2", "url": extension["url"]})

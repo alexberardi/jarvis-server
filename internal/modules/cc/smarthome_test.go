@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/camera/cameratest"
 	"github.com/alexberardi/jarvis-server/internal/platform/authn"
 )
 
@@ -714,9 +715,13 @@ func TestCameraStreams(t *testing.T) {
 	if len(cams) != 1 || cam["entity_id"] != "camera.door" || cam["is_streaming"] != false || cam["protocol"] != "nest" {
 		t.Fatal(cams)
 	}
-	// An imported cloud camera has nothing local to stream (D29).
+	// A package camera's stream comes from its node (TestPackageCameraStream); with none online
+	// the start says so. A camera with no protocol has nothing to ask.
 	e.do("POST", hhPath+"/cameras/"+cam["device_id"].(string)+"/stream", map[string]any{}, bearer(tok)).
-		detail(501, "This camera has no local stream")
+		detail(400, "No active node available in household")
+	e.importDevices(tok, map[string]any{"entity_id": "camera.ha", "name": "HA cam", "domain": "camera"})
+	ha := e.deviceByEntity(tok, "camera.ha")["id"].(string)
+	e.do("POST", hhPath+"/cameras/"+ha+"/stream", map[string]any{}, bearer(tok)).detail(501, "This camera has no local stream")
 	e.do("POST", hhPath+"/cameras/nope/stream", map[string]any{}, bearer(tok)).detail(404, "Camera not found")
 	if r := e.do("DELETE", hhPath+"/cameras/x/stream", nil, bearer(tok)).want(200).json(); r["status"] != "not_streaming" {
 		t.Fatal(r)
@@ -742,7 +747,7 @@ func TestCameraStreams(t *testing.T) {
 		strings.Contains(enc, "s3cret") {
 		t.Fatalf("stored %q (%v)", enc, err)
 	}
-	if n := len(e.do("GET", hhPath+"/cameras", nil, bearer(tok)).want(200).list()); n != 2 {
+	if n := len(e.do("GET", hhPath+"/cameras", nil, bearer(tok)).want(200).list()); n != 3 {
 		t.Fatal("cameras:", n)
 	}
 	e.do("POST", "/api/v0/households/hh1/cameras/"+id+"/stream", map[string]any{}, bearer(stranger)).want(403)
@@ -940,4 +945,77 @@ func TestNodeInfo(t *testing.T) {
 		t.Fatal(r)
 	}
 	e.do("GET", "/api/v0/node/info", nil, nil).want(400)
+}
+
+// A camera from a device package (camera-link task 10): the stream URL comes from the node that
+// runs the camera's family, is extended before it expires, and the stream ends when the node
+// can't extend it.
+func TestPackageCameraStream(t *testing.T) {
+	cameraStreamWait, cameraExtendLead = 2*time.Second, time.Hour
+	defer func() { cameraStreamWait, cameraExtendLead = 20*time.Second, time.Minute }()
+	e := newEnv(t)
+	tok := e.auth.addUser(1, "hh1", authn.RoleMember)
+	n := e.createNode("n1", "hh1")
+	other := e.createNode("n2", "hh2")
+	e.do("POST", "/api/v0/admin/nodes/heartbeat", map[string]any{"protocols": []string{"nest"}}, n.h()).want(200)
+	c := e.dialNode(n)
+	c.subscribe("jarvis/nodes/n1/#")
+	e.importDevices(tok, map[string]any{"entity_id": "camera.front", "name": "Front", "domain": "camera", "source": "direct",
+		"protocol": "nest", "cloud_id": "enterprises/p/devices/d1"})
+	c.next() // invalidate
+	cam := e.deviceByEntity(tok, "camera.front")["id"].(string)
+	start := hhPath + "/cameras/" + cam + "/stream"
+	url := cameratest.Serve(t)
+
+	// The node answers with a URL whose expiry is within the lead: the keep-alive asks at once.
+	ch := make(chan *resp, 1)
+	go func() { ch <- e.do("POST", start, map[string]any{}, bearer(tok)) }()
+	pk := c.next()
+	p := payload(t, pk)
+	if pk.TopicName != "jarvis/nodes/n1/camera-stream" || p["cloud_id"] != "enterprises/p/devices/d1" || p["protocol"] != "nest" || p["extension"] != nil {
+		t.Fatal(pk.TopicName, p)
+	}
+	rid := p["request_id"].(string)
+	stream := map[string]any{"url": url, "expires_at": e.now.Add(time.Minute).UTC().Format(time.RFC3339), "extension": map[string]any{"token": "e1"}}
+	e.do("POST", "/api/v0/camera-stream-results/"+rid, map[string]any{"stream": stream}, other.h()).want(403)
+	e.do("POST", "/api/v0/camera-stream-results/"+rid, map[string]any{"stream": stream}, n.h()).want(200)
+	r := (<-ch).want(200).json()
+	if r["stream_name"] == "" || !e.m.cams.streaming(cam) {
+		t.Fatal(r)
+	}
+
+	// Extend: the same family call with the extension; a later expiry schedules the next one.
+	p = payload(t, c.next())
+	if ext, _ := p["extension"].(map[string]any); ext["token"] != "e1" {
+		t.Fatal("extend request", p)
+	}
+	e.do("POST", "/api/v0/camera-stream-results/"+p["request_id"].(string), map[string]any{"stream": map[string]any{
+		"url": url, "expires_at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339), "extension": map[string]any{"token": "e2"}}}, n.h()).want(200)
+	p = payload(t, c.next())
+	if ext, _ := p["extension"].(map[string]any); ext["token"] != "e2" {
+		t.Fatal("second extend request", p)
+	}
+	// The node can't extend: the stream ends.
+	e.do("POST", "/api/v0/camera-stream-results/"+p["request_id"].(string), map[string]any{"stream": nil}, n.h()).want(200)
+	for i := 0; e.m.cams.streaming(cam); i++ { // ends on the keep-alive's goroutine
+		if i > 2000 {
+			t.Fatal("stream still running after a failed extension")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	// No stream from the family, or a family error, or no answer.
+	go func() { ch <- e.do("POST", start, map[string]any{}, bearer(tok)) }()
+	e.do("POST", "/api/v0/camera-stream-results/"+payload(t, c.next())["request_id"].(string), map[string]any{"stream": nil}, n.h()).want(200)
+	(<-ch).detail(501, "This camera has no local stream")
+	go func() { ch <- e.do("POST", start, map[string]any{}, bearer(tok)) }()
+	e.do("POST", "/api/v0/camera-stream-results/"+payload(t, c.next())["request_id"].(string), map[string]any{"error": "get_live_stream failed"}, n.h()).want(200)
+	(<-ch).detail(502, "The camera's node could not get its stream")
+	go func() { ch <- e.do("POST", start, map[string]any{}, bearer(tok)) }()
+	e.do("POST", "/api/v0/camera-stream-results/"+payload(t, c.next())["request_id"].(string), map[string]any{"stream": map[string]any{"url": "http://x"}}, n.h()).want(200)
+	(<-ch).detail(501, "This camera has no local stream")
+	cameraStreamWait = 200 * time.Millisecond
+	go func() { ch <- e.do("POST", start, map[string]any{}, bearer(tok)) }()
+	c.next()
+	(<-ch).detail(504, "Timed out waiting for node response")
 }

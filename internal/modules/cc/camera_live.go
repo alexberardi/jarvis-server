@@ -26,6 +26,20 @@ const liveIdle = 30 * time.Second
 type liveEntry struct {
 	household, device string
 	live              *camera.Live
+
+	mu     sync.Mutex
+	extend *time.Timer // a package camera's next keep-alive (camera-link task 10)
+	ended  bool
+}
+
+// end is the stream's onEnd: no more keep-alives.
+func (e *liveEntry) end() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.ended = true
+	if e.extend != nil {
+		e.extend.Stop()
+	}
 }
 
 // camLives is the set of streams being watched; the zero value is ready.
@@ -59,6 +73,23 @@ func (c *camLives) remove(name string) {
 	}
 }
 
+// Package cameras (camera-link task 10): a camera with no stored stream asks the node that owns
+// it, whose device family returns a short-lived URL (SDK get_live_stream). The URL is kept in
+// memory only, never stored or logged, and extended before it expires while someone watches.
+var (
+	cameraStreamWait = 20 * time.Second // the family calls its cloud (Nest: GenerateRtspStream)
+	cameraExtendLead = time.Minute      // extend this long before expires_at
+)
+
+// liveSource is where a stream comes from: its URL and, for a package camera, how to keep it.
+type liveSource struct {
+	url       string
+	expires   time.Time
+	extension map[string]any
+	node      string
+	dev       *deviceRow
+}
+
 func (m *Module) handleStartCameraStream(w http.ResponseWriter, r *http.Request, a provAuth) {
 	ctx := r.Context()
 	hh, dev := r.PathValue("household_id"), r.PathValue("device_id")
@@ -78,10 +109,6 @@ func (m *Module) handleStartCameraStream(w http.ResponseWriter, r *http.Request,
 		m.internalError(w, err)
 		return
 	}
-	if !enc.Valid { // e.g. an imported cloud camera (D29): nothing local to stream
-		detail(w, http.StatusNotImplemented, "This camera has no local stream")
-		return
-	}
 
 	c := &m.cams
 	c.mu.Lock()
@@ -92,18 +119,28 @@ func (m *Module) handleStartCameraStream(w http.ResponseWriter, r *http.Request,
 	}
 	c.mu.Unlock()
 
-	url, err := m.smart.cipher.decrypt(enc.String)
-	if err != nil {
-		m.internalError(w, err)
-		return
+	var src liveSource
+	if enc.Valid {
+		if src.url, err = m.smart.cipher.decrypt(enc.String); err != nil {
+			m.internalError(w, err)
+			return
+		}
+	} else {
+		var ok bool
+		if src, ok = m.packageStream(w, r, hh, dev); !ok {
+			return
+		}
 	}
+
 	name := randomStreamName()
-	live, err := camera.StartLive(url, liveIdle, m.deps.Log, func() { c.remove(name) })
+	e := &liveEntry{household: hh, device: dev}
+	live, err := camera.StartLive(src.url, liveIdle, m.deps.Log, func() { e.end(); c.remove(name) })
 	if err != nil {
-		m.deps.Log.Warn("camera: stream did not start", "device", dev, "err", err)
+		m.deps.Log.Warn("camera: stream did not start", "device", dev, "err", redactURL(err, src.url))
 		detail(w, http.StatusBadGateway, "The camera's stream could not be opened")
 		return
 	}
+	e.live = live
 	c.mu.Lock()
 	if other, ok := c.byDevice[dev]; ok { // lost a race with another viewer: keep theirs
 		c.mu.Unlock()
@@ -114,10 +151,119 @@ func (m *Module) handleStartCameraStream(w http.ResponseWriter, r *http.Request,
 	if c.byName == nil {
 		c.byName, c.byDevice = map[string]*liveEntry{}, map[string]string{}
 	}
-	c.byName[name] = &liveEntry{household: hh, device: dev, live: live}
+	c.byName[name] = e
 	c.byDevice[dev] = name
 	c.mu.Unlock()
+	if !src.expires.IsZero() {
+		m.keepAlive(e, src)
+	}
 	writeStreamStarted(w, name)
+}
+
+// packageStream asks the camera's node for a URL; it writes the error answer itself.
+func (m *Module) packageStream(w http.ResponseWriter, r *http.Request, hh, dev string) (liveSource, bool) {
+	ctx := r.Context()
+	d, err := m.device(ctx, hh, dev)
+	if err != nil {
+		m.writeErr(w, err)
+		return liveSource{}, false
+	}
+	if d.protocol.String == "" { // e.g. a Home Assistant camera: no family to ask
+		detail(w, http.StatusNotImplemented, "This camera has no local stream")
+		return liveSource{}, false
+	}
+	node, err := m.pickDeviceNode(ctx, hh, d)
+	if err != nil {
+		m.writeErr(w, err)
+		return liveSource{}, false
+	}
+	if !m.bus.Available() {
+		detail(w, http.StatusServiceUnavailable, "MQTT not available")
+		return liveSource{}, false
+	}
+	res, ok := m.askCameraStream(ctx, node.nodeID, d, nil)
+	if !ok {
+		detail(w, http.StatusGatewayTimeout, errNodeTimeout)
+		return liveSource{}, false
+	}
+	if e, _ := res["error"].(string); e != "" {
+		m.deps.Log.Warn("camera: the node could not get a stream", "device", dev, "node", node.nodeID, "err", e)
+		detail(w, http.StatusBadGateway, "The camera's node could not get its stream")
+		return liveSource{}, false
+	}
+	src, ok := parseLiveStream(res)
+	if !ok {
+		detail(w, http.StatusNotImplemented, "This camera has no local stream")
+		return liveSource{}, false
+	}
+	src.node, src.dev = node.nodeID, d
+	return src, true
+}
+
+// askCameraStream publishes camera-stream to the node and waits for its answer; extension,
+// when set, asks to extend that stream instead of starting one.
+func (m *Module) askCameraStream(ctx context.Context, nodeID string, d *deviceRow, extension map[string]any) (map[string]any, bool) {
+	rid := uuid4()
+	req := map[string]any{
+		"request_id": rid, "entity_id": d.entityID, "domain": "camera", "name": d.name,
+		"protocol": nullable(d.protocol), "source": d.sourceOr(), "cloud_id": nullable(d.cloudID),
+		"model": nullable(d.model), "local_ip": nullable(d.localIP), "mac_address": nullable(d.mac),
+	}
+	if extension != nil {
+		req["extension"] = extension
+	}
+	return m.awaitNode(ctx, nodeID, rid, cameraStreamWait, func() error {
+		return m.bus.Publish(nodeID, "camera-stream", req)
+	})
+}
+
+// parseLiveStream reads the node's answer ({"stream": LiveStream.to_dict() | null}); ok=false
+// when there is no stream or its URL isn't RTSP.
+func parseLiveStream(res map[string]any) (liveSource, bool) {
+	st, _ := res["stream"].(map[string]any)
+	url, _ := st["url"].(string)
+	if !strings.HasPrefix(url, "rtsp://") && !strings.HasPrefix(url, "rtsps://") {
+		return liveSource{}, false
+	}
+	src := liveSource{url: url}
+	if s, _ := st["expires_at"].(string); s != "" {
+		if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
+			src.expires = t
+		}
+	}
+	src.extension, _ = st["extension"].(map[string]any)
+	return src, true
+}
+
+// keepAlive extends a package camera's stream cameraExtendLead before it expires, while it is
+// watched; if the node can't, the stream ends (the app's retry starts a new one).
+func (m *Module) keepAlive(e *liveEntry, src liveSource) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.ended {
+		return
+	}
+	e.extend = time.AfterFunc(max(time.Until(src.expires)-cameraExtendLead, 0), func() {
+		ctx, cancel := context.WithTimeout(context.Background(), cameraStreamWait+5*time.Second)
+		defer cancel()
+		res, ok := m.askCameraStream(ctx, src.node, src.dev, src.extension)
+		next, good := parseLiveStream(res)
+		if !ok || !good || next.expires.IsZero() {
+			m.deps.Log.Info("camera: stream could not be extended; ending it", "device", e.device, "answered", ok)
+			e.live.Close()
+			return
+		}
+		next.node, next.dev = src.node, src.dev
+		m.keepAlive(e, next)
+	})
+}
+
+// redactURL keeps a stream URL (credentials, stream tokens) out of a logged error.
+func redactURL(err error, url string) string {
+	if url == "" {
+		return err.Error()
+	}
+	return strings.ReplaceAll(err.Error(), url, "<stream url>")
 }
 
 func writeStreamStarted(w http.ResponseWriter, name string) {
