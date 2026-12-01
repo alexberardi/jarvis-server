@@ -469,7 +469,8 @@ func (m *Module) handleWHEPOffer(w http.ResponseWriter, r *http.Request, a provA
 	}
 	c := &m.cams
 	sid := randomStreamName()
-	peer, answer, err := camera.Answer(e.live, string(offer), nil, m.deps.Log, func() {
+	ice := m.cameraICEServers(r.Context(), e.household)
+	peer, answer, err := camera.Answer(e.live, string(offer), ice, m.deps.Log, func() {
 		c.mu.Lock()
 		delete(c.peers, sid)
 		c.mu.Unlock()
@@ -486,6 +487,7 @@ func (m *Module) handleWHEPOffer(w http.ResponseWriter, r *http.Request, a provA
 	c.mu.Unlock()
 	w.Header().Set("Content-Type", "application/sdp")
 	w.Header().Set("Location", "/api/v0/cameras/webrtc/"+sid)
+	setICELinks(w.Header(), ice)
 	w.WriteHeader(http.StatusCreated)
 	_, _ = io.WriteString(w, answer)
 }
