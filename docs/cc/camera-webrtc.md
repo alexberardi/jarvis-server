@@ -82,6 +82,15 @@ app mic ─► jarvisd ─► camera speaker (RTSP backchannel G.711 / provider 
 - **D5 (2026-11-30): any household member who can watch can talk (Q4b option a).** Answering the
   door is an everyday household act; it matches the door screener's "everyone sees the same
   door". Nothing said is recorded (door D26).
+- **D6 (2026-11-30): one new audio dependency, a pure-Go AAC-LC decoder; everything else is
+  passed through (Q5 option a).** App mic → Reolink speaker: the app's WebRTC sends G.711 PCMU,
+  forwarded to the RTSP backchannel unchanged. Nest → app: Opus, passed through. Reolink mic
+  (AAC only) → decoded to PCM by **tphakala/go-aac** (pure-Go port of FFmpeg's fixed-point
+  AAC-LC decoder, no cgo, LGPL-2.1-or-later, compatible with jarvis-server's AGPL-3.0) → G.711
+  to the app and 16 kHz PCM to speech-to-text (camera-link task 5, the door screener). Accepted
+  limit: no mature pure-Go Opus encoder, so Reolink audio reaches the app at 8 kHz phone quality.
+  Before relying on it: check its current release and decode real Reolink AAC samples
+  (camera-link task 9, the hardware probe).
 
 ## Question queue
 
@@ -92,8 +101,8 @@ app mic ─► jarvisd ─► camera speaker (RTSP backchannel G.711 / provider 
 - ~~Q3 — Away from home~~ → D3. Was: LAN only, or reachable remotely (STUN; TURN through what).
 - ~~Q4 — Talk-back UX~~ → D4
 - ~~Q4b — Talk-back rights~~ → D5. Was: any member or admins only. Was: talk-back UX and rights: hold-to-talk or a toggle; any member or admins only.
-- **Q5 — Audio conversion in pure Go** (asking now): which Opus/G.711/AAC codecs, or video + one-way audio first.
-- Q6 — Cloud talk-back: does Nest's WebRTC accept our audio (sendrecv), and if not, what the
+- ~~Q5 — Audio conversion in pure Go~~ → D6. Was: which Opus/G.711/AAC codecs, or video + one-way audio first.
+- **Q6 — Cloud talk-back** (asking now): does Nest's WebRTC accept our audio (sendrecv), and if not, what the
   app shows.
 - Q7 — Admin web: live view there too, and when.
 - Q8 — HLS fallback: when the app uses it (old app versions, WebRTC failure), and whether it
