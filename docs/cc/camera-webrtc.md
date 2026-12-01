@@ -74,6 +74,11 @@ app mic ─► jarvisd ─► camera speaker (RTSP backchannel G.711 / provider 
   directly; away from home the app uses HLS through the tunnel (watch with a few seconds'
   delay, no talk-back). A cloud relay only carries DTLS-SRTP ciphertext and is the household's
   explicit opt-in (local-first). Admin-only setting, credential stored as a secret.
+- **D4 (2026-11-30): hold to talk (Q4 option a).** The member holds a button to speak and
+  releases to listen; nothing is sent when not held (the talk-back track stays muted). While
+  holding, the door audio played to the member is ducked, because the door side has no confirmed
+  echo cancellation. Talking takes over from Jarvis (door D25: "one moment", Jarvis stops
+  speaking). The app shows clearly when the member's voice is going out.
 
 ## Question queue
 
@@ -82,8 +87,8 @@ app mic ─► jarvisd ─► camera speaker (RTSP backchannel G.711 / provider 
 - ~~Q2 — Signaling~~ → D2. Was: between app and jarvisd: WHEP-style HTTP offer/answer on the existing API, or
   a WebSocket.
 - ~~Q3 — Away from home~~ → D3. Was: LAN only, or reachable remotely (STUN; TURN through what).
-- **Q4 — Talk-back UX** (asking now): hold-to-talk or a toggle.
-- Q4b — Talk-back rights: any member or admins only. Was: talk-back UX and rights: hold-to-talk or a toggle; any member or admins only.
+- ~~Q4 — Talk-back UX~~ → D4
+- **Q4b — Talk-back rights** (asking now): any member or admins only. Was: talk-back UX and rights: hold-to-talk or a toggle; any member or admins only.
 - Q5 — Audio conversion in pure Go: which Opus/G.711/AAC codecs, or video + one-way audio first.
 - Q6 — Cloud talk-back: does Nest's WebRTC accept our audio (sendrecv), and if not, what the
   app shows.
