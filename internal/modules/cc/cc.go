@@ -230,6 +230,7 @@ type Module struct {
 	// pantryHTTP is the Forge share-code check's client (testinstall.go; legacy 10 s timeout).
 	pantryHTTP *http.Client
 	smart      *smartHome       // 5c smart home (smarthome.go)
+	cams       camLives         // live camera view (camera_live.go)
 	rt         *routineState    // 5c routines and errand schedules (routines.go)
 	sig        *signalState     // 5c signals, proposals and attention (signals.go)
 	phone      *phone.Service   // 5c phone calls (phone_wire.go)

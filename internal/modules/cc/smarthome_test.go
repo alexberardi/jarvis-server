@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"fmt"
 	"github.com/alexberardi/jarvis-server/internal/platform/settings"
+	"net"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -701,22 +703,60 @@ func TestBluetooth(t *testing.T) {
 	e.do("POST", "/api/v0/nodes/nope/bluetooth/discoverable", nil, bearer(tok)).detail(404, "Node not found")
 }
 
-func TestCamerasDeferred(t *testing.T) {
+func TestCameraStreams(t *testing.T) {
 	e := newEnv(t)
+	ctx := context.Background()
 	tok := e.auth.addUser(1, "hh1", authn.RoleMember)
+	stranger := e.auth.addUser(2, "hh2", authn.RoleMember)
 	e.importDevices(tok, map[string]any{"entity_id": "camera.door", "name": "Door", "domain": "camera", "protocol": "nest"})
 	cams := e.do("GET", hhPath+"/cameras", nil, bearer(tok)).want(200).list()
 	cam := cams[0].(map[string]any)
 	if len(cams) != 1 || cam["entity_id"] != "camera.door" || cam["is_streaming"] != false || cam["protocol"] != "nest" {
 		t.Fatal(cams)
 	}
+	// An imported cloud camera has nothing local to stream (D29).
 	e.do("POST", hhPath+"/cameras/"+cam["device_id"].(string)+"/stream", map[string]any{}, bearer(tok)).
-		detail(501, "Camera streaming is not available in this version")
+		detail(501, "This camera has no local stream")
 	e.do("POST", hhPath+"/cameras/nope/stream", map[string]any{}, bearer(tok)).detail(404, "Camera not found")
 	if r := e.do("DELETE", hhPath+"/cameras/x/stream", nil, bearer(tok)).want(200).json(); r["status"] != "not_streaming" {
 		t.Fatal(r)
 	}
 	e.do("GET", "/api/v0/cameras/stream/cam_x/stream.m3u8", nil, bearer(tok)).detail(404, "Stream not found")
+
+	// A camera with a local stream: the URL (credentials included) is stored encrypted.
+	if _, err := addCamera(ctx, e.d, e.m.smart.cipher, "hh1", "Porch", "http://not-rtsp"); err == nil {
+		t.Fatal("accepted a non-RTSP URL")
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := "rtsp://cam:s3cret@" + ln.Addr().String() + "/live"
+	ln.Close()
+	id, err := addCamera(ctx, e.d, e.m.smart.cipher, "hh1", "Porch", closed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var enc string
+	if err := e.d.Read.QueryRowContext(ctx, `SELECT rtsp_url_enc FROM cc_camera_streams WHERE device_id = ?`, id).Scan(&enc); err != nil ||
+		strings.Contains(enc, "s3cret") {
+		t.Fatalf("stored %q (%v)", enc, err)
+	}
+	if n := len(e.do("GET", hhPath+"/cameras", nil, bearer(tok)).want(200).list()); n != 2 {
+		t.Fatal("cameras:", n)
+	}
+	e.do("POST", "/api/v0/households/hh1/cameras/"+id+"/stream", map[string]any{}, bearer(stranger)).want(403)
+	// The camera is unreachable: a clear 502, and nothing left running.
+	e.do("POST", hhPath+"/cameras/"+id+"/stream", map[string]any{}, bearer(tok)).detail(502, "The camera's stream could not be opened")
+	if e.m.cams.streaming(id) {
+		t.Fatal("a failed start left a stream behind")
+	}
+
+	// A stream is only served to members of its household.
+	e.m.cams.byName = map[string]*liveEntry{"s1": {household: "hh1", device: id}}
+	e.m.cams.byDevice = map[string]string{id: "s1"}
+	e.do("GET", "/api/v0/cameras/stream/s1/stream.m3u8", nil, bearer(stranger)).want(403)
+	e.do("GET", "/api/v0/cameras/stream/s1/stream.m3u8", nil, nil).want(401)
 }
 
 func TestSmartHomeRetentionAndPurge(t *testing.T) {

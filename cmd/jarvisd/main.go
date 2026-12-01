@@ -416,6 +416,11 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 			return err
 		}
 		return runImportRecipes(ctx, args[1:], stdout)
+	case "camera":
+		if err := bootstrap(flagHome, false, os.Stderr); err != nil {
+			return err
+		}
+		return runCamera(ctx, args[1:], stdout)
 	case "import-legacy":
 		if err := bootstrap(flagHome, false, os.Stderr); err != nil {
 			return err
