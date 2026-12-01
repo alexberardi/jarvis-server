@@ -65,6 +65,15 @@ app mic ─► jarvisd ─► camera speaker (RTSP backchannel G.711 / provider 
   the first offer (sendrecv, muted until the member talks), so no renegotiation. Camera status
   ("offline") reaches the app through the existing push/poll paths, not the session. Trickle
   ICE (WHEP PATCH) can be added later if remote setup (Q3) proves slow.
+- **D3 (2026-11-30): a provider-agnostic TURN setting; without one, WebRTC is LAN-only and
+  away-from-home falls back to HLS (Q3 option c, with a as the default).** The app reaches
+  jarvisd remotely through the Cloudflare tunnel, which carries HTTP only, not WebRTC's UDP. A
+  household-level "TURN server" setting (URL, username, credential: any TURN server, self-hosted
+  coturn, pion's embedded one, or a cloud TURN) is handed to jarvisd and to the app's
+  RTCPeerConnection. Unset (the default, zero setup): on the LAN phone and jarvisd connect
+  directly; away from home the app uses HLS through the tunnel (watch with a few seconds'
+  delay, no talk-back). A cloud relay only carries DTLS-SRTP ciphertext and is the household's
+  explicit opt-in (local-first). Admin-only setting, credential stored as a secret.
 
 ## Question queue
 
@@ -72,8 +81,9 @@ app mic ─► jarvisd ─► camera speaker (RTSP backchannel G.711 / provider 
   `react-native-webrtc` (native module).
 - ~~Q2 — Signaling~~ → D2. Was: between app and jarvisd: WHEP-style HTTP offer/answer on the existing API, or
   a WebSocket.
-- **Q3 — Away from home** (asking now): LAN only, or reachable remotely (STUN; TURN through what).
-- Q4 — Talk-back UX and rights: hold-to-talk or a toggle; any member or admins only.
+- ~~Q3 — Away from home~~ → D3. Was: LAN only, or reachable remotely (STUN; TURN through what).
+- **Q4 — Talk-back UX** (asking now): hold-to-talk or a toggle.
+- Q4b — Talk-back rights: any member or admins only. Was: talk-back UX and rights: hold-to-talk or a toggle; any member or admins only.
 - Q5 — Audio conversion in pure Go: which Opus/G.711/AAC codecs, or video + one-way audio first.
 - Q6 — Cloud talk-back: does Nest's WebRTC accept our audio (sendrecv), and if not, what the
   app shows.
