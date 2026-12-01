@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
+import { Video } from 'lucide-react'
 import { controlDevice, getDeviceState, removeDevice, updateDevice } from '@/api/devices'
 import type { Device, DeviceInput, DeviceRoom } from '@/api/devices'
-import { Alert, Button, Dialog, Input, Select } from '@/components/ui'
+import { Alert, Button, Dialog, Input, Select, buttonStyles } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
 
 interface Props { device: Device; rooms: DeviceRoom[]; roomsError: boolean; onClose: () => void; onChanged: () => void }
@@ -88,6 +90,7 @@ export default function DeviceDetails({ device, rooms, roomsError, onClose, onCh
           <Input label="Device name" value={name} onChange={(e) => setName(e.target.value)} required disabled={busy} />
           <Select label="Room" value={room} options={roomOptions} onValueChange={setRoom} disabled={busy || roomsError} hint={roomsError ? 'Rooms could not be loaded; the current assignment is preserved.' : undefined} />
         </form>
+        {device.domain === 'camera' && <Link to={`/devices/${encodeURIComponent(device.id)}/live`} className={buttonStyles({ variant: 'primary' })}><Video size={16} aria-hidden />View live</Link>}
         <section aria-label="Device pairing" className="space-y-3 border-t border-border pt-4">
           <h3 className="text-subheading">Connection and pairing</h3>
           {state.isPending ? <p role="status" className="text-small text-text-muted">Checking device status…</p>
