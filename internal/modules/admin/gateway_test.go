@@ -227,3 +227,32 @@ func TestEmptyJSONBodyIsAnEmptyObject(t *testing.T) {
 		t.Fatalf("got\n%s\nwant\n%s", strings.Join(e.got, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+// TestPassThroughKeepsSDPAndLocation: a WHEP offer (camera-webrtc D2) reaches cc as sent, not
+// rewritten as JSON, and cc's answer comes back with its Location and Content-Type.
+func TestPassThroughKeepsSDPAndLocation(t *testing.T) {
+	var got, gotType string
+	mux := http.NewServeMux()
+	(&Module{UI: builtUI(), Verify: fakeVerify}).Register(mux, module.Deps{
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Handler: func(string) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				b, _ := io.ReadAll(r.Body)
+				got, gotType = r.Method+" "+r.URL.Path+" "+string(b), r.Header.Get("Content-Type")
+				w.Header().Set("Content-Type", "application/sdp")
+				w.Header().Set("Location", "/api/v0/cameras/webrtc/s1")
+				w.WriteHeader(http.StatusCreated)
+				io.WriteString(w, "v=0 answer")
+			})
+		},
+	})
+	w := send(mux, "POST", "/api/cc/api/v0/households/h1/cameras/d1/webrtc", "v=0 offer",
+		"Authorization", "Bearer member", "Content-Type", "application/sdp")
+	if got != "POST /api/v0/households/h1/cameras/d1/webrtc v=0 offer" || gotType != "application/sdp" {
+		t.Fatalf("cc got %q (%s)", got, gotType)
+	}
+	if w.Code != http.StatusCreated || w.Header().Get("Location") != "/api/v0/cameras/webrtc/s1" ||
+		w.Header().Get("Content-Type") != "application/sdp" || w.Body.String() != "v=0 answer" {
+		t.Fatalf("%d %v %q", w.Code, w.Header(), w.Body.String())
+	}
+}

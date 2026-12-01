@@ -467,6 +467,20 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 		append(bearer(m1), "X-API-Key", tierCCAdminKey)...); code != 403 {
 		t.Errorf("foreign smart-home config with the admin key alongside: %d %v", code, out)
 	}
+	// Camera live view: cc keeps the household check behind the user tier.
+	if code, out := call(t, "GET", base+"/api/cc/api/v0/households/"+h1+"/cameras", nil, bearer(m1)...); code != 200 {
+		t.Errorf("own cameras: %d %v", code, out)
+	}
+	if code, out := call(t, "GET", base+"/api/cc/api/v0/households/"+h2+"/cameras", nil, bearer(m1)...); code != 403 {
+		t.Errorf("foreign cameras: %d %v", code, out)
+	}
+	if code, out := call(t, "POST", base+"/api/cc/api/v0/households/"+h2+"/cameras/cam/webrtc", "v=0",
+		append(bearer(m1), "Content-Type", "application/sdp")...); code != 403 {
+		t.Errorf("WebRTC offer to a foreign camera: %d %v", code, out)
+	}
+	if code, out := call(t, "DELETE", base+"/api/cc/api/v0/cameras/webrtc/nope", nil, bearer(m1)...); code != 404 {
+		t.Errorf("ending an unknown WebRTC session: %d %v", code, out)
+	}
 
 	// The household prompt: cc lets only an admin of that household in.
 	if code, out := call(t, "GET", base+"/api/cc/api/v0/households/"+h1+"/prompt", nil, bearer(a1)...); code != 200 {

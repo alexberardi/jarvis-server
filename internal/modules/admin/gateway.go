@@ -199,6 +199,11 @@ var passRoutes = []passRoute{
 	ccUserRoute("DELETE /api/cc/api/v0/households/{household_id}/devices/{device_id}"),
 	ccUserRoute("GET /api/cc/api/v0/households/{household_id}/devices/{device_id}/state"),
 	ccUserRoute("POST /api/cc/api/v0/households/{household_id}/devices/{device_id}/control"),
+	// Camera live view (docs/cc/camera-webrtc.md D2, D8): WHEP offer/answer and teardown; cc checks
+	// the household and, for a session, that it is one of the caller's households.
+	ccUserRoute("GET /api/cc/api/v0/households/{household_id}/cameras"),
+	ccUserRoute("POST /api/cc/api/v0/households/{household_id}/cameras/{device_id}/webrtc"),
+	ccUserRoute("DELETE /api/cc/api/v0/cameras/webrtc/{session_id}"),
 	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/device-scan/request"),
 	ccUserRoute("GET /api/cc/api/v0/nodes/{node_id}/device-scan/{request_id}"),
 	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/device-list/request"),
