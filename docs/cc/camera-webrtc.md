@@ -1,7 +1,7 @@
 # Spec: camera WebRTC (live view, talk-back, WebRTC-only cameras)
 
 Module of [porch-map.md](porch-map.md), extending [camera-link.md](camera-link.md). Status:
-specifying (started 2026-11-30); questions one at a time, answers under Decisions.
+**spec complete, awaiting the user's approval** (D1–D9, 2026-11-30). Next: the build plan.
 
 ## Objective
 
@@ -106,6 +106,11 @@ app mic ─► jarvisd ─► camera speaker (RTSP backchannel G.711 / provider 
   `tools/camerasim`. Then the mobile player (D1) is layered on a backend known to work. Scope: a
   camera page with live view and hold to talk; polish beyond what the proof needs comes with the
   member web app work.
+- **D9 (2026-11-30): the app falls back to HLS automatically (Q8 option a).** The player tries
+  WebRTC first; if it doesn't connect within a few seconds (away from home without TURN, a
+  blocking network), it switches to HLS by itself, says "Delayed view, talking isn't
+  available" and hides the talk button. Street-speed clips are recorded from the camera's own
+  stream, not from HLS, so they are unaffected.
 
 ## Question queue
 
@@ -120,5 +125,5 @@ app mic ─► jarvisd ─► camera speaker (RTSP backchannel G.711 / provider 
 - ~~Q6 — Cloud talk-back~~ → D7. Was: does Nest's WebRTC accept our audio (sendrecv), and if not, what the
   app shows.
 - ~~Q7 — Admin web~~ → D8. Was: live view there too, and when.
-- **Q8 — HLS fallback** (asking now): when the app uses it (old app versions, WebRTC failure), and whether it
+- ~~Q8 — HLS fallback~~ → D9. Was: when the app uses it (old app versions, WebRTC failure), and whether it
   stays for street-speed clips.
