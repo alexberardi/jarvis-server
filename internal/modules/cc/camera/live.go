@@ -36,6 +36,65 @@ type Live struct {
 	touchAfter time.Duration
 	closed     bool
 	onEnd      func()
+	viewers    int               // WebRTC peers holding the stream open (Hold)
+	sinks      map[int]VideoSink // video subscribers (WebRTC peers)
+	nextSink   int
+	clockRate  int // the video's RTP clock, for sample durations
+}
+
+// VideoSink receives each H.264 access unit (SPS/PPS in front of keyframes) and its
+// presentation time in the video clock. It runs on the camera's receive goroutine: keep it short.
+type VideoSink func(au [][]byte, pts int64)
+
+// AddVideoSink subscribes fn to the video until the returned func is called.
+func (l *Live) AddVideoSink(fn VideoSink) (remove func()) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.sinks == nil {
+		l.sinks = map[int]VideoSink{}
+	}
+	id := l.nextSink
+	l.nextSink++
+	l.sinks[id] = fn
+	return func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		delete(l.sinks, id)
+	}
+}
+
+// ClockRate is the video's RTP clock rate (90 kHz for H.264).
+func (l *Live) ClockRate() int { return l.clockRate }
+
+// Hold keeps the stream open while a WebRTC peer watches, whatever the HLS idle timer says;
+// the returned func lets go (once).
+func (l *Live) Hold() (release func()) {
+	l.mu.Lock()
+	l.viewers++
+	l.mu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			l.mu.Lock()
+			l.viewers--
+			if l.viewers == 0 && !l.closed && l.idle != nil {
+				l.idle.Reset(l.touchAfter) // the last peer left: idle from now
+			}
+			l.mu.Unlock()
+		})
+	}
+}
+
+// idleClose is the idle timer: it closes the stream unless a WebRTC peer still holds it.
+func (l *Live) idleClose() {
+	l.mu.Lock()
+	if l.viewers > 0 && !l.closed {
+		l.idle.Reset(l.touchAfter)
+		l.mu.Unlock()
+		return
+	}
+	l.mu.Unlock()
+	l.Close()
 }
 
 // StartLive connects to rtspURL and starts muxing. idleAfter closes the stream when no HLS
@@ -59,7 +118,7 @@ func StartLive(rtspURL string, idleAfter time.Duration, log *slog.Logger, onEnd 
 		return nil, err
 	}
 	l.mu.Lock()
-	l.idle = time.AfterFunc(idleAfter, l.Close)
+	l.idle = time.AfterFunc(idleAfter, l.idleClose)
 	l.mu.Unlock()
 	go func() {
 		err := c.Wait() // returns when the camera drops us or Close is called
@@ -113,6 +172,7 @@ func (l *Live) setup(u *base.URL, log *slog.Logger) error {
 		return err
 	}
 	params := paramSets{sps: h264.SPS, pps: h264.PPS}
+	l.clockRate = h264.ClockRate()
 	l.client.OnPacketRTP(videoMedia, h264, func(pkt *rtp.Packet) {
 		pts, ok := l.client.PacketPTS(videoMedia, pkt)
 		if !ok {
@@ -133,6 +193,11 @@ func (l *Live) setup(u *base.URL, log *slog.Logger) error {
 		if err := l.mux.WriteH264(videoTrack, ntp, pts, au); err != nil {
 			log.Debug("camera: mux h264", "err", err)
 		}
+		l.mu.Lock()
+		for _, sink := range l.sinks {
+			sink(au, pts)
+		}
+		l.mu.Unlock()
 	})
 	if audioTrack != nil {
 		audioDec, err := aac.CreateDecoder()

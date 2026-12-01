@@ -13,6 +13,7 @@ import (
 
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/camera/cameratest"
 	"github.com/alexberardi/jarvis-server/internal/platform/authn"
+	"github.com/pion/webrtc/v4"
 )
 
 const hhPath = "/api/v0/households/hh1"
@@ -1018,4 +1019,64 @@ func TestPackageCameraStream(t *testing.T) {
 	go func() { ch <- e.do("POST", start, map[string]any{}, bearer(tok)) }()
 	c.next()
 	(<-ch).detail(504, "Timed out waiting for node response")
+}
+
+// WHEP (camera-webrtc D2): a member's offer gets an answer that delivers the camera's video;
+// DELETE ends it; another household can neither watch nor end it.
+func TestCameraWHEP(t *testing.T) {
+	e := newEnv(t)
+	tok := e.auth.addUser(1, "hh1", authn.RoleMember)
+	stranger := e.auth.addUser(2, "hh2", authn.RoleMember)
+	id, err := addCamera(context.Background(), e.d, e.m.smart.cipher, "hh1", "Porch", cameratest.Serve(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pc, err := webrtc.NewPeerConnection(webrtc.Configuration{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pc.Close()
+	if _, err := pc.AddTransceiverFromKind(webrtc.RTPCodecTypeVideo, webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionRecvonly}); err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan struct{}, 1)
+	pc.OnTrack(func(tr *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
+		if _, _, err := tr.ReadRTP(); err == nil {
+			got <- struct{}{}
+		}
+	})
+	offer, _ := pc.CreateOffer(nil)
+	gathered := webrtc.GatheringCompletePromise(pc)
+	if err := pc.SetLocalDescription(offer); err != nil {
+		t.Fatal(err)
+	}
+	<-gathered
+	sdpH := func(h hdr) hdr { h["Content-Type"] = "application/sdp"; return h }
+	path := hhPath + "/cameras/" + id + "/webrtc"
+
+	e.do("POST", path, pc.LocalDescription().SDP, bearer(tok)).want(415)
+	e.do("POST", path, "", sdpH(bearer(tok))).want(400)
+	e.do("POST", "/api/v0/households/hh1/cameras/"+id+"/webrtc", pc.LocalDescription().SDP, sdpH(bearer(stranger))).want(403)
+	e.do("POST", path, pc.LocalDescription().SDP, sdpH(hdr{})).want(401)
+	e.do("POST", hhPath+"/cameras/nope/webrtc", pc.LocalDescription().SDP, sdpH(bearer(tok))).detail(404, "Camera not found")
+
+	r := e.do("POST", path, pc.LocalDescription().SDP, sdpH(bearer(tok))).want(201)
+	loc := r.header.Get("Location")
+	if r.header.Get("Content-Type") != "application/sdp" || !strings.HasPrefix(loc, "/api/v0/cameras/webrtc/") {
+		t.Fatal(r.header)
+	}
+	if err := pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: string(r.body)}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-got:
+	case <-time.After(20 * time.Second):
+		t.Fatal("no video through WHEP")
+	}
+	if !e.m.cams.streaming(id) {
+		t.Fatal("not listed as streaming")
+	}
+	e.do("DELETE", loc, nil, bearer(stranger)).want(403)
+	e.do("DELETE", loc, nil, bearer(tok)).want(200)
+	e.do("DELETE", loc, nil, bearer(tok)).detail(404, "Session not found")
 }
