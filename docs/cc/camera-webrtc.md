@@ -99,6 +99,13 @@ app mic ─► jarvisd ─► camera speaker (RTSP backchannel G.711 / provider 
   cameras whose capabilities include a reachable speaker (camera-link D2); on the Nest the app
   says once that Google doesn't allow talking through Nest cameras from other apps. A Nest can
   never be the door screener's camera (it needs a speaker and a chime mute).
+- **D8 (2026-11-30): a browser player in the web app, built first, as the backend's proof (Q7,
+  the user's framing).** Browser WebRTC needs no dependency and uses the same WHEP signaling (D2).
+  It is built before the mobile player so the server side (ingest, fan-out, signaling, talk-back)
+  is proven first, including in CI: `scripts/e2e web` with headless Chrome, fake media and
+  `tools/camerasim`. Then the mobile player (D1) is layered on a backend known to work. Scope: a
+  camera page with live view and hold to talk; polish beyond what the proof needs comes with the
+  member web app work.
 
 ## Question queue
 
@@ -112,6 +119,6 @@ app mic ─► jarvisd ─► camera speaker (RTSP backchannel G.711 / provider 
 - ~~Q5 — Audio conversion in pure Go~~ → D6. Was: which Opus/G.711/AAC codecs, or video + one-way audio first.
 - ~~Q6 — Cloud talk-back~~ → D7. Was: does Nest's WebRTC accept our audio (sendrecv), and if not, what the
   app shows.
-- **Q7 — Admin web** (asking now): live view there too, and when.
-- Q8 — HLS fallback: when the app uses it (old app versions, WebRTC failure), and whether it
+- ~~Q7 — Admin web~~ → D8. Was: live view there too, and when.
+- **Q8 — HLS fallback** (asking now): when the app uses it (old app versions, WebRTC failure), and whether it
   stays for street-speed clips.
