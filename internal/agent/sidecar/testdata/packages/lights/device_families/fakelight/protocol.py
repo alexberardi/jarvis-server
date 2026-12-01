@@ -85,3 +85,20 @@ class FakeLight(IJarvisDeviceProtocol):
             return None
         return LiveStream(extension["url"], expires_at=datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc),
                           extension={"token": "e2", "url": extension["url"]})
+
+    async def get_webrtc_stream(self, device, offer_sdp):
+        from jarvis_command_sdk import WebRtcStream  # SDK 0.21.0
+
+        if device.entity_id != "camera.doorbell":
+            return None
+        return WebRtcStream(f"answer-to:{offer_sdp}", extension={"media_session_id": "ms1"})
+
+    async def extend_webrtc_stream(self, device, extension):
+        from datetime import datetime, timezone
+
+        from jarvis_command_sdk import WebRtcStream
+
+        if extension.get("media_session_id") != "ms1":
+            return None
+        return WebRtcStream("", expires_at=datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc),
+                            extension={"media_session_id": "ms2"})

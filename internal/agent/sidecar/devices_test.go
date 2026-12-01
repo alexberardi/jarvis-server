@@ -379,4 +379,20 @@ func TestSidecarLiveStream(t *testing.T) {
 	if res := call(map[string]any{"entity_id": "camera.x", "protocol": "nope"}); !strings.Contains(fmt.Sprint(res["error"]), "no device family") {
 		t.Fatalf("unknown family = %v", res)
 	}
+
+	// A WebRTC-only camera: jarvisd's offer is answered, then the session extended (SDK 0.21.0).
+	res = call(map[string]any{"entity_id": "camera.doorbell", "protocol": "fakelight", "offer_sdp": "v=0 offer"})
+	w, _ := res["webrtc"].(map[string]any)
+	if w["answer_sdp"] != "answer-to:v=0 offer" || w["extension"].(map[string]any)["media_session_id"] != "ms1" {
+		t.Fatalf("webrtc = %v", res)
+	}
+	res = call(map[string]any{"entity_id": "camera.doorbell", "protocol": "fakelight", "kind": "webrtc",
+		"extension": map[string]any{"media_session_id": "ms1"}})
+	w, _ = res["webrtc"].(map[string]any)
+	if w["answer_sdp"] != "" || w["expires_at"] != "2026-12-01T12:00:00+00:00" || w["extension"].(map[string]any)["media_session_id"] != "ms2" {
+		t.Fatalf("webrtc extend = %v", res)
+	}
+	if res := call(map[string]any{"entity_id": "camera.porch", "protocol": "fakelight", "offer_sdp": "x"}); res["webrtc"] != nil || res["error"] != nil {
+		t.Fatalf("no webrtc = %v", res)
+	}
 }

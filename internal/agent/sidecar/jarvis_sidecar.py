@@ -1758,9 +1758,11 @@ def device_removed(params: dict) -> dict:
 
 
 def device_live_stream(params: dict) -> dict:
-    """The body for POST /camera-stream-results/{rid}: the camera's live stream from its family
-    (get_live_stream, or extend_live_stream when details carry an "extension"), as
-    LiveStream.to_dict(); {"stream": None} when the family has none. The URL is never logged."""
+    """The body for POST /camera-stream-results/{rid}: the camera's live stream from its family.
+    RTSP: get_live_stream (extend_live_stream with an "extension") as {"stream": LiveStream.to_dict()}.
+    WebRTC-only cameras (an "offer_sdp", or "kind": "webrtc" with an "extension"):
+    get_webrtc_stream / extend_webrtc_stream as {"webrtc": WebRtcStream.to_dict()}. None when the
+    family has none. Stream URLs and SDP are never logged."""
     from jarvis_command_sdk import DiscoveredDevice
 
     details = params.get("details") or {}
@@ -1774,15 +1776,28 @@ def device_live_stream(params: dict) -> dict:
                            entity_id=entity_id, local_ip=details.get("local_ip"),
                            mac_address=details.get("mac_address"), cloud_id=details.get("cloud_id"))
     extension = details.get("extension")
-    hook = "extend_live_stream" if extension is not None else "get_live_stream"
-    if not hasattr(fam, hook):  # a family built on an SDK before 0.20.0
-        return {"stream": None}
+    offer = details.get("offer_sdp")
+    webrtc = bool(offer) or details.get("kind") == "webrtc"
+    if webrtc:  # a WebRTC-only camera (SDK 0.21.0): answer jarvisd's offer, or extend the session
+        hook = "extend_webrtc_stream" if extension is not None else "get_webrtc_stream"
+    else:
+        hook = "extend_live_stream" if extension is not None else "get_live_stream"
+    key = "webrtc" if webrtc else "stream"
+    if not hasattr(fam, hook):  # a family built on an older SDK
+        return {key: None}
     try:
-        stream = _run(fam.extend_live_stream(dev, extension) if extension is not None else fam.get_live_stream(dev))
+        if hook == "get_webrtc_stream":
+            stream = _run(fam.get_webrtc_stream(dev, offer))
+        elif hook == "extend_webrtc_stream":
+            stream = _run(fam.extend_webrtc_stream(dev, extension))
+        elif hook == "extend_live_stream":
+            stream = _run(fam.extend_live_stream(dev, extension))
+        else:
+            stream = _run(fam.get_live_stream(dev))
     except Exception as exc:
         print(f"sidecar: {protocol}: {hook} failed for {entity_id}: {type(exc).__name__}", file=sys.stderr)
         return {"error": f"{hook} failed"}
-    return {"stream": stream.to_dict() if stream is not None else None}
+    return {key: stream.to_dict() if stream is not None else None}
 
 
 def store_auth(commands: dict, params: dict) -> dict:

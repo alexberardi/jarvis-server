@@ -4,12 +4,18 @@
 package cameratest
 
 import (
+	"bytes"
 	_ "embed"
 	"fmt"
 	"net"
+	"regexp"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/pion/webrtc/v4"
+	"github.com/pion/webrtc/v4/pkg/media"
 
 	"github.com/bluenviron/gortsplib/v5"
 	"github.com/bluenviron/gortsplib/v5/pkg/base"
@@ -150,4 +156,86 @@ func FreeAddr(t testing.TB) string {
 	}
 	defer ln.Close()
 	return ln.Addr().String()
+}
+
+// WebRTCProvider is a WebRTC-only camera's cloud (the Nest SDM's role): it checks the offer
+// against Google's rules, answers it, and sends the test clip's H.264.
+func WebRTCProvider(t testing.TB) func(offerSDP string) (string, error) {
+	t.Helper()
+	sps, pps, aus := AccessUnits(t)
+	return func(offer string) (string, error) {
+		kinds := regexp.MustCompile(`(?m)^m=(\w+)`).FindAllStringSubmatch(offer, -1)
+		var order []string
+		for _, k := range kinds {
+			order = append(order, k[1])
+		}
+		if strings.Join(order, ",") != "audio,video,application" {
+			t.Errorf("m-lines %v, Nest wants audio,video,application", order)
+		}
+		audio := offer[strings.Index(offer, "m=audio"):strings.Index(offer, "m=video")]
+		if !strings.Contains(audio, "a=recvonly") || !strings.Contains(strings.ToLower(audio), "opus") {
+			t.Errorf("audio section must be recvonly Opus:\n%s", audio)
+		}
+		pc, err := webrtc.NewPeerConnection(webrtc.Configuration{})
+		if err != nil {
+			return "", err
+		}
+		t.Cleanup(func() { pc.Close() })
+		track, err := webrtc.NewTrackLocalStaticSample(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264}, "video", "nest")
+		if err != nil {
+			return "", err
+		}
+		if _, err := pc.AddTrack(track); err != nil {
+			return "", err
+		}
+		if err := pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: offer}); err != nil {
+			return "", err
+		}
+		ans, err := pc.CreateAnswer(nil)
+		if err != nil {
+			return "", err
+		}
+		g := webrtc.GatheringCompletePromise(pc)
+		if err := pc.SetLocalDescription(ans); err != nil {
+			return "", err
+		}
+		<-g
+		stop := make(chan struct{})
+		done := make(chan struct{})
+		t.Cleanup(func() { close(stop); <-done })
+		go func() {
+			defer close(done)
+			for i := 0; ; i++ {
+				select {
+				case <-stop:
+					return
+				case <-time.After(5 * time.Millisecond): // pacing only
+				}
+				au := aus[i%len(aus)]
+				if isKeyframe(au) {
+					au = append([][]byte{sps, pps}, au...)
+				}
+				_ = track.WriteSample(media.Sample{Data: joinAnnexB(au), Duration: 100 * time.Millisecond})
+			}
+		}()
+		return pc.LocalDescription().SDP, nil
+	}
+}
+
+func isKeyframe(au [][]byte) bool {
+	for _, n := range au {
+		if len(n) > 0 && n[0]&0x1f == 5 {
+			return true
+		}
+	}
+	return false
+}
+
+func joinAnnexB(au [][]byte) []byte {
+	var b bytes.Buffer
+	for _, n := range au {
+		b.Write([]byte{0, 0, 0, 1})
+		b.Write(n)
+	}
+	return b.Bytes()
 }

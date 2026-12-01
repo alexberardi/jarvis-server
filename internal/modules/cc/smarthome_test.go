@@ -1005,20 +1005,75 @@ func TestPackageCameraStream(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 
-	// No stream from the family, or a family error, or no answer.
-	go func() { ch <- e.do("POST", start, map[string]any{}, bearer(tok)) }()
-	e.do("POST", "/api/v0/camera-stream-results/"+payload(t, c.next())["request_id"].(string), map[string]any{"stream": nil}, n.h()).want(200)
-	(<-ch).detail(501, "This camera has no local stream")
+	// A family error; then no RTSP stream, so jarvisd offers WebRTC (camera-webrtc W5): no answer
+	// either is 501, and the camera is remembered as WebRTC-only (no RTSP request next time).
 	go func() { ch <- e.do("POST", start, map[string]any{}, bearer(tok)) }()
 	e.do("POST", "/api/v0/camera-stream-results/"+payload(t, c.next())["request_id"].(string), map[string]any{"error": "get_live_stream failed"}, n.h()).want(200)
 	(<-ch).detail(502, "The camera's node could not get its stream")
 	go func() { ch <- e.do("POST", start, map[string]any{}, bearer(tok)) }()
 	e.do("POST", "/api/v0/camera-stream-results/"+payload(t, c.next())["request_id"].(string), map[string]any{"stream": map[string]any{"url": "http://x"}}, n.h()).want(200)
+	p = payload(t, c.next())
+	if offer, _ := p["offer_sdp"].(string); !strings.Contains(offer, "m=audio") {
+		t.Fatal("expected a WebRTC offer after no RTSP stream", p)
+	}
+	e.do("POST", "/api/v0/camera-stream-results/"+p["request_id"].(string), map[string]any{"webrtc": nil}, n.h()).want(200)
 	(<-ch).detail(501, "This camera has no local stream")
+	go func() { ch <- e.do("POST", start, map[string]any{}, bearer(tok)) }()
+	p = payload(t, c.next())
+	if _, isOffer := p["offer_sdp"]; !isOffer {
+		t.Fatal("a WebRTC-only camera should be offered WebRTC straight away", p)
+	}
+	e.do("POST", "/api/v0/camera-stream-results/"+p["request_id"].(string), map[string]any{"error": "get_webrtc_stream failed"}, n.h()).want(200)
+	(<-ch).detail(502, "The camera's stream could not be opened")
 	cameraStreamWait = 200 * time.Millisecond
 	go func() { ch <- e.do("POST", start, map[string]any{}, bearer(tok)) }()
 	c.next()
 	(<-ch).detail(504, "Timed out waiting for node response")
+}
+
+// A WebRTC-only package camera (the user's Nest doorbell): jarvisd's offer goes to the node, the
+// family's answer (from the provider) starts the stream, which is extended with kind "webrtc".
+func TestPackageCameraWebRTC(t *testing.T) {
+	cameraStreamWait, cameraExtendLead = 5*time.Second, time.Hour
+	defer func() { cameraStreamWait, cameraExtendLead = 20*time.Second, time.Minute }()
+	e := newEnv(t)
+	tok := e.auth.addUser(1, "hh1", authn.RoleMember)
+	n := e.createNode("n1", "hh1")
+	e.do("POST", "/api/v0/admin/nodes/heartbeat", map[string]any{"protocols": []string{"nest"}}, n.h()).want(200)
+	c := e.dialNode(n)
+	c.subscribe("jarvis/nodes/n1/#")
+	e.importDevices(tok, map[string]any{"entity_id": "camera.door", "name": "Door", "domain": "camera", "source": "direct",
+		"protocol": "nest", "cloud_id": "enterprises/p/devices/d2"})
+	c.next() // invalidate
+	cam := e.deviceByEntity(tok, "camera.door")["id"].(string)
+	provider := cameratest.WebRTCProvider(t)
+
+	ch := make(chan *resp, 1)
+	go func() { ch <- e.do("POST", hhPath+"/cameras/"+cam+"/stream", map[string]any{}, bearer(tok)) }()
+	p := payload(t, c.next()) // RTSP first: none
+	e.do("POST", "/api/v0/camera-stream-results/"+p["request_id"].(string), map[string]any{"stream": nil}, n.h()).want(200)
+	p = payload(t, c.next()) // then the offer
+	answer, err := provider(p["offer_sdp"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.do("POST", "/api/v0/camera-stream-results/"+p["request_id"].(string), map[string]any{"webrtc": map[string]any{
+		"answer_sdp": answer, "expires_at": e.now.Add(time.Minute).UTC().Format(time.RFC3339),
+		"extension": map[string]any{"media_session_id": "ms1"}}}, n.h()).want(200)
+	if r := (<-ch).want(200).json(); r["stream_name"] == "" || !e.m.cams.streaming(cam) {
+		t.Fatal(r)
+	}
+	p = payload(t, c.next()) // extended within the lead
+	if ext, _ := p["extension"].(map[string]any); p["kind"] != "webrtc" || ext["media_session_id"] != "ms1" {
+		t.Fatal("extend request", p)
+	}
+	e.do("POST", "/api/v0/camera-stream-results/"+p["request_id"].(string), map[string]any{"webrtc": nil}, n.h()).want(200)
+	for i := 0; e.m.cams.streaming(cam); i++ { // ends on the keep-alive's goroutine
+		if i > 2000 {
+			t.Fatal("stream still running after a failed extension")
+		}
+		time.Sleep(time.Millisecond)
+	}
 }
 
 // WHEP (camera-webrtc D2): a member's offer gets an answer that delivers the camera's video;
