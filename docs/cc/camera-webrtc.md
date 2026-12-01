@@ -179,9 +179,18 @@ W6 server as built (2026-12-01):
   their last word.
 - **Tests:** `cameratest.ServeSpeaker` records the backchannel, and
   `ServeRefusingBackChannel` stands in for an older camera.
-- **Still to do:** the take-over hook for the door screener (D25) comes with the screener. The
-  browser's talk button and sound control come in the W6 web PR. A Nest's Opus isn't forwarded
-  yet, and its answer never offers talk.
+- **Still to do:** the take-over hook for the door screener (D25) comes with the screener. A
+  Nest's Opus isn't forwarded yet, and its answer never offers talk.
+
+W6 web as built (2026-12-01): the browser player offers a sendrecv audio m-line beside the
+video and reads the answer's direction: `talk`, `listen` or `none` (`liveView.ts`). The camera
+page shows a Sound toggle (starts muted, as browsers only autoplay muted) and, with a speaker,
+a Hold to talk button: pointer (captured, so sliding off doesn't drop it) or Space/Enter. The
+microphone is asked for on the first press and kept for the session; while the button is up the
+sender has no track. A listen-only camera says so instead of showing the button. Talking needs
+a secure context: over plain HTTP on a LAN address the page says to use HTTPS. The e2e fixture
+camera has a speaker and prints `heard`; `camera-live.spec.ts` holds the button with Chromium's
+fake microphone and waits for it, and checks the camera's sound arrives.
 
 Order: W1 → W2 → W3 (server proven in a browser) → W4 → W5 (the Nest) → W6 → W7 → W8 → W9.
 W4 can start beside W1. After W3, the browser shows `camerasim`; after W5, the user's Nest.

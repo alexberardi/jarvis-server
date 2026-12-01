@@ -7,11 +7,17 @@ import { householdOf, must, repoRoot, tokenOf, unique } from '../helpers/api'
 import { env, stateFile } from '../helpers/env'
 import { expect, test } from '../helpers/fixtures'
 
-test.use({ storageState: stateFile('member') })
+// Chromium's fake microphone (a beep) stands in for the member's voice; no permission prompt.
+test.use({
+  storageState: stateFile('member'),
+  permissions: ['microphone'],
+  launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
+})
 
-// The browser player (docs/cc/camera-webrtc.md W3): a member opens a camera from Devices and real
-// WebRTC video from an RTSP camera (e2e/web/fixtures/camera) plays in Chromium; leaving ends it.
-test('member watches a camera live over WebRTC', async ({ page, consoleErrors }) => {
+// The browser player (docs/cc/camera-webrtc.md W3, W6, W7): a member opens a camera from Devices,
+// real WebRTC video and sound from an RTSP camera (e2e/web/fixtures/camera) play in Chromium,
+// holding the talk button reaches the camera's speaker, and leaving ends it.
+test('member watches, hears and talks through a camera over WebRTC', async ({ page, consoleErrors }) => {
   const token = tokenOf('member')
   const hh = await householdOf(token)
   const name = unique('Porch camera')
@@ -29,12 +35,19 @@ test('member watches a camera live over WebRTC', async ({ page, consoleErrors })
       camera!.once('exit', () => { clearTimeout(timer); reject(new Error('camera fixture exited')) })
       camera!.stdout!.once('data', (b: Buffer) => { clearTimeout(timer); resolve(b.toString().trim()) })
     })
+    const heard = new Promise<void>((resolve) => camera!.stdout!.on('data', (b: Buffer) => { if (b.toString().includes('heard')) resolve() }))
     // Registered the way an operator does today (cmd/jarvisd/camera.go), in the sandbox's home.
     const jarvisd = path.join(repoRoot, '.sandbox', env('JARVIS_SANDBOX'), 'jarvisd')
     const out = execFileSync(jarvisd, ['--home', env('JARVIS_HOME'), 'camera', 'add', '--household', hh, '--name', name, url]).toString()
     device = /\(device ([^)]+)\)/.exec(out)?.[1]
     expect(device, out).toBeTruthy()
 
+    // Every peer the page opens, for its receive stats.
+    await page.addInitScript(() => {
+      const Native = window.RTCPeerConnection
+      const peers: RTCPeerConnection[] = ((window as unknown as { peers: RTCPeerConnection[] }).peers = [])
+      window.RTCPeerConnection = class extends Native { constructor(c?: RTCConfiguration) { super(c); peers.push(this) } }
+    })
     await page.goto('/devices')
     await page.getByRole('button', { name: `Manage ${name}` }).click()
     await page.getByRole('link', { name: 'View live' }).click()
@@ -53,6 +66,27 @@ test('member watches a camera live over WebRTC', async ({ page, consoleErrors })
       return !!v && v.videoWidth > 0 && v.currentTime > t + 0.5
     }, [`${name} live video`, start] as const, { timeout: 15_000 })
     expect(await video.evaluate((v: HTMLVideoElement) => [v.videoWidth, v.videoHeight])).toEqual([64, 64])
+
+    // The camera's sound arrives (W7) and the member turns it on.
+    await expect.poll(() => page.evaluate(async () => {
+      const pc = (window as unknown as { peers: RTCPeerConnection[] }).peers.at(-1)!
+      let packets = 0
+      ;(await pc.getStats()).forEach((r) => { if (r.type === 'inbound-rtp' && r.kind === 'audio') packets = r.packetsReceived })
+      return packets
+    }), { timeout: 15_000 }).toBeGreaterThan(10)
+    const sound = page.getByRole('button', { name: 'Sound' })
+    await sound.click()
+    await expect(sound).toHaveAttribute('aria-pressed', 'true')
+    expect(await video.evaluate((v: HTMLVideoElement) => v.muted)).toBe(false)
+
+    // Holding the talk button sends the microphone to the camera's speaker (W6); releasing stops.
+    const talk = page.getByRole('button', { name: 'Hold to talk' })
+    await talk.hover()
+    await page.mouse.down()
+    await expect(page.getByRole('button', { name: 'Talking' })).toHaveAttribute('aria-pressed', 'true')
+    await Promise.race([heard, new Promise((_, reject) => setTimeout(() => reject(new Error('the camera heard nothing')), 15_000))])
+    await page.mouse.up()
+    await expect(talk).toHaveAttribute('aria-pressed', 'false')
 
     // Leaving the page ends the WHEP session on the server.
     const ended = page.waitForResponse((r) => r.request().method() === 'DELETE' && r.url().includes('/api/cc/api/v0/cameras/webrtc/'))

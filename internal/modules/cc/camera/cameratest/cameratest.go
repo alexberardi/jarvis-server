@@ -141,6 +141,13 @@ func ServeAddr(addr string) (url string, stop func(), err error) {
 	return serve(addr, time.Second/10, options{})
 }
 
+// ServeSpeakerAddr is ServeAddr with ServeSpeaker's speaker.
+func ServeSpeakerAddr(addr string) (url string, heard <-chan []byte, stop func(), err error) {
+	ch := make(chan []byte, 1024)
+	url, stop, err = serve(addr, time.Second/10, options{speaker: ch})
+	return url, ch, stop, err
+}
+
 func serve(addr string, pace time.Duration, o options) (string, func(), error) {
 	var audioEnc *rtpmpeg4audio.Encoder
 	sps, pps, aus, err := accessUnits()

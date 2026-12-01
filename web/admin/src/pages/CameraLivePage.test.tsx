@@ -49,3 +49,70 @@ it('says so when the camera is not in the household', async () => {
   expect(await screen.findByText('Camera not found')).toBeVisible()
   expect(live.openLiveView).not.toHaveBeenCalled()
 })
+
+async function goLive(session: object) {
+  live.openLiveView.mockResolvedValue({ pc: {}, close: vi.fn(), ...session })
+  view()
+  const video = await screen.findByLabelText<HTMLVideoElement>('Porch live video')
+  await vi.waitFor(() => expect(live.openLiveView).toHaveBeenCalled())
+  await Promise.resolve()
+  fireEvent.playing(video)
+  await screen.findByText('Live')
+  return video
+}
+
+function micAllowed() {
+  const track = { stop: vi.fn() }
+  const getUserMedia = vi.fn().mockResolvedValue({ getAudioTracks: () => [track] })
+  vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getUserMedia } })
+  return { track, getUserMedia }
+}
+Element.prototype.setPointerCapture ??= () => {}
+
+it('turns the camera sound on and off', async () => {
+  const video = await goLive({ audio: 'listen', talk: vi.fn() })
+  const sound = await screen.findByRole('button', { name: 'Sound' })
+  expect(sound).toHaveAttribute('aria-pressed', 'false')
+  expect(video.muted).toBe(true)
+  fireEvent.click(sound)
+  expect(sound).toHaveAttribute('aria-pressed', 'true')
+  expect(video.muted).toBe(false)
+  expect(screen.getByText(/Listen only/)).toBeVisible()
+  expect(screen.queryByRole('button', { name: /talk/i })).toBeNull()
+})
+
+it('sends the microphone only while the talk button is held', async () => {
+  const { track, getUserMedia } = micAllowed()
+  const talk = vi.fn().mockResolvedValue(undefined)
+  await goLive({ audio: 'talk', talk })
+  const button = await screen.findByRole('button', { name: 'Hold to talk' })
+  fireEvent.pointerDown(button, { button: 0, pointerId: 1 })
+  expect(await screen.findByRole('button', { name: 'Talking' })).toHaveAttribute('aria-pressed', 'true')
+  expect(talk).toHaveBeenLastCalledWith(track)
+  fireEvent.pointerUp(button, { pointerId: 1 })
+  expect(talk).toHaveBeenLastCalledWith(null)
+  expect(screen.getByRole('button', { name: 'Hold to talk' })).toHaveAttribute('aria-pressed', 'false')
+
+  // The keyboard holds it too, and the microphone is asked for once.
+  fireEvent.keyDown(button, { key: ' ' })
+  await screen.findByRole('button', { name: 'Talking' })
+  fireEvent.keyUp(button, { key: ' ' })
+  expect(talk).toHaveBeenLastCalledWith(null)
+  expect(getUserMedia).toHaveBeenCalledTimes(1)
+  vi.unstubAllGlobals()
+})
+
+it('says how to allow the microphone when the browser refuses it', async () => {
+  vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getUserMedia: vi.fn().mockRejectedValue(new DOMException('denied', 'NotAllowedError')) } })
+  const talk = vi.fn()
+  await goLive({ audio: 'talk', talk })
+  fireEvent.pointerDown(await screen.findByRole('button', { name: 'Hold to talk' }), { button: 0, pointerId: 1 })
+  expect(await screen.findByRole('alert')).toHaveTextContent("isn't allowed to use your microphone")
+  expect(talk).not.toHaveBeenCalled()
+  vi.unstubAllGlobals()
+})
+
+it('shows no sound controls for a camera without sound', async () => {
+  await goLive({ audio: 'none', talk: vi.fn() })
+  expect(screen.queryByRole('button', { name: 'Sound' })).toBeNull()
+})
