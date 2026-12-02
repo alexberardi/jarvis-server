@@ -487,8 +487,52 @@ func (m *Module) handleWHEPOffer(w http.ResponseWriter, r *http.Request, a provA
 	c.mu.Unlock()
 	w.Header().Set("Content-Type", "application/sdp")
 	w.Header().Set("Location", "/api/v0/cameras/webrtc/"+sid)
+	if peer.Speaker() {
+		// For a client that opens listen-only and adds its talk channel when the member holds Talk
+		// (the app: handleWHEPRenegotiate); a browser offering sendrecv reads the answer instead.
+		w.Header().Set(speakerHeader, "1")
+	}
 	setICELinks(w.Header(), ice)
 	w.WriteHeader(http.StatusCreated)
+	_, _ = io.WriteString(w, answer)
+}
+
+// speakerHeader on a WHEP answer says the camera can play the member's voice (camera-webrtc W6).
+const speakerHeader = "Jarvis-Camera-Speaker"
+
+// handleWHEPRenegotiate answers a new offer on an existing session (application/sdp in and
+// out): the app adds its talk channel while the member holds Talk and withdraws it on release,
+// because a native WebRTC stack keeps the microphone open while its audio can send. Not part of
+// WHEP, which only renegotiates ICE.
+func (m *Module) handleWHEPRenegotiate(w http.ResponseWriter, r *http.Request, a provAuth) {
+	c := &m.cams
+	c.mu.Lock()
+	pe := c.peers[r.PathValue("session_id")]
+	c.mu.Unlock()
+	if pe == nil {
+		detail(w, http.StatusNotFound, "Session not found")
+		return
+	}
+	if err := m.householdAccess(r.Context(), a, pe.household); err != nil {
+		m.writeErr(w, err)
+		return
+	}
+	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "application/sdp" {
+		detail(w, http.StatusUnsupportedMediaType, "The offer must be application/sdp")
+		return
+	}
+	offer, err := io.ReadAll(io.LimitReader(r.Body, whepOfferMax+1))
+	if err != nil || len(offer) == 0 || len(offer) > whepOfferMax {
+		detail(w, http.StatusBadRequest, "The SDP offer is missing or too large")
+		return
+	}
+	answer, err := pe.peer.Renegotiate(string(offer))
+	if err != nil {
+		detail(w, http.StatusBadRequest, "The SDP offer could not be answered")
+		return
+	}
+	w.Header().Set("Content-Type", "application/sdp")
+	w.WriteHeader(http.StatusOK)
 	_, _ = io.WriteString(w, answer)
 }
 

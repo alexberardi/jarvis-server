@@ -481,6 +481,10 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 	if code, out := call(t, "DELETE", base+"/api/cc/api/v0/cameras/webrtc/nope", nil, bearer(m1)...); code != 404 {
 		t.Errorf("ending an unknown WebRTC session: %d %v", code, out)
 	}
+	if code, out := call(t, "PUT", base+"/api/cc/api/v0/cameras/webrtc/nope", "v=0",
+		append(bearer(m1), "Content-Type", "application/sdp")...); code != 404 {
+		t.Errorf("renegotiating an unknown WebRTC session: %d %v", code, out)
+	}
 
 	// The household prompt: cc lets only an admin of that household in.
 	if code, out := call(t, "GET", base+"/api/cc/api/v0/households/"+h1+"/prompt", nil, bearer(a1)...); code != 200 {

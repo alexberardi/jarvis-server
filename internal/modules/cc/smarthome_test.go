@@ -1120,6 +1120,9 @@ func TestCameraWHEP(t *testing.T) {
 	if r.header.Get("Content-Type") != "application/sdp" || !strings.HasPrefix(loc, "/api/v0/cameras/webrtc/") {
 		t.Fatal(r.header)
 	}
+	if r.header.Get(speakerHeader) != "" {
+		t.Fatal("a camera without a speaker was reported to have one")
+	}
 	if err := pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: string(r.body)}); err != nil {
 		t.Fatal(err)
 	}
@@ -1131,7 +1134,56 @@ func TestCameraWHEP(t *testing.T) {
 	if !e.m.cams.streaming(id) {
 		t.Fatal("not listed as streaming")
 	}
+
+	// Renegotiation (hold to talk): the session's household only, an SDP offer, an SDP answer.
+	reoffer, _ := pc.CreateOffer(nil)
+	if err := pc.SetLocalDescription(reoffer); err != nil {
+		t.Fatal(err)
+	}
+	e.do("PUT", loc, pc.LocalDescription().SDP, sdpH(bearer(stranger))).want(403)
+	e.do("PUT", loc, pc.LocalDescription().SDP, bearer(tok)).want(415)
+	re := e.do("PUT", loc, pc.LocalDescription().SDP, sdpH(bearer(tok))).want(200)
+	if re.header.Get("Content-Type") != "application/sdp" {
+		t.Fatal(re.header)
+	}
+	if err := pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: string(re.body)}); err != nil {
+		t.Fatal(err)
+	}
 	e.do("DELETE", loc, nil, bearer(stranger)).want(403)
 	e.do("DELETE", loc, nil, bearer(tok)).want(200)
 	e.do("DELETE", loc, nil, bearer(tok)).detail(404, "Session not found")
+}
+
+// A camera with a speaker says so on its WHEP answer, for an app that opens listen-only and
+// adds its talk channel only while Talk is held (camera-webrtc W6).
+func TestCameraWHEPReportsTheSpeaker(t *testing.T) {
+	e := newEnv(t)
+	tok := e.auth.addUser(1, "hh1", authn.RoleMember)
+	url, _ := cameratest.ServeSpeaker(t)
+	id, err := addCamera(context.Background(), e.d, e.m.smart.cipher, "hh1", "Doorbell", url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pc, err := webrtc.NewPeerConnection(webrtc.Configuration{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pc.Close()
+	for _, k := range []webrtc.RTPCodecType{webrtc.RTPCodecTypeVideo, webrtc.RTPCodecTypeAudio} {
+		if _, err := pc.AddTransceiverFromKind(k, webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionRecvonly}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	offer, _ := pc.CreateOffer(nil)
+	gathered := webrtc.GatheringCompletePromise(pc)
+	if err := pc.SetLocalDescription(offer); err != nil {
+		t.Fatal(err)
+	}
+	<-gathered
+	r := e.do("POST", "/api/v0/households/hh1/cameras/"+id+"/webrtc", pc.LocalDescription().SDP,
+		hdr{"Authorization": "Bearer " + tok, "Content-Type": "application/sdp"}).want(201)
+	if r.header.Get(speakerHeader) != "1" {
+		t.Fatalf("speaker header %q, want 1", r.header.Get(speakerHeader))
+	}
+	e.do("DELETE", r.header.Get("Location"), nil, bearer(tok)).want(200)
 }
