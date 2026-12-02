@@ -131,6 +131,7 @@ func (m *Module) registerSmartHome(mux *http.ServeMux) {
 	// WebRTC live view (WHEP, docs/cc/camera-webrtc.md D2): offer in, answer out; DELETE ends it.
 	mux.HandleFunc("POST "+hh+"/cameras/{device_id}/webrtc", m.prov(m.handleWHEPOffer))
 	mux.HandleFunc("DELETE "+v0+"/cameras/webrtc/{session_id}", m.prov(m.handleWHEPDelete))
+	mux.HandleFunc("PUT "+v0+"/cameras/webrtc/{session_id}", m.prov(m.handleWHEPRenegotiate))
 }
 
 // --- verify_provisioning_auth + require_household_access ---

@@ -111,6 +111,7 @@ var wantTiers = map[string]tier{
 	"GET /api/cc/api/v0/households/{household_id}/cameras":                      tierUser,
 	"POST /api/cc/api/v0/households/{household_id}/cameras/{device_id}/webrtc":  tierUser,
 	"DELETE /api/cc/api/v0/cameras/webrtc/{session_id}":                         tierUser,
+	"PUT /api/cc/api/v0/cameras/webrtc/{session_id}":                            tierUser,
 	"POST /api/cc/api/v0/nodes/{node_id}/device-scan/request":                   tierUser,
 	"GET /api/cc/api/v0/nodes/{node_id}/device-scan/{request_id}":               tierUser,
 	"POST /api/cc/api/v0/nodes/{node_id}/device-list/request":                   tierUser,

@@ -192,6 +192,14 @@ a secure context: over plain HTTP on a LAN address the page says to use HTTPS. T
 camera has a speaker and prints `heard`; `camera-live.spec.ts` holds the button with Chromium's
 fake microphone and waits for it, and checks the camera's sound arrives.
 
+W6 for the app (2026-12-01, [decision](../decisions/2026-12-01-native-talk-renegotiates.md)): a
+native WebRTC stack keeps the phone's microphone open and sending while its audio channel can send,
+so the app opens listen-only and renegotiates the session to add its talk channel on press and
+withdraw it on release: `PUT /api/v0/cameras/webrtc/{session}` (application/sdp in and out, the
+session's household only; `Peer.Renegotiate`). The first answer carries `Jarvis-Camera-Speaker: 1`
+when the camera has a speaker. The browser keeps the sendrecv first offer. Tested with a pion
+client that presses, talks, releases and presses again (`TestTalkChannelOpensOnlyWhileHeld`).
+
 Order: W1 → W2 → W3 (server proven in a browser) → W4 → W5 (the Nest) → W6 → W7 → W8 → W9.
 W4 can start beside W1. After W3, the browser shows `camerasim`; after W5, the user's Nest.
 

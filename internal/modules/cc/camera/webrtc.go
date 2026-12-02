@@ -18,6 +18,8 @@ import (
 // forwarded without transcoding. It holds the Live open until it ends.
 type Peer struct {
 	pc      *webrtc.PeerConnection
+	live    *Live
+	nego    sync.Mutex // one renegotiation at a time
 	release func()
 	remove  func()
 	once    sync.Once
@@ -59,7 +61,7 @@ func Answer(live *Live, offerSDP string, iceServers []webrtc.ICEServer, log *slo
 		}
 	}
 	var talked atomic.Int64 // unix nanos of the member's last packet that reached the speaker
-	p := &Peer{pc: pc, onEnd: onEnd}
+	p := &Peer{pc: pc, live: live, onEnd: onEnd}
 	if live.HasSpeaker() {
 		pc.OnTrack(func(tr *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
 			if tr.Kind() != webrtc.RTPCodecTypeAudio || tr.Codec().MimeType != webrtc.MimeTypePCMU {
@@ -140,6 +142,36 @@ func Answer(live *Live, offerSDP string, iceServers []webrtc.ICEServer, log *slo
 }
 
 var errClosed = errors.New("closed")
+
+// Speaker reports whether the camera can play the member's voice (an ONVIF backchannel).
+func (p *Peer) Speaker() bool { return p.live.HasSpeaker() }
+
+// Renegotiate answers a new offer on the same session: the app offers its talk channel only
+// while the member holds Talk and withdraws it on release, because a native WebRTC stack opens
+// the microphone for as long as an audio channel can send (camera-webrtc W6).
+func (p *Peer) Renegotiate(offerSDP string) (string, error) {
+	p.nego.Lock()
+	defer p.nego.Unlock()
+	var err error
+	if !p.live.HasSpeaker() {
+		if offerSDP, err = listenOnly(offerSDP); err != nil {
+			return "", fmt.Errorf("camera: bad offer: %w", err)
+		}
+	}
+	if err := p.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: offerSDP}); err != nil {
+		return "", fmt.Errorf("camera: bad offer: %w", err)
+	}
+	answer, err := p.pc.CreateAnswer(nil)
+	if err != nil {
+		return "", fmt.Errorf("camera: answer: %w", err)
+	}
+	gathered := webrtc.GatheringCompletePromise(p.pc)
+	if err := p.pc.SetLocalDescription(answer); err != nil {
+		return "", err
+	}
+	<-gathered // already complete without an ICE restart
+	return p.pc.LocalDescription().SDP, nil
+}
 
 // duckFor keeps the door's sound low this long after the member's last word (D4).
 const duckFor = 300 * time.Millisecond
