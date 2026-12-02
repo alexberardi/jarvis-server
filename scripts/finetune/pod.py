@@ -82,8 +82,12 @@ def create(name, gpus, disk, max_hours):
         else:
             terminate(pod["id"])
             sys.exit("pod.py: no SSH after 10 minutes; terminated")
-        # The spend cap, from inside: it holds even if this computer goes away.
-        subprocess.run(ssh_args(pod["id"]) + [f"nohup sh -c 'sleep {int(max_hours * 3600)}; runpodctl remove pod $RUNPOD_POD_ID' >/dev/null 2>&1 &"], check=True)
+        # The spend cap, from inside: it holds even if this computer goes away. An SSH session lacks
+        # the container's env (RUNPOD_POD_ID, and RUNPOD_API_KEY, which runpodctl needs), so it is
+        # read from PID 1; without it the timer fired as an unauthenticated `remove pod ""` (11-26).
+        subprocess.run(ssh_args(pod["id"]) + [
+            'set -a; . <(tr "\\0" "\\n" </proc/1/environ | grep "^RUNPOD_"); set +a; '
+            f'setsid -f sh -c "sleep {int(max_hours * 3600)}; runpodctl remove pod \\$RUNPOD_POD_ID" </dev/null >/dev/null 2>&1'], check=True)
         return pod["id"]
     sys.exit(f"pod.py: no GPU available ({last})")
 
