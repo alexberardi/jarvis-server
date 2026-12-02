@@ -114,3 +114,22 @@ it('talks by putting the microphone on the audio sender, and stops with null', a
   await view.talk(null)
   expect(FakePC.last.sent).toEqual([mic, null])
 })
+
+it('keeps the video and the sound in one stream, whatever stream ids the answer gave', async () => {
+  class FakeStream { tracks: unknown[] = []; addTrack(t: unknown) { this.tracks.push(t) } }
+  vi.stubGlobal('MediaStream', FakeStream)
+  vi.mocked(apiClient.post).mockResolvedValue(answered)
+  const got: unknown[] = []
+  const opening = openLiveView('hh', 'cam', (s) => got.push(s), new AbortController().signal)
+  await tick()
+  FakePC.last.gather()
+  await opening
+  const video = { kind: 'video' }, sound = { kind: 'audio' }
+  FakePC.last.ontrack!({ streams: [{ id: 'jarvis-camera' }], track: video })
+  FakePC.last.ontrack!({ streams: [], track: sound }) // no a=msid for the audio
+  expect(got).toHaveLength(2)
+  expect(got[1]).toBe(got[0])
+  expect((got[0] as FakeStream).tracks).toEqual([video, sound])
+  vi.unstubAllGlobals()
+  vi.stubGlobal('RTCPeerConnection', FakePC)
+})

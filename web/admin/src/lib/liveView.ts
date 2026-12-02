@@ -35,7 +35,14 @@ export async function openLiveView(hh: string, device: string, onStream: (s: Med
   try {
     pc.addTransceiver('video', { direction: 'recvonly' })
     const sound = pc.addTransceiver('audio', { direction: 'sendrecv' })
-    pc.ontrack = (e) => onStream(e.streams[0] ?? new MediaStream([e.track]))
+    // Every track goes into one stream: a track the answer gave no stream id arrives alone, and
+    // handing that on replaced the video (a black picture with a running clock).
+    let stream: MediaStream | undefined
+    pc.ontrack = (e) => {
+      stream ??= new MediaStream()
+      stream.addTrack(e.track)
+      onStream(stream)
+    }
     await pc.setLocalDescription(await pc.createOffer())
     await gathered(pc, signal)
     const res = await startWebRTC(hh, device, pc.localDescription!.sdp, signal)
