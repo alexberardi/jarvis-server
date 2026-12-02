@@ -132,6 +132,23 @@ func (m *Module) LivePromptProvider(ctx context.Context) string {
 	return m.LiveModelTraits(ctx).PromptProvider
 }
 
+// LiveModel is the local model on the live label: its catalog id and its file's sha256, which a
+// node adapter is trained on and bound to (SPEC-tuned-models.md TM6). Empty when the live label
+// is remote or off, or its model is not an installed catalog model with a known sha.
+func (m *Module) LiveModel(ctx context.Context) (catalogID, sha256 string) {
+	if m.stack == nil || m.stack.Manager == nil || m.stack.Resolver == nil || m.settings == nil {
+		return "", ""
+	}
+	if c, err := m.stack.Resolver.Source.Label(ctx, "live"); err != nil || c.Engine == engine.ModeRemote || c.Engine == engine.ModeOff {
+		return "", ""
+	}
+	mod, err := m.stack.Manager.Store.Get(ctx, strings.TrimSpace(m.settings.String(ctx, "llm.live.model", settings.Scope{})))
+	if err != nil || mod.CatalogID == "" || len(mod.Files) == 0 || mod.Files[0].SHA256 == "" {
+		return "", ""
+	}
+	return mod.CatalogID, mod.Files[0].SHA256
+}
+
 // ModelTraits is what cc needs to know about the live model to resolve its auto settings.
 type ModelTraits struct {
 	// PromptProvider: see LivePromptProvider.

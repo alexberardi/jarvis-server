@@ -215,6 +215,14 @@ var passRoutes = []passRoute{
 	ccUserRoute("PUT /api/cc/api/v0/households/{household_id}/prompt/base"),
 	ccUserRoute("POST /api/cc/api/v0/households/{household_id}/prompt/import"),
 	ccUserRoute("POST /api/cc/api/v0/households/{household_id}/prompt/preview"),
+	// A node's trained adapter and its training jobs (SPEC-tuned-models.md §5 B): cc requires the
+	// household admin role and the node in that household.
+	ccUserRoute("GET /api/cc/api/v0/households/{household_id}/nodes/{node_id}/adapter"),
+	ccUserRoute("DELETE /api/cc/api/v0/households/{household_id}/nodes/{node_id}/adapter"),
+	ccUserRoute("POST /api/cc/api/v0/households/{household_id}/nodes/{node_id}/adapter/estimate"),
+	ccUserRoute("POST /api/cc/api/v0/households/{household_id}/nodes/{node_id}/adapter/jobs"),
+	ccUserRoute("POST /api/cc/api/v0/households/{household_id}/nodes/{node_id}/adapter/jobs/{job_id}/cancel"),
+	ccUserRoute("POST /api/cc/api/v0/households/{household_id}/nodes/{node_id}/adapter/jobs/{job_id}/activate"),
 	// Household settings (Account page): cc lets any member read, only a household admin write.
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/settings"),
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/settings/{key...}"),

@@ -152,6 +152,9 @@ type Module struct {
 	// AdaptersChanged, if set, reloads the LLM engines after a node's adapter changed
 	// (llm.Module.AdaptersChanged).
 	AdaptersChanged func()
+	// LiveModel is the live label's catalog id and model file sha256, which node adapter jobs
+	// train for (llm.Module.LiveModel). Nil: nothing can be trained.
+	LiveModel func(ctx context.Context) (catalogID, sha256 string)
 	// Endpoints resolves an llm slot ("live", "background") for its capabilities: vision for
 	// chat images, the context size for compaction (chat_images.go, compaction.go). Nil: no
 	// images, no compaction.
@@ -185,6 +188,7 @@ type Module struct {
 	lastInputs lastInputs
 
 	convs *convCache
+	jobs  adapterJobs // node adapter training jobs (adapter_jobs.go)
 	// warms shares identical warm-ups and remembers recent ones for re-warming (warm_flight.go).
 	warms   warmFlight
 	signals *convSignals
@@ -460,6 +464,7 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	// Household settings from mobile (doc 13 §3.7).
 	m.registerHouseholdSettings(mux)
 	m.registerHouseholdPrompt(mux)
+	m.registerAdapterJobs(mux)
 	// Chat-service channels: the app's routes (docs/CHANNELS.md).
 	m.channelsSetup()
 	m.registerChannels(mux)
@@ -516,6 +521,7 @@ func (m *Module) Start(ctx context.Context) error {
 		return err
 	}
 	m.startErrands(ctx)
+	go m.runAdapterJobs(ctx)
 	if m.deps.Scheduler == nil {
 		return nil
 	}

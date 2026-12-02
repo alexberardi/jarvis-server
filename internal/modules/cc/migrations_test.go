@@ -21,7 +21,7 @@ var expectedTables = []string{
 	"cc_test_install_events", "cc_node_package_stores", "cc_channel_links", "cc_channel_providers", "cc_channel_outbox",
 	"cc_camera_streams",
 	// 05 nodes
-	"cc_nodes", "cc_node_tasks", "cc_node_adapters", "cc_provisioning_tokens", "cc_settings_requests",
+	"cc_nodes", "cc_node_tasks", "cc_node_adapters", "cc_adapter_jobs", "cc_provisioning_tokens", "cc_settings_requests",
 	"cc_settings_snapshots", "cc_request_traces",
 	// 07 smart home
 	"cc_rooms", "cc_devices", "cc_device_scan_requests", "cc_device_list_requests",
