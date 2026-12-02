@@ -23,7 +23,7 @@ sec.mkdir(mode=0o700)
 (sec / ".provisioned").write_text("")
 db_key = "ab" * 32
 (sec / "db.key").write_text(db_key)
-k1 = b"X" * 43 + b"="  # a valid Fernet key: 32 bytes, urlsafe base64
+k1 = b"X" * 42 + b"U="  # a valid Fernet key: 32 bytes, canonical urlsafe base64 (cryptography 51 rejects "X" * 43)
 (sec / "secrets.key").write_bytes(k1)
 (sec / "k2.enc").write_bytes(Fernet(k1).encrypt(bytes(range(32))))
 (sec / "k2_metadata.json").write_text(json.dumps({"kid": "k2-2026-10", "created_at": "2026-10-01T12:00:00+00:00"}))
