@@ -808,6 +808,11 @@ var signalCatalog = []signalKind{
 		facts: [][2]string{{"title", "Event title"}, {"location", "Where it is"}, {"start_iso", "Start time (ISO-8601)"},
 			{"start_display", "Start time (friendly)"}, {"event_id", "Calendar event id"}},
 		example: "Remind me 30 minutes before I have to leave", source: "calendar_alerts"},
+	{kind: "appliance.finished", label: "An appliance finishes its cycle",
+		description: "A washer, dryer or other appliance completes its cycle.",
+		facts: [][2]string{{"appliance", "Its name, e.g. Dryer"}, {"domain", "Its type: washer, dryer, …"},
+			{"entity_id", "Device entity id"}, {"finished_at", "When it finished (ISO-8601)"}},
+		example: "Announce it on the kitchen speaker", source: "appliance packages (e.g. Whirlpool)"},
 }
 
 func catalogKind(kind string) (signalKind, bool) {
