@@ -82,7 +82,7 @@ func Answer(live *Live, offerSDP string, iceServers []webrtc.ICEServer, log *slo
 	if !live.HasSpeaker() {
 		// pion upgrades a sendonly transceiver to sendrecv for a sendrecv offer; the answer must say
 		// listen-only so the app shows no talk button (D7).
-		if offerSDP, err = listenOnly(offerSDP); err != nil {
+		if offerSDP, err = listenOnly(offerSDP, live.HasAudio()); err != nil {
 			pc.Close()
 			return nil, "", fmt.Errorf("camera: bad offer: %w", err)
 		}
@@ -154,7 +154,7 @@ func (p *Peer) Renegotiate(offerSDP string) (string, error) {
 	defer p.nego.Unlock()
 	var err error
 	if !p.live.HasSpeaker() {
-		if offerSDP, err = listenOnly(offerSDP); err != nil {
+		if offerSDP, err = listenOnly(offerSDP, p.live.HasAudio()); err != nil {
 			return "", fmt.Errorf("camera: bad offer: %w", err)
 		}
 	}
@@ -207,8 +207,10 @@ func annexB(au [][]byte) []byte {
 	return b.Bytes()
 }
 
-// listenOnly marks the offer's sending audio as receive-only (the viewer may listen, not talk).
-func listenOnly(offer string) (string, error) {
+// listenOnly marks the offer's sending audio as receive-only (the viewer may listen, not talk),
+// or, when the camera has no sound either, the whole audio channel inactive: answered sendonly
+// with no track, it reached the browser as a track in a stream of its own.
+func listenOnly(offer string, sound bool) (string, error) {
 	var d sdp.SessionDescription
 	if err := d.UnmarshalString(offer); err != nil {
 		return "", err
@@ -221,8 +223,15 @@ func listenOnly(offer string) (string, error) {
 			switch a.Key {
 			case "sendrecv":
 				m.Attributes[i].Key = "recvonly"
+				if !sound {
+					m.Attributes[i].Key = "inactive"
+				}
 			case "sendonly":
 				m.Attributes[i].Key = "inactive"
+			case "recvonly":
+				if !sound {
+					m.Attributes[i].Key = "inactive"
+				}
 			}
 		}
 	}
