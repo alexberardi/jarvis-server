@@ -208,6 +208,7 @@ func modules(env config.Env) []module.Module {
 	llm.OnEngineReady = cc.EngineReady
 	llm.NodeAdapters = cc.NodeAdapters
 	cc.AdaptersChanged = llm.AdaptersChanged
+	cc.LiveModel = llm.LiveModel
 	cc.STT = sttm
 	cc.TTS = ccmod.TTSFrom(ttsm)
 	cc.Notify = notif

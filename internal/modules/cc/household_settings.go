@@ -73,6 +73,8 @@ var householdControllable = []householdSetting{
 	{key: settingTurnURL, typ: "string", own: true},
 	{key: settingTurnUsername, typ: "string", own: true},
 	{key: settingTurnCredential, typ: "string", own: true, secret: true},
+	// SPEC-tuned-models.md TM6: the household's own RunPod account trains its node adapters.
+	{key: settingRunPodToken, typ: "string", own: true, secret: true},
 }
 
 func householdSettingType(key string) (householdSetting, bool) {
@@ -106,6 +108,9 @@ func householdSettingDefinitions() []settings.Definition {
 				"a page can't be fetched directly. This leaks which pages the household reads to a third party. " +
 				"Default OFF; shares the web_search mobile screen."},
 		timezoneDefinition(),
+		{Key: settingRunPodToken, Category: "llm", Type: settings.String, Default: "", IsSecret: true,
+			Description: "This household's RunPod API token. Node adapter training jobs rent their GPU pod with " +
+				"it and are billed to that account. Write-only."},
 	}
 }
 

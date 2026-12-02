@@ -59,6 +59,17 @@ func TestLivePromptProvider(t *testing.T) {
 	if p := m.LivePromptProvider(ctx); p == "" || p != e.PromptProvider {
 		t.Fatalf("catalog provider: %q want %q", p, e.PromptProvider)
 	}
+	// A node adapter binds to the live file's sha (TM6): none recorded, no base to train on.
+	if c, sha := m.LiveModel(ctx); c != "" || sha != "" {
+		t.Fatalf("no sha: %q %q", c, sha)
+	}
+	if err := store.Upsert(ctx, models.Model{ID: "qwen3-8b", Kind: "llm", Display: "q", CatalogID: e.ID, Path: "/x", State: models.StateReady,
+		Files: []models.File{{SHA256: "abc"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if c, sha := m.LiveModel(ctx); c != "qwen3-8b" || sha != "abc" {
+		t.Fatalf("live model: %q %q", c, sha)
+	}
 	// Its catalog entry pins the template llama-server renders with (the file at /x is not read).
 	want := ModelTraits{PromptProvider: e.PromptProvider, ToolCalling: "native", ToolCallingFrom: "template", Thinking: true, Local: true}
 	if tr := m.LiveModelTraits(ctx); tr != want {

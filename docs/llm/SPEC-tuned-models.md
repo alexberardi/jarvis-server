@@ -106,6 +106,18 @@ card has the same columns.
    `lora` field. The most active nodes get their own slot (`id_slot`) when memory allows, so
    switching between nodes doesn't reprocess the prompt; other nodes share a slot (TQ10).
 
+**How it is built (slice 3).** The pod image is `scripts/finetune/image/` (`ghcr.io/alexberardi/jarvis-finetune:<jarvisd
+version>`, published by `finetune-image.yml` on a release tag or by hand): this checkout with its builds warmed, the
+trainer's pinned packages and llama.cpp b11457's converter. Its entrypoint arms the pod's own limit first
+(`JOB_MAX_SECONDS`, the cap's time at the pod's price), then serves `agent.py` on port 8000. jarvisd reaches the
+agent through RunPod's HTTPS proxy with a per-job token, not SSH: it sends `job.json` and the node's tools, starts
+`job.sh`, polls its status, and downloads `report.json` and `adapter.gguf` into `<home>/adapters/`. cc's runner
+(`internal/modules/cc/adapter_jobs.go`, every 30 s) also stops a job at the cap, and terminates the pod of any job
+that ended, retrying until RunPod lets it go. The proven list is `finetune.Students` (qwen3-4b so far). Routes, all
+household admin: `GET|DELETE /api/v0/households/{household_id}/nodes/{node_id}/adapter`, and under it
+`POST estimate`, `POST jobs`, `POST jobs/{job_id}/cancel`, `POST jobs/{job_id}/activate`. The token is the household
+setting `finetune.runpod_token` (write-only).
+
 **Follow-ups:** computer-control training from runs collected on the household's desktop agent
 (TM2's fast follow); local GPUs (TM4).
 
