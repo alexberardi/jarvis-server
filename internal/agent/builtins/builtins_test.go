@@ -514,3 +514,24 @@ func TestShoppingAddAsARegular(t *testing.T) {
 		t.Fatalf("read = %v", out["message"])
 	}
 }
+
+// A device id passed as the name picks that device, not one whose id merely starts with it: a
+// package that splits a device (a light and a fan) gives the fan the light's id plus "_fan",
+// and "Office Fan" sorts first.
+func TestMatchDeviceExactEntityID(t *testing.T) {
+	all := []devices.Device{
+		{EntityID: "zigbee_348d_fan", Name: "Office Fan"},
+		{EntityID: "zigbee_348d", Name: "Office Light"},
+		{EntityID: "light.kitchen", Name: "Kitchen Light"},
+	}
+	for q, want := range map[string]string{
+		"zigbee_348d":     "Office Light",
+		"ZIGBEE_348D_FAN": "Office Fan",
+		"kitchen":         "Kitchen Light", // the domain-less tail of an id still counts as exact
+		"office fan":      "Office Fan",
+	} {
+		if d, ok := matchDevice(all, q); !ok || d.Name != want {
+			t.Errorf("matchDevice(%q) = %q, %v; want %q", q, d.Name, ok, want)
+		}
+	}
+}
