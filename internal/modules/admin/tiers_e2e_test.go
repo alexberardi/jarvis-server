@@ -478,6 +478,12 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 		append(bearer(m1), "Content-Type", "application/sdp")...); code != 403 {
 		t.Errorf("WebRTC offer to a foreign camera: %d %v", code, out)
 	}
+	if code, out := call(t, "GET", base+"/api/cc/api/v0/households/"+h1+"/cameras/ice-servers", nil, bearer(m1)...); code != 200 {
+		t.Errorf("own household's TURN server: %d %v", code, out)
+	}
+	if code, out := call(t, "GET", base+"/api/cc/api/v0/households/"+h2+"/cameras/ice-servers", nil, bearer(m1)...); code != 403 {
+		t.Errorf("foreign household's TURN server: %d %v", code, out)
+	}
 	if code, out := call(t, "DELETE", base+"/api/cc/api/v0/cameras/webrtc/nope", nil, bearer(m1)...); code != 404 {
 		t.Errorf("ending an unknown WebRTC session: %d %v", code, out)
 	}

@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { apiClient } from '@/api/client'
 import { openLiveView } from './liveView'
 
-vi.mock('@/api/client', () => ({ apiClient: { post: vi.fn(), delete: vi.fn() } }))
+vi.mock('@/api/client', () => ({ apiClient: { get: vi.fn(), post: vi.fn(), delete: vi.fn() } }))
 
 /** A fake peer: gathering completes when the test says so. */
 class FakePC extends EventTarget {
@@ -13,7 +13,8 @@ class FakePC extends EventTarget {
   transceivers: unknown[] = []
   closed = false
   ontrack: ((e: { streams: unknown[]; track: unknown }) => void) | null = null
-  constructor() { super(); FakePC.last = this }
+  config?: RTCConfiguration
+  constructor(config?: RTCConfiguration) { super(); this.config = config; FakePC.last = this }
   /** The audio direction the answer settles on (null: the answer has no audio). */
   static answeredAudio: RTCRtpTransceiverDirection | null = 'sendrecv'
   sent: unknown[] = []
@@ -32,7 +33,30 @@ vi.stubGlobal('RTCPeerConnection', FakePC)
 
 const answered = { status: 201, data: 'answer-sdp', headers: { location: '/api/v0/cameras/webrtc/s1' } }
 const tick = () => new Promise((r) => setTimeout(r, 0))
-beforeEach(() => { vi.clearAllMocks(); FakePC.answeredAudio = 'sendrecv' })
+beforeEach(() => {
+  vi.clearAllMocks()
+  FakePC.answeredAudio = 'sendrecv'
+  vi.mocked(apiClient.get).mockResolvedValue({ data: { ice_servers: [] } })
+})
+
+it("gives the peer the household's TURN server, and opens without one when the server can't say", async () => {
+  const turn = { urls: ['turn:turn.example.com:3478'], username: '1767225600:user2', credential: 'c' }
+  vi.mocked(apiClient.get).mockResolvedValueOnce({ data: { ice_servers: [turn] } })
+  vi.mocked(apiClient.post).mockResolvedValue(answered)
+  let opening = openLiveView('hh/1', 'cam', () => {}, new AbortController().signal)
+  await tick()
+  expect(apiClient.get).toHaveBeenCalledWith('/api/cc/api/v0/households/hh%2F1/cameras/ice-servers', expect.anything())
+  expect(FakePC.last.config).toEqual({ iceServers: [turn] })
+  FakePC.last.gather()
+  await opening
+
+  vi.mocked(apiClient.get).mockRejectedValueOnce(new Error('Request failed with status code 404'))
+  opening = openLiveView('hh', 'cam', () => {}, new AbortController().signal)
+  await tick()
+  expect(FakePC.last.config).toEqual({ iceServers: [] })
+  FakePC.last.gather()
+  await opening
+})
 
 it('posts a video-recvonly, audio-sendrecv offer once ICE gathering is complete, and applies the answer', async () => {
   vi.mocked(apiClient.post).mockResolvedValue(answered)

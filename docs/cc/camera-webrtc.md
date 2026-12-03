@@ -153,6 +153,13 @@ away from home to connect, as the phone reaches the relay and jarvisd grants it 
 same server goes to clients in RFC 9725 `Link` headers for later use (ICE restarts). The web
 Household page has no TURN card yet; it comes with W9's mobile setting screen.
 
+W8 follow-up (2026-12-03, [decision](../decisions/2026-12-03-turn-short-lived-logins.md)): a relay on
+jarvisd's side alone fails away from home (the TURN server drops the phone's packets: no permission
+for its public address), so clients now get the TURN server before they offer, from
+`GET /api/v0/households/{household_id}/cameras/ice-servers`, and with the new `cameras.turn_secret`
+every peer gets its own login that expires in a day. The web Household page has a "Cameras away
+from home" card for household admins; the app's comes with its client change.
+
 W7 as built (2026-12-01): tphakala/go-aac v0.7.2 (`pcm.FrameDecoder`, raw access units plus
 the SDP's AudioSpecificConfig). `Live.AddAudioSink` gives mono 16-bit PCM at the camera's rate,
 decoded only while a sink listens. Each WHEP viewer that offers audio gets a PCMU track at 8 kHz

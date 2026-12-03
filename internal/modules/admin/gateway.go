@@ -205,6 +205,7 @@ var passRoutes = []passRoute{
 	ccUserRoute("POST /api/cc/api/v0/households/{household_id}/cameras/{device_id}/webrtc"),
 	ccUserRoute("DELETE /api/cc/api/v0/cameras/webrtc/{session_id}"),
 	ccUserRoute("PUT /api/cc/api/v0/cameras/webrtc/{session_id}"),
+	ccUserRoute("GET /api/cc/api/v0/households/{household_id}/cameras/ice-servers"),
 	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/device-scan/request"),
 	ccUserRoute("GET /api/cc/api/v0/nodes/{node_id}/device-scan/{request_id}"),
 	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/device-list/request"),

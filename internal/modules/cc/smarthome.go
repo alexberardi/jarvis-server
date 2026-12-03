@@ -132,6 +132,8 @@ func (m *Module) registerSmartHome(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+hh+"/cameras/{device_id}/webrtc", m.prov(m.handleWHEPOffer))
 	mux.HandleFunc("DELETE "+v0+"/cameras/webrtc/{session_id}", m.prov(m.handleWHEPDelete))
 	mux.HandleFunc("PUT "+v0+"/cameras/webrtc/{session_id}", m.prov(m.handleWHEPRenegotiate))
+	// The household's TURN server for the client's own peer, fetched before it offers (W8).
+	mux.HandleFunc("GET "+hh+"/cameras/ice-servers", m.prov(m.handleCameraICEServers))
 }
 
 // --- verify_provisioning_auth + require_household_access ---

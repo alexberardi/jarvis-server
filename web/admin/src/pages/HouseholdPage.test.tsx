@@ -95,6 +95,32 @@ describe('HouseholdPage', () => {
     expect(screen.queryByRole('region', { name: 'Invites' })).toBeNull()
     expect(api.listInvites).not.toHaveBeenCalled()
     expect(screen.queryByRole('region', { name: 'Leave this household' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Cameras away from home' })).toBeNull()
+  })
+
+  it('an admin sets the TURN server with a shared secret, which never reads back', async () => {
+    api.getHouseholdSettings.mockResolvedValue({ 'cameras.turn_url': null, 'cameras.turn_secret': null })
+    api.putHouseholdSetting.mockResolvedValue(undefined)
+    renderPage()
+    const card = await screen.findByRole('region', { name: 'Cameras away from home' })
+    const save = within(card).getByRole('button', { name: 'Save' })
+    expect(save).toBeDisabled()
+    fireEvent.change(within(card).getByLabelText('TURN server'), { target: { value: ' turn:turn.example.com:3478 ' } })
+    fireEvent.change(within(card).getByLabelText('Shared secret'), { target: { value: 's3cret' } })
+    api.getHouseholdSettings.mockResolvedValue({ 'cameras.turn_url': 'turn:turn.example.com:3478', 'cameras.turn_secret': '********' })
+    fireEvent.click(save)
+    await within(card).findByRole('button', { name: 'Remove' })
+    expect(api.putHouseholdSetting.mock.calls).toEqual([
+      ['h1', 'cameras.turn_url', 'turn:turn.example.com:3478'],
+      ['h1', 'cameras.turn_secret', 's3cret'],
+    ])
+    expect(within(card).getByLabelText('Shared secret')).toHaveValue('')
+    expect(within(card).getByText(/Saved; type a new one/)).toBeInTheDocument()
+
+    api.putHouseholdSetting.mockRejectedValueOnce(Object.assign(new Error('x'), { isAxiosError: true, response: { status: 400, data: { detail: 'expected a turn: or turns: URL' } } }))
+    fireEvent.change(within(card).getByLabelText('TURN server'), { target: { value: 'https://x' } })
+    fireEvent.click(save)
+    expect(await within(card).findByText(/expected a turn: or turns: URL/)).toBeInTheDocument()
   })
 
   it('joins another household with a code and switches to it; a bad code says why', async () => {

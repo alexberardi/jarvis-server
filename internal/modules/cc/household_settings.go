@@ -73,6 +73,7 @@ var householdControllable = []householdSetting{
 	{key: settingTurnURL, typ: "string", own: true},
 	{key: settingTurnUsername, typ: "string", own: true},
 	{key: settingTurnCredential, typ: "string", own: true, secret: true},
+	{key: settingTurnSecret, typ: "string", own: true, secret: true},
 	// SPEC-tuned-models.md TM6: the household's own RunPod account trains its node adapters.
 	{key: settingRunPodToken, typ: "string", own: true, secret: true},
 }
