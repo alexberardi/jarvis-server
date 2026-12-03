@@ -37,6 +37,8 @@ beforeEach(() => {
   get.mockImplementation(async (url: string) => {
     if (url === '/api/cc/api/v0/nodes/pairings') return { data: view }
     if (url === '/api/system/info') return { data: { listeners: [{ name: 'config', port: 7700 }] } }
+    if (url.endsWith('/households/hh1/rooms')) return { data: [{ id: 'r1', name: 'Office' }, { id: 'r2', name: 'Den' }] }
+    if (url.endsWith('/households/hh2/rooms')) return { data: [] }
     throw new Error(`unexpected GET ${url}`)
   })
   post.mockResolvedValue({ data: {} })
@@ -67,6 +69,22 @@ describe('PendingPairings', () => {
     )
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Approved. The computer asks to confirm Cabin before it joins.'))
     expect(screen.getByLabelText('Code shown on the computer')).toHaveValue('')
+  })
+
+  it("offers the household's rooms and an optional name", async () => {
+    renderIt()
+    fireEvent.change(await screen.findByLabelText('Code shown on the computer'), { target: { value: 'ABCD-EFGH' } })
+    const room = await screen.findByRole('combobox', { name: 'Room' })
+    expect(room).toHaveValue('desktop')
+    expect(screen.getByRole('option', { name: 'desktop (not a room)' })).toBeInTheDocument()
+    fireEvent.change(room, { target: { value: 'Office' } })
+    fireEvent.change(screen.getByLabelText('Name (optional)'), { target: { value: ' Work laptop ' } })
+    fireEvent.click(screen.getByRole('button', { name: /approve/i }))
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/api/cc/api/v0/nodes/pairings/approve', {
+        code: 'ABCD-EFGH', household_id: 'hh1', room: 'Office', name: 'Work laptop',
+      }),
+    )
   })
 
   it('denies the typed code', async () => {

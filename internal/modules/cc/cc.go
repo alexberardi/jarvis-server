@@ -87,7 +87,8 @@ type NodeRegistry interface {
 	// NodeNames is each known node's registered name, by node id (ids auth doesn't know are
 	// absent). It is read only, for the node list.
 	NodeNames(ctx context.Context, nodeIDs []string) (map[string]string, error)
-	// RenameNode sets an active node's registered name (its heartbeat reports a new one).
+	// RenameNode sets an active node's registered name (a member renamed it, or an unnamed
+	// node's heartbeat reports one).
 	RenameNode(ctx context.Context, nodeID, name string) error
 }
 
@@ -373,6 +374,7 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	mux.HandleFunc("DELETE "+v0+"/admin/nodes/{node_id}", m.user(m.handleDeleteNode))
 	mux.HandleFunc("POST "+v0+"/admin/nodes/{node_id}/factory-reset", m.user(m.handleFactoryReset))
 	// Device sign-out and "this computer" (signout.go, thisdevice.go).
+	mux.HandleFunc("PATCH "+v0+"/nodes/{node_id}", m.user(m.handleUpdateNode))
 	mux.HandleFunc("POST "+v0+"/nodes/{node_id}/sign-out", m.user(m.handleSignOutNode))
 	mux.HandleFunc("POST "+v0+"/node/sign-out", m.node(m.handleSelfSignOut))
 	mux.HandleFunc("GET "+v0+"/nodes/this-device", m.user(m.handleThisDevice))

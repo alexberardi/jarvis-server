@@ -127,6 +127,8 @@ export interface ApprovePairing {
   code: string
   household_id: string
   room?: string
+  /** The computer's name in Jarvis; the name it asked with when left out. */
+  name?: string
 }
 
 export async function approvePairing(body: ApprovePairing): Promise<void> {
@@ -135,4 +137,20 @@ export async function approvePairing(body: ApprovePairing): Promise<void> {
 
 export async function denyPairing(code: string): Promise<void> {
   await apiClient.post('/api/cc/api/v0/nodes/pairings/deny', { code })
+}
+
+/** NodePlacement is a node's room and name; either may be sent alone. */
+export interface NodePlacement {
+  room?: string
+  name?: string
+}
+
+/**
+ * updateNode moves a node to a room and/or renames it (PATCH /api/v0/nodes/{id}, any member of
+ * its household). A room matching one of the household's rooms is linked to it; the room is what
+ * Jarvis calls the current room in that node's conversations.
+ */
+export async function updateNode(nodeId: string, body: NodePlacement): Promise<NodeLiveness> {
+  const { data } = await apiClient.patch<NodeLiveness>(`/api/cc/api/v0/nodes/${encodeURIComponent(nodeId)}`, body)
+  return data
 }

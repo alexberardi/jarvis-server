@@ -6,12 +6,14 @@ import { useApprovePairing, useDenyPairing, usePairings } from '@/hooks/useNodes
 import { useSystemInfo } from '@/hooks/useSystem'
 import { errorMessage } from '@/lib/errors'
 import { configURLFor } from './configUrl'
+import { RoomField } from './NodePlacement'
 import type { PairingHousehold } from '@/api/nodes'
 
 function ApproveForm({ households }: { households: PairingHousehold[] }) {
   const [code, setCode] = useState('')
   const [household, setHousehold] = useState(households[0]?.id ?? '')
   const [room, setRoom] = useState('desktop')
+  const [name, setName] = useState('')
   const approve = useApprovePairing()
   const deny = useDenyPairing()
   const busy = approve.isPending || deny.isPending
@@ -21,10 +23,11 @@ function ApproveForm({ households }: { households: PairingHousehold[] }) {
   const onApprove = (e: FormEvent) => {
     e.preventDefault()
     approve.mutate(
-      { code: typed, household_id: household, room: room.trim() || 'desktop' },
+      { code: typed, household_id: household, room: room.trim() || 'desktop', ...(name.trim() ? { name: name.trim() } : {}) },
       {
         onSuccess: () => {
           setCode('')
+          setName('')
           toast.success(`Approved. The computer asks to confirm ${householdName} before it joins.`)
         },
         onError: (err) => toast.error(errorMessage(err, 'Could not approve the computer')),
@@ -42,7 +45,7 @@ function ApproveForm({ households }: { households: PairingHousehold[] }) {
 
   return (
     <form onSubmit={onApprove} className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-[minmax(9rem,11rem)_1fr_1fr] lg:grid-cols-[minmax(9rem,11rem)_1fr_1fr_auto] lg:items-end">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(9rem,11rem)_1fr_1fr_1fr_auto] lg:items-end">
         <Input
           label="Code shown on the computer"
           className="font-mono tracking-widest uppercase"
@@ -60,8 +63,10 @@ function ApproveForm({ households }: { households: PairingHousehold[] }) {
           disabled={busy}
           options={households.map((h) => ({ value: h.id, label: h.name }))}
         />
-        <Input label="Room" value={room} onChange={(e) => setRoom(e.target.value)} disabled={busy} />
-        <div className="flex gap-2 sm:col-span-3 sm:justify-end lg:col-span-1">
+        <RoomField householdId={household} value={room} onChange={setRoom} disabled={busy} />
+        <Input label="Name (optional)" value={name} onChange={(e) => setName(e.target.value)} maxLength={64}
+          placeholder="The computer's own name" disabled={busy} />
+        <div className="flex gap-2 sm:col-span-2 sm:justify-end lg:col-span-1">
           <Button icon={<X size={16} aria-hidden />} onClick={onDeny} disabled={busy || !typed} loading={deny.isPending}>
             Deny
           </Button>

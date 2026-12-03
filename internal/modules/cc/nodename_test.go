@@ -65,34 +65,27 @@ func TestSmartHomeConfigNodeName(t *testing.T) {
 	}
 }
 
-// #62: a heartbeat's name renames that node's registration (and so its label in the node
-// list). A legacy beat without one, or an empty or overlong one, leaves it alone and still
-// answers 200; one node's beat never renames another.
-func TestHeartbeatRenamesNode(t *testing.T) {
+// #62: a heartbeat's name names a node that has none yet (a token-enrolled computer). It never
+// renames a named one: the name a member gave it in the apps wins. A legacy beat without one, or
+// an empty or overlong one, leaves it alone and still answers 200; one node's beat never names
+// another.
+func TestHeartbeatNamesUnnamedNode(t *testing.T) {
 	e := newEnv(t)
 	owner := e.auth.addUser(1, "hh1", authn.RoleOwner)
-	desk := e.createNode("desk", "hh1")
-	e.createNode("pi", "hh1")
+	desk := e.createNode("desk", "hh1") // unnamed: auth stores the node id
+	pi := e.createNode("pi", "hh1")
 	e.auth.mu.Lock()
-	e.auth.nodes["desk"].name = "omarchy"
 	e.auth.nodes["pi"].name = "kitchen pi"
 	e.auth.mu.Unlock()
 	name := func(id string) any {
 		t.Helper()
 		return e.do("GET", "/api/v0/admin/nodes/"+id, nil, bearer(owner)).want(200).json()["name"]
 	}
-	beat := func(body map[string]any) {
+	beat := func(n testNode, body map[string]any) {
 		t.Helper()
-		e.do("POST", "/api/v0/admin/nodes/heartbeat", body, desk.h()).want(200)
+		e.do("POST", "/api/v0/admin/nodes/heartbeat", body, n.h()).want(200)
 	}
 
-	beat(map[string]any{"is_busy": false, "name": "  studio  "})
-	if got := name("desk"); got != "studio" {
-		t.Fatalf("renamed: %v", got)
-	}
-	if got := name("pi"); got != "kitchen pi" {
-		t.Fatalf("another node was renamed: %v", got)
-	}
 	for _, body := range []map[string]any{
 		{"is_busy": false}, // legacy: no name
 		nil,
@@ -100,16 +93,71 @@ func TestHeartbeatRenamesNode(t *testing.T) {
 		{"name": "   "},
 		{"name": strings.Repeat("é", maxNodeNameLen+1)},
 	} {
-		beat(body)
-		if got := name("desk"); got != "studio" {
-			t.Fatalf("beat %v changed the name: %v", body, got)
+		beat(desk, body)
+		if got := name("desk"); got != nil {
+			t.Fatalf("beat %v named it: %v", body, got)
 		}
 	}
-	long := strings.Repeat("é", maxNodeNameLen)
-	beat(map[string]any{"name": long})
-	if got := name("desk"); got != long {
-		t.Fatalf("a name at the bound: %v", got)
+	beat(desk, map[string]any{"is_busy": false, "name": "  studio  "})
+	if got := name("desk"); got != "studio" {
+		t.Fatalf("named: %v", got)
+	}
+	beat(desk, map[string]any{"name": "omarchy"})
+	beat(pi, map[string]any{"name": "raspberrypi"})
+	if got := name("desk"); got != "studio" {
+		t.Fatalf("a named node was renamed: %v", got)
+	}
+	if got := name("pi"); got != "kitchen pi" {
+		t.Fatalf("a named node was renamed: %v", got)
 	}
 	// A non-string name is a validation error, like any other mistyped heartbeat key.
 	e.do("POST", "/api/v0/admin/nodes/heartbeat", map[string]any{"name": 3}, desk.h()).want(400)
+}
+
+// A member moves a computer out of "desktop" into one of the household's rooms and renames it.
+// A known room (any case) takes its own spelling and is linked, so the room's node count sees it;
+// any other label is kept as typed. The next heartbeat keeps the member's name. Another
+// household's member can't touch it, and bad values change nothing.
+func TestUpdateNodeRoomAndName(t *testing.T) {
+	e := newEnv(t)
+	member := e.auth.addUser(1, "hh1", authn.RoleMember)
+	stranger := e.auth.addUser(2, "hh2", authn.RoleOwner)
+	office := e.createRoom(member, "Office", nil)
+	e.do("POST", "/api/v0/admin/nodes", map[string]any{"node_id": "desk", "household_id": "hh1", "room": "desktop", "name": "omarchy"}, adminH()).want(200)
+	path := "/api/v0/nodes/desk"
+
+	got := e.do("PATCH", path, map[string]any{"room": " office ", "name": "Work laptop"}, bearer(member)).want(200).json()
+	if got["room"] != "Office" || got["name"] != "Work laptop" {
+		t.Fatalf("update: %v", got)
+	}
+	var roomID string
+	if err := e.d.Read.QueryRow(`SELECT room_id FROM cc_nodes WHERE node_id = 'desk'`).Scan(&roomID); err != nil || roomID != office["id"] {
+		t.Fatalf("room_id %q (%v), want %v", roomID, err, office["id"])
+	}
+
+	// The computer's own name in its next heartbeat doesn't undo the member's.
+	e.auth.mu.Lock()
+	key := e.auth.nodes["desk"].key
+	e.auth.mu.Unlock()
+	e.do("POST", "/api/v0/admin/nodes/heartbeat", map[string]any{"name": "omarchy"}, testNode{id: "desk", key: key}.h()).want(200)
+
+	// Name alone; a free label unlinks the room.
+	got = e.do("PATCH", path, map[string]any{"room": "Garage bench"}, bearer(member)).want(200).json()
+	if got["room"] != "Garage bench" || got["name"] != "Work laptop" {
+		t.Fatalf("room only: %v", got)
+	}
+	var linked *string
+	if err := e.d.Read.QueryRow(`SELECT room_id FROM cc_nodes WHERE node_id = 'desk'`).Scan(&linked); err != nil || linked != nil {
+		t.Fatalf("room_id %v (%v), want null", linked, err)
+	}
+
+	for _, body := range []map[string]any{{"room": "  "}, {"name": ""}, {"name": strings.Repeat("x", maxNodeNameLen+1)}, {"other": 1}} {
+		e.do("PATCH", path, body, bearer(member)).want(400)
+	}
+	e.do("PATCH", path, map[string]any{"room": "Office"}, bearer(stranger)).want(403)
+	e.do("PATCH", path, map[string]any{"room": "Office"}, nil).want(401)
+	e.do("PATCH", "/api/v0/nodes/nosuch", map[string]any{"room": "Office"}, bearer(member)).want(404)
+	if got = e.do("GET", "/api/v0/admin/nodes/desk", nil, bearer(member)).want(200).json(); got["room"] != "Garage bench" || got["name"] != "Work laptop" {
+		t.Fatalf("after rejected updates: %v", got)
+	}
 }
