@@ -34,6 +34,11 @@ type Live struct {
 	mux      *gohlslib.Muxer
 	videoHLS *gohlslib.Track
 
+	// muxMu serializes writes to mux with its Close: the camera's receive goroutines may still
+	// be writing a frame when the stream closes, and the muxer isn't safe for both at once.
+	muxMu     sync.Mutex
+	muxClosed bool
+
 	mu         sync.Mutex
 	idle       *time.Timer
 	touchAfter time.Duration
@@ -244,9 +249,7 @@ func (l *Live) setup(desc *description.Session, log *slog.Logger) error {
 			if !ok {
 				ntp = time.Now()
 			}
-			if err := l.mux.WriteMPEG4Audio(audioTrack, ntp, pts, aus); err != nil {
-				log.Debug("camera: mux aac", "err", err)
-			}
+			l.muxWrite(func() error { return l.mux.WriteMPEG4Audio(audioTrack, ntp, pts, aus) }, "aac", log)
 			if l.aac != nil {
 				l.deliverAudio(aus, log)
 			}
@@ -290,7 +293,10 @@ func (l *Live) Close() {
 	}
 	l.mu.Unlock()
 	l.closeSrc()
+	l.muxMu.Lock()
+	l.muxClosed = true
 	l.mux.Close()
+	l.muxMu.Unlock()
 	if l.onEnd != nil {
 		l.onEnd()
 	}
@@ -342,11 +348,21 @@ func (p *paramSets) withParams(au [][]byte) [][]byte {
 	return append(out, au...)
 }
 
+// muxWrite runs one write to the HLS muxer unless it has closed.
+func (l *Live) muxWrite(write func() error, kind string, log *slog.Logger) {
+	l.muxMu.Lock()
+	defer l.muxMu.Unlock()
+	if l.muxClosed {
+		return
+	}
+	if err := write(); err != nil {
+		log.Debug("camera: mux "+kind, "err", err)
+	}
+}
+
 // deliver hands one H.264 access unit to HLS and every video subscriber.
 func (l *Live) deliver(au [][]byte, pts int64, ntp time.Time, log *slog.Logger) {
-	if err := l.mux.WriteH264(l.videoHLS, ntp, pts, au); err != nil {
-		log.Debug("camera: mux h264", "err", err)
-	}
+	l.muxWrite(func() error { return l.mux.WriteH264(l.videoHLS, ntp, pts, au) }, "h264", log)
 	l.mu.Lock()
 	for _, sink := range l.sinks {
 		sink(au, pts)
