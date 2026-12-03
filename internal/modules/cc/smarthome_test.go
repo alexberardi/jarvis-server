@@ -752,8 +752,8 @@ func TestCameraStreams(t *testing.T) {
 		t.Fatal("cameras:", n)
 	}
 	e.do("POST", "/api/v0/households/hh1/cameras/"+id+"/stream", map[string]any{}, bearer(stranger)).want(403)
-	// The camera is unreachable: a clear 502, and nothing left running.
-	e.do("POST", hhPath+"/cameras/"+id+"/stream", map[string]any{}, bearer(tok)).detail(502, "The camera's stream could not be opened")
+	// The camera is unreachable: a clear 504 at once (no second dial), and nothing left running.
+	e.do("POST", hhPath+"/cameras/"+id+"/stream", map[string]any{}, bearer(tok)).detail(504, "The camera didn't answer. Check that it's on and connected to the network.")
 	if e.m.cams.streaming(id) {
 		t.Fatal("a failed start left a stream behind")
 	}
