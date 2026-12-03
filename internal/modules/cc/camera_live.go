@@ -473,7 +473,7 @@ func (m *Module) handleWHEPOffer(w http.ResponseWriter, r *http.Request, a provA
 	}
 	c := &m.cams
 	sid := randomStreamName()
-	ice := m.cameraICEServers(r.Context(), e.household)
+	ice := m.cameraICEServers(r.Context(), e.household, "jarvisd")
 	peer, answer, err := camera.Answer(e.live, string(offer), ice, m.deps.Log, func() {
 		c.mu.Lock()
 		delete(c.peers, sid)

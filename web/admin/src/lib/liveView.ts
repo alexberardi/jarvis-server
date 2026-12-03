@@ -1,4 +1,4 @@
-import { startWebRTC, stopWebRTC } from '@/api/cameras'
+import { cameraICEServers, startWebRTC, stopWebRTC } from '@/api/cameras'
 
 /** How long ICE gathering may take before the offer goes with the candidates found so far. */
 const GATHER_LIMIT_MS = 5000
@@ -21,7 +21,7 @@ export interface LiveView {
  * gathering is complete (no trickle), then cc's answer. onStream gets the camera's video and sound. An abort before it resolves ends whatever was started.
  */
 export async function openLiveView(hh: string, device: string, onStream: (s: MediaStream) => void, signal: AbortSignal): Promise<LiveView> {
-  const pc = new RTCPeerConnection()
+  const pc = new RTCPeerConnection({ iceServers: await cameraICEServers(hh, signal) })
   let session: string | null = null
   let closed = false
   const close = () => {

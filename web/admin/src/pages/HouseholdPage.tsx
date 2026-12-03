@@ -20,6 +20,7 @@ import {
 } from '@/api/household'
 import HouseholdSettings from '@/components/account/HouseholdSettings'
 import SignalAutomations from '@/components/account/SignalAutomations'
+import CameraTurnCard from '@/components/account/CameraTurnCard'
 import { PlaceCard, VoiceCard } from '@/components/account/HouseholdVoiceAndPlace'
 import { Badge, Button, Card, CardHeader, Dialog, ErrorState, Input, PageHeader, Select, SkeletonList } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
@@ -63,6 +64,7 @@ export default function HouseholdPage() {
       <PlaceCard hh={hh} canEdit={isAdmin} />
       <HouseholdSettings />
       <SignalAutomations hh={hh} canEdit={isAdmin} />
+      {isAdmin && <CameraTurnCard hh={hh} />}
       <JoinCard />
       {households.length > 1 && me && <LeaveCard id={hh} name={me.name} />}
     </div>

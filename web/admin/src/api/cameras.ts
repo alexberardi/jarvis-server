@@ -31,6 +31,21 @@ export async function startWebRTC(hh: string, device: string, offer: string, sig
   return { answer: res.data, session: `/api/cc${location}` }
 }
 
+/**
+ * cameraICEServers is the household's TURN server for the browser's own peer, with a login of its
+ * own (camera-webrtc W8): without it, away from home, the TURN server drops the browser's packets.
+ * None when the household has none, or the server can't say (on the LAN the view still works).
+ */
+export async function cameraICEServers(hh: string, signal?: AbortSignal): Promise<RTCIceServer[]> {
+  try {
+    const res = await apiClient.get<{ ice_servers?: RTCIceServer[] }>(`${CC}/households/${encodeURIComponent(hh)}/cameras/ice-servers`, { signal })
+    return res.data.ice_servers ?? []
+  } catch (err) {
+    if (signal?.aborted) throw err
+    return []
+  }
+}
+
 export async function stopWebRTC(session: string): Promise<void> {
   await apiClient.delete(session)
 }

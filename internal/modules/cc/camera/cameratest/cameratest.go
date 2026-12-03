@@ -334,17 +334,28 @@ func joinAnnexB(au [][]byte) []byte {
 // turn: URL and long-term credentials.
 func TURN(t *testing.T) (url, username, password string) {
 	t.Helper()
+	const user, pass, realm = "jarvis", "door", "test"
+	key := turn.GenerateAuthKey(user, realm, pass)
+	return serveTURN(t, realm, func(ra *turn.RequestAttributes) (string, []byte, bool) {
+		return ra.Username, key, ra.Username == user
+	}), user, pass
+}
+
+// TURNWithSecret is a TURN server that takes only TURN REST logins minted with secret.
+func TURNWithSecret(t *testing.T, secret string) (url string) {
+	t.Helper()
+	return serveTURN(t, "test", turn.LongTermTURNRESTAuthHandler(secret, nil))
+}
+
+func serveTURN(t *testing.T, realm string, auth turn.AuthHandler) string {
+	t.Helper()
 	udp, err := net.ListenPacket("udp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	const user, pass, realm = "jarvis", "door", "test"
-	key := turn.GenerateAuthKey(user, realm, pass)
 	srv, err := turn.NewServer(turn.ServerConfig{
-		Realm: realm,
-		AuthHandler: func(ra *turn.RequestAttributes) (string, []byte, bool) {
-			return ra.Username, key, ra.Username == user
-		},
+		Realm:       realm,
+		AuthHandler: auth,
 		PacketConnConfigs: []turn.PacketConnConfig{{PacketConn: udp,
 			RelayAddressGenerator: &turn.RelayAddressGeneratorStatic{RelayAddress: net.ParseIP("127.0.0.1"), Address: "127.0.0.1"}}},
 	})
@@ -352,7 +363,7 @@ func TURN(t *testing.T) (url, username, password string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { srv.Close() })
-	return "turn:" + udp.LocalAddr().String() + "?transport=udp", user, pass
+	return "turn:" + udp.LocalAddr().String() + "?transport=udp"
 }
 
 // The test camera's sound: a ToneHz sine, mono AAC-LC at toneRate, like a Reolink's microphone.
