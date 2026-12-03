@@ -152,14 +152,19 @@ func actionData(action, value, color string) map[string]any {
 	return data
 }
 
-// matchDevice is _match_device: the name case-insensitively, then either containing the other,
-// then the entity id containing the name. Ties go to the first in name order.
+// matchDevice is _match_device: the name case-insensitively, then the entity id exactly (models
+// pass ids as names; one id can prefix another's, e.g. a split device's "_fan"), then either name
+// containing the other, then the entity id containing the name. Ties go to the first in name order.
 func matchDevice(all []devices.Device, query string) (devices.Device, bool) {
 	all = slices.Clone(all)
 	slices.SortFunc(all, func(a, b devices.Device) int { return strings.Compare(a.Name, b.Name) })
 	q := strings.ToLower(strings.TrimSpace(query))
 	tests := []func(d devices.Device) bool{
 		func(d devices.Device) bool { return strings.ToLower(d.Name) == q },
+		func(d devices.Device) bool {
+			id := strings.ToLower(d.EntityID)
+			return id == q || strings.HasSuffix(id, "."+q)
+		},
 		func(d devices.Device) bool {
 			n := strings.ToLower(d.Name)
 			return n != "" && (strings.Contains(n, q) || strings.Contains(q, n))
