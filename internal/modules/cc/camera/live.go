@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"path"
 	"sync"
@@ -118,6 +119,9 @@ func StartLive(rtspURL string, idleAfter time.Duration, log *slog.Logger, onEnd 
 		return nil, fmt.Errorf("camera: bad stream URL: %w", err)
 	}
 	c, desc, err := dial(u, true)
+	if unreachable(err) { // no camera answered: dialling again would only double the wait
+		return nil, fmt.Errorf("%w: %w", ErrUnreachable, err)
+	}
 	if err != nil { // a camera that refuses ONVIF's backchannel Require (551) still plays
 		c, desc, err = dial(u, false)
 	}
@@ -143,6 +147,14 @@ func StartLive(rtspURL string, idleAfter time.Duration, log *slog.Logger, onEnd 
 		l.Close()
 	}()
 	return l, nil
+}
+
+// ErrUnreachable is a camera that didn't answer at all: off, unplugged or at another address.
+var ErrUnreachable = errors.New("camera: unreachable")
+
+func unreachable(err error) bool {
+	var op *net.OpError
+	return errors.As(err, &op)
 }
 
 // dial connects and describes the stream, asking for the ONVIF backchannel when backChannel.

@@ -203,6 +203,10 @@ func (m *Module) openLive(w http.ResponseWriter, r *http.Request, a provAuth) (s
 	} else {
 		live, err = camera.StartLive(src.url, liveIdle, m.deps.Log, onEnd)
 	}
+	if errors.Is(err, camera.ErrUnreachable) {
+		detail(w, http.StatusGatewayTimeout, "The camera didn't answer. Check that it's on and connected to the network.")
+		return "", false
+	}
 	if err != nil {
 		m.deps.Log.Warn("camera: stream did not start", "device", dev, "webrtc", src.webrtc, "err", redactURL(err, src.url))
 		detail(w, http.StatusBadGateway, "The camera's stream could not be opened")

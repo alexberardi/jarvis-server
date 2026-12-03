@@ -2,6 +2,7 @@ package camera
 
 import (
 	"bytes"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -56,8 +57,8 @@ func TestLiveServesHLSFromAnSDPOnlyH264Camera(t *testing.T) {
 }
 
 func TestStartLiveFailsWithoutACamera(t *testing.T) {
-	if _, err := StartLive("rtsp://"+cameratest.FreeAddr(t)+"/cam", time.Hour, slog.New(slog.DiscardHandler), nil); err == nil {
-		t.Fatal("started against a closed port")
+	if _, err := StartLive("rtsp://"+cameratest.FreeAddr(t)+"/cam", time.Hour, slog.New(slog.DiscardHandler), nil); !errors.Is(err, ErrUnreachable) {
+		t.Fatalf("closed port: got %v, want ErrUnreachable", err)
 	}
 	if _, err := StartLive("http://example.invalid/", time.Hour, slog.New(slog.DiscardHandler), nil); err == nil {
 		t.Fatal("started with a non-RTSP URL")
