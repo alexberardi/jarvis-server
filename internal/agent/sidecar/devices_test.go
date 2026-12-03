@@ -248,14 +248,23 @@ func TestSidecarReadsDeviceState(t *testing.T) {
 	if !reflect.DeepEqual(odd["state"], map[string]any{"state": "on", "level": 3.0}) || odd["ui_hints"].(map[string]any)["control_type"] != "toggle" {
 		t.Fatalf("no domain handler = %v", odd)
 	}
+	// A family that says its own unit is labelled by it, not by NEST_TEMP_UNIT, and °C keeps
+	// half degrees.
+	celsius := state(map[string]any{"entity_id": "climate.celsius", "domain": "climate", "protocol": "fakelight"})
+	cs := celsius["state"].(map[string]any)
+	if cs["unit"] != "C" || cs["current_temperature"] != 21.5 || cs["target_temp_low"] != 20.0 ||
+		cs["target_temp_high"] != 24.0 || celsius["ui_hints"].(map[string]any)["unit"] != "C" {
+		t.Fatalf("celsius = %v", celsius)
+	}
 	// A family reporting state "unknown" (as Govee does for an unreadable state) stays
-	// "unknown"; one reporting an error comes out "unknown" with the error, never "off".
+	// "unknown"; one reporting an error comes out with no state and the error (never "off"):
+	// a placeholder state would read as live and hide the error in the app.
 	unknown := state(map[string]any{"entity_id": "light.unknowable", "protocol": "fakelight"})
 	if !reflect.DeepEqual(unknown["state"], map[string]any{"state": "unknown"}) || unknown["error"] != nil {
 		t.Fatalf("unknowable = %v", unknown)
 	}
 	erring := state(map[string]any{"entity_id": "light.erroring", "protocol": "fakelight"})
-	if !reflect.DeepEqual(erring["state"], map[string]any{"state": "unknown"}) || erring["error"] != "device unreachable" {
+	if erring["state"] != nil || erring["error"] != "device unreachable" {
 		t.Fatalf("erroring = %v", erring)
 	}
 	for _, d := range []map[string]any{
@@ -266,7 +275,7 @@ func TestSidecarReadsDeviceState(t *testing.T) {
 	} {
 		got := state(d)
 		if got["error"] != "Failed to query device state" || got["entity_id"] != d["entity_id"] || got["domain"] != "light" ||
-			!reflect.DeepEqual(got["state"], map[string]any{"state": "unknown"}) {
+			got["state"] != nil {
 			t.Fatalf("%v = %v", d, got)
 		}
 	}

@@ -1529,6 +1529,22 @@ def _num(v) -> int:
     return round(float(v))
 
 
+def _climate_unit(raw: dict) -> str:
+    """The family's own unit when its state says (temperature_unit or unit, F or C), else
+    NEST_TEMP_UNIT: one package's setting mustn't label another's numbers."""
+    for key in ("temperature_unit", "unit"):
+        u = raw.get(key)
+        if isinstance(u, str) and u.upper() in ("F", "C"):
+            return u.upper()
+    return _temp_unit()
+
+
+def _temp(v, unit: str):
+    """A temperature for display: whole degrees in °F (Python's round, as the Python node);
+    half degrees in °C, the step thermostats use there."""
+    return _num(v) if unit == "F" else round(float(v) * 2) / 2
+
+
 def _normalize_light(raw: dict) -> dict:
     out = {"state": str(raw.get("state", "unknown")).lower()}
     if raw.get("brightness") is not None:
@@ -1563,7 +1579,7 @@ def _normalize_climate(raw: dict, unit: str) -> dict:
     if current is None:
         current = raw.get("current_temperature_f" if unit == "F" else "current_temperature_c")
     if current is not None:
-        out["current_temperature"] = _num(current)
+        out["current_temperature"] = _temp(current, unit)
     target = raw.get("target_temperature")
     if target is None:
         if str(mode).lower() == "cool" and "cool_setpoint" in raw:
@@ -1578,7 +1594,11 @@ def _normalize_climate(raw: dict, unit: str) -> dict:
     if target is None:
         target = raw.get("target_temperature_f" if unit == "F" else "target_temperature_c")
     if target is not None:
-        out["target_temperature"] = _num(target)
+        out["target_temperature"] = _temp(target, unit)
+    # Auto (heat_cool): the band the thermostat holds.
+    for key in ("target_temp_low", "target_temp_high"):
+        if raw.get(key) is not None:
+            out[key] = _temp(raw[key], unit)
     if raw.get("humidity") is not None:
         out["humidity"] = _num(raw["humidity"])
     return out
@@ -1627,7 +1647,7 @@ def _normalize_lock(raw: dict) -> dict:
 def _normalize(domain: str, raw: dict) -> dict:
     """N:'s device_families/domains: a family's raw state in the catalogue's fields for
     domain; a domain without a handler keeps the raw state."""
-    normalizers = {"light": _normalize_light, "climate": lambda r: _normalize_climate(r, _temp_unit()),
+    normalizers = {"light": _normalize_light, "climate": lambda r: _normalize_climate(r, _climate_unit(r)),
                    "switch": lambda r: {"state": str(r.get("state", "unknown")).lower()},
                    "lock": _normalize_lock, "camera": _normalize_camera, "cover": _normalize_cover,
                    "media_player": _normalize_media, "kettle": _normalize_kettle}
@@ -1695,7 +1715,9 @@ def _manager_state(mgr, details: dict) -> dict:
         return {"entity_id": dev.entity_id, "domain": dev.domain, "state": {"needs_pairing": True},
                 "ui_hints": {"control_type": "pairing"}}
     if not raw or raw.get("error"):
-        return {"entity_id": dev.entity_id, "domain": dev.domain, "state": {"state": "unknown"},
+        # No state, like jarvisd's own timeout answer: a placeholder state would read as live
+        # and hide the error (the app shows the error only when state is null).
+        return {"entity_id": dev.entity_id, "domain": dev.domain, "state": None,
                 "error": str((raw or {}).get("error") or "Failed to query device state")}
     t = device_type(dev.domain, raw.get("unit"))
     hints = {"control_type": t["control_type"], "min_value": None, "max_value": None, "step": None, "unit": None,
@@ -1730,7 +1752,7 @@ def device_state(params: dict) -> dict:
     domain = details.get("domain") or (entity_id.split(".", 1)[0] if "." in entity_id else "")
     mgr = _manager_for(details)
     if mgr is None:
-        return {"entity_id": entity_id, "domain": domain, "state": {"state": "unknown"},
+        return {"entity_id": entity_id, "domain": domain, "state": None,
                 "error": "Failed to query device state"}
     return _manager_state(mgr, {**details, "domain": domain})
 

@@ -89,11 +89,11 @@ func TestManagerDeviceStateUsesTheCatalogue(t *testing.T) {
 	}
 }
 
-// The manager's error and a manager answering None both come out "unknown" with an error.
+// The manager's error and a manager answering None both come out with no state and an error.
 func TestManagerDeviceStateFailuresAreUnknown(t *testing.T) {
 	sc := startHub(t)
 	broken := deviceState(t, sc, map[string]any{"entity_id": "media_player.broken", "source": "fakehub"})
-	if !reflect.DeepEqual(broken["state"], map[string]any{"state": "unknown"}) || broken["error"] != "hub offline" {
+	if broken["state"] != nil || broken["error"] != "hub offline" {
 		t.Fatalf("broken = %v", broken)
 	}
 	missing := deviceState(t, sc, map[string]any{"entity_id": "media_player.missing", "source": "fakehub"})

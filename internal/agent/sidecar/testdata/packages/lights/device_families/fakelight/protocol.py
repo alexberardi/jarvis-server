@@ -57,6 +57,10 @@ class FakeLight(IJarvisDeviceProtocol):
             # 20.5 rounds to 20 and 21.5 to 22, as Python's round() does on the Python node.
             return {"mode": "HEAT", "current_temperature": 20.5, "heat_setpoint": 21.5,
                     "available_modes": ["HEAT", "OFF"]}
+        if entity_id == "climate.celsius":
+            # A family that says its own unit (HomeKit's HOMEKIT_TEMP_UNIT), in auto with a band.
+            return {"temperature_unit": "C", "mode": "auto", "hvac_action": "idle", "current_temperature": 21.26,
+                    "target_temperature": 22.0, "target_temp_low": 20.0, "target_temp_high": 24.0}
         if entity_id == "light.lamp" and ip == "10.0.0.5":
             return {"state": "ON", "brightness": 255, "rgb_color": [255, 128, 0]}
         if entity_id == "light.odd":
