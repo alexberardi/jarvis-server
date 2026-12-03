@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Cpu, Database, FlaskConical, Laptop, RefreshCw, Trash2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import NodeSettings from '@/components/nodes/NodeSettings'
+import NodePlacement from '@/components/nodes/NodePlacement'
 import DisplaySettings from '@/components/display/DisplaySettings'
 import PendingPairings from '@/components/nodes/PendingPairings'
 import { Badge, Banner, Button, Card, EmptyState, ErrorState, PageHeader, Select, SkeletonList, buttonStyles, toast } from '@/components/ui'
@@ -192,6 +193,7 @@ export function NodeCard({ node, live, forge = true, data = false }: { node: Adm
       {(node.is_active || removable) && (
         <div className="mt-4 flex flex-wrap items-start gap-2">
           {node.is_active && <NodeSettings nodeId={node.node_id} name={node.name} online={live?.online === true} desktop={desktop} />}
+          {node.is_active && live?.household_id && <NodePlacement nodeId={node.node_id} householdId={live.household_id} name={node.name} room={live.room} />}
           {node.is_active && data && (
             <Link to={`/nodes/${encodeURIComponent(node.node_id)}/data`} className={buttonStyles({ size: 'sm' })}>
               <Database size={14} aria-hidden="true" />

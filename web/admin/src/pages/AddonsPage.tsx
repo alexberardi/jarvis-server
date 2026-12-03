@@ -6,6 +6,7 @@ import { getThisDevice } from '@/api/chat'
 import { extensionState, getNodeLiveness, signOutDevice, websiteAccessState } from '@/api/nodes'
 import type { NodeLiveness } from '@/api/nodes'
 import NodeSettings from '@/components/nodes/NodeSettings'
+import NodePlacement from '@/components/nodes/NodePlacement'
 import AgentDownload from '@/components/addons/AgentDownload'
 import PendingPairings from '@/components/nodes/PendingPairings'
 import {
@@ -123,6 +124,7 @@ function DeviceRow({ n, here, maySignOut }: { n: NodeLiveness; here: boolean; ma
         </div>
         <div className="flex flex-wrap gap-2">
           <NodeSettings nodeId={n.node_id} name={label} online={n.online} desktop />
+          {n.household_id && <NodePlacement nodeId={n.node_id} householdId={n.household_id} name={label} room={n.room} />}
           {!n.online && (
             <a
               href={AGENT_START_URL}

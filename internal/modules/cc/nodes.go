@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -248,6 +249,74 @@ func (m *Module) handleGetNode(w http.ResponseWriter, r *http.Request, u authn.U
 	httpx.WriteJSON(w, http.StatusOK, m.nodeResponse(r.Context(), n))
 }
 
+// --- PATCH /nodes/{id} (user) ---
+
+// handleUpdateNode moves a node to another room and/or renames it: any member of its household
+// may (a desktop agent joins as "desktop" unless the approver picked a room). A room matching one
+// of the household's rooms (case-insensitively) takes that room's name and links it (room_id), so
+// the prompt's "prefer devices in the current room" names a real room; any other label is kept
+// as typed and unlinked.
+func (m *Module) handleUpdateNode(w http.ResponseWriter, r *http.Request, u authn.User) {
+	b, _, ok := readBody(w, r, false)
+	if !ok {
+		return
+	}
+	room, hasRoom := b.str("room", false)
+	name, hasName := b.str("name", false)
+	if !b.done(w) {
+		return
+	}
+	ctx := r.Context()
+	n, err := m.requireNodeAccess(ctx, u, r.PathValue("node_id"), authn.RoleMember, "Not authorized")
+	if err != nil {
+		m.writeErr(w, err)
+		return
+	}
+	if !hasRoom && !hasName {
+		detail(w, http.StatusBadRequest, "Nothing to update: send room and/or name")
+		return
+	}
+	var newName *string
+	if hasName {
+		if newName = nodeNameValue(name); newName == nil {
+			detail(w, http.StatusBadRequest, fmt.Sprintf("Name must be 1-%d characters", maxNodeNameLen))
+			return
+		}
+	}
+	if hasRoom {
+		if room = cleanLabel(room, 64); room == "" {
+			detail(w, http.StatusBadRequest, "Room must not be empty")
+			return
+		}
+		var roomID sql.NullString
+		if n.householdID.Valid {
+			err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT id, name FROM cc_rooms WHERE household_id = ? AND normalized_name = ?`,
+				n.householdID.String, strings.ToLower(room)).Scan(&roomID, &room)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				m.internalError(w, err)
+				return
+			}
+		}
+		if _, err := m.deps.DB.Write.ExecContext(ctx, `UPDATE cc_nodes SET room = ?, room_id = ? WHERE node_id = ?`,
+			room, roomID, n.nodeID); err != nil {
+			m.internalError(w, err)
+			return
+		}
+	}
+	if newName != nil {
+		if err := m.Nodes.RenameNode(ctx, n.nodeID, *newName); err != nil {
+			m.internalError(w, err)
+			return
+		}
+	}
+	if n, err = m.nodeByID(ctx, n.nodeID); err != nil {
+		m.internalError(w, err)
+		return
+	}
+	m.deps.Log.Info("cc: node updated", "node", n.nodeID, "room", n.room, "renamed", newName != nil, "by", u.ID)
+	httpx.WriteJSON(w, http.StatusOK, m.nodeResponse(ctx, n))
+}
+
 // --- POST /admin/nodes/heartbeat ---
 
 func (m *Module) handleHeartbeat(w http.ResponseWriter, r *http.Request, n *nodeCtx) {
@@ -334,10 +403,12 @@ func (m *Module) handleHeartbeat(w http.ResponseWriter, r *http.Request, n *node
 		m.internalError(w, err)
 		return
 	}
-	// A renamed computer reports its new name (#62). It renames only this node, the one the
-	// key authenticated; an empty or overlong name is ignored, so a bad node.json can't stop
-	// the heartbeat. A failure is logged: the name is a label, the beat still counts.
-	if s := nodeNameValue(name); hasName && s != nil {
+	// A heartbeat names a node that has none yet (#62: a token-enrolled computer's node.json
+	// name). It never renames one: the name a member gave it in the app or web UI (PATCH
+	// /nodes/{id}) wins over the computer's own. An empty or overlong name is ignored, so a bad
+	// node.json can't stop the heartbeat. A failure is logged: the name is a label, the beat
+	// still counts.
+	if s := nodeNameValue(name); hasName && s != nil && nodeName(n.ID, m.nodeNames(ctx, &nodeRow{nodeID: n.ID})[n.ID]) == nil {
 		if err := m.Nodes.RenameNode(ctx, n.ID, *s); err != nil {
 			m.deps.Log.Warn("cc: rename node", "node", n.ID, "err", err)
 		}

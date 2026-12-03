@@ -20,3 +20,12 @@ without a name (pairing, a provisioning token) has its name from the app, and a 
 fallback would overwrite it. So a hostname change alone does not relabel a computer; editing
 `name` in node.json (read at start, so after a restart) or re-enrolling does. See
 [../cc/05-nodes.md](../cc/05-nodes.md) §3.8 and [../agent/DESIGN.md](../agent/DESIGN.md).
+
+## Amended 2026-12-03: the heartbeat only names an unnamed node
+
+Members can now move and rename a node from the apps (`PATCH /api/v0/nodes/{id}`, any member
+of its household: `room` and/or `name`). A heartbeat that renamed on every beat would undo that
+within a minute, so a heartbeat's `name` now applies only while the registration has no name
+(auth stores the node id): a token-enrolled computer still gets its node.json name once, and
+after that the name a member sets wins. Editing node.json no longer relabels a named computer;
+rename it in the app or web UI instead.

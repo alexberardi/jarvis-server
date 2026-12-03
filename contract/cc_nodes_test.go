@@ -176,15 +176,24 @@ func TestCCNodeCreateAndHeartbeat(t *testing.T) {
 		t.Fatalf("heartbeat not reflected: %v", got)
 	}
 
-	// jarvisd addition (#62): a heartbeat's name renames that node's registration, which the
-	// node APIs show as name. Legacy ignores it as an unknown field; the answer is the same.
+	// jarvisd addition (#62): a heartbeat's name names an unnamed node's registration, which
+	// the node APIs show as name; it never renames a named one. Legacy ignores it as an unknown
+	// field; the answer is the same.
 	tg.Post(t, CommandCenter, "/api/v0/admin/nodes/heartbeat", map[string]any{"name": "contract renamed"}, n.APIKeyH()).
+		Expect(http.StatusOK, Obj{"status": Eq("ok")})
+	tg.Post(t, CommandCenter, "/api/v0/admin/nodes/heartbeat", map[string]any{"name": "contract other"}, n.APIKeyH()).
 		Expect(http.StatusOK, Obj{"status": Eq("ok")})
 	if Jarvisd() {
 		got = tg.Get(t, CommandCenter, "/api/v0/admin/nodes/"+n.ID, u.H()).
 			Expect(http.StatusOK, nodeResponseShape()).Object()
 		if got["name"] != "contract renamed" {
-			t.Fatalf("heartbeat name not reflected: %v", got["name"])
+			t.Fatalf("heartbeat name not reflected once: %v", got["name"])
+		}
+		// jarvisd addition: a member moves and renames a node (PATCH /nodes/{id}).
+		got = tg.Do(t, CommandCenter, http.MethodPatch, "/api/v0/nodes/"+n.ID, map[string]any{"room": "contract den", "name": "contract desk"}, u.H()).
+			Expect(http.StatusOK, nodeResponseShape()).Object()
+		if got["room"] != "contract den" || got["name"] != "contract desk" {
+			t.Fatalf("update not reflected: %v", got)
 		}
 	}
 
