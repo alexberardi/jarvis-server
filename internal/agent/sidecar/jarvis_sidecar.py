@@ -358,7 +358,7 @@ def register_backends(only=None) -> None:
 
         def invoke(self, name, request_info, /, **args):
             cmd = COMMANDS.get(name)
-            return None if cmd is None else cmd.execute(request_info, secrets=_build_secrets(cmd), **args)
+            return None if cmd is None else cmd.execute(request_info, **_secrets_kwarg(cmd), **args)
 
     for family, register in (
             ("llm", lambda: set_llm_backend(AgentLLM())), ("cc", lambda: set_cc_backend(AgentCC())),
@@ -1967,11 +1967,14 @@ def complete(params: dict) -> dict:
     return {"ran": True}
 
 
-def _build_secrets(cmd) -> dict:
-    """The secrets a command declares, key -> value, for execute(secrets=...), as N:'s
-    _build_secrets: run(..., *, secrets) packages (OpenWeather) read their keys from it, and
-    execute reports a missing required one. User-scoped ones are the current user's, so set
-    the user first."""
+def _secrets_kwarg(cmd) -> dict:
+    """{"secrets": ...} for execute when the command declares secrets, as N:'s _build_secrets:
+    run(..., *, secrets) packages (OpenWeather) read their keys from it, and execute reports a
+    missing required one. A command that declares none gets no kwarg, so it never shows up in
+    the parameters a command echoes back. User-scoped ones are the current user's, so set the
+    user first."""
+    if not (cmd.required_secrets or []):
+        return {}
     from jarvis_command_sdk.context import get_current_user_id
     from jarvis_command_sdk.storage import get_backend
 
@@ -1981,7 +1984,7 @@ def _build_secrets(cmd) -> dict:
         value = storage.get_secret(s.key, s.scope, user_id=user_id if s.scope == "user" else None)
         if value is not None:
             out[s.key] = value
-    return out
+    return {"secrets": out}
 
 
 def call(commands: dict, params: dict) -> dict:
@@ -1996,6 +1999,7 @@ def call(commands: dict, params: dict) -> dict:
         user_id=req.get("user_id"),
     )
     arguments = dict(params.get("arguments") or {})
+    arguments.pop("secrets", None)  # the host's to give (_secrets_kwarg), never the model's
     # The model's arguments fixed up first, as N:'s command execution does for every tool call
     # (a string where the command takes a list, "true" for a boolean, a missing query).
     try:
@@ -2005,7 +2009,7 @@ def call(commands: dict, params: dict) -> dict:
     # User-scoped secrets resolve to the requesting user, as on a Pi.
     set_current_user_id(req.get("user_id"))
     try:
-        resp = cmd.execute(ri, secrets=_build_secrets(cmd), **arguments)
+        resp = cmd.execute(ri, **_secrets_kwarg(cmd), **arguments)
     except Exception as exc:
         return {"output": {"success": False, "error": str(exc)}}
     finally:
