@@ -50,17 +50,17 @@ of the key. Give `live` and `background` the same model and settings (or set
 
 | Kind | Build | Source |
 |---|---|---|
-| llama-server | `b11457` | upstream: `github.com/ggml-org/llama.cpp/releases/download/<build>/<asset>` |
+| llama-server | `b12977` | upstream: `github.com/ggml-org/llama.cpp/releases/download/<build>/<asset>` |
 | whisper-server | `b5454` | **our CI**: `github.com/alexberardi/jarvis-server/releases/download/engines-whisper-<build>/<asset>` |
 
 Assets hang under `<base>/<tag>/<asset>`, where the tag is `Release.Tag()` = `TagPrefix + Build`
-(`b11457` for llama, `engines-whisper-b5454` for whisper). A mirror set in
+(`b12977` for llama, `engines-whisper-b5454` for whisper). A mirror set in
 `llm.engine_base_url` / `stt.engine_base_url` uses the same layout below its base.
 
 | Platform | llama-server flavours | whisper-server flavours |
 |---|---|---|
 | linux/amd64 | cpu, cuda (12.8 + cudart), rocm (10.0), vulkan | cpu, cuda (12.8 + cudart), vulkan |
-| linux/arm64 | cpu, cuda (13.4 + cudart), vulkan | cpu, vulkan |
+| linux/arm64 | cpu, cuda (13.5 + cudart), vulkan | cpu, vulkan |
 | darwin/arm64 | metal (also used as `cpu` with `-ngl 0`) | metal (also `cpu`, run with `--no-gpu`) |
 | windows/amd64 | cpu, cuda (12.4 + cudart), rocm, vulkan | cpu, cuda (12.4) |
 | windows/arm64 | cpu, vulkan | cpu |
@@ -286,8 +286,8 @@ Every route is behind the superuser guard (Bearer token of a superuser). Errors 
     "devices": [{"backend": "cuda", "index": 0, "id": "CUDA0", "name": "NVIDIA GeForce RTX 3090", "total_mb": 24576, "free_mb": 23700}],
     "ignored": [], "sources": ["llama-server --list-devices (cuda)", "nvidia-smi"], "detected_at": "…"},
   "proposal": {"live": {"gpu_backend": "cuda", "gpu_devices": "1"}, "background": {…}, "embeddings": {…}},
-  "builds": {"llama-server": {"build": "b11457", "flavours": ["cpu","cuda","rocm","vulkan"]}, "whisper-server": {…}},
-  "installed": [{"kind": "llama-server", "build": "b11457", "flavour": "cuda", "path": "…", "pinned": true}],
+  "builds": {"llama-server": {"build": "b12977", "flavours": ["cpu","cuda","rocm","vulkan"]}, "whisper-server": {…}},
+  "installed": [{"kind": "llama-server", "build": "b12977", "flavour": "cuda", "path": "…", "pinned": true}],
   "engines": [{"name": "llama-9c93c3a3", "state": "healthy", "pid": 123, "port": 34633, "labels": ["background","live"], "args": […], "output": […]}],
   "voice": [{"label": "tts", "id": "kokoro-multi-lang-v1_0", "kind": "tts", "path": "…"}, {"label": "speaker", "problem": "not configured"}]
 }
@@ -320,7 +320,20 @@ Queues a build download (`flavour` empty = detected). 202 `{job_id}`, or 200 `{i
 
 Catalog (D12): Qwen3 4B/8B/14B, Qwen3.5-9B (+ projector), Qwen3.8-27B UD-Q4_K_M (+ projector,
 prod's model), all-MiniLM-L6-v2 F16, whisper large-v3-turbo / large-v3-turbo-q5_0 / small.en /
-base.en, Kokoro multi-lang v1.0, ERes2Net. Hugging Face entries pin a commit.
+base.en, Kokoro multi-lang v1.0, ERes2Net; later Gemma 4 and Qwen 4 35B-A3B. Hugging Face
+entries pin a commit.
+
+**Split models.** An entry may list `shards` (name, size, sha256 each, in order) for a split
+GGUF: every shard is downloaded and verified, and the model's path is the first, which
+llama.cpp opens and finds the rest beside. `file` and `sha256` are the first shard's, `size`
+the total. Such an entry can't be adopted with `POST /v1/models/installed` (one file isn't the
+model); install it instead.
+
+**Template defaults.** `chat_template_kwargs` (a JSON object) is passed at launch as
+`--chat-template-kwargs`, before the label's `extra_args`, for a model whose template default is
+wrong for a voice assistant: Qwen 4 sets `{"enable_thinking": false}` (it thinks at
+`reasoning_effort` high otherwise). A request's own `chat_template_kwargs` still win; an
+`--chat-template-kwargs` in `extra_args` replaces the default (llama-server keeps one).
 
 **Pinned chat templates (ID12).** Every LLM entry names a chat template, `chat_template` (a file
 under `internal/modules/llm/models/templates/`, embedded in the binary) with its
@@ -348,7 +361,9 @@ An entry tagged for only one of live and background is recommended for that labe
 background's pick, unless it is live's own model, must fit next to live's engine. On a GPU an LLM's
 `host_bytes` don't count: llama.cpp keeps the input token embeddings in system RAM (unless the
 output is tied to them). Checked against Qwen 3.5 9B + F16 projector at 32768 context on a
-3080 Ti: estimated 7560 MB, measured 7506 MB. Free memory per CUDA card comes from nvidia-smi
+3080 Ti: estimated 7560 MB, measured 7506 MB. Qwen 4's `host_bytes` also count its 11.5 GB
+n-gram table (`per_layer_token_embd`), which llama.cpp leaves on disk and reads as needed
+(`--lazy-mode auto`, the default, for a table over 4 GiB). Free memory per CUDA card comes from nvidia-smi
 when it answers, since `llama-server --list-devices` reports it from inside its own CUDA
 context (~256 MB short, which would otherwise read as other programs).
 

@@ -43,6 +43,9 @@ type Entry struct {
 	File           string `json:"file"`
 	Size           int64  `json:"size"`
 	SHA256         string `json:"sha256"`
+	// Shards are a split GGUF's files in order (File, SHA256: the first; Size: all of them).
+	// llama.cpp is given the first and finds the rest beside it.
+	Shards []File `json:"shards,omitempty"`
 	MMProj         string `json:"mmproj,omitempty"`
 	ContextDefault int    `json:"context_default,omitempty"`
 	ContextMax     int    `json:"context_max,omitempty"`
@@ -53,7 +56,8 @@ type Entry struct {
 	// HostBytes is what llama.cpp keeps in system RAM even with every layer on the GPU: the
 	// input token-embedding table, when the model has a separate output matrix (a model with
 	// tied embeddings needs that table on the card for its output, so it has none). From the
-	// GGUF's token_embd.weight.
+	// GGUF's token_embd.weight, plus per_layer_token_embd where the model has one (Qwen 4's
+	// n-gram table, read lazily from disk).
 	HostBytes      int64  `json:"host_bytes,omitempty"`
 	PromptProvider string `json:"prompt_provider,omitempty"`
 	// Thinking: the model takes Qwen's /think and /no_think suffix when its template has
@@ -65,6 +69,11 @@ type Entry struct {
 	// ChatTemplateSHA256 its digest; LLM entries only (ID12).
 	ChatTemplate       string `json:"chat_template,omitempty"`
 	ChatTemplateSHA256 string `json:"chat_template_sha256,omitempty"`
+	// ChatTemplateKwargs are the template's defaults the engine is launched with
+	// (--chat-template-kwargs), for a model whose own default is wrong for a voice assistant
+	// (Qwen 4 thinks at reasoning_effort high unless told otherwise). A request's
+	// chat_template_kwargs still override them; an operator's flag in extra_args replaces them.
+	ChatTemplateKwargs json.RawMessage `json:"chat_template_kwargs,omitempty"`
 	// FoldSystemMessages: the template accepts a system message only first and needs a user
 	// turn, so the llm module folds requests for it (llm.FoldSystemMessages).
 	FoldSystemMessages bool `json:"fold_system_messages,omitempty"`
@@ -102,7 +111,7 @@ func (e Entry) Template() (string, error) {
 
 // KeptPromptProviders are the providers jarvisd ports (PLAN Appendix B, D11: an unknown
 // provider is a hard error).
-var KeptPromptProviders = []string{"Qwen3_14B_Compressed", "Qwen3_8B_Compressed", "Qwen3_5_9B_Compressed", "Gemma4", "Gemma4_12B"}
+var KeptPromptProviders = []string{"Qwen3_14B_Compressed", "Qwen3_8B_Compressed", "Qwen3_5_9B_Compressed", "Gemma4", "Gemma4_12B", "Qwen4"}
 
 // Catalog returns the built-in catalog.
 func Catalog() []Entry {

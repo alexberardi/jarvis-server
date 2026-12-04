@@ -34,6 +34,8 @@ type instanceKey struct {
 	// ChatTemplate is the pinned template's file, named by its digest, so another template is
 	// another instance (ID12).
 	ChatTemplate string `json:"tpl,omitempty"`
+	// TemplateKwargs is the model's --chat-template-kwargs default (LabelConfig.TemplateKwargs).
+	TemplateKwargs string `json:"tkw,omitempty"`
 	// LoRA is the adapters' files, comma-separated in load order: another set is another
 	// instance, so a node's new adapter restarts the engine (llama-server can't add one live).
 	LoRA      string `json:"lora,omitempty"`
@@ -75,6 +77,9 @@ func keyFor(c LabelConfig, f Flavour, binary string) instanceKey {
 		k.Context, k.Parallel = c.Context, c.Parallel
 		k.SplitMode, k.TensorSplit = c.SplitMode, normList(c.TensorSplit)
 		k.KVCacheType, k.Embedding = c.KVCacheType, c.Embedding
+		if !c.Embedding {
+			k.TemplateKwargs = c.TemplateKwargs
+		}
 		var lora []string
 		for _, a := range c.Adapters {
 			if !strings.Contains(a.Path, ",") { // llama-server splits --lora on commas
@@ -178,6 +183,10 @@ func (k instanceKey) args(port int, alias string) ([]string, error) {
 			if k.ChatTemplate != "" {
 				// Before the extra args, so an operator's own --chat-template-file wins.
 				a = append(a, "--chat-template-file", k.ChatTemplate)
+			}
+			if k.TemplateKwargs != "" && !slices.Contains(extra, "--chat-template-kwargs") {
+				// Left out when the operator sets their own: llama-server keeps one object.
+				a = append(a, "--chat-template-kwargs", k.TemplateKwargs)
 			}
 		}
 		if k.MMProj != "" {

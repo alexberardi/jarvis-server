@@ -20,6 +20,7 @@ const (
 	Cloud       = "Cloud"                 // remote models (any vendor), native tools
 	Gemma4      = "Gemma4"                // Gemma 4: native tools, never the Qwen suffix (BuiltinPrefs)
 	Gemma4_12B  = "Gemma4_12B"            // Gemma 4 12B (a 12 GB card): its own name, so it can be tuned alone
+	Qwen4       = "Qwen4"                 // Qwen 4: native tools, thinking through chat_template_kwargs only (BuiltinPrefs)
 	thinkOpen   = "<think>"
 	thinkClose  = "</think>"
 	suffixThink = "/think"

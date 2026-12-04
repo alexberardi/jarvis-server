@@ -70,9 +70,9 @@ var Kinds = []Kind{KindLlama, KindWhisper, KindMLX}
 // asset; our own engine releases also carry a SHA256SUMS file).
 type Release struct {
 	Kind  Kind
-	Build string // upstream build tag (b11457); names the install directory
+	Build string // upstream build tag (b12977); names the install directory
 	// TagPrefix is prepended to Build to form the release tag the assets hang under: "" for
-	// upstream llama.cpp releases (tag b11457), "engines-whisper-" for the whisper builds this
+	// upstream llama.cpp releases (tag b12977), "engines-whisper-" for the whisper builds this
 	// repo's CI publishes (tag engines-whisper-b5454).
 	TagPrefix string
 	// DefaultBaseURL is where assets are downloaded from: <base>/<Tag()>/<asset name>. The
@@ -115,46 +115,46 @@ func (p Platform) String() string { return p.OS + "/" + p.Arch }
 // AMD GPUs use Vulkan. stt.engine_path still names an operator-installed binary instead.
 var Releases = map[Kind]Release{
 	KindLlama: {
-		Kind: KindLlama, Build: "b11457",
+		Kind: KindLlama, Build: "b12977",
 		DefaultBaseURL: "https://github.com/ggml-org/llama.cpp/releases/download",
 		Assets: map[Platform]map[Flavour][]Asset{
 			{"linux", "amd64"}: {
-				FlavourCPU:    {{"llama-b11457-bin-ubuntu-x64.tar.gz", 17733249, "210eaa41a16e0d24fa44071cb62f95702ef903c84d86506d6482ac919bcee078"}},
-				FlavourVulkan: {{"llama-b11457-bin-ubuntu-vulkan-x64.tar.gz", 31679935, "cb528b7f75e466f5113685d8aca7a9966a5dac3192f2e12bd4f96d7505fbea39"}},
+				FlavourCPU:    {{"llama-b12977-bin-ubuntu-x64.tar.gz", 23770604, "59087e9af2e630a53bc41949c297b69a34d8c2b5aa6b60e1aa1fe11804d0a76b"}},
+				FlavourVulkan: {{"llama-b12977-bin-ubuntu-vulkan-x64.tar.gz", 36505403, "0c594d3959fc30b3bec61f7a6a488552bc78d97f3793ebd9e96400a4c168381a"}},
 				FlavourCUDA: {
-					{"llama-b11457-bin-ubuntu-cuda-12.8-x64.tar.gz", 171684958, "3d8d3d3f512a5395a674c61c0ec25210a87accaf679678d4f5a482d5920b9b75"},
-					{"cudart-llama-b11457-bin-ubuntu-cuda-12.8-x64.tar.gz", 594377393, "e3af9df400a4ed9612627346a03439e2bc443be95a26ada3f7c65c291832144a"},
+					{"llama-b12977-bin-ubuntu-cuda-12.8-x64.tar.gz", 229754183, "894a5a682bf6dd95782b2f3225da8eb042ec99dc1d934b0d6d8ac1088a2b9ef9"},
+					{"cudart-llama-b12977-bin-ubuntu-cuda-12.8-x64.tar.gz", 594373580, "55bdcd57443b431f9397a7256dc9d292ceb9b001e452405be0d72662bc948964"},
 				},
-				FlavourROCm: {{"llama-b11457-bin-ubuntu-rocm-10.0-x64.tar.gz", 243948112, "ccc0e8a463febaa8001052dcb25c4372074406aa51d6f68a02086f0eabaaa875"}},
+				FlavourROCm: {{"llama-b12977-bin-ubuntu-rocm-10.0-x64.tar.gz", 305991898, "5ceb725790715a57e3dce0f4098bb46e8794fcc7cebb1d8af828d033d6a5f911"}},
 			},
 			{"linux", "arm64"}: {
-				FlavourCPU:    {{"llama-b11457-bin-ubuntu-arm64.tar.gz", 13725320, "f1df5992bd17702a5c40b3081a65d33f4ed5bfc963f6a8fc4dbf0be78a2b1e48"}},
-				FlavourVulkan: {{"llama-b11457-bin-ubuntu-vulkan-arm64.tar.gz", 24887630, "5fb7ea8da121af1c6a96a3c67ea0a8c8b9dcd256ab2c8cfacd8a9c7ded3d64a5"}},
+				FlavourCPU:    {{"llama-b12977-bin-ubuntu-arm64.tar.gz", 19314037, "529eec8ca95e3efda5bfe0adc5d9b14ea034dfeb43d6916028f75e74aa071b8d"}},
+				FlavourVulkan: {{"llama-b12977-bin-ubuntu-vulkan-arm64.tar.gz", 29302450, "de471cf4f19b56cf41e08ea224ab821977a5d04073e493719e1b37fea0148611"}},
 				FlavourCUDA: {
-					{"llama-b11457-bin-ubuntu-cuda-13.4-arm64.tar.gz", 147667505, "b23dc2f61e357b48d1c3ad45159086c688265105bc69e317b2a56cf8ca194b1c"},
-					{"cudart-llama-b11457-bin-ubuntu-cuda-13.4-arm64.tar.gz", 552521502, "6e66c26a9a007d5721330c1f3de6e30eb4e6cb22bb990cb921c5de96bed29086"},
+					{"llama-b12977-bin-ubuntu-cuda-13.5-arm64.tar.gz", 228562021, "add44c88a3ba71f6738f7d8532786d1281a93606410e6e1cd53dd219828e0ca1"},
+					{"cudart-llama-b12977-bin-ubuntu-cuda-13.5-arm64.tar.gz", 559873948, "30ce779518936d77631f76c507dfe944074b3b1e3018e900c4252377e1378853"},
 				},
 			},
 			{"darwin", "arm64"}: {
 				// Upstream macOS arm64 builds are Metal builds; "cpu" runs the same binary with -ngl 0.
-				FlavourMetal: {{"llama-b11457-bin-macos-arm64.tar.gz", 12007659, "e234070cbde0c8b0d30f79fa08ff8246abe22c72acb752619349b8d9c46f7839"}},
-				FlavourCPU:   {{"llama-b11457-bin-macos-arm64.tar.gz", 12007659, "e234070cbde0c8b0d30f79fa08ff8246abe22c72acb752619349b8d9c46f7839"}},
+				FlavourMetal: {{"llama-b12977-bin-macos-arm64.tar.gz", 17066377, "3eca6041c3a4e1a42c56136c34b88c55f5dc52028b8947f3e688548de1d7b1c9"}},
+				FlavourCPU:   {{"llama-b12977-bin-macos-arm64.tar.gz", 17066377, "3eca6041c3a4e1a42c56136c34b88c55f5dc52028b8947f3e688548de1d7b1c9"}},
 			},
 			{"darwin", "amd64"}: {
-				FlavourCPU: {{"llama-b11457-bin-macos-x64.tar.gz", 11525345, "f807f15aa0d4d9947b9befd06b3ff4bd8ddd30775d7b4b4505c8d3c5f33f0014"}},
+				FlavourCPU: {{"llama-b12977-bin-macos-x64.tar.gz", 12780508, "3c8fd1a9910907f13bb47481499222bad2ad47d23772347cb1c16663ace83a0f"}},
 			},
 			{"windows", "amd64"}: {
-				FlavourCPU:    {{"llama-b11457-bin-win-cpu-x64.zip", 19436652, "ed20ed40e10c04d0853d8acf8700f0e6c1bb8212f0cc70c3a0da13dcbbc1b802"}},
-				FlavourVulkan: {{"llama-b11457-bin-win-vulkan-x64.zip", 33377746, "d01301582c711a69b9747b5984710d6ca99e57d95f680d3d33753cec570b4cb6"}},
+				FlavourCPU:    {{"llama-b12977-bin-win-cpu-x64.zip", 25598865, "1c61e1b217253870cd32b1f8b066c8d9873776b30a3f26720f33468361dd78f8"}},
+				FlavourVulkan: {{"llama-b12977-bin-win-vulkan-x64.zip", 38599391, "7eb25d19b6279242eadcd6bca45a1ffb2660b7de7fe074014ae6e2dc739c511f"}},
 				FlavourCUDA: {
-					{"llama-b11457-bin-win-cuda-12.4-x64.zip", 264528387, "c901dbb473c9472288e38ef06bf85e4e13d7de6bb24732b03dbe8aa05fcc483c"},
+					{"llama-b12977-bin-win-cuda-12.4-x64.zip", 375547503, "0a95aeee1a1289fb88b982f40885d9a404a5d924d127c8f8b75e6242a24a9591"},
 					{"cudart-llama-bin-win-cuda-12.4-x64.zip", 391443627, "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6"},
 				},
-				FlavourROCm: {{"llama-b11457-bin-win-rocm-10.0-x64.zip", 257005600, "babe5e15ad2ccc966c549a087b07f56bcfec4a701c66e869eae3d123f5099f82"}},
+				FlavourROCm: {{"llama-b12977-bin-win-rocm-10.0-x64.zip", 314779399, "b9db5b399f73743623151d88bd246588b733423e8fedc1566228ba08a78d3d9e"}},
 			},
 			{"windows", "arm64"}: {
-				FlavourCPU:    {{"llama-b11457-bin-win-cpu-arm64.zip", 12264648, "fab992671bd26ba4117da4f70f330fe1b9fe69eb8ce952281cabf4c5c5f2a17e"}},
-				FlavourVulkan: {{"llama-b11457-bin-win-vulkan-arm64.zip", 25918589, "189d661d7a83b9a50fb10a6b701bb7b6d8beeb4c3efd0f108224590e4476029d"}},
+				FlavourCPU:    {{"llama-b12977-bin-win-cpu-arm64.zip", 13533655, "623c2062368a14660c16d837c6b9c71e36981f21ed0bb80e226ac631552f0782"}},
+				FlavourVulkan: {{"llama-b12977-bin-win-vulkan-arm64.zip", 26096892, "11536dfbebeeecb78a628d7d25cc21cc620f685e90d1493b8cbf334078f79563"}},
 			},
 		},
 	},

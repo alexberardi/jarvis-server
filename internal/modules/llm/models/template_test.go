@@ -221,3 +221,41 @@ func TestRegisterCatalogFile(t *testing.T) {
 		t.Fatal("registered file deleted")
 	}
 }
+
+// A split catalog model (Qwen 4: weights and its n-gram table) installs every shard, verified
+// against the entry's digests, into one model whose path is the first shard; its
+// chat_template_kwargs default reaches the label's engine config. Registering a file for it is
+// refused: one file can't be a split model.
+func TestInstallCatalogShardsAndKwargs(t *testing.T) {
+	e := newEnv(t)
+	e.testCatalog()
+	s1, s2 := blob(300<<10, 7), blob(120<<10, 8)
+	n1, n2 := "Q4/Big-Q4-00001-of-00002.gguf", "Q4/Big-Q4-00002-of-00002.gguf"
+	e.hub.addRepo("acme/Big-GGUF", "rev3", map[string][]byte{n1: s1, n2: s2})
+	cat := append(Catalog(), Entry{ID: "big", Display: "Big", Kind: "llm", Repo: "acme/Big-GGUF", Revision: "rev3",
+		File: n1, Size: int64(len(s1) + len(s2)), SHA256: sum(s1), Shards: []File{{n1, int64(len(s1)), sum(s1)}, {n2, int64(len(s2)), sum(s2)}},
+		ContextDefault: 2048, KVBytesPerTok: 1, PromptProvider: "Qwen4", ChatTemplateKwargs: json.RawMessage(`{"enable_thinking":false}`)})
+	b, _ := json.Marshal(cat)
+	catalogData = b // testCatalog's cleanup restores the real one
+	e.start()
+
+	inst, _, err := e.mgr.Install(e.ctx, InstallRequest{CatalogID: "big", GPUBackend: "cpu", Assign: []string{"live"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.waitInstall(inst.ID, InstallDone)
+	m, _ := e.mgr.Store.Get(e.ctx, "big")
+	if len(m.Files) != 2 || m.Size != int64(len(s1)+len(s2)) || !strings.HasSuffix(m.Path, filepath.FromSlash(n1)) {
+		t.Fatalf("%+v", m)
+	}
+	if !fileExists(filepath.Join(filepath.Dir(m.Path), filepath.Base(n2))) {
+		t.Fatal("second shard not beside the first")
+	}
+	src := engine.SettingsSource{Settings: e.set, Models: e.mgr.Store}
+	if c, err := src.Label(e.ctx, "live"); err != nil || c.TemplateKwargs != `{"enable_thinking":false}` {
+		t.Fatalf("label kwargs %q, %v", c.TemplateKwargs, err)
+	}
+	if _, err := e.mgr.Register(e.ctx, RegisterRequest{Path: m.Path, CatalogID: "big", ID: "big2"}); err == nil || !strings.Contains(err.Error(), "split model") {
+		t.Fatalf("register of a split entry: %v", err)
+	}
+}

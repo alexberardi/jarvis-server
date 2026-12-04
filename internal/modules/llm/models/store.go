@@ -198,7 +198,7 @@ func (s *Store) LookupModel(ctx context.Context, id string) (engine.ModelInfo, e
 		if info.ChatTemplate, err = e.Template(); err != nil {
 			return engine.ModelInfo{}, err
 		}
-		info.FoldSystemMessages = e.FoldSystemMessages
+		info.FoldSystemMessages, info.TemplateKwargs = e.FoldSystemMessages, string(e.ChatTemplateKwargs)
 	} else if m.Kind == engine.ModelLLM {
 		info.FoldSystemMessages = dirFold(m.Path)
 	}

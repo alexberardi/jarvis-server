@@ -377,6 +377,27 @@ func TestCatalogLint(t *testing.T) {
 		if !ValidID(e.ID) || !ValidKind(e.Kind) || !(hfOK || urlOK || dirOK) || (!dirOK && len(e.SHA256) != 64) || e.Size <= 0 {
 			t.Errorf("bad entry %+v", e)
 		}
+		if len(e.Shards) > 0 {
+			// llama.cpp opens the first shard and finds the rest by name beside it.
+			var total int64
+			for i, f := range e.Shards {
+				total += f.Size
+				m := shardRe.FindStringSubmatch(f.Name)
+				if m == nil || m[1] != shardRe.FindStringSubmatch(e.Shards[0].Name)[1] || m[2] != fmt.Sprintf("%05d", i+1) ||
+					m[3] != fmt.Sprintf("%05d", len(e.Shards)) || len(f.SHA256) != 64 {
+					t.Errorf("%s: bad shard %d %+v", e.ID, i, f)
+				}
+			}
+			if e.File != e.Shards[0].Name || e.SHA256 != e.Shards[0].SHA256 || e.Size != total {
+				t.Errorf("%s: file, sha256 and size must be the first shard's and the total", e.ID)
+			}
+		}
+		if len(e.ChatTemplateKwargs) > 0 {
+			var kw map[string]any
+			if err := json.Unmarshal(e.ChatTemplateKwargs, &kw); err != nil || e.Kind != "llm" {
+				t.Errorf("%s: chat_template_kwargs must be a JSON object on an llm entry", e.ID)
+			}
+		}
 		if e.Kind == "llm" {
 			found := false
 			for _, p := range KeptPromptProviders {

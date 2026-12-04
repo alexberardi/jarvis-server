@@ -357,6 +357,9 @@ type LabelConfig struct {
 	// ChatTemplate is the model's pinned chat template (from its catalog entry), which the
 	// engine is launched with instead of the GGUF's own; "" = the GGUF's (ID12).
 	ChatTemplate string `json:"-"`
+	// TemplateKwargs is the JSON object of chat template defaults the engine is launched with
+	// (--chat-template-kwargs), from the model's catalog entry; "" = none.
+	TemplateKwargs string `json:"-"`
 	// FoldMode is the fold_system_messages setting (auto, on, off; ID12) and
 	// FoldSystemMessages its effect: requests are folded for a strict chat template (auto = the
 	// model's catalog flag, never for remote).
@@ -402,6 +405,8 @@ type ModelInfo struct {
 	// ChatTemplate and FoldSystemMessages come from the model's catalog entry (ID12).
 	ChatTemplate       string
 	FoldSystemMessages bool
+	// TemplateKwargs is the entry's chat_template_kwargs launch default ("" = none).
+	TemplateKwargs string
 	// SHA256 is the model file's digest ("" when unknown): node adapters are bound to it.
 	SHA256 string
 }
@@ -592,7 +597,7 @@ func (s SettingsSource) resolveModels(ctx context.Context, d LabelDef, c *LabelC
 		if pl, ok := s.Models.(PathLookup); ok {
 			if i, ok := pl.LookupPath(ctx, ref); ok {
 				info.Engine, info.ContextDefault, info.FoldSystemMessages = i.Engine, i.ContextDefault, i.FoldSystemMessages
-				info.MMProjID, info.ChatTemplate = i.MMProjID, i.ChatTemplate
+				info.MMProjID, info.ChatTemplate, info.TemplateKwargs = i.MMProjID, i.ChatTemplate, i.TemplateKwargs
 			}
 		}
 	} else {
@@ -622,7 +627,7 @@ func (s SettingsSource) resolveModels(ctx context.Context, d LabelDef, c *LabelC
 	if d.ModelKind == ModelLLM {
 		if !py {
 			// A Python engine reads the template from the model directory.
-			c.ChatTemplate = info.ChatTemplate
+			c.ChatTemplate, c.TemplateKwargs = info.ChatTemplate, info.TemplateKwargs
 			if s.Adapters != nil && info.SHA256 != "" {
 				// An adapter trained on another file is never loaded: it would apply its
 				// deltas to weights it wasn't trained on (TM6).
