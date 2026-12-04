@@ -90,6 +90,21 @@ func TestLivePromptProvider(t *testing.T) {
 	if tr := m.LiveModelTraits(ctx); tr != want {
 		t.Fatalf("gemma traits: %+v want %+v", tr, want)
 	}
+	// Qwen 4 likewise: enable_thinking in its template, switched through the kwargs only.
+	q, _ := models.CatalogEntry("qwen4-35b-a3b")
+	if err := store.Upsert(ctx, models.Model{ID: q.ID, Kind: "llm", Display: "q4", CatalogID: q.ID, Path: "/q4", State: models.StateReady}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.settings.Set(ctx, "llm.live.model", q.ID, settings.Scope{}); err != nil {
+		t.Fatal(err)
+	}
+	if tpl, _ := q.Template(); !models.TemplateHasThinking(tpl) {
+		t.Fatal("Qwen 4 template lost enable_thinking: this check no longer proves anything")
+	}
+	want = ModelTraits{PromptProvider: "Qwen4", ToolCalling: "native", ToolCallingFrom: "template", Local: true}
+	if tr := m.LiveModelTraits(ctx); tr != want {
+		t.Fatalf("qwen4 traits: %+v want %+v", tr, want)
+	}
 	// The installed row's own provider wins (set at install, or by hand for a registered file).
 	if err := store.Upsert(ctx, models.Model{ID: "mine", Kind: "llm", Display: "m", Path: "/y", PromptProvider: "Qwen3_14B_Compressed", State: models.StateReady}); err != nil {
 		t.Fatal(err)

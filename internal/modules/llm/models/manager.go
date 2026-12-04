@@ -178,7 +178,11 @@ func (m *Manager) modelRow(id, kind, display, catalogID, repo, rev string, files
 // (in-binary voice models), possibly an archive extracted into a directory.
 func (m *Manager) entryRow(e Entry) Model {
 	if e.URL == "" {
-		return m.modelRow(e.ID, e.Kind, e.Display, e.ID, e.Repo, e.Revision, []File{{e.File, e.Size, e.SHA256}})
+		files := e.Shards
+		if len(files) == 0 {
+			files = []File{{e.File, e.Size, e.SHA256}}
+		}
+		return m.modelRow(e.ID, e.Kind, e.Display, e.ID, e.Repo, e.Revision, files)
 	}
 	dir := filepath.Join(m.ModelsDir, e.ID)
 	mod := Model{ID: e.ID, Kind: e.Kind, Display: e.Display, CatalogID: e.ID, SourceURL: e.URL, Archive: e.Archive,
@@ -1004,6 +1008,9 @@ func (m *Manager) Register(ctx context.Context, req RegisterRequest) (Model, err
 		}
 		if entry.Archive != "" {
 			return Model{}, badRequest("catalog entry %s is an archive; install it instead", entry.ID)
+		}
+		if len(entry.Shards) > 0 {
+			return Model{}, badRequest("catalog entry %s is a split model; install it instead", entry.ID)
 		}
 		if req.Kind == "" {
 			req.Kind = entry.Kind

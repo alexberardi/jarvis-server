@@ -186,6 +186,8 @@ func TestGemma4PromptHasNoSuffix(t *testing.T) {
 	check("household built-in", "none")
 	mustSavePrompt(t, m, voiceHH, householdPrompt{Source: promptSourceBuiltin, Name: prompts.Gemma4, ThinkingSwitch: str("suffix")})
 	check("household's own value", "suffix")
+	mustSavePrompt(t, m, voiceHH, householdPrompt{Source: promptSourceBuiltin, Name: prompts.Qwen4})
+	check("Qwen 4 built-in", "none")
 	// Another built-in has no values of its own: the template decides, as before.
 	mustSavePrompt(t, m, voiceHH, householdPrompt{Source: promptSourceBuiltin, Name: prompts.Qwen3_5_9B})
 	check("Qwen 3.5 built-in", "suffix")

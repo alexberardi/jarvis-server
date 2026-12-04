@@ -257,7 +257,7 @@ func TestReleases(t *testing.T) {
 	if _, err := AssetsFor(KindLlama, Platform{"linux", "amd64"}, FlavourMetal); err == nil || !strings.Contains(err.Error(), "available: cpu, cuda, rocm, vulkan") {
 		t.Errorf("err = %v", err)
 	}
-	if AssetsSize(KindLlama, Platform{"linux", "amd64"}, FlavourCUDA) != 171684958+594377393 {
+	if AssetsSize(KindLlama, Platform{"linux", "amd64"}, FlavourCUDA) != 229754183+594373580 {
 		t.Error("cuda size")
 	}
 	if f, err := ParseFlavour(" Auto "); f != "" || err != nil {

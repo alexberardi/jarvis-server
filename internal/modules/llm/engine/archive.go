@@ -19,7 +19,7 @@ import (
 func Extract(archive, dest string) error { return extract(archive, dest) }
 
 // extract unpacks a .tar.gz, .tar.bz2 or .zip archive into dest. A single top-level directory
-// shared by every entry (llama-b11457/, Release/) is stripped, so a flavour's several assets
+// shared by every entry (llama-b12977/, Release/) is stripped, so a flavour's several assets
 // (the binaries and the CUDA runtime) land side by side. Entries that would escape dest are
 // rejected, and so are symlinks pointing outside it.
 func extract(archive, dest string) error {

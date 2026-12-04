@@ -125,3 +125,35 @@ func TestResolvePinnedTemplateAndFold(t *testing.T) {
 		t.Fatalf("remote %+v", ep)
 	}
 }
+
+// A catalog entry's chat_template_kwargs launch default (Qwen 4: thinking off) goes after the
+// pinned template, and is left out when the operator passes their own: llama-server keeps one
+// object, so ours would otherwise replace theirs or theirs ours.
+func TestEngineArgvTemplateKwargs(t *testing.T) {
+	pinHostRAM(t, devboxRAM)
+	c := LabelConfig{Kind: KindLlama, Model: "qwen4-35b-a3b", ModelPath: "/m/q.gguf", Context: 8192, Parallel: 1, GPULayers: 999,
+		TemplateKwargs: `{"enable_thinking":false}`}
+	args, err := keyFor(c, FlavourCUDA, "/e/bin").args(9000, c.Model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i := slices.Index(args, "--chat-template-kwargs"); i < 0 || args[i+1] != `{"enable_thinking":false}` {
+		t.Fatalf("no kwargs default: %v", args)
+	}
+	plain := c
+	plain.TemplateKwargs = ""
+	if keyFor(c, FlavourCUDA, "/e/bin").hash() == keyFor(plain, FlavourCUDA, "/e/bin").hash() {
+		t.Fatal("kwargs not in the instance key: a changed default would reuse the old engine")
+	}
+
+	c.ExtraArgs = `--chat-template-kwargs '{"enable_thinking": true}'`
+	args, _ = keyFor(c, FlavourCUDA, "/e/bin").args(9000, c.Model)
+	if n := strings.Count(strings.Join(args, " "), "--chat-template-kwargs"); n != 1 || !slices.Contains(args, `{"enable_thinking": true}`) {
+		t.Fatalf("operator's kwargs should replace the default: %v", args)
+	}
+
+	emb := keyFor(LabelConfig{Kind: KindLlama, ModelPath: "/m/e.gguf", Embedding: true, TemplateKwargs: "{}"}, FlavourCPU, "/e/bin")
+	if args, _ := emb.args(9000, "e"); slices.Contains(args, "--chat-template-kwargs") {
+		t.Fatalf("embedding engine got kwargs: %v", args)
+	}
+}
