@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -192,6 +193,39 @@ func TestSidecarStorageReachesTheAgentsSettings(t *testing.T) {
 	}
 	out, _ = sc.Call(ctx, "secretive", nil, node.Request{})
 	if out["nickname"] != nil {
+		t.Fatalf("no user: %v", out)
+	}
+}
+
+// A command whose run takes its settings as secrets= (OpenWeather) gets them from the agent's
+// store, user-scoped ones as the caller, as the Pi's _build_secrets does; a missing required
+// one is execute's error, not a TypeError from run.
+func TestSidecarPassesSecretsToRun(t *testing.T) {
+	py := python(t)
+	ctx := context.Background()
+	st, err := nodesettings.OpenStore(t.TempDir(), "n1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seven := int64(7)
+	_ = st.SetSecret("NICKNAME", "Ace", "user", "", &seven)
+	sc, err := Start(ctx, py, "testdata/runsecrets", slog.New(slog.NewTextHandler(io.Discard, nil)), st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sc.Close()
+
+	out, _ := sc.Call(ctx, "keyed", nil, node.Request{UserID: &seven})
+	if out["success"] != false || !strings.Contains(fmt.Sprint(out["error"]), "KEYED_API_KEY") {
+		t.Fatalf("missing key: %v", out)
+	}
+	_ = st.SetSecret("KEYED_API_KEY", "abc123", "integration", "", nil)
+	out, ok := sc.Call(ctx, "keyed", nil, node.Request{UserID: &seven})
+	if !ok || out["success"] != true || out["api_key"] != "abc123" || out["nickname"] != "Ace" {
+		t.Fatalf("user 7: %v", out)
+	}
+	out, _ = sc.Call(ctx, "keyed", nil, node.Request{})
+	if out["api_key"] != "abc123" || out["nickname"] != nil {
 		t.Fatalf("no user: %v", out)
 	}
 }
