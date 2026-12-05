@@ -118,6 +118,18 @@ household admin: `GET|DELETE /api/v0/households/{household_id}/nodes/{node_id}/a
 `POST estimate`, `POST jobs`, `POST jobs/{job_id}/cancel`, `POST jobs/{job_id}/activate`. The token is the household
 setting `finetune.runpod_token` (write-only).
 
+**First real run (2026-12-03).** One job through these routes on a sandbox, for a simulated node with 19 tools on
+Qwen3 4B: 63 min on an A40 (estimate 69), about $0.62 (estimate $0.68, cap $1.01). Held-out runs went from 184 to
+210 of 228, with one regression (`act_on_items` on "finish the whole list": 2/3 → 0/3); median turn 0.60 → 0.68 s.
+The pod was gone afterwards. Activated, the engine restarted with `--lora`; a turn from that node ran at scale 1 and
+one from another node at scale 0. The cap stop and the in-image watchdog were not exercised (the job ended first).
+
+**The page (slice 4).** `web/admin/src/pages/NodeTuningPage.tsx` at `/nodes/{id}/tuning`, linked as **Tuned model**
+from a node's card on the household's Nodes page for a household admin. It shows what the node uses now (switch back
+to the model as it is), why the household model can't be trained when it isn't on the proven list, the RunPod key
+form, the estimate with an editable spending limit (at least the estimate, at most $50), the running job's step,
+time and spend with Stop, and past jobs with their scores, regressions and **Use this one**.
+
 **Follow-ups:** computer-control training from runs collected on the household's desktop agent
 (TM2's fast follow); local GPUs (TM4).
 
