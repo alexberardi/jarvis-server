@@ -330,10 +330,11 @@ func (t *Routine) slugs() []string {
 }
 
 // normalizeSaid lowercases a transcript and drops the punctuation speech-to-text adds
-// ("Good night!").
+// ("Good night!"), apostrophes too: a phone keyboard saves "It’s" (curly), speech-to-text
+// says "It's" or "Its".
 func normalizeSaid(s string) string {
 	s = strings.Map(func(r rune) rune {
-		if strings.ContainsRune(".,!?;:\"", r) {
+		if strings.ContainsRune(".,!?;:\"'’‘", r) {
 			return -1
 		}
 		return r
