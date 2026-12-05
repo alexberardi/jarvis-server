@@ -309,6 +309,16 @@ func TestMatchesTrigger(t *testing.T) {
 	}
 }
 
+// A trigger typed on a phone has a curly apostrophe; speech-to-text writes a straight one or none.
+func TestMatchesTriggerApostrophes(t *testing.T) {
+	phrases := []any{normalizeSaid("It’s Christmas Time"), normalizeSaid("Christmas Time")}
+	for _, said := range []string{"It's Christmas time.", "Its Christmas time", "it’s christmas time", "Christmas time!"} {
+		if !matchesTrigger(normalizeSaid(said), phrases) {
+			t.Errorf("%q didn't match", said)
+		}
+	}
+}
+
 func TestRoutineRunsByItsTriggerPhrase(t *testing.T) {
 	f := &fakeCC{reply: "Sleep well."}
 	cc := f.start(t)
