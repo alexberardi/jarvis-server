@@ -118,6 +118,7 @@ type adapterJobView struct {
 	USDPerHour float64         `json:"usd_per_hour"`
 	Report     json.RawMessage `json:"report,omitempty"`
 	HasAdapter bool            `json:"has_adapter"`
+	Active     bool            `json:"active"` // its adapter is the node's
 	CreatedAt  string          `json:"created_at"`
 	FinishedAt string          `json:"finished_at,omitempty"`
 }
@@ -146,7 +147,7 @@ func (m *Module) handleGetAdapter(w http.ResponseWriter, r *http.Request, hh str
 		m.internalError(w, err)
 		return
 	}
-	jobs, err := m.adapterJobs(ctx, nodeID)
+	jobs, err := m.adapterJobs(ctx, nodeID, path)
 	if err != nil {
 		m.internalError(w, err)
 		return
@@ -157,7 +158,8 @@ func (m *Module) handleGetAdapter(w http.ResponseWriter, r *http.Request, hh str
 
 func provenModels() []string { return slices.Sorted(maps.Keys(finetune.Students)) }
 
-func (m *Module) adapterJobs(ctx context.Context, nodeID string) ([]adapterJobView, error) {
+// adapterJobs lists the node's jobs, newest first; activePath is its adapter's file, if any.
+func (m *Module) adapterJobs(ctx context.Context, nodeID, activePath string) ([]adapterJobView, error) {
 	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT id, status, step, error, catalog_id, base_sha256, cap_usd,
 		usd_per_hour, report, adapter_path, created_at, COALESCE(finished_at, '') FROM cc_adapter_jobs
 		WHERE node_id = ? ORDER BY created_at DESC LIMIT 20`, nodeID)
@@ -177,6 +179,7 @@ func (m *Module) adapterJobs(ctx context.Context, nodeID string) ([]adapterJobVi
 			j.Report = json.RawMessage(report)
 		}
 		j.HasAdapter = path != ""
+		j.Active = j.HasAdapter && path == activePath
 		out = append(out, j)
 	}
 	return out, rows.Err()

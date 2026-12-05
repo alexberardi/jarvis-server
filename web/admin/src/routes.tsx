@@ -30,6 +30,7 @@ import LoginPage from '@/pages/LoginPage'
 import LogsPage from '@/pages/LogsPage'
 import ModelsPage from '@/pages/ModelsPage'
 import NodesPage from '@/pages/NodesPage'
+import NodeTuningPage from '@/pages/NodeTuningPage'
 import NodeTestPage from '@/pages/NodeTestPage'
 import NotFoundPage from '@/pages/NotFoundPage'
 import PhonePage from '@/pages/PhonePage'
@@ -120,6 +121,7 @@ export function shellRoutes() {
       <Route path="/nodes" element={<HouseholdNodesPage />} />
       <Route path="/now-playing" element={<NowPlayingPage />} />
       <Route path="/nodes/:id/data" element={<StoredDataPage />} />
+      <Route path="/nodes/:id/tuning" element={<NodeTuningPage />} />
       {UiGalleryPage && (
         <Route
           path="/dev/ui"

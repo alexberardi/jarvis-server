@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Cpu, Database, FlaskConical, Laptop, RefreshCw, Trash2 } from 'lucide-react'
+import { Cpu, Database, FlaskConical, GraduationCap, Laptop, RefreshCw, Trash2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import NodeSettings from '@/components/nodes/NodeSettings'
 import NodePlacement from '@/components/nodes/NodePlacement'
@@ -122,9 +122,22 @@ function RemoveNode({ nodeId, name, desktop }: { nodeId: string; name: string; d
 
 /**
  * NodeCard is one node: its state, settings and removal. forge adds the Forge test link (an admin
- * page); data the Stored data link (the household's own nodes only: cc checks membership).
+ * page); data the Stored data link (the household's own nodes only: cc checks membership);
+ * tuning the Tuned model link (a household admin's: cc checks the role).
  */
-export function NodeCard({ node, live, forge = true, data = false }: { node: AdminNode; live?: NodeLiveness; forge?: boolean; data?: boolean }) {
+export function NodeCard({
+  node,
+  live,
+  forge = true,
+  data = false,
+  tuning = false,
+}: {
+  node: AdminNode
+  live?: NodeLiveness
+  forge?: boolean
+  data?: boolean
+  tuning?: boolean
+}) {
   const desktop = live?.node_kind === 'desktop'
   const ext = extensionState(live)
   // Website access off: the browser is connected but Jarvis can't read or act on its pages.
@@ -198,6 +211,12 @@ export function NodeCard({ node, live, forge = true, data = false }: { node: Adm
             <Link to={`/nodes/${encodeURIComponent(node.node_id)}/data`} className={buttonStyles({ size: 'sm' })}>
               <Database size={14} aria-hidden="true" />
               Stored data
+            </Link>
+          )}
+          {node.is_active && tuning && (
+            <Link to={`/nodes/${encodeURIComponent(node.node_id)}/tuning`} className={buttonStyles({ size: 'sm' })}>
+              <GraduationCap size={14} aria-hidden="true" />
+              Tuned model
             </Link>
           )}
           {node.is_active && forge && (

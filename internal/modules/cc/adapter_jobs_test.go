@@ -204,7 +204,7 @@ func TestAdapterJobRunsToAnAdapter(t *testing.T) {
 		t.Fatalf("adapter %s: %q %v", path, b, err)
 	}
 	job := e.do("GET", base, nil, admin).want(200).json()["jobs"].([]any)[0].(map[string]any)
-	if job["has_adapter"] != true || job["report"].(map[string]any)["scenarios"] != 80.0 {
+	if job["has_adapter"] != true || job["active"] != false || job["report"].(map[string]any)["scenarios"] != 80.0 {
 		t.Fatalf("job view: %v", job)
 	}
 
@@ -213,8 +213,12 @@ func TestAdapterJobRunsToAnAdapter(t *testing.T) {
 	if a := e.m.NodeAdapters(ctx, "sha-live"); len(a) != 1 || a[0].NodeID != "node-k" || a[0].Path != path {
 		t.Fatalf("node adapters: %v", a)
 	}
-	if act := e.do("GET", base, nil, admin).want(200).json()["active"].(map[string]any); act["needs_retraining"] != false {
+	got = e.do("GET", base, nil, admin).want(200).json()
+	if act := got["active"].(map[string]any); act["needs_retraining"] != false {
 		t.Fatalf("active: %v", act)
+	}
+	if job := got["jobs"].([]any)[0].(map[string]any); job["active"] != true {
+		t.Fatalf("the activated job is marked: %v", job)
 	}
 	e.do("DELETE", base, nil, admin).want(204)
 	if a := e.m.NodeAdapters(ctx, "sha-live"); len(a) != 0 {
