@@ -347,7 +347,8 @@ func normalizeSaid(s string) string {
 // said inside the phrase, or 80% of the words shared both ways. N: also took the phrase inside
 // anything said and 80% either way, so "good night everyone" ran good_night; that now goes to
 // the model, which can still run it. The last two need two words said: a lone "good" (a
-// follow-up's "Good.") isn't "good morning".
+// follow-up's "Good.") isn't "good morning". Spaces don't count in the exact match: speech-to-text
+// writes "goodnight" and "Christmastime".
 func matchesTrigger(text string, phrases []any) bool {
 	words := withoutFiller(text)
 	said := strings.Join(words, " ")
@@ -362,7 +363,7 @@ func matchesTrigger(text string, phrases []any) bool {
 		if phrase == "" {
 			continue
 		}
-		if said == phrase {
+		if said == phrase || strings.ReplaceAll(said, " ", "") == strings.ReplaceAll(phrase, " ", "") { // "goodnight", "Christmastime"
 			return true
 		}
 		if !loose {

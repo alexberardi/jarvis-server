@@ -289,6 +289,8 @@ func TestMatchesTrigger(t *testing.T) {
 	phrases := []any{"good night", "bedtime", "going to bed", "time for bed"}
 	for said, want := range map[string]bool{
 		"good night":              true,
+		"Goodnight.":              true, // spaces don't count
+		"bed time":                true,
 		"Good night!":             true, // speech-to-text's punctuation
 		"okay good night jarvis":  true, // the phrase inside
 		"time for bed":            true,
@@ -309,10 +311,11 @@ func TestMatchesTrigger(t *testing.T) {
 	}
 }
 
-// A trigger typed on a phone has a curly apostrophe; speech-to-text writes a straight one or none.
+// A trigger typed on a phone has a curly apostrophe; speech-to-text writes a straight one or
+// none, and may join the words.
 func TestMatchesTriggerApostrophes(t *testing.T) {
 	phrases := []any{normalizeSaid("It’s Christmas Time"), normalizeSaid("Christmas Time")}
-	for _, said := range []string{"It's Christmas time.", "Its Christmas time", "it’s christmas time", "Christmas time!"} {
+	for _, said := range []string{"It's Christmas time.", "Its Christmas time", "it’s christmas time", "Christmas time!", "It's Christmastime."} {
 		if !matchesTrigger(normalizeSaid(said), phrases) {
 			t.Errorf("%q didn't match", said)
 		}
