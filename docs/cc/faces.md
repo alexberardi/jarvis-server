@@ -109,10 +109,15 @@ func match(e Embedding, known []Enrolled, threshold float32) (Enrolled, float32,
 From door-screener (not reopened): D4 (who is known), D5 (admins manage guests), D7 (every
 stranger listed), D8 (ignore deletes; grouping), D9 (30-day default for unreviewed faces).
 
+- **D1 (2026-12-06, the user): members enrol with a few photos in the app (Q1 option a).** Three
+  guided shots (front, slightly left, slightly right) from Facial Recognition in household settings,
+  each member for themselves; photos are embedded and discarded (door D4). The app already ships
+  `expo-camera`/`expo-image-picker` (used by ImportKeyScreen), so no native change. Claiming
+  yourself in People you may know ("that's me") is also offered, as a second way in.
+
 ## Open questions (asked one at a time, with a recommendation)
 
-- **Q1 — How members enrol.** From a few photos taken in the app (recommended: quick, works
-  before the doorbell has seen them), or only by claiming themselves in People you may know.
+- ~~Q1 — How members enrol~~ → D1.
 - **Q2 — Who can turn the household switch on.** Household admins (recommended, like guests D5).
 - **Q3 — What the app shows a member about strangers.** Admins only see People you may know
   (recommended, D7 says "listed for admins"), or every member.
