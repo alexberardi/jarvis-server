@@ -66,6 +66,7 @@ func jpegFrame(t *testing.T, path string) Frame {
 // and a truck where the vendor's demo finds them.
 func TestDetectorFindsTheSampleObjects(t *testing.T) {
 	d := detectorForTest(t)
+	d.min = 0.3 // the decoding is under test, not the threshold: tiny scores this dog 0.41
 	boxes, err := d.Detect(jpegFrame(t, "testdata/dog.jpg"))
 	if err != nil {
 		t.Fatal(err)

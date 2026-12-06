@@ -189,6 +189,12 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 	}()
 
 	dump := os.Getenv("JARVIS_PORCH_DUMP")
+	if dump != "" { // one directory per session, so the next session doesn't overwrite this one's frames
+		dump = filepath.Join(dump, start.Format("150405")+"-"+s.device[:min(8, len(s.device))])
+		if err := os.MkdirAll(dump, 0o700); err != nil {
+			dump = ""
+		}
+	}
 	quiet := time.NewTimer(porchQuiet)
 	defer quiet.Stop()
 	for {

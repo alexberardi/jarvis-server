@@ -25,8 +25,10 @@ type Box struct {
 // classes are the COCO classes porch feed reports, by YOLOX's class index; the rest are ignored.
 var classes = map[int]string{0: "person", 1: "bicycle", 2: "car", 3: "motorcycle", 5: "bus", 7: "truck", 15: "cat", 16: "dog"}
 
-// MinScore is the lowest objectness × class score Detect reports.
-const MinScore = 0.3
+// MinScore is the lowest objectness × class score Detect reports by default. Tuned on the user's
+// doorbell at night: a lit window across the street scored 0.30–0.38 as a person and a porch light
+// 0.30–0.35 as a car, while a real person was over 0.45 in all but a few frames the tracker bridges.
+const MinScore = 0.45
 
 const (
 	numCOCO = 80
@@ -38,6 +40,7 @@ type Detector struct {
 	s     *ort.Session
 	size  int // the model's square input: 416 for yolox_tiny/nano, 640 for yolox_s and larger
 	input []float32
+	min   float32 // MinScore unless a test lowers it
 }
 
 // InputSize is the square input of the YOLOX model file at path, by the vendor's file names:
@@ -55,7 +58,7 @@ func NewDetector(rt *ort.Runtime, path string, size int) (*Detector, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Detector{s: s, size: size, input: make([]float32, 3*size*size)}, nil
+	return &Detector{s: s, size: size, input: make([]float32, 3*size*size), min: MinScore}, nil
 }
 
 // Close releases the model.
@@ -86,7 +89,7 @@ func (d *Detector) Detect(f Frame) ([]Box, error) {
 						best, bestScore = c, s
 					}
 				}
-				if bestScore < MinScore {
+				if bestScore < d.min {
 					continue
 				}
 				cx, cy := (p[0]+float32(gx))*float32(stride), (p[1]+float32(gy))*float32(stride)
