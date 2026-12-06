@@ -121,7 +121,7 @@ the low-latency talk path. Python reolink_aio is the reference implementation.
 - **D7 (2026-11-28, corrected same day): every unknown face goes to "Faces you may know"
   (Q5 option b, reshaped by the user).** No repeat-visit threshold and no grouping step. Each
   unknown face Jarvis sees (embedding + face crop, with the visit and its outcome) is listed for
-  admins, who either **save** it (name it → a guest, D4, using the stored embedding) or **ignore**
+  admins (every member may view it read-only since faces D3, 2026-12-06), who either **save** it (name it → a guest, D4, using the stored embedding) or **ignore**
   it (meaning: Q5b). Faces nobody reviews are deleted after a window (length: Q5c). While stored,
   a return visit is recognised ("you were here Tuesday"). The biometric-law check
   (Not yet known) is a blocker before this ships.

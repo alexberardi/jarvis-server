@@ -107,7 +107,7 @@ func match(e Embedding, known []Enrolled, threshold float32) (Enrolled, float32,
 ## Decisions
 
 From door-screener (not reopened): D4 (who is known), D5 (admins manage guests), D7 (every
-stranger listed), D8 (ignore deletes; grouping), D9 (30-day default for unreviewed faces).
+stranger listed; who may view it widened by D3 below), D8 (ignore deletes; grouping), D9 (30-day default for unreviewed faces).
 
 - **D1 (2026-12-06, the user): members enrol with a few photos in the app (Q1 option a).** Three
   guided shots (front, slightly left, slightly right) from Facial Recognition in household settings,
@@ -117,13 +117,16 @@ stranger listed), D8 (ignore deletes; grouping), D9 (30-day default for unreview
 - **D2 (2026-12-06, the user): only household admins turn Facial Recognition on or off (Q2 option
   a),** for the household and for each camera. The server enforces it (admin tier), as for guests
   (door D5). Each member controls their own enrolment (add, retake, delete) whatever the switch.
+- **D3 (2026-12-06, the user): every member sees People you may know, read-only (Q3 option b).**
+  Members see the faces and their visit times; only admins save (name as a guest) or ignore
+  (delete), as guests are admin-managed (door D5). A member may still claim a face as themselves
+  ("that's me", D1). This widens door D7's "listed for admins" to viewing by every member.
 
 ## Open questions (asked one at a time, with a recommendation)
 
 - ~~Q1 — How members enrol~~ → D1.
 - ~~Q2 — Who can turn the household switch on~~ → D2.
-- **Q3 — What the app shows a member about strangers.** Admins only see People you may know
-  (recommended, D7 says "listed for admins"), or every member.
+- ~~Q3 — What the app shows a member about strangers~~ → D3.
 - **Q4 — Biometric law.** The strangers list stores faces of people who never agreed. Ship it off
   by default with a notice to the admin who turns it on (recommended), and record which
   jurisdiction the household is in; or ship recognition of members/guests first and the strangers
