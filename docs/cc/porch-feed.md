@@ -98,7 +98,7 @@ type Area struct {
 - **Always:** decode only while gated on (an event, then the quiet period); one session per camera
   shared by every consumer; log entries and snapshots deleted by the retention sweep.
 - **Ask first:** a GPL ffmpeg build or a second decoder; continuous watching without
-  events (Q2); any model whose license isn't Apache/MIT/BSD.
+  events (D2); any model whose license isn't Apache/MIT/BSD.
 - **Never:** record or keep video; capture audio; send frames off the server; name or profile a
   neighbour (porch-map assumption 7).
 
@@ -121,13 +121,16 @@ type Area struct {
   **LGPL** build (decode only; no GPL encoders needed). Downloaded only when a household first
   turns porch feed on for a camera, not with every install. Every camera brand and codec
   (H.264/H.265) goes through it; frames come out at a few per second.
+- **D2 (2026-12-06, the user): watching starts only on the camera's events (Q2 option a).**
+  `camera.motion`, `person`, `vehicle`, `animal`, `package` or `ring` from a camera with porch feed
+  on opens its session; it closes after 20 s with neither a new event nor a tracked object. No
+  continuous watching: what the camera misses, Jarvis misses. A camera with no events (no package
+  watch_events) gets no porch feed until continuous watching is decided separately.
 
 ## Open questions (asked one at a time, with a recommendation)
 
 - ~~Q1 — How video is decoded~~ → D1.
-- **Q2 — When watching runs.** Only after the camera's events, until 20 s of nothing (recommended:
-  no CPU when idle); or continuously at a low rate (catches what the camera misses, costs a core
-  per camera).
+- ~~Q2 — When watching runs~~ → D2.
 - **Q3 — Packages.** COCO has no "package" class. Use the camera's own package event plus a
   vision-model check of the porch snapshot (recommended for now), or train/choose a package model later.
 - **Q4 — Log retention.** Follow the door's window (door D27) or its own household setting (default 7 days?).
