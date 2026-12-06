@@ -41,9 +41,8 @@ nothing happens; a camera with the feature off is never decoded.
 ## Tech stack
 
 - Go in jarvisd (`internal/modules/cc/porch/`): stream session, frame sampling, tracker, areas, log.
-- Video decoding: **open (Q1)**. Recommended: a pinned ffmpeg build that jarvisd downloads and
-  supervises like its other engines (llama-server, whisper-server), decoding the RTSP stream to
-  frames at a few per second. jarvisd has no video decoder today (pure Go, `CGO_ENABLED=0`).
+- Video decoding: a pinned LGPL ffmpeg build jarvisd downloads and supervises like its other
+  engines (D1), decoding the RTSP stream to frames at a few per second.
 - Detection: YOLOX-tiny/S ONNX on `internal/voice/ort` (CPU; ~30–40 ms a frame by the vendor's
   figures, to be measured on the server).
 - Tracking: a small IoU/ByteTrack-style tracker in Go (no dependency).
@@ -98,7 +97,7 @@ type Area struct {
 
 - **Always:** decode only while gated on (an event, then the quiet period); one session per camera
   shared by every consumer; log entries and snapshots deleted by the retention sweep.
-- **Ask first:** adding ffmpeg (or any decoder) as a dependency (Q1); continuous watching without
+- **Ask first:** a GPL ffmpeg build or a second decoder; continuous watching without
   events (Q2); any model whose license isn't Apache/MIT/BSD.
 - **Never:** record or keep video; capture audio; send frames off the server; name or profile a
   neighbour (porch-map assumption 7).
@@ -116,15 +115,16 @@ type Area struct {
 
 ## Decisions
 
-None yet; see Open questions.
+- **D1 (2026-12-06, the user): jarvisd decodes with a pinned ffmpeg build it downloads and
+  supervises (Q1 option a).** Like llama-server and whisper-server: pinned per OS/arch, checksum
+  verified, a separate process (so jarvisd stays `CGO_ENABLED=0`), stopped with jarvisd. An
+  **LGPL** build (decode only; no GPL encoders needed). Downloaded only when a household first
+  turns porch feed on for a camera, not with every install. Every camera brand and codec
+  (H.264/H.265) goes through it; frames come out at a few per second.
 
 ## Open questions (asked one at a time, with a recommendation)
 
-- **Q1 — How video is decoded.** (a) jarvisd downloads and supervises a pinned ffmpeg build
-  (recommended: one decoder for every camera brand, H.264/H.265, like the existing engines);
-  (b) the camera's own JPEG snapshots at ~1 per second while events last (no decoder, but slow:
-  1.4 s each on the D340W, and it loads the camera); (c) the camera's node decodes in Python
-  (PyAV) and sends frames (keeps jarvisd small, but frames cross the LAN and a Pi can't keep up).
+- ~~Q1 — How video is decoded~~ → D1.
 - **Q2 — When watching runs.** Only after the camera's events, until 20 s of nothing (recommended:
   no CPU when idle); or continuously at a low rate (catches what the camera misses, costs a core
   per camera).
@@ -136,7 +136,7 @@ None yet; see Open questions.
 
 | Step | What | Verify |
 | --- | --- | --- |
-| 1 | Decoder (per Q1) + session: open a camera's stream, sample frames, gate on/off | cameratest clip, gating tests |
+| 1 | ffmpeg engine (D1) + session: open a camera's stream, sample frames, gate on/off | cameratest clip, gating tests |
 | 2 | Detector on ort + tracker → tracks | fixture goldens, tracker tests |
 | 3 | Areas: storage, routes (held for review: new routes), hit tests | unit + tier tests |
 | 4 | Event log + snapshots + retention sweep; in-process subscription for faces | integration on cameratest |
