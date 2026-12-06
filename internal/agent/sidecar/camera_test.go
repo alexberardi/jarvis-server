@@ -143,4 +143,14 @@ func TestTheCommandsSidecarDescribesACameraFamily(t *testing.T) {
 	if ev := caps["events"].([]any); len(ev) != 2 || ev[0] != "motion" || ev[1] != "ring" {
 		t.Fatalf("capabilities events = %v", ev)
 	}
+
+	// A doorbell press's picture: the family's get_snapshot, base64 for the JSON result.
+	snap, err := sc.DeviceCall("device_snapshot", map[string]any{"details": map[string]any{
+		"protocol": "door", "entity_id": "camera.door_test_0", "cloud_id": "c1"}})
+	if err != nil || snap["snapshot"] != "/9hjMQ==" { // \xff\xd8 "c1"
+		t.Fatalf("snapshot = %v, %v", snap, err)
+	}
+	if snap, _ := sc.DeviceCall("device_snapshot", map[string]any{"details": map[string]any{"protocol": "nope"}}); snap["error"] == nil {
+		t.Fatalf("unknown family: %v", snap)
+	}
 }

@@ -25,6 +25,9 @@ class Door(IJarvisDeviceProtocol, IJarvisCamera):
     async def get_state(self, ip, **kwargs):
         return None
 
+    async def get_snapshot(self, device):
+        return b"\xff\xd8" + device.cloud_id.encode()
+
     async def watch_events(self):
         yield CameraEvent(entity_id=ENTITY, kind=CameraEvent.RING)
         yield CameraEvent(entity_id=ENTITY, kind=CameraEvent.MOTION)
