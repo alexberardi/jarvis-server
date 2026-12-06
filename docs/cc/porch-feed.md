@@ -126,13 +126,20 @@ type Area struct {
   on opens its session; it closes after 20 s with neither a new event nor a tracked object. No
   continuous watching: what the camera misses, Jarvis misses. A camera with no events (no package
   watch_events) gets no porch feed until continuous watching is decided separately.
+- **D3 (2026-12-06, the user): packages come from the camera's own detection, checked by the
+  vision model (Q3 option a).** Whether a camera can see packages is its `IJarvisCamera`
+  capability (`CameraCapabilities.events` contains `package`), reported by its package; jarvisd
+  never names a brand. A `camera.package` event becomes a package entry in the log once the vision
+  model confirms a package in the porch snapshot; later checks (still there, picked up) compare
+  porch snapshots the same way. A camera without the capability gets no package entries, and the
+  app says so. Needs camera-link step 4's capability storage. A package detector of our own is not
+  planned.
 
 ## Open questions (asked one at a time, with a recommendation)
 
 - ~~Q1 — How video is decoded~~ → D1.
 - ~~Q2 — When watching runs~~ → D2.
-- **Q3 — Packages.** COCO has no "package" class. Use the camera's own package event plus a
-  vision-model check of the porch snapshot (recommended for now), or train/choose a package model later.
+- ~~Q3 — Packages~~ → D3.
 - **Q4 — Log retention.** Follow the door's window (door D27) or its own household setting (default 7 days?).
 
 ## Build plan (after approval)
