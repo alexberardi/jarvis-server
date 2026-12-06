@@ -110,3 +110,47 @@ func TestPorchSessionDecodesTheCameraAfterAnEvent(t *testing.T) {
 		t.Fatalf("%d sessions still listed", left)
 	}
 }
+
+// A camera's porch feed: off with no areas until a household admin sets it; members read it but
+// can't change it; another household's camera, an unknown camera and bad areas are refused.
+func TestPorchRoutes(t *testing.T) {
+	se := newSigEnv(t)
+	admin := bearer(se.auth.addUser(5, "hh1", authn.RoleAdmin))
+	member := bearer(se.auth.addUser(6, "hh1", authn.RoleMember))
+	outsider := bearer(se.auth.addUser(7, "hh2", authn.RoleAdmin))
+	dev, err := addCamera(context.Background(), se.d, se.m.smart.cipher, "hh1", "Porch", "rtsp://127.0.0.1:1/x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/v0/households/hh1/cameras/" + dev + "/porch"
+
+	got := se.do("GET", path, nil, member).want(200).json()
+	if got["enabled"] != false || len(got["areas"].([]any)) != 0 {
+		t.Fatalf("default %v", got)
+	}
+	cfg := map[string]any{"enabled": true, "areas": []any{
+		map[string]any{"id": "porch", "kind": "porch", "points": [][2]float64{{0, 0.6}, {1, 0.6}, {1, 1}, {0, 1}}},
+	}}
+	se.do("PUT", path, cfg, member).want(403)
+	se.do("PUT", "/api/v0/households/hh2/cameras/"+dev+"/porch", cfg, outsider).want(404)
+	se.do("GET", path, nil, outsider).want(403)
+	se.do("GET", "/api/v0/households/hh1/cameras/nope/porch", nil, admin).want(404)
+	se.do("PUT", path, map[string]any{"enabled": true, "areas": []any{map[string]any{"id": "x", "kind": "garden",
+		"points": [][2]float64{{0, 0}, {1, 0}, {1, 1}}}}}, admin).want(400)
+	se.do("PUT", path, map[string]any{"enabled": true, "extra": 1}, admin).want(400)
+
+	se.do("PUT", path, cfg, admin).want(200)
+	got = se.do("GET", path, nil, member).want(200).json()
+	if got["enabled"] != true || len(got["areas"].([]any)) != 1 {
+		t.Fatalf("after PUT %v", got)
+	}
+	var areas string
+	if err := se.d.Read.QueryRow(`SELECT areas FROM cc_porch_cameras WHERE device_id = ? AND enabled = 1`, dev).Scan(&areas); err != nil || areas == "[]" {
+		t.Fatalf("stored %q, %v", areas, err)
+	}
+	se.do("PUT", path, map[string]any{"enabled": false}, admin).want(200)
+	got = se.do("GET", path, nil, member).want(200).json()
+	if got["enabled"] != false || len(got["areas"].([]any)) != 0 {
+		t.Fatalf("after turning off %v", got)
+	}
+}

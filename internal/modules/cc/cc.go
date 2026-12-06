@@ -470,6 +470,7 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	// Household settings from mobile (doc 13 §3.7).
 	m.registerHouseholdSettings(mux)
 	m.registerHouseholdPrompt(mux)
+	m.registerPorchRoutes(mux)
 	m.registerAdapterJobs(mux)
 	// Chat-service channels: the app's routes (docs/CHANNELS.md).
 	m.channelsSetup()

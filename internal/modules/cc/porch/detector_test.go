@@ -1,6 +1,7 @@
 package porch
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image/jpeg"
@@ -91,7 +92,8 @@ func TestDetectorFindsTheSampleObjects(t *testing.T) {
 }
 
 // A dev-only look at a clip of dumped frames (JARVIS_PORCH_DUMP): what is found in each, and how
-// long a frame takes. JARVIS_PORCH_CLIP is a directory of the session's JPEGs.
+// long a frame takes. JARVIS_PORCH_CLIP is a directory of the session's JPEGs; JARVIS_PORCH_AREAS,
+// if set, the camera's areas as JSON.
 func TestDetectorOnAClip(t *testing.T) {
 	dir := os.Getenv("JARVIS_PORCH_CLIP")
 	if dir == "" {
@@ -102,8 +104,13 @@ func TestDetectorOnAClip(t *testing.T) {
 	sort.Strings(files)
 	var spent time.Duration
 	var tr Tracker
+	if a := os.Getenv("JARVIS_PORCH_AREAS"); a != "" { // a JSON array of Area
+		if err := json.Unmarshal([]byte(a), &tr.Areas); err != nil {
+			t.Fatal(err)
+		}
+	}
 	logTrack := func(what string, k Track) {
-		t.Logf("  track %d %s %s: frames %d-%d, seen in %d", k.ID, k.Class, what, k.First, k.Last, k.Hits)
+		t.Logf("  track %d %s %s: frames %d-%d, seen in %d, areas %v", k.ID, k.Class, what, k.First, k.Last, k.Hits, k.Areas)
 	}
 	for n, p := range files {
 		f := jpegFrame(t, p)
@@ -118,6 +125,7 @@ func TestDetectorOnAClip(t *testing.T) {
 			s = append(s, fmt.Sprintf("%s %.2f @%.0f,%.0f-%.0f,%.0f", b.Class, b.Score, b.X0, b.Y0, b.X1, b.Y1))
 		}
 		t.Logf("%s: %s", filepath.Base(p)[len(filepath.Base(p))-9:], strings.Join(s, "; "))
+		tr.W, tr.H = f.W, f.H
 		c, e := tr.Update(n, boxes)
 		for _, k := range c {
 			logTrack("confirmed", k)

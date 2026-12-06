@@ -25,15 +25,21 @@ type Track struct {
 	Box         Box    // where it was last seen
 	First, Last int    // the frames it was first and last seen in
 	Hits        int
+	Areas       []string // the areas it was in, in order (an area again after another is listed again)
+	reported    bool     // returned as confirmed, so its end is reported too
 	first       Box
 	counts      map[string]int
 	missed      int
 }
 
-// Tracker follows one session's tracks. The zero value is ready.
+// Tracker follows one session's tracks. The zero value is ready; with Areas set (and the
+// frames' size W×H), a track is reported only once it has been in an area, so the street
+// beyond the household's areas never reaches the log.
 type Tracker struct {
-	next int
-	live []*Track
+	Areas []Area
+	W, H  int
+	next  int
+	live  []*Track
 }
 
 // group is the class family a track keeps across frames: the detector flips between car and
@@ -76,8 +82,7 @@ func (t *Tracker) Update(n int, boxes []Box) (confirmed, ended []Track) {
 				continue
 			}
 			used[best], matched[j] = true, true
-			tr.see(n, boxes[best])
-			if tr.Hits == minHits {
+			if t.see(tr, n, boxes[best]) {
 				confirmed = append(confirmed, *tr)
 			}
 		}
@@ -90,7 +95,7 @@ func (t *Tracker) Update(n int, boxes []Box) (confirmed, ended []Track) {
 	keep := t.live[:0]
 	for _, tr := range t.live {
 		if tr.missed > tr.patience() {
-			if tr.Hits >= minHits {
+			if tr.reported {
 				ended = append(ended, *tr)
 			}
 			continue
@@ -102,7 +107,7 @@ func (t *Tracker) Update(n int, boxes []Box) (confirmed, ended []Track) {
 		if !used[i] {
 			t.next++
 			tr := &Track{ID: t.next, Class: b.Class, First: n, first: b, counts: map[string]int{}}
-			tr.see(n, b)
+			t.see(tr, n, b)
 			t.live = append(t.live, tr)
 		}
 	}
@@ -113,7 +118,7 @@ func (t *Tracker) Update(n int, boxes []Box) (confirmed, ended []Track) {
 func (t *Tracker) Flush() []Track {
 	var ended []Track
 	for _, tr := range t.live {
-		if tr.Hits >= minHits {
+		if tr.reported {
 			ended = append(ended, *tr)
 		}
 	}
@@ -121,13 +126,24 @@ func (t *Tracker) Flush() []Track {
 	return ended
 }
 
-func (tr *Track) see(n int, b Box) {
+// see adds frame n's box to the track and reports whether that newly confirms it.
+func (t *Tracker) see(tr *Track, n int, b Box) bool {
 	tr.Box, tr.Last, tr.missed = b, n, 0
 	tr.Hits++
 	tr.counts[b.Class]++
 	if tr.counts[b.Class] > tr.counts[tr.Class] {
 		tr.Class = b.Class
 	}
+	if len(t.Areas) > 0 {
+		if a := AreaOf(t.Areas, b, t.W, t.H); a != "" && (len(tr.Areas) == 0 || tr.Areas[len(tr.Areas)-1] != a) {
+			tr.Areas = append(tr.Areas, a)
+		}
+	}
+	if tr.reported || tr.Hits < minHits || (len(t.Areas) > 0 && len(tr.Areas) == 0) {
+		return false
+	}
+	tr.reported = true
+	return true
 }
 
 // patience is how many frames the track may go unseen before it ends.

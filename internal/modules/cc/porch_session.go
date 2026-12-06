@@ -3,6 +3,7 @@ package cc
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -49,6 +50,7 @@ type porchSessions struct {
 
 type porchSession struct {
 	device string
+	areas  []porch.Area  // as when the session opened
 	poke   chan struct{} // a new event: start the quiet period again
 }
 
@@ -82,16 +84,20 @@ func (m *Module) porchEvent(hh, kind string, data any) {
 func (m *Module) porchWake(hh, entity string) {
 	ctx, cancel := context.WithTimeout(context.Background(), cameraStreamWait+10*time.Second)
 	defer cancel()
-	var dev string
-	err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT d.id FROM cc_devices d
+	var dev, areasJSON string
+	err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT d.id, p.areas FROM cc_devices d
 		JOIN cc_porch_cameras p ON p.device_id = d.id AND p.enabled = 1
-		WHERE d.household_id = ? AND d.entity_id = ? AND d.domain = 'camera'`, hh, entity).Scan(&dev)
+		WHERE d.household_id = ? AND d.entity_id = ? AND d.domain = 'camera'`, hh, entity).Scan(&dev, &areasJSON)
 	if errors.Is(err, sql.ErrNoRows) {
 		return // porch feed is off for this camera
 	}
 	if err != nil {
 		m.deps.Log.Warn("porch: camera lookup failed", "err", err)
 		return
+	}
+	var areas []porch.Area
+	if err := json.Unmarshal([]byte(areasJSON), &areas); err != nil {
+		m.deps.Log.Warn("porch: the camera's areas don't parse; watching without them", "device", dev, "err", err)
 	}
 
 	p := &m.porch
@@ -117,7 +123,7 @@ func (m *Module) porchWake(hh, entity string) {
 		p.mu.Unlock()
 		return
 	}
-	s := &porchSession{device: dev, poke: make(chan struct{}, 1)}
+	s := &porchSession{device: dev, areas: areas, poke: make(chan struct{}, 1)}
 	if p.byDev == nil {
 		p.byDev = map[string]*porchSession{}
 	}
@@ -167,10 +173,10 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 	if det != nil {
 		defer det.Close()
 	}
-	var tracks porch.Tracker
+	tracks := porch.Tracker{Areas: s.areas}
 	logTrack := func(what string, k porch.Track) {
 		m.deps.Log.Info("porch: "+what, "device", s.device, "track", k.ID, "class", k.Class,
-			"frames", fmt.Sprintf("%d-%d", k.First, k.Last), "seen", k.Hits)
+			"frames", fmt.Sprintf("%d-%d", k.First, k.Last), "seen", k.Hits, "areas", k.Areas)
 	}
 	defer func() {
 		if det == nil {
@@ -211,6 +217,7 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 				det = nil
 				continue
 			}
+			tracks.W, tracks.H = f.W, f.H
 			confirmed, ended := tracks.Update(f.N, boxes)
 			for _, k := range confirmed {
 				logTrack("seen", k)
