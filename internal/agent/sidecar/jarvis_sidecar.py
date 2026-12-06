@@ -1904,24 +1904,52 @@ def device_removed(params: dict) -> dict:
     return {"ran": True}
 
 
-def device_live_stream(params: dict) -> dict:
-    """The body for POST /camera-stream-results/{rid}: the camera's live stream from its family.
-    RTSP: get_live_stream (extend_live_stream with an "extension") as {"stream": LiveStream.to_dict()}.
-    WebRTC-only cameras (an "offer_sdp", or "kind": "webrtc" with an "extension"):
-    get_webrtc_stream / extend_webrtc_stream as {"webrtc": WebRtcStream.to_dict()}. None when the
-    family has none. Stream URLs and SDP are never logged."""
+def _device_of(details: dict):
     from jarvis_command_sdk import DiscoveredDevice
+
+    protocol = details.get("protocol") or ""
+    return DiscoveredDevice(name=details.get("name") or "", domain=details.get("domain") or "camera",
+                            manufacturer=protocol, model=details.get("model") or "", protocol=protocol,
+                            entity_id=details.get("entity_id") or "", local_ip=details.get("local_ip"),
+                            mac_address=details.get("mac_address"), cloud_id=details.get("cloud_id"))
+
+
+def device_snapshot(params: dict) -> dict:
+    """The body for POST /camera-stream-results/{rid} on a camera-snapshot request: the
+    family's get_snapshot (an IJarvisCamera) as {"snapshot": base64 JPEG | None}."""
+    import base64
 
     details = params.get("details") or {}
     protocol = details.get("protocol") or ""
     fam = FAMILIES.get(protocol)
     if fam is None:
         return {"error": f"no device family {protocol!r} on this node"}
+    if not hasattr(fam, "get_snapshot"):  # not a camera, or an older SDK
+        return {"snapshot": None}
+    try:
+        jpeg = _run(fam.get_snapshot(_device_of(details)))
+    except Exception as exc:
+        print(f"sidecar: {protocol}: get_snapshot failed for {details.get('entity_id')}: {type(exc).__name__}",
+              file=sys.stderr)
+        return {"error": "get_snapshot failed"}
+    if not isinstance(jpeg, (bytes, bytearray)) or not jpeg:
+        return {"snapshot": None}
+    return {"snapshot": base64.b64encode(jpeg).decode("ascii")}
+
+
+def device_live_stream(params: dict) -> dict:
+    """The body for POST /camera-stream-results/{rid}: the camera's live stream from its family.
+    RTSP: get_live_stream (extend_live_stream with an "extension") as {"stream": LiveStream.to_dict()}.
+    WebRTC-only cameras (an "offer_sdp", or "kind": "webrtc" with an "extension"):
+    get_webrtc_stream / extend_webrtc_stream as {"webrtc": WebRtcStream.to_dict()}. None when the
+    family has none. Stream URLs and SDP are never logged."""
+    details = params.get("details") or {}
+    protocol = details.get("protocol") or ""
+    fam = FAMILIES.get(protocol)
+    if fam is None:
+        return {"error": f"no device family {protocol!r} on this node"}
     entity_id = details.get("entity_id") or ""
-    dev = DiscoveredDevice(name=details.get("name") or "", domain=details.get("domain") or "camera",
-                           manufacturer=protocol, model=details.get("model") or "", protocol=protocol,
-                           entity_id=entity_id, local_ip=details.get("local_ip"),
-                           mac_address=details.get("mac_address"), cloud_id=details.get("cloud_id"))
+    dev = _device_of(details)
     extension = details.get("extension")
     offer = details.get("offer_sdp")
     webrtc = bool(offer) or details.get("kind") == "webrtc"
@@ -2287,6 +2315,7 @@ def callback(commands: dict, params: dict) -> dict:
 
 DEVICE_METHODS = {"device_scan": device_scan, "device_list": device_list, "device_state": device_state,
                   "device_live_stream": device_live_stream,
+                  "device_snapshot": device_snapshot,
                   "device_removed": device_removed, "device_families": lambda params: device_families(),
                   "test_events": test_events, "secret_keys": secret_keys}
 

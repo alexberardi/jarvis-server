@@ -99,6 +99,7 @@ func (m *Module) reactionsFor(kind string) []reaction {
 // registerSignalReactions wires the built-in reactions (main.py:513-516): appt.upcoming →
 // leave_by, and every catalog kind → automation, so appt.upcoming fires both (D46).
 func (m *Module) registerSignalReactions() {
+	m.registerCameraReactions()
 	m.registerReaction("appt.upcoming", reaction{name: "leave_by", run: m.reactLeaveBy, dedup: func(rc reactionCtx) string {
 		return "leave_by:" + rc.HouseholdID + ":" + eventID(rc.facts())
 	}})

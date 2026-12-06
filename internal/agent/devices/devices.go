@@ -27,10 +27,13 @@ const (
 	// TopicCameraStream asks a camera's family for a live stream URL, or to extend one
 	// (docs/cc/camera-link.md task 10).
 	TopicCameraStream = "camera-stream"
+	// TopicCameraSnapshot asks a camera's family for a picture (get_snapshot), for a doorbell
+	// press's push; answered on the camera-stream result route.
+	TopicCameraSnapshot = "camera-snapshot"
 )
 
 // Topics are all of them.
-var Topics = []string{TopicScan, TopicList, TopicState, TopicCameraStream}
+var Topics = []string{TopicScan, TopicList, TopicState, TopicCameraStream, TopicCameraSnapshot}
 
 // The command verbs jarvisd sends when the household's devices change.
 const (
@@ -137,6 +140,14 @@ func (n *Node) Handle(ctx context.Context, api API, topic string, payload []byte
 		n.Log.Info("devices: camera stream requested", "request_id", rid, "entity_id", req["entity_id"], "extend", extend)
 		path = n.path("/api/v0/camera-stream-results/%s", rid)
 		res, err := n.Families.DeviceCall("device_live_stream", map[string]any{"details": req})
+		body = res
+		if err != nil {
+			body = map[string]any{"error": err.Error()}
+		}
+	case TopicCameraSnapshot:
+		n.Log.Info("devices: camera snapshot requested", "request_id", rid, "entity_id", req["entity_id"])
+		path = n.path("/api/v0/camera-stream-results/%s", rid)
+		res, err := n.Families.DeviceCall("device_snapshot", map[string]any{"details": req})
 		body = res
 		if err != nil {
 			body = map[string]any{"error": err.Error()}

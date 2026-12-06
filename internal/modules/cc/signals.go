@@ -635,7 +635,8 @@ func (m *Module) handlePostSignal(w http.ResponseWriter, r *http.Request) {
 		detail(w, http.StatusConflict, "Signal bus is disabled for this household")
 		return
 	}
-	if !m.rateOK(hh, a.principal()) {
+	// A doorbell press is never refused (camera-link D8): the node already sends one per press.
+	if in.kind != cameraRingKind && !m.rateOK(hh, a.principal()) {
 		w.Header().Set("Retry-After", "1")
 		detail(w, http.StatusTooManyRequests, "Rate limit exceeded")
 		return
