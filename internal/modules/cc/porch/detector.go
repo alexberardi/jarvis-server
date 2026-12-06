@@ -3,7 +3,9 @@ package porch
 import (
 	"fmt"
 	"math"
+	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/alexberardi/jarvis-server/internal/voice/ort"
 )
@@ -36,6 +38,15 @@ type Detector struct {
 	s     *ort.Session
 	size  int // the model's square input: 416 for yolox_tiny/nano, 640 for yolox_s and larger
 	input []float32
+}
+
+// InputSize is the square input of the YOLOX model file at path, by the vendor's file names:
+// 416 for yolox_tiny and yolox_nano, else 640.
+func InputSize(path string) int {
+	if b := filepath.Base(path); strings.Contains(b, "tiny") || strings.Contains(b, "nano") {
+		return 416
+	}
+	return 640
 }
 
 // NewDetector loads the model at path, whose input is size×size.

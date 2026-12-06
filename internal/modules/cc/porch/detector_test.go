@@ -23,10 +23,6 @@ func detectorForTest(t *testing.T) *Detector {
 	if path == "" {
 		t.Skip("no YOLOX model (set JARVIS_PORCH_MODEL)")
 	}
-	size := 640
-	if strings.Contains(filepath.Base(path), "tiny") || strings.Contains(filepath.Base(path), "nano") {
-		size = 416
-	}
 	// Not t.TempDir(): Windows keeps loaded DLLs locked (as in the ort tests).
 	rt, err := ort.LoadEmbedded(filepath.Join(os.TempDir(), "jarvis-sherpa-test"))
 	if errors.Is(err, sherpa.ErrUnsupported) {
@@ -35,7 +31,7 @@ func detectorForTest(t *testing.T) *Detector {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := NewDetector(rt, path, size)
+	d, err := NewDetector(rt, path, InputSize(path))
 	if err != nil {
 		t.Fatal(err)
 	}

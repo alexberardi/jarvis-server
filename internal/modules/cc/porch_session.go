@@ -14,13 +14,14 @@ import (
 
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/porch"
 	"github.com/alexberardi/jarvis-server/internal/modules/llm/pyjson"
+	"github.com/alexberardi/jarvis-server/internal/voice/ort"
 )
 
 // Porch-feed's watching sessions (docs/cc/porch-feed.md D1, D2): a camera event from a camera
 // with porch feed on opens its session, which shares the camera's live stream (startLive) and
 // decodes it through ffmpeg at porchFPS; the session closes after porchQuiet with no new event.
-// Nothing is decoded while nothing happens. Detection, tracking and the log come next (build
-// steps 2–4); for now a session counts frames.
+// Nothing is decoded while nothing happens. Each frame goes through the detector and tracker
+// (build step 2); areas and the log come next (steps 3–4), so for now visits are only logged.
 
 // porchTriggers are the camera events that open (or extend) a session (D2).
 var porchTriggers = map[string]bool{
@@ -56,6 +57,7 @@ type porchSummary struct {
 	Device   string
 	Frames   int
 	W, H     int
+	Tracks   []porch.Track // the confirmed visits, when there was a detector
 	Duration time.Duration
 	Err      error
 }
@@ -141,9 +143,9 @@ func (m *Module) porchWake(hh, entity string) {
 
 // runPorchSession watches one camera until porchQuiet passes with no event or run ends. ctx
 // bounds only opening the stream.
-func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSession, ffmpeg string, onFrame func(porch.Frame)) porchSummary {
+func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSession, ffmpeg string, onFrame func(porch.Frame)) (sum porchSummary) {
 	start := time.Now()
-	sum := porchSummary{Device: s.device}
+	sum.Device = s.device
 	name, err := m.startLive(ctx, hh, s.device)
 	if err != nil {
 		sum.Err = err
@@ -161,6 +163,24 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 	remove := e.live.AddVideoSink(func(au [][]byte, _ int64) { dec.Write(au) })
 	defer remove()
 	m.deps.Log.Info("porch: session started", "device", s.device)
+	det := m.porchDetector()
+	if det != nil {
+		defer det.Close()
+	}
+	var tracks porch.Tracker
+	logTrack := func(what string, k porch.Track) {
+		m.deps.Log.Info("porch: "+what, "device", s.device, "track", k.ID, "class", k.Class,
+			"frames", fmt.Sprintf("%d-%d", k.First, k.Last), "seen", k.Hits)
+	}
+	defer func() {
+		if det == nil {
+			return
+		}
+		for _, k := range tracks.Flush() {
+			logTrack("still there at the end", k)
+			sum.Tracks = append(sum.Tracks, k)
+		}
+	}()
 
 	dump := os.Getenv("JARVIS_PORCH_DUMP")
 	quiet := time.NewTimer(porchQuiet)
@@ -181,6 +201,24 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 			if onFrame != nil {
 				onFrame(f)
 			}
+			if det == nil {
+				continue
+			}
+			boxes, err := det.Detect(f)
+			if err != nil {
+				m.deps.Log.Warn("porch: detection failed; decoding only", "device", s.device, "err", err)
+				det.Close()
+				det = nil
+				continue
+			}
+			confirmed, ended := tracks.Update(f.N, boxes)
+			for _, k := range confirmed {
+				logTrack("seen", k)
+			}
+			for _, k := range ended {
+				logTrack("gone", k)
+				sum.Tracks = append(sum.Tracks, k)
+			}
 		case <-s.poke:
 			if !quiet.Stop() {
 				<-quiet.C
@@ -194,6 +232,25 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 			return sum
 		}
 	}
+}
+
+// porchDetector loads a session's detector, or returns nil (decoding only) without a model.
+// shortcut: the model is JARVIS_PORCH_MODEL (a YOLOX ONNX file) and each session loads its own
+// copy (~0.1 s); the install wizard and Models page will manage it (build step 3, D5).
+func (m *Module) porchDetector() *porch.Detector {
+	path := os.Getenv("JARVIS_PORCH_MODEL")
+	if path == "" {
+		return nil
+	}
+	rt, err := ort.LoadEmbedded(filepath.Join(m.deps.Config.Home, "lib"))
+	if err == nil {
+		var d *porch.Detector
+		if d, err = porch.NewDetector(rt, path, porch.InputSize(path)); err == nil {
+			return d
+		}
+	}
+	m.deps.Log.Warn("porch: no detector; decoding only", "model", path, "err", err)
+	return nil
 }
 
 // dumpPorchFrame writes a frame as a JPEG. shortcut: JARVIS_PORCH_DUMP is for tuning on a
