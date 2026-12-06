@@ -1,7 +1,6 @@
 # Spec: porch-feed
 
-Module of [porch-map.md](porch-map.md) (approved 2026-11-30). Status: **draft for the user's review
-(2026-12-06).** Depends on [camera-link](camera-link.md); [faces](faces.md) and every feature after
+Module of [porch-map.md](porch-map.md) (approved 2026-11-30). Status: **D1–D4 decided by the user 2026-12-06; awaiting approval of the spec as a whole.** Depends on [camera-link](camera-link.md); [faces](faces.md) and every feature after
 it read what this module writes.
 
 ## Objective
@@ -31,7 +30,7 @@ nothing happens; a camera with the feature off is never decoded.
 3. **Areas are polygons on the camera's picture**, stored per camera, each with a type. Detection
    results are reported per area; things outside every area (the neighbour's lawn) are ignored.
 4. **Video only, no audio** (porch-map assumption 6).
-5. **The log is short-lived** and follows the door's retention window (door D9/D27).
+5. **The log is short-lived** and follows the door's retention window (D4).
 6. **Models are permissively licensed and run locally** through the onnxruntime jarvisd already
    embeds (`internal/voice/ort`): YOLOX (Apache-2.0, COCO: person, bicycle, car, motorcycle, bus,
    truck, and dog/cat as animals). No cloud vision.
@@ -111,7 +110,7 @@ type Area struct {
 3. With nothing happening for an hour, no decoder runs (checked by process/CPU, not by log line).
 4. A camera with porch feed off is never decoded, whatever its events.
 5. CPU per active camera at ≤ 5 frames/s stays under one core on the server (measured).
-6. Entries older than the retention window are gone after the next sweep, snapshots included.
+6. After the retention window the next sweep deletes entries' snapshots and details, keeping the one-line rows (D4).
 
 ## Decisions
 
@@ -134,13 +133,17 @@ type Area struct {
   porch snapshots the same way. A camera without the capability gets no package entries, and the
   app says so. Needs camera-link step 4's capability storage. A package detector of our own is not
   planned.
+- **D4 (2026-12-06, the user): the log follows the door's window (Q4 option a).** One household
+  setting for everything the cameras keep: door D9's (default 30 days). After it, the sweep deletes
+  an entry's snapshot and detail and keeps a one-line row (time, class, areas), as door D27 keeps
+  the visit row; counts over a month still work.
 
 ## Open questions (asked one at a time, with a recommendation)
 
 - ~~Q1 — How video is decoded~~ → D1.
 - ~~Q2 — When watching runs~~ → D2.
 - ~~Q3 — Packages~~ → D3.
-- **Q4 — Log retention.** Follow the door's window (door D27) or its own household setting (default 7 days?).
+- ~~Q4 — Log retention~~ → D4.
 
 ## Build plan (after approval)
 
