@@ -406,6 +406,8 @@ MANAGERS: dict = {}
 # The package each device family and manager came from.
 FAMILY_PACKAGE: dict = {}
 MANAGER_PACKAGE: dict = {}
+# A family's file in its package (device_families/<name>/protocol.py): a camera watcher runs it.
+FAMILY_FILE: dict = {}
 
 # Forge test installs ("test:<name>" packages): what they did during the test window (their log
 # lines, scans and device controls), read by the agent through test_events for Send to Forge.
@@ -796,27 +798,10 @@ def _mount(name: str, root: str) -> str:
     return top
 
 
-def run_daemon(root: str, package: str, rel: str) -> int:
-    """A package's daemon (daemons/<name>/daemon.py: an IJarvisDaemon), alone in this process:
-    its run() until the agent closes our input, which cancels it. The exit code: 0 stopped by
-    the agent, 3 run() returned, 1 it raised, 4 it couldn't be loaded."""
+def _run_until_closed(what: str, package: str, run) -> int:
+    """run() (a coroutine function) until it ends or the agent closes our input, which cancels
+    it. The exit code: 0 stopped by the agent, 3 run() returned, 1 it raised."""
     import asyncio
-
-    global _WAITERS
-    _WAITERS = {}
-    try:
-        from jarvis_command_sdk import IJarvisDaemon
-
-        module = importlib.import_module(_mount(package, root) + "." + rel[: -len(".py")].replace("/", "."))
-        found = [cls for _, cls in inspect.getmembers(module, inspect.isclass)
-                 if issubclass(cls, IJarvisDaemon) and cls.__module__ == module.__name__ and not inspect.isabstract(cls)]
-        if not found:
-            raise RuntimeError(f"{rel}: no IJarvisDaemon in it")
-        daemon = found[0]()
-    except BaseException:
-        print(f"sidecar: {package}: failed to load {rel}:\n{traceback.format_exc()}", file=sys.stderr)
-        return 4
-    set_current_user_id(None)
 
     async def main():
         loop, task = asyncio.get_running_loop(), asyncio.current_task()
@@ -840,17 +825,137 @@ def run_daemon(root: str, package: str, rel: str) -> int:
             loop.call_soon_threadsafe(task.cancel)
 
         threading.Thread(target=answers, daemon=True).start()
-        await daemon.run()
+        await run()
 
     try:
         asyncio.run(main())
     except asyncio.CancelledError:
         return 0
     except BaseException:
-        print(f"sidecar: daemon {package} failed:\n{traceback.format_exc()}", file=sys.stderr)
+        print(f"sidecar: {what} {package} failed:\n{traceback.format_exc()}", file=sys.stderr)
         return 1
-    print(f"sidecar: daemon {package}: run() returned", file=sys.stderr)
+    print(f"sidecar: {what} {package}: run() returned", file=sys.stderr)
     return 3
+
+
+def run_daemon(root: str, package: str, rel: str) -> int:
+    """A package's daemon (daemons/<name>/daemon.py: an IJarvisDaemon), alone in this process:
+    its run() until the agent closes our input, which cancels it. The exit code: 0 stopped by
+    the agent, 3 run() returned, 1 it raised, 4 it couldn't be loaded."""
+    global _WAITERS
+    _WAITERS = {}
+    try:
+        from jarvis_command_sdk import IJarvisDaemon
+
+        module = importlib.import_module(_mount(package, root) + "." + rel[: -len(".py")].replace("/", "."))
+        found = [cls for _, cls in inspect.getmembers(module, inspect.isclass)
+                 if issubclass(cls, IJarvisDaemon) and cls.__module__ == module.__name__ and not inspect.isabstract(cls)]
+        if not found:
+            raise RuntimeError(f"{rel}: no IJarvisDaemon in it")
+        daemon = found[0]()
+    except BaseException:
+        print(f"sidecar: {package}: failed to load {rel}:\n{traceback.format_exc()}", file=sys.stderr)
+        return 4
+    set_current_user_id(None)
+    return _run_until_closed("daemon", package, daemon.run)
+
+
+# --- Camera events (jarvis-server docs/cc/camera-link.md D7, D8) ---
+
+# Repeats of one camera's motion or detections closer together than this are dropped; ring,
+# online and offline always pass.
+CAMERA_COALESCE_S = 10.0
+_CAMERA_NEVER_COALESCED = frozenset({"ring", "online", "offline"})
+# How long jarvisd keeps each kind as a live Signal.
+_CAMERA_TTL_S = {"ring": 300, "online": 600, "offline": 600}
+_CAMERA_TTL_DEFAULT_S = 120
+
+
+class CameraCoalescer:
+    """Decides which camera events go to jarvisd: every ring, online and offline; a motion or
+    detection only when the same camera hasn't sent that kind in the last CAMERA_COALESCE_S."""
+
+    def __init__(self, window: float = CAMERA_COALESCE_S):
+        self.window = window
+        self.last: dict = {}
+
+    def passes(self, entity_id: str, kind: str, now: float) -> bool:
+        if kind in _CAMERA_NEVER_COALESCED:
+            return True
+        key = (entity_id, kind)
+        prev = self.last.get(key)
+        if prev is not None and now - prev < self.window:
+            return False
+        self.last[key] = now
+        return True
+
+
+def camera_signal(protocol: str, event) -> dict:
+    """The JarvisSignals.emit arguments for a CameraEvent: kind camera.<kind>, one row per
+    camera and kind, no summary (camera events don't go into the voice prompt)."""
+    d = event.to_dict()
+    return {"kind": "camera." + d["kind"], "source_key": f"camera:{d['entity_id']}:{d['kind']}",
+            "facts": {"entity_id": d["entity_id"], "protocol": protocol, "at": d["at"], "detail": d["detail"]},
+            "ttl_seconds": _CAMERA_TTL_S.get(d["kind"], _CAMERA_TTL_DEFAULT_S)}
+
+
+async def forward_camera_events(fam, protocol: str, emit, clock=None) -> None:
+    """Runs the family's watch_events() and hands each event that passes the coalescer to emit
+    (JarvisSignals.emit's keyword arguments). Something that isn't a CameraEvent is logged and
+    skipped. Returns when the generator ends; raises what it raises."""
+    import time
+
+    from jarvis_command_sdk import CameraEvent
+
+    clock = clock or time.monotonic
+    gen = fam.watch_events()
+    if gen is None:
+        raise RuntimeError(f"{protocol}: watch_events() returned None")
+    co = CameraCoalescer()
+    async for ev in gen:
+        if not isinstance(ev, CameraEvent):
+            print(f"sidecar: camera watcher {protocol}: skipping {type(ev).__name__}, not a CameraEvent", file=sys.stderr)
+            continue
+        if co.passes(ev.entity_id, ev.kind, clock()):
+            tag = emit(**camera_signal(protocol, ev))
+            if tag != "ok":
+                print(f"sidecar: camera watcher {protocol}: {ev.kind} not sent: {tag}", file=sys.stderr)
+
+
+def has_camera_events(fam) -> bool:
+    """The family (a class or an instance) is an IJarvisCamera that overrides watch_events (an
+    SDK older than 0.22.0 has no cameras: False)."""
+    try:
+        from jarvis_command_sdk import IJarvisCamera
+    except ImportError:
+        return False
+    cls = fam if isinstance(fam, type) else type(fam)
+    return issubclass(cls, IJarvisCamera) and cls.watch_events is not IJarvisCamera.watch_events
+
+
+def run_camera_watcher(root: str, package: str, rel: str) -> int:
+    """A device family's watch_events() (device_families/<name>/protocol.py: an
+    IJarvisDeviceProtocol and IJarvisCamera), alone in this process, its events sent to jarvisd
+    as camera.* Signals. Exit codes as run_daemon's."""
+    global _WAITERS
+    _WAITERS = {}
+    try:
+        from jarvis_command_sdk import IJarvisDeviceProtocol, JarvisSignals
+
+        module = importlib.import_module(_mount(package, root) + "." + rel[: -len(".py")].replace("/", "."))
+        found = [cls for _, cls in inspect.getmembers(module, inspect.isclass)
+                 if issubclass(cls, IJarvisDeviceProtocol) and cls.__module__ == module.__name__
+                 and not inspect.isabstract(cls)]
+        fam = next((cls() for cls in found if has_camera_events(cls)), None)
+        if fam is None:
+            raise RuntimeError(f"{rel}: no IJarvisCamera with watch_events in it")
+        protocol = fam.protocol_name
+    except BaseException:
+        print(f"sidecar: {package}: failed to load {rel}:\n{traceback.format_exc()}", file=sys.stderr)
+        return 4
+    set_current_user_id(None)
+    signals = JarvisSignals("camera:" + protocol)
+    return _run_until_closed("camera watcher", package, lambda: forward_camera_events(fam, protocol, signals.emit))
 
 
 def _load_agent(package: str, top: str, rel: str) -> None:
@@ -995,6 +1100,8 @@ def _load_device_component(package: str, top: str, rel: str, key: str, into: dic
         for obj in found:
             into[getattr(obj, key)] = obj
             (FAMILY_PACKAGE if into is FAMILIES else MANAGER_PACKAGE)[getattr(obj, key)] = package
+            if into is FAMILIES:
+                FAMILY_FILE[getattr(obj, key)] = rel
     except BaseException as exc:
         print(f"sidecar: {package}: failed to load {rel}:\n{traceback.format_exc()}", file=sys.stderr)
         FAILED[package] = f"{rel}: {type(exc).__name__}: {exc}"
@@ -1440,8 +1547,26 @@ def device_scan(params: dict) -> dict:
         d = _as_dict(dev)
         if dev.protocol in actions:
             d["supported_actions"] = actions[dev.protocol]
+        caps = _camera_capabilities(FAMILIES.get(dev.protocol), dev)
+        if caps is not None:
+            d["camera_capabilities"] = caps
         out.append(d)
     return {"devices": out}
+
+
+def _camera_capabilities(fam, dev):
+    """The camera's capabilities as a dict, for an IJarvisCamera family's camera; else None."""
+    try:
+        from jarvis_command_sdk import IJarvisCamera
+    except ImportError:
+        return None
+    if not isinstance(fam, IJarvisCamera) or dev.domain != "camera":
+        return None
+    try:
+        return fam.camera_capabilities(dev).to_dict()
+    except Exception as exc:
+        print(f"sidecar: {dev.protocol}: camera_capabilities failed: {exc}", file=sys.stderr)
+        return None
 
 
 class _JarvisDirect:
@@ -1868,6 +1993,8 @@ def device_families() -> dict:
              "supported_actions": _guard(errs, "supported_actions",
                                          lambda: [a.to_dict() for a in fam.supported_actions], []),
              "secrets": _secrets_of(fam, name), "is_configured": _configured(fam), "is_custom": True}
+        if has_camera_events(fam) and name in FAMILY_FILE:  # the agent runs its watch_events (camera-link D7)
+            e["camera_watcher"] = {"package": FAMILY_PACKAGE.get(name, ""), "path": FAMILY_FILE[name]}
         auth = _guard(errs, "authentication", lambda: fam.authentication and fam.authentication.to_dict(), None)
         if auth:
             e["authentication"] = auth
@@ -2181,6 +2308,10 @@ def main() -> None:
         # <root> --daemon <package> <path>: one daemon, no commands (run_daemon).
         package, rel = sys.argv[sys.argv.index("--daemon") + 1:][:2]
         sys.exit(run_daemon(sys.argv[1], package, rel))
+    if "--camera-watcher" in sys.argv[2:]:
+        # <root> --camera-watcher <package> <path>: one device family's watch_events().
+        package, rel = sys.argv[sys.argv.index("--camera-watcher") + 1:][:2]
+        sys.exit(run_camera_watcher(sys.argv[1], package, rel))
     _install_test_log_handler()
     commands = None
     while True:

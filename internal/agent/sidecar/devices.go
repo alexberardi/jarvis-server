@@ -117,3 +117,27 @@ func (s *Sidecar) StoreAuth(provider string, values map[string]any, uid any) (st
 	}
 	return *res.Stored, s.RefreshDevices()
 }
+
+// CameraWatcher is a configured camera family whose watch_events() the node runs (camera-link
+// D7): the package it came from and its file in it.
+type CameraWatcher struct {
+	Package string `json:"package"`
+	Path    string `json:"path"`
+}
+
+// CameraWatchers are the configured camera families with events, as last described.
+func (s *Sidecar) CameraWatchers() []CameraWatcher {
+	var out []CameraWatcher
+	for _, f := range s.Devices().Families {
+		w, _ := f.Entry["camera_watcher"].(map[string]any)
+		if w == nil || f.Entry["is_configured"] != true {
+			continue
+		}
+		pkg, _ := w["package"].(string)
+		path, _ := w["path"].(string)
+		if pkg != "" && path != "" {
+			out = append(out, CameraWatcher{Package: pkg, Path: path})
+		}
+	}
+	return out
+}

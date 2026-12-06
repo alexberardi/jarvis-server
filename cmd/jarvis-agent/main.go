@@ -1358,7 +1358,11 @@ func (f *toolFlags) addCommon(ctx context.Context, log *slog.Logger, st *nodeset
 		}
 		f.daemons = &pkgdaemons.Supervisor{Log: log, Daemons: f.pkgs.Daemons,
 			Start: func(d packages.DaemonDef) (pkgdaemons.Proc, error) {
-				p, err := sidecar.StartDaemon(f.pkgs.Python.Interpreter(), d.Root, d.Package, d.Path, log, opts)
+				start := sidecar.StartDaemon
+				if d.Camera {
+					start = sidecar.StartCameraWatcher
+				}
+				p, err := start(f.pkgs.Python.Interpreter(), d.Root, d.Package, d.Path, log, opts)
 				if err != nil {
 					return nil, err
 				}

@@ -223,11 +223,21 @@ type DaemonDef struct {
 	// Stamp changes when the package is installed again (an update, a revert): the daemon is
 	// then restarted on the new code.
 	Stamp string
+	// Camera: Path is a camera device family whose watch_events() runs, not an IJarvisDaemon
+	// (sidecar.StartCameraWatcher).
+	Camera bool
 }
 
 // Daemons are the installed packages' daemons (not a test install's: a Forge test runs none).
+// A configured camera family with events adds its watcher (camera-link D7).
 func (m *Manager) Daemons() []DaemonDef {
 	var out []DaemonDef
+	var watchers []sidecar.CameraWatcher
+	if ls, ok := m.Sidecars.(LiveSidecars); ok { // not m.served: m.mu is held for a whole install
+		if sc := ls.Live.Current(); sc != nil {
+			watchers = sc.CameraWatchers()
+		}
+	}
 	for _, in := range m.List() {
 		stamp := in.Manifest.Version
 		if fi, err := os.Stat(in.Dir); err == nil {
@@ -242,6 +252,11 @@ func (m *Manager) Daemons() []DaemonDef {
 				p = fmt.Sprintf(conventional[Daemon], c.Name)
 			}
 			out = append(out, DaemonDef{Package: in.Manifest.Name, Name: c.Name, Root: in.Dir, Path: p, Stamp: stamp})
+		}
+		for _, w := range watchers {
+			if w.Package == in.Manifest.Name {
+				out = append(out, DaemonDef{Package: w.Package, Name: "camera:" + w.Path, Root: in.Dir, Path: w.Path, Stamp: stamp, Camera: true})
+			}
 		}
 	}
 	return out

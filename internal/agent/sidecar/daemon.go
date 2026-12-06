@@ -31,7 +31,18 @@ type Daemon struct {
 // StartDaemon runs the daemon at path rel of package pkg, installed at root, with python (the
 // packages' venv). It returns once the process has started; Done closes when it has ended.
 func StartDaemon(python, root, pkg, rel string, log *slog.Logger, o Options) (*Daemon, error) {
-	cmd, dir, err := child(python, root, o, "--daemon", pkg, rel)
+	return startChild(python, root, pkg, rel, "--daemon", log, o)
+}
+
+// StartCameraWatcher runs the watch_events() of the device family at path rel of package pkg
+// (an IJarvisCamera), in a process of its own as a daemon is: its events go to jarvisd as
+// camera.* Signals through the node's signals backend (camera-link D7).
+func StartCameraWatcher(python, root, pkg, rel string, log *slog.Logger, o Options) (*Daemon, error) {
+	return startChild(python, root, pkg, rel, "--camera-watcher", log, o)
+}
+
+func startChild(python, root, pkg, rel, mode string, log *slog.Logger, o Options) (*Daemon, error) {
+	cmd, dir, err := child(python, root, o, mode, pkg, rel)
 	if err != nil {
 		return nil, err
 	}
