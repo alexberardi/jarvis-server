@@ -124,7 +124,8 @@ the low-latency talk path. Python reolink_aio is the reference implementation.
   admins (every member may view it read-only since faces D3, 2026-12-06), who either **save** it (name it → a guest, D4, using the stored embedding) or **ignore**
   it (meaning: Q5b). Faces nobody reviews are deleted after a window (length: Q5c). While stored,
   a return visit is recognised ("you were here Tuesday"). The biometric-law check
-  (Not yet known) is a blocker before this ships.
+  (Not yet known) is a blocker before this ships (replaced by faces D4, 2026-12-06: an admin
+  accepts a warning before recognition turns on).
 - **D8 (2026-11-28): "ignore" deletes the face (Q5b option a), and the page groups the same
   face.** Ignore deletes the embeddings and crops at once; if the person returns they are a new
   stranger and are listed again. The page groups the same unknown face across its visits, for

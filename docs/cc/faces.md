@@ -1,7 +1,6 @@
 # Spec: faces
 
-Module of [porch-map.md](porch-map.md) (approved 2026-11-30). Status: **draft for the user's review
-(2026-12-06).** Depends on [porch-feed](porch-feed.md). The rules for who is known and what happens
+Module of [porch-map.md](porch-map.md) (approved 2026-11-30). Status: **D1–D4 decided by the user 2026-12-06; awaiting approval of the spec as a whole.** Depends on [porch-feed](porch-feed.md). The rules for who is known and what happens
 to strangers' faces were decided with the door screener ([door-screener.md](door-screener.md)
 D4–D9) and are not reopened here.
 
@@ -102,7 +101,8 @@ func match(e Embedding, known []Enrolled, threshold float32) (Enrolled, float32,
    guest names their next visit.
 3. Ignore deletes the group's embeddings and crops at once (checked in the database and blob store).
 4. Turning the household switch off stops recognition at once and the cameras' switches no longer apply.
-5. The biometric-law check (door "Not yet known") is done and recorded before the strangers list ships.
+5. Recognition can't be turned on without the D4 warning being accepted; the acceptance is stored;
+   People you may know can be off while members and guests are still recognised.
 
 ## Decisions
 
@@ -121,17 +121,24 @@ stranger listed; who may view it widened by D3 below), D8 (ignore deletes; group
   Members see the faces and their visit times; only admins save (name as a guest) or ignore
   (delete), as guests are admin-managed (door D5). A member may still claim a face as themselves
   ("that's me", D1). This widens door D7's "listed for admins" to viewing by every member.
+- **D4 (2026-12-06, the user): ship recognition and People you may know together, off by default,
+  behind a warning (Q4 option a).** Turning Facial Recognition on (admin, D2) first shows a warning
+  the admin must accept: Jarvis will store face data of visitors who haven't agreed to it; some
+  places (e.g. Illinois' BIPA, the EU/UK) restrict or require consent for this; the household is
+  responsible for checking its local law; members and guests can be recognised without the
+  strangers list. The acceptance is recorded (who, when, the household's state/country as the
+  admin gives it). The admin can turn People you may know off while keeping member/guest
+  recognition. This replaces the "legal check before shipping" blocker (door D7, Not yet known)
+  with the household's informed choice; it is not legal advice.
 
 ## Open questions (asked one at a time, with a recommendation)
 
 - ~~Q1 — How members enrol~~ → D1.
 - ~~Q2 — Who can turn the household switch on~~ → D2.
 - ~~Q3 — What the app shows a member about strangers~~ → D3.
-- **Q4 — Biometric law.** The strangers list stores faces of people who never agreed. Ship it off
-  by default with a notice to the admin who turns it on (recommended), and record which
-  jurisdiction the household is in; or ship recognition of members/guests first and the strangers
-  list after the legal check.
+- ~~Q4 — Biometric law~~ → D4.
 
+None open. Q1–Q4 were asked one at a time on 2026-12-06.
 ## Build plan (after approval, after porch-feed step 4)
 
 | Step | What | Verify |
