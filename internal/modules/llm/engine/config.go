@@ -251,6 +251,8 @@ func BaseURLKey(k Kind) string {
 		return KeyLlamaBaseURL
 	case KindWhisper:
 		return KeyWhisperBaseURL
+	case KindFFmpeg:
+		return KeyFFmpegBaseURL
 	}
 	return ""
 }
@@ -261,6 +263,8 @@ func PathKey(k Kind) string {
 		return KeyLlamaEnginePath
 	case KindWhisper:
 		return KeyWhisperPath
+	case KindFFmpeg:
+		return KeyFFmpegPath
 	}
 	return ""
 }
@@ -318,6 +322,10 @@ func SettingDefinitions() []settings.Definition {
 			Description: "Use this llama-server binary instead of a downloaded build", RequiresReload: true},
 		settings.Definition{Key: KeyWhisperPath, Category: "engine.downloads", Type: settings.String, Default: "",
 			Description: "Use this whisper-server binary instead of a downloaded build (e.g. Homebrew's on macOS)", RequiresReload: true},
+		settings.Definition{Key: KeyFFmpegBaseURL, Category: "engine.downloads", Type: settings.String, Default: Releases[KindFFmpeg].DefaultBaseURL,
+			Description: "Camera video decoder (ffmpeg) release download base URL"},
+		settings.Definition{Key: KeyFFmpegPath, Category: "engine.downloads", Type: settings.String, Default: "",
+			Description: "Use this ffmpeg binary to decode camera video instead of the downloaded build"},
 	)
 	return out
 }

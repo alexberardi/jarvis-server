@@ -331,3 +331,12 @@ func (m *Module) RecentInstalls(ctx context.Context) []SetupInstall {
 func enforcesSchema(ep engine.Endpoint) bool {
 	return ep.Grammar || (ep.Remote && ep.ThinkingControls && ep.API != engine.APIAnthropic)
 }
+
+// FFmpegPath is the ffmpeg porch-feed decodes camera video with: cameras.ffmpeg_path, else the
+// installed build; false when there is neither.
+func (m *Module) FFmpegPath() (string, bool) {
+	if m.stack == nil || m.stack.Binaries == nil {
+		return "", false
+	}
+	return m.stack.Binaries.Path(engine.KindFFmpeg, engine.FlavourCPU)
+}
