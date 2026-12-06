@@ -155,7 +155,7 @@ func agentHome(t *testing.T) string {
 // #292: a Pi with no credentials (a factory reset, or a fresh install not enrolled by code)
 // comes up in setup mode: the hotspot after a scan, the provisioning API and, with the HAT, the
 // setup LED pattern; it used to exit 78 until systemd gave up, offline for good.
-func TestPiRunWithoutCredentialsEntersSetupMode(t *testing.T) {
+func TestPiSetupMode(t *testing.T) {
 	for _, withHAT := range []bool{true, false} {
 		name := map[bool]string{true: "hat", false: "no hat"}[withHAT]
 		t.Run(name, func(t *testing.T) {
