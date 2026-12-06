@@ -45,7 +45,7 @@ func TestDoorbellRingPushesEveryMemberWithASnapshot(t *testing.T) {
 		t.Fatal("items", items)
 	}
 	it := items[0]
-	if it.Category != doorbellCategory || it.Title != "Someone's at the door" || it.Summary != "Front door rang." ||
+	if it.Category != doorbellCategory || it.Title != "Someone's at the door" || it.Summary != "Front door rang." || it.Body != "Front door rang." ||
 		it.UserID != nil || it.HouseholdID != "hh1" {
 		t.Fatalf("card %+v", it)
 	}

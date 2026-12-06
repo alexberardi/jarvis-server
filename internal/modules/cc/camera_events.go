@@ -46,7 +46,7 @@ func (m *Module) reactDoorbellRing(ctx context.Context, rc reactionCtx) string {
 		name, devID = dev.name, dev.id
 	}
 	in := notifications.NewInboxItem{
-		HouseholdID: rc.HouseholdID, Title: "Someone's at the door", Summary: name + " rang.", Category: doorbellCategory,
+		HouseholdID: rc.HouseholdID, Title: "Someone's at the door", Summary: name + " rang.", Body: name + " rang.", Category: doorbellCategory,
 		Metadata: map[string]any{"entity_id": entity, "device_id": devID},
 	}
 	if dev != nil && rc.NodeID != "" {
