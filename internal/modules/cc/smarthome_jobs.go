@@ -211,6 +211,12 @@ func (m *Module) handleUploadDeviceJob(k jobKind) nodeHandler {
 			m.writeErr(w, err)
 			return
 		}
+		if k == scanJob && errMsg == "" {
+			if err := m.storeCameraCapabilities(r.Context(), r.PathValue("request_id"), devices); err != nil {
+				m.writeErr(w, err)
+				return
+			}
+		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"status": "ok"})
 	}
 }
