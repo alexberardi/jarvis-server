@@ -222,6 +222,8 @@ func modules(env config.Env) []module.Module {
 	cc.DefaultPromptProvider = llm.LivePromptProvider
 	// The live model's tool calling and thinking switch, for llm.tool_calling/thinking_switch auto.
 	cc.LiveModelTraits = llm.LiveModelTraits
+	// Porch-feed decodes camera video with the ffmpeg the llm module's engine store holds.
+	cc.FFmpeg = llm.FFmpegPath
 	// Slot capabilities: vision for chat images, context size for compaction.
 	cc.Endpoints = func(ctx context.Context, label string) (llmmod.Endpoint, error) {
 		if llm.Resolver == nil {

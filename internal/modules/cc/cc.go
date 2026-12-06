@@ -150,6 +150,9 @@ type Module struct {
 	// values of llm.tool_calling and llm.thinking_switch (llmmode.go). Nil: text tools, no
 	// thinking suffix, the force-tools guard armed.
 	LiveModelTraits func(ctx context.Context) llm.ModelTraits
+	// FFmpeg is the ffmpeg porch-feed decodes camera video with (llm.Module.FFmpegPath); nil or
+	// false: porch-feed stays off.
+	FFmpeg func() (string, bool)
 	// AdaptersChanged, if set, reloads the LLM engines after a node's adapter changed
 	// (llm.Module.AdaptersChanged).
 	AdaptersChanged func()
@@ -239,6 +242,7 @@ type Module struct {
 	pantryHTTP *http.Client
 	smart      *smartHome       // 5c smart home (smarthome.go)
 	cams       camLives         // live camera view (camera_live.go)
+	porch      porchSessions    // porch-feed's watching sessions (porch_session.go)
 	rt         *routineState    // 5c routines and errand schedules (routines.go)
 	sig        *signalState     // 5c signals, proposals and attention (signals.go)
 	phone      *phone.Service   // 5c phone calls (phone_wire.go)
@@ -506,6 +510,9 @@ func (m *Module) Start(ctx context.Context) error {
 		}
 	}
 	go m.convs.runSweeper(ctx, convSweep)
+	m.porch.mu.Lock()
+	m.porch.ctx = ctx // porch-feed sessions end with the module
+	m.porch.mu.Unlock()
 	go m.signals.runSweeper(ctx, convSweep)
 	if err := m.startMemory(ctx); err != nil {
 		return err
