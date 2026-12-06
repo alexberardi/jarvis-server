@@ -11,7 +11,7 @@ on the same foundation, so the camera connection and detection are built once.
 
 | Module id | Responsibility | Depends on |
 | --- | --- | --- |
-| `camera-link` | The doorbell connection: login/session, Baichuan event push (button, person, vehicle, package), RTSP streams, chime mute. Admin setup page. No features of its own | — |
+| `camera-link` | The camera connection: a generic contract (`IJarvisCamera` in the SDK) that vendor packages implement (streams, talk-back, snapshots, events (button, person, vehicle, package), chime mute). No vendor code in jarvisd (camera-link D5). No features of its own | — |
 | `porch-feed` | Continuous detection and tracking on the stream: people, vehicles, packages in household-drawn zones (porch, path, driveway, curb, street). Writes a short-lived **porch event log** (who/what, where, when, how long, snapshot) that features read | `camera-link` |
 | `faces` | Face enrolment, recognition, Faces you may know (door D4–D9) | `porch-feed` |
 | `door-screener` | Already specced (D1–D32) | `camera-link`, `porch-feed`, `faces` |

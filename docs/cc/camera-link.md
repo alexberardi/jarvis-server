@@ -1,99 +1,116 @@
 # Spec: camera-link
 
-Module of [porch-map.md](porch-map.md) (approved 2026-11-30). Status: **spec approved by the user 2026-11-30** (D1–D4). Build plan below: awaiting review.
+Module of [porch-map.md](porch-map.md) (approved 2026-11-30). Status: **D1–D4 approved by the user
+2026-11-30; D5–D12 (2026-12-06, the user delegated the design) supersede D1 and D2 and re-plan the
+build.** The first version of this spec put the vendor code in jarvisd; since D5 every camera brand
+is a Pantry package and jarvisd stays generic.
 
 ## Objective
 
-The connection between jarvisd and a household's camera(s): login and session, the event push
-(button, person, vehicle, package), video and audio streams, two-way audio, and the doorbell
+The connection between Jarvis and a household's cameras: live video and audio, talk-back, snapshots,
+events (doorbell press, motion, person, vehicle, animal, package), online state, and the doorbell
 chime. It has no features of its own; door-screener, street-speed, porch-feed, bins and
-indoor-snapshot consume it. Built first, and verifiable on its own with the real doorbell.
+indoor-snapshot consume it.
 
-**User:** a household admin adds the camera once (address, credentials) and sees that it is
-connected. Everyone else only meets it through the features.
+**Who it is for:** a household admin installs the camera's package from the Pantry, enters its
+login in the app, scans, and the camera is there. **A third-party developer** supports a new brand
+by publishing a package that implements `IJarvisCamera`; no change to jarvis-server (D5).
 
-**Done means:** with the Reolink Video Doorbell PoE on the LAN, jarvisd stays connected for 24 h,
-reports every button press and person event, can grab a snapshot, read the stream's audio and
-video, send audio to the speaker, and mute/unmute the Chime V2 for a duration. The four
-hardware risks in [door-screener.md](door-screener.md) (feature check) are measured and written down.
+**Done means:** with the user's Reolink doorbell, the Reolink package (implementing `IJarvisCamera`)
+gives live view and talk-back (done 2026-12-06), reports every button press and person event to
+jarvisd within a second or two, gives a snapshot on demand, and mutes the chime for a duration; a
+Nest package and a fake test camera use the same contract; jarvisd contains no vendor name in any
+camera code path.
 
 ## Assumptions (correct any of these)
 
-1. Lives in jarvisd (server), not on a node: the camera is on the LAN and the server is
-   always on. RTSP via gortsplib v5 (pure Go, CGO-free).
-2. Credentials are household secrets (the existing encrypted settings), entered by an admin;
-   never logged; the camera account is a dedicated local user, not the Reolink cloud account.
-3. One camera per household is enough for the first version, but the data model allows several
-   (camera id everywhere), so a second camera is a setup step, not a migration.
-4. Off unless `door.enabled` / the consuming feature is on (door D30); with nothing enabled no
-   connection is opened.
-5. Session hygiene from the research: one login reused, clean logout on shutdown, reconnect with
-   backoff, never hammer a locked account.
+1. Vendor code runs in the package, on a node (the Go agent's Python sidecar); jarvisd talks to
+   cameras only through the generic contract and standard protocols (RTSP, the ONVIF backchannel).
+2. Camera logins are package secrets (encrypted phone → node, K2); jarvisd never stores them. A
+   stream URL may carry a view-only login while someone watches (D10).
+3. Several cameras per household; everything is keyed by the device id jarvisd already has.
+4. Nothing runs for cameras unless a camera package is installed: the event watcher is the package's,
+   and jarvisd's camera code only runs on an event, a view or a feature that asks (D1's dormancy
+   condition holds by construction).
+5. Session hygiene is the package's job: one login reused, clean logout, reconnect with backoff,
+   never hammer a locked account. The SDK documents it; the Reolink package is the example.
 6. Firmware is never changed by Jarvis.
 
 ## Tech stack
 
-Go (the repo's toolchain, `CGO_ENABLED=0`), gortsplib v5 for RTSP and the ONVIF backchannel,
-a small Baichuan client for the vendor event/chime protocol (reference: reolink_aio 0.23.2),
-SQLite via the platform DB helpers, the scheduler and settings already in jarvisd.
+- **SDK (jarvis-command-sdk, Python):** `IJarvisCamera`, `CameraCapabilities`, `CameraEvent`,
+  checks in `jdt test`.
+- **Go agent:** the sidecar runs each camera package's `watch_events()` under the existing daemon
+  supervisor (`internal/agent/pkgdaemons`) and posts each event as a Signal; new sidecar calls for
+  snapshot and chime mute.
+- **jarvisd:** gortsplib v5 (exists) for streams, audio and the backchannel; Signals reactions
+  (`signals_reactions.go`) for `camera.*` kinds; push via the existing notifications path.
+- **Packages:** jarvis-device-reolink (reolink-aio 0.23.2: Baichuan push events, `get_snapshot`,
+  `set_ding_dong_silent`), jarvis-device-nest, later a generic jarvis-device-onvif.
 
 ## Commands
 
 ```bash
-CGO_ENABLED=0 mise exec go@1.27 -- go build ./cmd/jarvisd
-mise exec go@1.27 -- go test ./internal/modules/cc/camera/...      # while iterating
-scripts/check --all                                                 # before committing
-scripts/sandbox up --name camera-link --llm scripted --ui           # admin setup page
+# SDK
+cd jarvis-command-sdk && python -m pytest -q
+# jarvis-server
+CGO_ENABLED=0 mise exec go@1.27 -- go build ./cmd/jarvisd ./cmd/jarvis-agent
+mise exec go@1.27 -- go test ./internal/modules/cc/... ./internal/agent/...
+scripts/check --all
+scripts/sandbox up --name camera --llm scripted --ui --lan
+# a package
+cd jarvis-device-reolink && python -m pytest -q tests && jdt test .
 ```
 
-## Project structure (proposed)
+## Project structure
 
 ```
-internal/modules/cc/camera/          generic contract + registry (no vendor names)
-internal/modules/cc/camera/onvif/    generic adapter: RTSP streams, ONVIF events/snapshot, backchannel (D2)
-internal/modules/cc/camera/reolink/  uses camera/onvif; adds Baichuan events + chime (D1, D2)
-internal/modules/cc/migrations/      camera rows (YYYYMMDDHHMMSS_cameras.sql)
-web/admin/src/...                    admin setup page (Beta)
-tools/camerasim/                     fake camera for tests and the sandbox
+jarvis-command-sdk/jarvis_command_sdk/camera.py     IJarvisCamera, CameraCapabilities, CameraEvent
+internal/agent/sidecar/jarvis_sidecar.py            camera watcher entry, snapshot + chime calls
+internal/agent/packages/                            camera watchers listed beside daemons
+internal/modules/cc/camera/                         generic media (exists: live, WebRTC, speaker)
+internal/modules/cc/camera_events.go                camera.* Signal reactions (new)
+jarvis-device-<brand>/device_families/<brand>/      the vendor code
 ```
 
 ## Code style
 
-Follow the phone provider seam (`internal/modules/cc/phone/provider.go`): a small interface
-in core, documented per method, fakes in tests, adapters behind it. Errors are explicit,
-contexts cancel everything, `slog` for logs.
+The SDK interfaces' existing style (`device_protocol.py`, `daemon.py`): small ABCs, docstrings per
+method, `__forge_hints__` for Forge and jdt, discriminated results, never raise across the sidecar.
+In Go, the existing camera module and Signals code.
 
 ## Testing strategy
 
-- Unit: adapters against recorded protocol fixtures (Baichuan XML, RTSP SDP from the device).
-- Integration: `tools/camerasim` serves RTSP (with a backchannel track) and a fake event
-  push; tests cover reconnect, lockout backoff, mute expiry and shutdown logout.
-- Hardware probe (manual, the user's doorbell): a script that records latency and the four
-  risks; results go into the spec. Not in CI.
-- No wall-clock waits in tests (fake clock), per the repo rule.
+- SDK: unit tests for the dataclasses, the event kinds and the default behaviours.
+- Agent: the watcher runs a fake package's `watch_events()` (sidecar test fixture) and posts Signals;
+  restart and stop follow the daemon supervisor's tests (fake clock).
+- jarvisd: reactions tested with fake Signals and the fake push relay; no wall-clock waits.
+- Packages: their own tests against recorded fixtures; the Reolink package's events against the
+  user's doorbell by hand (pressing the button rings the chime indoors: only with the user's go-ahead).
+- A fake camera package (tests only) proves the contract without hardware.
 
 ## Boundaries
 
-- Always: credentials only in household secrets; one session per camera; unmute on shutdown
-  and on loss of connection where the device allows it; fake camera in CI.
-- Ask first: new dependencies beyond gortsplib; any write to camera settings other than chime
-  mute/unmute and stream enablement; anything that opens ports to the internet.
-- Never: firmware changes; cloud login; audio capture outside an active door conversation
-  (porch-map assumption 6); vendor names in core contracts.
+- Always: vendor names only in packages; camera logins only in package secrets; the event watcher
+  restarts on failure; a press is never dropped by rate limiting or coalescing.
+- Ask first: new jarvisd routes (always held for review); writes to camera settings beyond chime
+  mute; anything opening ports to the internet.
+- Never: firmware changes; cloud logins for local cameras; audio capture outside an active door
+  conversation (porch-map assumption 6); a vendor branch in jarvisd.
 
 ## Success criteria
 
-1. Admin adds the doorbell; the page shows connected, model, firmware.
-2. 24 h soak on the real device: no lost button events (count vs presses), reconnects logged.
-3. Snapshot on demand in < 1 s.
-4. Speaker latency measured on both audio routes (RTSP backchannel, vendor talk).
-5. Chime mute for N s expires on the device with jarvisd stopped.
-6. Press events still arrive while the chime is muted and after audio playback.
-7. CI covers the contract with the fake camera.
+1. jarvisd has no vendor-specific camera code (a test greps the camera paths for brand names).
+2. With the Reolink package: live view and talk-back in the app (done 2026-12-06 in a sandbox),
+   a snapshot on demand in < 1 s, the chime muted for N s and back on by itself.
+3. Every button press during a 24 h soak arrives as `camera.ring` (count vs presses), press to
+   jarvisd < 2 s; person events arrive while the chime is muted and after talk-back.
+4. A camera going offline for 5 min pushes once to every member, and once when back (D4).
+5. CI covers the contract with a fake camera package.
 
 ## Decisions
 
-- **D1 (2026-11-30): vendor code is a Go adapter inside jarvisd, behind a generic camera contract
+- **D1 (2026-11-30, superseded by D5): vendor code is a Go adapter inside jarvisd, behind a generic camera contract
   (Q1 option a).** The user called it a necessary evil: core should stay provider-agnostic, but
   a camera is real-time infrastructure (like the phone providers), and a package would make the door
   depend on a node being up. **Hard condition: it is dormant unless a household opts in.** No
@@ -102,7 +119,7 @@ contexts cancel everything, `slog` for logs.
   last feature stops it completely. The adapter lives in its own folder (`camera/reolink/`);
   nothing outside it names the vendor. A test asserts that a fresh jarvisd with no camera starts
   no camera work.
-- **D2 (2026-11-30): generic first; Reolink builds on it (Q2 option b, the user's shape).**
+- **D2 (2026-11-30, superseded by D5; its generic-first idea lives on in D9): generic first; Reolink builds on it (Q2 option b, the user's shape).**
   "Stay generic wherever we can." The base adapter speaks the standards: RTSP streams, ONVIF
   events (motion, person, doorbell press where the camera offers them), the ONVIF RTSP backchannel for
   the speaker, ONVIF snapshots. Any ONVIF camera gets the features that only need these.
@@ -113,7 +130,7 @@ contexts cancel everything, `slog` for logs.
   requires chime mute; street speed needs only video. The generic path can be tested on the
   user's Reolink too (it speaks ONVIF), so it is not untested code. Other brands remain
   unverified until someone has one.
-- **D3 (2026-11-30): discovery with manual entry as the fallback (Q3 option b).** ONVIF
+- **D3 (2026-11-30, superseded by D11): discovery with manual entry as the fallback (Q3 option b).** ONVIF
   WS-Discovery (UDP multicast to 239.255.255.250:3702) lists cameras that answer; the admin
   picks one and enters credentials; manual IP entry is always available. "Test connection"
   reports model, firmware and capabilities before saving. The page reminds the admin to give the
@@ -126,36 +143,80 @@ contexts cancel everything, `slog` for logs.
   Every member, not only admins: the user tends to miss notifications and another member
   catches them. One push per outage, not a repeat.
 
-## Open questions (queue, one at a time)
+- **D5 (2026-12-06, the user): vendor code lives in packages, never in jarvisd.** The user doesn't
+  own every camera and can't review and test an adapter per brand; with the vendor code in the
+  SDK's contract, any developer publishes a Pantry package and Jarvis supports the camera.
+  D1's reason ("the door would depend on a node being up") is answered by door-screener D2: the
+  doorbell keeps its own chime and Jarvis only mutes it while screening, so with the node down the
+  bell rings as before. The setup guide recommends an always-on node (the agent on the server's
+  machine). Decision record: [2026-12-06-camera-vendors-in-packages](../decisions/2026-12-06-camera-vendors-in-packages.md).
+- **D6 (2026-12-06): `IJarvisCamera` in the SDK, beside `IJarvisDeviceProtocol`.** A camera package's
+  protocol class subclasses both: discovery, state, rooms and controls stay device-protocol
+  features, and the camera adds:
+  - `camera_capabilities(device) -> CameraCapabilities` (`doorbell`, `talk`, `snapshot`,
+    `chime_mute`, `events: set[str]`), reported with each scanned device and stored by jarvisd,
+    so features check capabilities, never brands;
+  - `get_live_stream` / `extend_live_stream` and `get_webrtc_stream` / `extend_webrtc_stream`
+    (unchanged; on `IJarvisDeviceProtocol` they keep working, so Nest and Reolink don't break);
+  - optional `get_snapshot(device) -> bytes | None` (JPEG; jarvisd grabs a frame from the stream
+    when a package has none);
+  - optional `set_chime_muted(device, seconds) -> bool` (0 unmutes; a duration so the mute expires
+    on the device even if Jarvis dies, door D2);
+  - optional `watch_events() -> AsyncIterator[CameraEvent]` (D7).
+- **D7 (2026-12-06): events come from `watch_events()`, run by the agent as a daemon.** The agent
+  lists a camera package with `watch_events` as one more daemon (one per package, all its cameras;
+  same supervisor, restart with backoff, stopped on uninstall, restarted on changed secrets). Each
+  yielded `CameraEvent(entity_id, kind, at, detail)` becomes a Signal: kind `camera.<kind>`,
+  source key `camera:<entity_id>:<kind>`, short TTL. Kinds: `ring`, `motion`, `person`, `vehicle`,
+  `animal`, `package`, `online`, `offline`. No new route: Signals already have node auth, rate
+  limits and the kind → reaction registry. Package authors only yield events; they write no daemon,
+  pick no names and never talk to jarvisd.
+- **D8 (2026-12-06): `ring` is never dropped or delayed.** The agent sends `ring` at once; repeated
+  `motion` / detections from one camera are coalesced (one per kind per camera per 10 s); jarvisd's
+  Signal rate limit exempts `camera.ring`. A press must reach the door screener within its mute window.
+- **D9 (2026-12-06): talk-back stays generic in jarvisd.** jarvisd sends the member's voice over the
+  ONVIF RTSP backchannel of the stream the package returned (G.711 mu-law 8 kHz, built in W6).
+  Verified on the user's Reolink 2026-12-06 with a view-only user. A package talk hook (for cameras
+  with no backchannel, or faster vendor talk, door risk 2–3 s) is added only when a camera needs it.
+- **D10 (2026-12-06): a stream URL may carry the camera login; packages should use a view-only
+  user.** The URL crosses the node → jarvisd hop as everything on that hop does (node keys and
+  sign-ins too); HTTPS between nodes and jarvisd on the LAN is a separate project, not a camera one.
+  jarvisd keeps the URL in memory only and redacts it from logs (exists).
+- **D11 (2026-12-06): setup is the package flow; no camera admin page.** Install from the Pantry,
+  enter the login in the app (encrypted to the node), scan, add. Replaces D3's jarvisd page and
+  ONVIF discovery: a package discovers its own cameras (the Reolink package takes addresses). Plain
+  RTSP cameras without a package keep `jarvisd camera add` (cc_camera_streams). Generic ONVIF
+  cameras get a first-party jarvis-device-onvif package later, not jarvisd code.
+- **D12 (2026-12-06): offline alerts (D4) come from the events.** `camera.offline` / `camera.online`
+  from the watcher drive D4's timer in jarvisd (5 min, one push per outage, every member). A
+  watcher that dies counts as offline for its cameras after the same 5 minutes.
 
-- ~~Q1 — Where vendor code lives~~ → D1
-- ~~Q2 — Standard-only fallback~~ → D2. Was: support any ONVIF camera without a vendor adapter (streams +
-  ONVIF events, no chime), or Reolink only for now.
-- ~~Q3 — Admin setup~~ → D3. Was: manual IP + credentials, or discovery on the LAN.
-- ~~Q4 — Connection-health alerts~~ → D4. Was: who is told when the camera goes offline, and after how long.
+## Open questions
 
-## Build plan (draft for review)
+None open. D1–D4 were asked one at a time on 2026-11-30; D5–D12 were decided on 2026-12-06 with the
+user's delegation and can be reopened at review.
 
-Most of the module can be built **before the doorbell arrives**, against a fake ONVIF camera
-fed by this box's webcam. Only the Reolink protocol checks and the hardware success criteria
-(2, 4, 5, 6) wait for the device.
+## Build plan (2026-12-06, after D5–D12)
 
-| # | Task | Needs the doorbell? | Acceptance | Verify |
+Each step is a PR in its own repo, in this order. Release order: SDK → agent + jarvisd (one
+jarvis-server release) → packages (Pantry).
+
+| # | Task | Repo | Acceptance | Verify |
 | --- | --- | --- | --- | --- |
-| 1 | Camera contract, capability flags, manager, `cameras` migration, credentials in household secrets; **dormancy** (D1) | No | Interface documented; a fresh jarvisd with no camera starts no goroutine/connection/timer | unit + a dormancy test |
-| 2 | `tools/camerasim`: RTSP server (gortsplib) with H.264 + AAC 16 kHz, a backchannel track that records what it receives, minimal ONVIF SOAP (capabilities, profiles, stream/snapshot URI, PullPoint events), WS-Discovery responder; feed from a test pattern or `/dev/video0` | No | Discoverable, streamable, scriptable button/person events | its own tests; ffprobe against it by hand |
-| 3 | Generic ONVIF adapter: discovery, connect, capabilities, snapshot (D2, D3) | No | Finds and connects to camerasim; snapshot < 1 s | tests vs camerasim |
-| 4 | ONVIF events → normalised events (press, person, motion), reconnect with backoff, lockout-safe, fake clock | No | No lost events across forced disconnects | tests vs camerasim |
-| 5 | Media: video/audio read; mic audio → 16 kHz PCM; speaker via the ONVIF backchannel (G.711, Reolink packetisation per go2rtc) | No | Round trip through camerasim: frames out, PCM in, backchannel bytes recorded | tests vs camerasim |
-| 6 | Health: online/offline, 5-min offline push + back-online push to every member (D4) | No | One push per outage | tests with fake clock + fake push |
-| 7 | Admin setup page (Beta): discovered list, manual add, Test connection, capabilities, fixed-IP reminder; new admin routes + tier expectations | No | Sandbox screenshots; e2e web spec | `scripts/e2e web`, screenshots; **PR held for review** (new /api routes) |
-| 8 | Reolink adapter on top of ONVIF: Baichuan login, event push (cmd 31/33), chime 609/610 (D2) | Code: no; proof: yes | Protocol code from reolink_aio's source, unit-tested on fixtures | fixtures now; real wire captures replace them on the device |
-| 9 | Hardware probe + 24 h soak on the doorbell: latency both routes, press after playback, mute expiry with jarvisd stopped, presses while muted | Yes | Success criteria 2, 4, 5, 6 measured and written into this spec | manual run, results committed |
+| 0 | Live view, WebRTC, talk-back, cameras from device protocols (**merged**: #726, #728, #731, #733, #734, #736, #737, #739, #741; task 10 below) | server, SDK, mobile | Nest and Reolink play; talk verified on the Reolink | done |
+| 1 | This spec revision + decision record | server (docs) | Reviewed | review |
+| 2 | `IJarvisCamera`, `CameraCapabilities`, `CameraEvent`; `jdt` checks; Forge hints; SDK 0.22.0 | jarvis-command-sdk | A fake camera class passes `jdt test`; old protocol-level stream hooks still work | pytest |
+| 3 | Agent: camera watchers as daemons (D7), coalescing (D8), Signals out; sidecar `device_snapshot`, `device_chime_mute`; capabilities in scan results | jarvis-server (agent) | A fake package's events reach a fake jarvisd as Signals; restart on crash; ring never coalesced | go test + sidecar tests |
+| 4 | jarvisd: store capabilities per device; `camera.ring` → push to members with a snapshot (package snapshot, else a stream frame); D12 offline/online pushes; `camera.ring` exempt from the rate limit (D8); internal `muteChime(device, seconds)` for door-screener | jarvis-server | Fake Signals produce the pushes; snapshot fallback works with camerasim | go test, sandbox |
+| 5 | Reolink package: `IJarvisCamera`, Baichuan `watch_events` (visitor, motion, AI types, online/offline), `get_snapshot`, `set_chime_muted` | jarvis-device-reolink | Fixtures in tests; on the user's doorbell: a press arrives as `camera.ring` | pytest, jdt, by hand (press only with the user's go-ahead) |
+| 6 | Nest package onto `IJarvisCamera` (capabilities; events via Pub/Sub later) | jarvis-device-nest | Live view unchanged | pytest, by hand |
+| 7 | 24 h soak + latency on the doorbell (success criteria 2–4) | — | Numbers written into this spec | manual |
 
-| 0 | **Live view (merged, #726)**: the app's existing camera routes stream RTSP → HLS (gortsplib + gohlslib, pure Go), on demand, closed on stop or 30 s idle; `jarvisd camera add` until task 7; `tools/camerasim` | No | Real routes serve H.264+AAC segments; 401/403 for others | unit + in-process camera; sandbox check |
-| 10 | **Cameras from device protocols** (merged: #728 RTSP, #733 WebRTC per [camera-webrtc.md](camera-webrtc.md); user 2026-11-30: "do it properly"): a package's camera (Nest Hello first) gets live view through its protocol; design below | No (a Nest Hello) | A Nest Hello plays in the app via the Nest package, credentials never leave the package | SDK + package tests; Go agent + jarvisd tests; by hand on the user's Hello |
+Later, outside this module: jarvis-device-onvif (generic ONVIF package), HTTPS on the LAN (D10).
 
-Order: 0 → 1 → 2 → 3 → 4, 5 (parallel) → 6 → 7; 8 can start after 1; 9 when the doorbell is up; 10 after 0.
+The first version's tasks 1–9 (jarvisd contract, camerasim ONVIF, jarvisd ONVIF and Reolink
+adapters, admin page) are dropped by D5; `tools/camerasim` stays as the fake RTSP camera for
+jarvisd's media tests.
 
 ### Task 10 design: cameras from device protocols
 
@@ -192,12 +253,13 @@ Hello; three repos release in order: SDK, package (Pantry), jarvis-server.
 
 
 **Risks**
-- **AAC decode in pure Go.** The Reolink mic is AAC-LC only; `CGO_ENABLED=0` and no ffmpeg in
-  jarvisd (D29) mean a pure-Go AAC decoder is needed. Picking one is a new dependency
-  (ask-first): to be checked in task 5; fallback: the HTTP-FLV path or G.711 if the camera
-  offers it (it doesn't today).
-- **gortsplib v5** is a new dependency (named in the approved spec's tech stack).
-- **Baichuan without the device**: fixtures come from reading reolink_aio, not from the wire;
-  task 9 may force fixes.
-- **The fake can lie**: camerasim encodes our reading of ONVIF; the Reolink's ONVIF (task 9) is
-  the real check of the generic path.
+- **A node down means no events.** Mitigated by door D2 (the bell still rings) and D12 (offline
+  push), and the always-on-node advice. Features that need events (door screener) say so in setup.
+- **Event latency through the agent** (camera → package → sidecar → agent → jarvisd): expected well
+  under a second on a LAN; measured in task 7.
+- **One package, many cameras, one daemon:** a slow camera must not hold up another's events; the
+  package's watcher handles each camera on its own task (the SDK docs and the Reolink package show how).
+- **AAC decode in pure Go** (door-screener needs the doorbell's microphone): still open, unchanged
+  from the first version; it is generic media work in jarvisd.
+- **Package authors and quality:** a bad package can flood events; the agent's coalescing (D8) and
+  the Signals rate limit bound it.
