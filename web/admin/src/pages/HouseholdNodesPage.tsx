@@ -29,7 +29,10 @@ const asNode = (n: NodeLiveness, household: string): AdminNode => ({
  * whole install.
  */
 export default function HouseholdNodesPage() {
-  const { activeHouseholdId: hh, state } = useAuth()
+  const { activeHouseholdId: hh, state, households } = useAuth()
+  // Training a node's model is a household admin's (cc checks the same).
+  const role = households.find((h) => h.id === hh)?.role
+  const admin = role === 'admin' || role === 'owner'
   const q = useQuery({
     // Under node-liveness, so adding or removing a node anywhere refreshes it.
     queryKey: ['node-liveness', 'household', hh],
@@ -64,7 +67,7 @@ export default function HouseholdNodesPage() {
       ) : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {nodes.map((n) => (
-            <NodeCard key={n.node_id} node={asNode(n, hh)} live={n} forge={false} data />
+            <NodeCard key={n.node_id} node={asNode(n, hh)} live={n} forge={false} data tuning={admin} />
           ))}
         </div>
       )}
