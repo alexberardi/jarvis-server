@@ -105,7 +105,11 @@ func TestDetectorOnAClip(t *testing.T) {
 	files, _ := filepath.Glob(filepath.Join(dir, "*.jpg"))
 	sort.Strings(files)
 	var spent time.Duration
-	for _, p := range files {
+	var tr Tracker
+	logTrack := func(what string, k Track) {
+		t.Logf("  track %d %s %s: frames %d-%d, seen in %d", k.ID, k.Class, what, k.First, k.Last, k.Hits)
+	}
+	for n, p := range files {
 		f := jpegFrame(t, p)
 		start := time.Now()
 		boxes, err := d.Detect(f)
@@ -118,6 +122,16 @@ func TestDetectorOnAClip(t *testing.T) {
 			s = append(s, fmt.Sprintf("%s %.2f @%.0f,%.0f-%.0f,%.0f", b.Class, b.Score, b.X0, b.Y0, b.X1, b.Y1))
 		}
 		t.Logf("%s: %s", filepath.Base(p)[len(filepath.Base(p))-9:], strings.Join(s, "; "))
+		c, e := tr.Update(n, boxes)
+		for _, k := range c {
+			logTrack("confirmed", k)
+		}
+		for _, k := range e {
+			logTrack("ended", k)
+		}
+	}
+	for _, k := range tr.Flush() {
+		logTrack("still there at the end", k)
 	}
 	if len(files) > 0 {
 		t.Logf("%d frames, %v a frame", len(files), spent/time.Duration(len(files)))
