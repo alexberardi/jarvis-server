@@ -1,0 +1,151 @@
+# Spec: faces
+
+Module of [porch-map.md](porch-map.md) (approved 2026-11-30). Status: **D1–D4 decided by the user 2026-12-06; awaiting approval of the spec as a whole.** Depends on [porch-feed](porch-feed.md). The rules for who is known and what happens
+to strangers' faces were decided with the door screener ([door-screener.md](door-screener.md)
+D4–D9) and are not reopened here.
+
+## Objective
+
+Recognise faces at the household's cameras: household members and named guests by name, everyone
+else as "a stranger", and list strangers for the household to name or forget ("People you may
+know"). The door screener greets and routes by it, arrivals turns a member's face into presence,
+porch-ask answers "who's been by today?".
+
+**Where it lives in the app (the user, 2026-12-06):**
+- **Household settings → Facial Recognition:** the household switch, People you may know, the
+  guest list, members' enrolment, and how long unreviewed faces are kept.
+- **Each camera's details:** "Recognise faces" for that camera, next to porch-feed's areas.
+
+**Done means:** with the user's doorbell, a household member walking up is named within a few
+seconds; an enrolled guest is named as a guest; a stranger appears once in People you may know
+(grouped across the day's visits), and saving them as a guest makes their next visit named.
+
+## Assumptions (correct any of these)
+
+1. **Recognition runs on porch-feed's person tracks**, on the camera's full-resolution frames
+   around each person, only on cameras with "Recognise faces" on, only while the household
+   switch is on. No other module looks at faces.
+2. **Models: YuNet (face detection, MIT) and SFace (128-d face embeddings, Apache-2.0)** from the
+   OpenCV Zoo, run through the embedded onnxruntime. InsightFace's popular models are excluded:
+   their weights are non-commercial only. Embeddings are tagged with the model id (door D4), so a
+   later model change re-enrols from kept face crops or asks again.
+3. **Embeddings and face crops only, never video.** Enrolment photos are discarded once embedded
+   (door D4, like voiceprints).
+4. **Known = members + guests (door D4); only admins manage guests (D5);** members see the list.
+   A member manages their own enrolment.
+5. **Strangers follow D7–D9:** every unknown face is listed, grouped by similarity; ignore deletes
+   it; unreviewed faces are deleted after the household setting (default 30 days).
+6. **Off by default** for the household and for each camera.
+
+## Tech stack
+
+- Go in jarvisd (`internal/modules/cc/faces/`): face detect, quality gate, embed, match, group.
+- YuNet + SFace ONNX on `internal/voice/ort`; models fetched and pinned like the voice models.
+- SQLite: `cc_faces_people` (guests), `cc_face_embeddings` (member/guest/unknown, model id),
+  `cc_face_sightings` (porch event ↔ face, crop in the blob store).
+- Mobile: Facial Recognition in household settings; "Recognise faces" in camera details.
+
+## Commands
+
+```
+mise exec go@1.27 -- go test ./internal/modules/cc/faces/...
+scripts/check --all
+scripts/sandbox up --name faces --llm scripted --ui
+cd ../jarvis-node-mobile && npm test -- --ci && npx tsc --noEmit
+```
+
+## Project structure
+
+```
+internal/modules/cc/faces/          detect, quality gate, embed, match, group (no HTTP)
+internal/modules/cc/faces_*.go      wiring to porch-feed, routes, settings, retention sweep, signals
+internal/modules/cc/migrations/     the three tables above (UTC-timestamped names)
+fixtures/faces/                     test faces from a public, permissively licensed set (never household photos)
+jarvis-node-mobile/src/screens/Household/   Facial Recognition, People you may know, guests
+jarvis-node-mobile/src/screens/Devices/     "Recognise faces" in camera details
+```
+
+## Code style
+
+As porch-feed. Matching is a pure function over embeddings, so it is tested without models:
+
+```go
+// match is the best known person for e above threshold, or ok=false (a stranger).
+func match(e Embedding, known []Enrolled, threshold float32) (Enrolled, float32, bool)
+```
+
+## Testing strategy
+
+- Unit: match/threshold, grouping (same face across visits; a wrong merge can be split), quality
+  gate (too small, too blurred, profile), retention sweep, delete-on-ignore and delete-on-guest-removal.
+- Models: golden embeddings on fixture faces (same person close, different people far), skipped
+  without the models.
+- Access: guest routes admin-only (D5) and cross-household refused, in the tier tests (held PR).
+- Real: the user (a member) and one consenting guest at the doorbell, by day and by night.
+
+## Boundaries
+
+- **Always:** household switch and camera switch both on before any face is detected; embeddings
+  tagged with model id; deletes are hard deletes (embeddings and crops).
+- **Ask first:** any change to D4–D9; keeping face crops of members beyond enrolment; any use of a
+  face to unlock or grant anything physical (door D5, D19: never inherited).
+- **Never:** send faces off the server; recognise people at cameras or in photos other than the
+  household's cameras; name a stranger from outside data.
+
+## Success criteria
+
+1. A member enrolled from a few phone photos is named at the doorbell in ≥ 9 of 10 daytime
+   walk-ups, within 3 s of the face being visible; no false name in 50 stranger walk-ups (from
+   recorded clips with consent, or public test faces).
+2. A stranger appears once in People you may know per day, however many trips; saving them as a
+   guest names their next visit.
+3. Ignore deletes the group's embeddings and crops at once (checked in the database and blob store).
+4. Turning the household switch off stops recognition at once and the cameras' switches no longer apply.
+5. Recognition can't be turned on without the D4 warning being accepted; the acceptance is stored;
+   People you may know can be off while members and guests are still recognised.
+
+## Decisions
+
+From door-screener (not reopened): D4 (who is known), D5 (admins manage guests), D7 (every
+stranger listed; who may view it widened by D3 below), D8 (ignore deletes; grouping), D9 (30-day default for unreviewed faces).
+
+- **D1 (2026-12-06, the user): members enrol with a few photos in the app (Q1 option a).** Three
+  guided shots (front, slightly left, slightly right) from Facial Recognition in household settings,
+  each member for themselves; photos are embedded and discarded (door D4). The app already ships
+  `expo-camera`/`expo-image-picker` (used by ImportKeyScreen), so no native change. Claiming
+  yourself in People you may know ("that's me") is also offered, as a second way in.
+- **D2 (2026-12-06, the user): only household admins turn Facial Recognition on or off (Q2 option
+  a),** for the household and for each camera. The server enforces it (admin tier), as for guests
+  (door D5). Each member controls their own enrolment (add, retake, delete) whatever the switch.
+- **D3 (2026-12-06, the user): every member sees People you may know, read-only (Q3 option b).**
+  Members see the faces and their visit times; only admins save (name as a guest) or ignore
+  (delete), as guests are admin-managed (door D5). A member may still claim a face as themselves
+  ("that's me", D1). This widens door D7's "listed for admins" to viewing by every member.
+- **D4 (2026-12-06, the user): ship recognition and People you may know together, off by default,
+  behind a warning (Q4 option a).** Turning Facial Recognition on (admin, D2) first shows a warning
+  the admin must accept: Jarvis will store face data of visitors who haven't agreed to it; some
+  places (e.g. Illinois' BIPA, the EU/UK) restrict or require consent for this; the household is
+  responsible for checking its local law; members and guests can be recognised without the
+  strangers list. The acceptance is recorded (who, when, the household's state/country as the
+  admin gives it). The admin can turn People you may know off while keeping member/guest
+  recognition. This replaces the "legal check before shipping" blocker (door D7, Not yet known)
+  with the household's informed choice; it is not legal advice.
+
+## Open questions (asked one at a time, with a recommendation)
+
+- ~~Q1 — How members enrol~~ → D1.
+- ~~Q2 — Who can turn the household switch on~~ → D2.
+- ~~Q3 — What the app shows a member about strangers~~ → D3.
+- ~~Q4 — Biometric law~~ → D4.
+
+None open. Q1–Q4 were asked one at a time on 2026-12-06.
+## Build plan (after approval, after porch-feed step 4)
+
+| Step | What | Verify |
+| --- | --- | --- |
+| 1 | Models + detect/embed/quality gate on porch-feed's tracks | fixture goldens |
+| 2 | Members and guests: enrolment, matching, sightings on porch events, signals for door/arrivals | unit + sandbox |
+| 3 | People you may know: unknown faces, grouping, save/ignore, retention sweep | unit + sandbox |
+| 4 | Routes + tiers (held for review) | tier tests |
+| 5 | Mobile: Facial Recognition section, People you may know, guests, member enrolment, camera switch | jest, emulator screenshots |
+| 6 | The user's doorbell by day and night | success criteria 1–4 |
