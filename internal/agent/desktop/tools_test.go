@@ -176,7 +176,9 @@ func TestOpenLaunchesInstalledAppsByName(t *testing.T) {
 	if len(b.launched) != 1 {
 		t.Fatalf("a failed resolution launched something: %v", b.launched)
 	}
-	if out := call(t, New(host.New(b), OpenPolicy{}, nil), ToolOpen, map[string]any{"target": "steam"}); out["error_code"] != "app_not_found" {
+	bare := New(host.New(b), OpenPolicy{}, nil)
+	bare.FileRoots = []string{} // not the real home folders: a ~/Desktop/steam.desktop would answer
+	if out := call(t, bare, ToolOpen, map[string]any{"target": "steam"}); out["error_code"] != "app_not_found" {
 		t.Fatalf("no catalogue: %v", out)
 	}
 }

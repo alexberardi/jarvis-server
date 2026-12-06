@@ -71,6 +71,7 @@ var kindWords = regexp.MustCompile(`\s(my|the|a|file|document|doc|spreadsheet|sh
 type foundFile struct {
 	path string
 	mode fs.FileMode
+	root string // the search folder it was found under
 }
 
 // findFiles are the files under roots named name, with or without its extension. A name with a
@@ -111,7 +112,7 @@ func findFiles(roots []string, name string) []foundFile {
 				return nil
 			}
 			if info, err := d.Info(); err == nil && info.Mode().IsRegular() {
-				out = append(out, foundFile{path, info.Mode()})
+				out = append(out, foundFile{path, info.Mode(), root})
 			}
 			return nil
 		})
@@ -120,13 +121,12 @@ func findFiles(roots []string, name string) []foundFile {
 	return out
 }
 
-// where is a file's folder as the user knows it: from their home folder ("Documents/Budgets").
-func where(path string) string {
-	dir := filepath.Dir(path)
-	if home, err := os.UserHomeDir(); err == nil {
-		if rel, err := filepath.Rel(home, dir); err == nil && !strings.HasPrefix(rel, "..") {
-			return rel
-		}
+// where is a file's folder as the user knows it: from the folder its search root is in, the
+// home folder for the real roots ("Documents/Budgets").
+func where(f foundFile) string {
+	dir := filepath.Dir(f.path)
+	if rel, err := filepath.Rel(filepath.Dir(f.root), dir); err == nil && !strings.HasPrefix(rel, "..") {
+		return rel
 	}
 	return filepath.Base(dir)
 }
@@ -142,13 +142,13 @@ func (t *Tools) openFile(ctx context.Context, name string) (out map[string]any, 
 	default:
 		var list []string
 		for _, f := range found {
-			list = append(list, filepath.Base(f.path)+" in "+where(f.path))
+			list = append(list, filepath.Base(f.path)+" in "+where(f))
 		}
 		return map[string]any{"success": false, "status": "ambiguous_file", "candidates": list,
 			"error": fmt.Sprintf("Nothing was opened: more than one file is called %q (%s). Ask the user which one.", name, strings.Join(list, "; "))}, true, nil
 	}
 	f := found[0]
-	base, folder := filepath.Base(f.path), where(f.path)
+	base, folder := filepath.Base(f.path), where(f)
 	open := func(ctx context.Context) (map[string]any, error) {
 		// The path is the one found here, never the model's.
 		if err := t.Host.Open(ctx, f.path); err != nil {
