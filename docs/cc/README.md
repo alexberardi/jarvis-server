@@ -29,6 +29,8 @@ Source: `jarvis-command-center` (about 62k LOC, `app/`).
 | — | [street-speed.md](street-speed.md) | Street speed watch spec: speeding cars from the doorbell camera, report, alerts, clips (not built) |
 | — | [porch-map.md](porch-map.md) | Capability map of the front-of-house camera features: modules, dependencies, build order (approved) |
 | — | [camera-link.md](camera-link.md) | camera-link spec: the camera connection; vendor code in packages via the SDK's `IJarvisCamera` (D5–D12), events, media, health; live view and talk-back merged |
+| — | [porch-feed.md](porch-feed.md) | porch-feed spec (draft): event-gated detection and tracking on a camera, household-drawn areas, the porch event log |
+| — | [faces.md](faces.md) | faces spec (draft): members and guests recognised at the cameras, People you may know; Facial Recognition in household settings |
 | — | [camera-webrtc.md](camera-webrtc.md) | WebRTC live view and talk-back: WHEP, Nest, TURN, AAC, mobile player (W1–W10) |
 | 12 | [12-packages-and-command-data.md](12-packages-and-command-data.md) | Package install/uninstall/revert, test install, mobile command-data browser, node tools view |
 | 13 | [13-mobile-chat-inbox-settings.md](13-mobile-chat-inbox-settings.md) | Mobile SSE chat, inbox notifications, callbacks, household settings, settings definitions |

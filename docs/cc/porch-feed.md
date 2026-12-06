@@ -1,0 +1,144 @@
+# Spec: porch-feed
+
+Module of [porch-map.md](porch-map.md) (approved 2026-11-30). Status: **draft for the user's review
+(2026-12-06).** Depends on [camera-link](camera-link.md); [faces](faces.md) and every feature after
+it read what this module writes.
+
+## Objective
+
+Watch a camera's video while something is happening out front, find and follow the people and
+vehicles in it, and write a short-lived **porch event log**: what was there, which of the
+household's areas it was in, from when to when, and its best snapshot. Features (faces, the door
+screener, "who's been by today?", packages, loitering) read the log; none of them decodes video.
+
+**Who it is for:** a household admin turns it on per camera and draws the camera's **areas**
+(porch, path, driveway, curb, street) on a still in the camera's device details in the app.
+Members see the results through features, not through this module.
+
+**Done means:** with the user's Reolink doorbell, someone walking up the path to the porch becomes
+one log entry (person, path → porch, times, a sharp snapshot) within a few seconds of arriving;
+a car passing on the street becomes a vehicle entry in the street area; nothing is decoded while
+nothing happens; a camera with the feature off is never decoded.
+
+## Assumptions (correct any of these)
+
+1. **jarvisd does the watching.** It already opens a camera's RTSP stream for live view (the URL
+   comes from the camera's package through its node, camera-link D10). Detection needs the
+   server's CPU/GPU, not a Pi's.
+2. **Watching starts on the camera's own events** (camera-link: motion, person, vehicle, ring) and
+   stops after a quiet period. The camera's events are the trigger; our detector decides what is
+   really there (porch-map assumption 1: the camera's AI is a hint, not the only source).
+3. **Areas are polygons on the camera's picture**, stored per camera, each with a type. Detection
+   results are reported per area; things outside every area (the neighbour's lawn) are ignored.
+4. **Video only, no audio** (porch-map assumption 6).
+5. **The log is short-lived** and follows the door's retention window (door D9/D27).
+6. **Models are permissively licensed and run locally** through the onnxruntime jarvisd already
+   embeds (`internal/voice/ort`): YOLOX (Apache-2.0, COCO: person, bicycle, car, motorcycle, bus,
+   truck, and dog/cat as animals). No cloud vision.
+7. **The app's camera details page** (mobile `DeviceEditScreen`, with live view in
+   `CameraViewScreen`) gets a "Porch feed" section; the web member app follows later.
+
+## Tech stack
+
+- Go in jarvisd (`internal/modules/cc/porch/`): stream session, frame sampling, tracker, areas, log.
+- Video decoding: **open (Q1)**. Recommended: a pinned ffmpeg build that jarvisd downloads and
+  supervises like its other engines (llama-server, whisper-server), decoding the RTSP stream to
+  frames at a few per second. jarvisd has no video decoder today (pure Go, `CGO_ENABLED=0`).
+- Detection: YOLOX-tiny/S ONNX on `internal/voice/ort` (CPU; ~30–40 ms a frame by the vendor's
+  figures, to be measured on the server).
+- Tracking: a small IoU/ByteTrack-style tracker in Go (no dependency).
+- Storage: SQLite tables in the cc module; snapshots in the blob store (as inbox attachments are).
+- Mobile: the Porch feed section and an area editor (draw on a snapshot) in the camera's details.
+
+## Commands
+
+```
+CGO_ENABLED=0 mise exec go@1.27 -- go build ./cmd/jarvisd
+mise exec go@1.27 -- go test ./internal/modules/cc/porch/...
+scripts/check --all
+scripts/sandbox up --name porch --llm scripted --ui        # with a fake camera (cameratest) or the real doorbell
+cd ../jarvis-node-mobile && npm test -- --ci && npx tsc --noEmit
+```
+
+## Project structure
+
+```
+internal/modules/cc/porch/          session (decode + sample), detector (ort), tracker, areas, log
+internal/modules/cc/porch_*.go      wiring: camera signals → sessions, settings, routes, retention sweep
+internal/modules/cc/migrations/     cc_porch_areas, cc_porch_events (UTC-timestamped names)
+fixtures/porch/                     short recorded clips with expected tracks (from the user's doorbell, no faces of non-members)
+jarvis-node-mobile/src/screens/Devices/   Porch feed section + area editor
+```
+
+## Code style
+
+Existing cc conventions: `module.Deps`, `DB.Write`/`DB.Read`, `slog`, contexts with shutdown. Sessions
+are owned by one goroutine; everything else talks to them through channels.
+
+```go
+// An area the household drew on a camera's picture: a polygon in 0..1 coordinates.
+type Area struct {
+	ID     string
+	Kind   string      // porch, path, driveway, curb, street
+	Points [][2]float64
+}
+```
+
+## Testing strategy
+
+- Unit: tracker on synthetic boxes (enter, cross areas, leave, occlusion); area hit tests; gating
+  (start on event, stop after the quiet period, never start when off).
+- Detector: golden test on fixture frames (boxes within tolerance), skipped without the model like
+  the voice model tests.
+- Integration: `cameratest` serves a recorded clip over RTSP → a log entry with the expected areas
+  and times. Deterministic: frames are driven by the clip, not by the wall clock.
+- Real: the user's doorbell, a walk up the path and a car passing (the porch-map acceptance below).
+
+## Boundaries
+
+- **Always:** decode only while gated on (an event, then the quiet period); one session per camera
+  shared by every consumer; log entries and snapshots deleted by the retention sweep.
+- **Ask first:** adding ffmpeg (or any decoder) as a dependency (Q1); continuous watching without
+  events (Q2); any model whose license isn't Apache/MIT/BSD.
+- **Never:** record or keep video; capture audio; send frames off the server; name or profile a
+  neighbour (porch-map assumption 7).
+
+## Success criteria
+
+1. Walk-up on the user's doorbell: one person entry, areas path → porch in order, first seen within
+   3 s of the camera's event, a snapshot with the person in frame.
+2. A car on the street: one vehicle entry in the street area; a parked car in the driveway is one
+   entry, not one per event.
+3. With nothing happening for an hour, no decoder runs (checked by process/CPU, not by log line).
+4. A camera with porch feed off is never decoded, whatever its events.
+5. CPU per active camera at ≤ 5 frames/s stays under one core on the server (measured).
+6. Entries older than the retention window are gone after the next sweep, snapshots included.
+
+## Decisions
+
+None yet; see Open questions.
+
+## Open questions (asked one at a time, with a recommendation)
+
+- **Q1 — How video is decoded.** (a) jarvisd downloads and supervises a pinned ffmpeg build
+  (recommended: one decoder for every camera brand, H.264/H.265, like the existing engines);
+  (b) the camera's own JPEG snapshots at ~1 per second while events last (no decoder, but slow:
+  1.4 s each on the D340W, and it loads the camera); (c) the camera's node decodes in Python
+  (PyAV) and sends frames (keeps jarvisd small, but frames cross the LAN and a Pi can't keep up).
+- **Q2 — When watching runs.** Only after the camera's events, until 20 s of nothing (recommended:
+  no CPU when idle); or continuously at a low rate (catches what the camera misses, costs a core
+  per camera).
+- **Q3 — Packages.** COCO has no "package" class. Use the camera's own package event plus a
+  vision-model check of the porch snapshot (recommended for now), or train/choose a package model later.
+- **Q4 — Log retention.** Follow the door's window (door D27) or its own household setting (default 7 days?).
+
+## Build plan (after approval)
+
+| Step | What | Verify |
+| --- | --- | --- |
+| 1 | Decoder (per Q1) + session: open a camera's stream, sample frames, gate on/off | cameratest clip, gating tests |
+| 2 | Detector on ort + tracker → tracks | fixture goldens, tracker tests |
+| 3 | Areas: storage, routes (held for review: new routes), hit tests | unit + tier tests |
+| 4 | Event log + snapshots + retention sweep; in-process subscription for faces | integration on cameratest |
+| 5 | Mobile: Porch feed section (on/off, areas list) + area editor on a snapshot | jest, emulator screenshots |
+| 6 | The user's doorbell: walk-up and street acceptance | success criteria 1–5 |

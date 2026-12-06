@@ -12,8 +12,8 @@ on the same foundation, so the camera connection and detection are built once.
 | Module id | Responsibility | Depends on |
 | --- | --- | --- |
 | `camera-link` | The camera connection: a generic contract (`IJarvisCamera` in the SDK) that vendor packages implement (streams, talk-back, snapshots, events (button, person, vehicle, package), chime mute). No vendor code in jarvisd (camera-link D5). No features of its own | — |
-| `porch-feed` | Continuous detection and tracking on the stream: people, vehicles, packages in household-drawn zones (porch, path, driveway, curb, street). Writes a short-lived **porch event log** (who/what, where, when, how long, snapshot) that features read | `camera-link` |
-| `faces` | Face enrolment, recognition, Faces you may know (door D4–D9) | `porch-feed` |
+| `porch-feed` | Continuous detection and tracking on the stream: people, vehicles, packages in household-drawn zones (porch, path, driveway, curb, street). Writes a short-lived **porch event log** (who/what, where, when, how long, snapshot) that features read. Spec: [porch-feed.md](porch-feed.md) | `camera-link` |
+| `faces` | Face enrolment, recognition, Faces you may know (door D4–D9). Spec: [faces.md](faces.md) | `porch-feed` |
 | `door-screener` | Already specced (D1–D32) | `camera-link`, `porch-feed`, `faces` |
 | `street-speed` | Already specced (D1–D12) | `porch-feed` |
 | `indoor-snapshot` | Show who's at the door on touch displays / TVs when the door rings or Jarvis needs a decision | `camera-link` (+ `door-screener` events) |
