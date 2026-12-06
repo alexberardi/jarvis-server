@@ -140,9 +140,12 @@ type Area struct {
 - **D5 (2026-12-06, the user): the setup wizard asks about cameras; ffmpeg is installed there
   (amends D1's "downloaded when porch feed is first turned on").** An optional, skippable
   **Cameras** step: "Would you like Jarvis to monitor your cameras?" Yes installs **ffmpeg only**,
-  shown in the wizard's download checklist like the model jobs. Under it, as **separate** follow-up
-  questions: facial recognition, and vehicle detection; each is its own yes/no and installs what
-  it needs. Facial recognition's yes shows the faces D4 warning first. Installs that never ran
+  shown in the wizard's download checklist like the model jobs. Under it, as **separate**
+  follow-up questions, each its own yes/no matching one download: **"People and vehicle
+  detection"** (the detector, YOLOX: one model for both), and only after that yes, **"Facial
+  recognition"** (the face models; it works on the detector's people). Facial recognition's yes
+  shows the faces D4 warning first. With detection off, porch feed logs only the camera's own
+  events and snapshots, no tracking. Installs that never ran
   the wizard (every existing one) get the same choices on the Models page, and a camera's porch-feed
   switch offers the install when ffmpeg is missing (D1's on-demand path, kept as the fallback).
   The download URL follows a base-URL setting like `llm.engine_base_url`, so the flow is tested
