@@ -259,3 +259,26 @@ func TestEnrolledMemberIsNamedOnAVisit(t *testing.T) {
 		t.Fatalf("a stranger: %+v", w)
 	}
 }
+
+// One sample of a visit closer to a stranger's group and another clearing the threshold for a
+// member: the member is named (the user's walk-up went to a hedge's group at 0.42).
+func TestRecordFacesPrefersAMemberToAStrangerGroup(t *testing.T) {
+	se := newSigEnv(t)
+	ctx := context.Background()
+	dev := porchCamera(t, se.env, "hh1")
+	facesOn(t, se.env, "hh1", true)
+	if _, err := se.m.addFace(ctx, "hh1", "member", "1", testFaceModel, faceSample{emb: faceUnit(0)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := se.m.addFace(ctx, "hh1", "unknown", "hedge", testFaceModel, faceSample{emb: faceUnit(1)}); err != nil {
+		t.Fatal(err)
+	}
+	toHedge, toMember := faceUnit(1), faceUnit(0)
+	toHedge[1], toHedge[0] = 0.9, 0.1
+	toMember[0], toMember[1] = 0.45, 0.2
+	who, ok, err := se.m.recordFaces(ctx, "hh1", porchEvent(t, se.env, "hh1", dev), testFaceModel,
+		[]faceSample{{emb: toHedge, q: 2}, {emb: toMember, q: 1}})
+	if err != nil || !ok || who.Kind != "member" || who.PersonID != "1" {
+		t.Fatalf("%+v %v %v", who, ok, err)
+	}
+}

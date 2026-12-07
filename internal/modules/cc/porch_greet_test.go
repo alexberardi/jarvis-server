@@ -1,10 +1,19 @@
 package cc
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
+	"math"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/camera"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/camera/cameratest"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/faces"
+	"github.com/alexberardi/jarvis-server/internal/modules/tts"
 )
 
 // A member or guest recognised during a session raises doorbell.face once per visit (a new
@@ -72,4 +81,90 @@ func countSignals(t *testing.T, se *sigEnv, kind string) int {
 		t.Fatal(err)
 	}
 	return n
+}
+
+// toneTTS renders any text as half a second of a 440 Hz tone at 24 kHz.
+type toneTTS struct {
+	mu   sync.Mutex
+	said []string
+}
+
+func (f *toneTTS) AudioFormat() tts.Format {
+	return tts.Format{SampleRate: 24000, Channels: 1, SampleWidth: 2, Provider: "kokoro"}
+}
+
+func (f *toneTTS) Speak(_ context.Context, text string) (Speech, error) {
+	f.mu.Lock()
+	f.said = append(f.said, text)
+	f.mu.Unlock()
+	pcm := make([]byte, 24000) // 12000 samples: 0.5 s
+	for i := 0; i < len(pcm)/2; i++ {
+		v := int16(8000 * math.Sin(2*math.Pi*440*float64(i)/24000))
+		binary.LittleEndian.PutUint16(pcm[2*i:], uint16(v))
+	}
+	return &fakeSpeech{chunks: [][]byte{pcm[:10000], pcm[10000:]}}, nil
+}
+
+func (f *toneTTS) texts() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.said...)
+}
+
+// The greeting reaches a camera's speaker (an RTSP backchannel like the user's Reolink) as
+// 8 kHz mu-law, all of it; within the backoff the same person isn't greeted again, and while a
+// member holds Talk the greeting doesn't cut in.
+func TestDoorGreetingPlaysOnTheCameraSpeaker(t *testing.T) {
+	tone := &toneTTS{}
+	se := newSigEnv(t, func(m *Module) { m.TTS = tone; m.LLM = nil })
+	ctx := context.Background()
+	url, heard := cameratest.ServeSpeaker(t)
+	lv, err := camera.StartLive(url, time.Minute, se.m.deps.Log, func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lv.Close()
+	if !lv.HasSpeaker() {
+		t.Fatal("the fake doorbell has no speaker")
+	}
+	var mu sync.Mutex
+	var got []byte
+	go func() {
+		for p := range heard {
+			mu.Lock()
+			got = append(got, p...)
+			mu.Unlock()
+		}
+	}()
+	received := func() []byte { mu.Lock(); defer mu.Unlock(); return append([]byte(nil), got...) }
+	dev := porchCamera(t, se.env, "hh1")
+	member := faces.Enrolled{Kind: "member", PersonID: "5"}
+
+	se.m.doorFace(ctx, "hh1", dev, lv, member, 0.5)
+	waitFor(t, func() bool { return len(received()) >= 4000 }) // 0.5 s at 8 kHz, one byte a sample
+	if s := tone.texts(); len(s) != 1 || !strings.HasPrefix(s[0], "Hello, ") {
+		t.Fatalf("spoken %q", s)
+	}
+	if a := received(); len(a) != 4000 || len(bytes.Trim(a, "\xff\x7f")) == 0 {
+		t.Fatalf("%d bytes heard (want 4000, not silence)", len(a))
+	}
+
+	se.m.doorFace(ctx, "hh1", dev, lv, member, 0.5) // within the backoff
+	if s := tone.texts(); len(s) != 1 {
+		t.Fatalf("greeted again within the backoff: %q", s)
+	}
+
+	// Another doorbell where a member is holding Talk: the greeting waits its turn (not sent).
+	url2, _ := cameratest.ServeSpeaker(t)
+	busy, err := camera.StartLive(url2, time.Minute, se.m.deps.Log, func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	if !busy.Speak(new(int), []byte{0x10, 0x20, 0x30}) {
+		t.Fatal("the member's talk wasn't sent")
+	}
+	if se.m.speakAtDoor(ctx, busy, "Hello again") {
+		t.Fatal("the greeting cut in on a member talking")
+	}
 }
