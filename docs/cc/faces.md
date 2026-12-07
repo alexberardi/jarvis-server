@@ -133,6 +133,19 @@ stranger listed; who may view it widened by D3 below), D8 (ignore deletes; group
   recognition. This replaces the "legal check before shipping" blocker (door D7, Not yet known)
   with the household's informed choice; it is not legal advice.
 
+- **"This is [member]" (2026-12-07, the user; [decision](../decisions/2026-12-07-door-face-signal.md) point 4).**
+  In People you may know a household admin may save a stranger's group to **any member** of the
+  household; each member may still save one only as themselves (D1). Guests stay admin-only
+  (door D5). A wrong save makes that face the member from then on, so the member is told (an
+  inbox item and a push to them, sent straight, not through the attention budget) and can remove
+  it: their faces and sightings keep the group they came from (`added_group`, with `added_by`
+  and `added_at` on the faces), `GET /faces` lists them as `added_faces`, and
+  `DELETE /faces/me/added/{group}` (member tier, the caller's own faces only) hard-deletes them
+  without touching the rest of their enrolment. Faces a member claimed themselves aren't listed
+  there. API: `POST /faces/strangers/{group}/claim` takes an optional `{"user_id": N}`; another
+  member than the caller needs a household admin (403), and the target must be a member of that
+  household (404).
+
 ## Open questions (asked one at a time, with a recommendation)
 
 - ~~Q1 — How members enrol~~ → D1.

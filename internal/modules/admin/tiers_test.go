@@ -116,7 +116,8 @@ var wantTiers = map[string]tier{
 	"GET /api/cc/api/v0/households/{household_id}/cameras/{device_id}/porch":    tierUser,
 	"PUT /api/cc/api/v0/households/{household_id}/cameras/{device_id}/porch":    tierUser,
 	// Facial recognition (docs/cc/faces.md): cc checks the household role per route (member
-	// reads, own enrolment and claims; household admin for the switch and guests).
+	// reads, own enrolment and claims; household admin for the switch, guests and claiming a
+	// face for another member).
 	"GET /api/cc/api/v0/households/{household_id}/faces":                           tierUser,
 	"PUT /api/cc/api/v0/households/{household_id}/faces":                           tierUser,
 	"GET /api/cc/api/v0/households/{household_id}/faces/strangers":                 tierUser,
@@ -130,10 +131,12 @@ var wantTiers = map[string]tier{
 	"DELETE /api/cc/api/v0/households/{household_id}/faces/guests/{guest_id}":      tierUser,
 	"POST /api/cc/api/v0/households/{household_id}/faces/me":                       tierUser,
 	"DELETE /api/cc/api/v0/households/{household_id}/faces/me":                     tierUser,
-	"POST /api/cc/api/v0/nodes/{node_id}/device-scan/request":                      tierUser,
-	"GET /api/cc/api/v0/nodes/{node_id}/device-scan/{request_id}":                  tierUser,
-	"POST /api/cc/api/v0/nodes/{node_id}/device-list/request":                      tierUser,
-	"GET /api/cc/api/v0/nodes/{node_id}/device-list/{request_id}":                  tierUser,
+	// Faces an admin saved to the caller ("This is [member]"); the caller's own only.
+	"DELETE /api/cc/api/v0/households/{household_id}/faces/me/added/{group}": tierUser,
+	"POST /api/cc/api/v0/nodes/{node_id}/device-scan/request":                tierUser,
+	"GET /api/cc/api/v0/nodes/{node_id}/device-scan/{request_id}":            tierUser,
+	"POST /api/cc/api/v0/nodes/{node_id}/device-list/request":                tierUser,
+	"GET /api/cc/api/v0/nodes/{node_id}/device-list/{request_id}":            tierUser,
 	// The household prompt: cc enforces the household admin role.
 	"GET /api/cc/api/v0/households/{household_id}/prompt":                                          tierUser,
 	"PUT /api/cc/api/v0/households/{household_id}/prompt":                                          tierUser,

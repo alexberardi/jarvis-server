@@ -78,31 +78,92 @@ func (m *Module) saveStranger(ctx context.Context, hh, group, name string, by in
 	return id, err
 }
 
-// claimStranger is a member saying "that's me" (D1): the group's faces become the member's
-// enrolment, and their pictures are deleted, as members' faces are never kept as pictures.
-func (m *Module) claimStranger(ctx context.Context, hh, group string, userID int64) error {
+// claimStranger saves a stranger's group to a member: "that's me" (D1, by == userID) or an
+// admin's "This is [member]" (decision 2026-12-07-door-face-signal point 4). The group's faces
+// become the member's enrolment and their pictures are deleted, as members' faces are never
+// kept as pictures. Saved by someone else, the faces and sightings keep the group they came
+// from, so the member can remove them (removeAddedFaces).
+func (m *Module) claimStranger(ctx context.Context, hh, group string, userID, by int64) error {
+	added, addedBy, addedAt := "", int64(0), sql.NullString{}
+	if by != userID {
+		added, addedBy, addedAt = group, by, sql.NullString{String: dbTime(m.now()), Valid: true}
+	}
 	var keys []string
 	err := m.deps.DB.Tx(ctx, func(tx *sql.Tx) error {
 		var err error
 		if keys, err = faceCrops(ctx, tx, hh, "unknown", group); err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, `UPDATE cc_face_embeddings SET kind = 'member', person_id = ?, crop = ''
-			WHERE household_id = ? AND kind = 'unknown' AND person_id = ?`, memberFaceID(userID), hh, group)
+		res, err := tx.ExecContext(ctx, `UPDATE cc_face_embeddings SET kind = 'member', person_id = ?, crop = '',
+			added_group = ?, added_by = ?, added_at = ?
+			WHERE household_id = ? AND kind = 'unknown' AND person_id = ?`, memberFaceID(userID), added, addedBy, addedAt, hh, group)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
 			return errNoFaceGroup
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE cc_face_sightings SET kind = 'member', person_id = ?, crop = '', embedding_id = 0
-			WHERE household_id = ? AND kind = 'unknown' AND person_id = ?`, memberFaceID(userID), hh, group)
+		_, err = tx.ExecContext(ctx, `UPDATE cc_face_sightings SET kind = 'member', person_id = ?, crop = '', embedding_id = 0,
+			added_group = ? WHERE household_id = ? AND kind = 'unknown' AND person_id = ?`, memberFaceID(userID), added, hh, group)
 		return err
 	})
 	if err != nil {
 		return err
 	}
 	return m.deleteBlobs(ctx, keys)
+}
+
+// addedFaces is one group of faces someone else saved to a member.
+type addedFaces struct {
+	ID     string `json:"id"` // the stranger's group they came from
+	By     int64  `json:"by"`
+	ByName string `json:"by_name"`
+	At     string `json:"at"`
+	Faces  int    `json:"faces"`
+}
+
+// listAddedFaces is the faces others saved to the member, newest first.
+func (m *Module) listAddedFaces(ctx context.Context, hh string, userID int64) ([]addedFaces, error) {
+	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT added_group, MAX(added_by), MAX(COALESCE(added_at, '')), COUNT(*)
+		FROM cc_face_embeddings WHERE household_id = ? AND kind = 'member' AND person_id = ? AND added_group != ''
+		GROUP BY added_group ORDER BY MAX(added_at) DESC`, hh, memberFaceID(userID))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []addedFaces{}
+	for rows.Next() {
+		var a addedFaces
+		if err := rows.Scan(&a.ID, &a.By, &a.At, &a.Faces); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].ByName = m.userName(ctx, out[i].By)
+	}
+	return out, nil
+}
+
+// removeAddedFaces hard-deletes faces someone else saved to the member, and their sightings;
+// the member's own enrolment stays.
+func (m *Module) removeAddedFaces(ctx context.Context, hh string, userID int64, group string) error {
+	return m.deps.DB.Tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `DELETE FROM cc_face_embeddings WHERE household_id = ? AND kind = 'member'
+			AND person_id = ? AND added_group = ? AND added_group != ''`, hh, memberFaceID(userID), group)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return errNoFaceGroup
+		}
+		_, err = tx.ExecContext(ctx, `DELETE FROM cc_face_sightings WHERE household_id = ? AND kind = 'member'
+			AND person_id = ? AND added_group = ?`, hh, memberFaceID(userID), group)
+		return err
+	})
 }
 
 // forgetFaces hard-deletes a person's faces, crops and sightings: ignoring a stranger's group

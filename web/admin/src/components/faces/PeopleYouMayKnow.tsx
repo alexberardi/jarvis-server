@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { claimStranger, ignoreStranger, listStrangers, saveStranger, splitFace, strangerFaces, strangersKey, type Stranger } from '@/api/faces'
-import { Button, Dialog, EmptyState, ErrorState, Input, SkeletonList } from '@/components/ui'
+import { listMembers, type Member } from '@/api/household'
+import { Button, Dialog, EmptyState, ErrorState, Input, Select, SkeletonList } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
 import { timeAgo } from '@/lib/time'
 import FacePicture from './FacePicture'
@@ -12,13 +13,14 @@ const visits = (n: number) => (n === 1 ? 'Seen once' : `Seen ${n} times`)
 /**
  * PeopleYouMayKnow lists the faces the cameras saw that aren't a member or guest, one entry per
  * person however many visits (docs/cc/faces.md; door D7, D8). Every member sees it (D3) and may
- * say "That's me" (D1); household admins save someone as a guest, forget them, or split off a
- * face that isn't the same person.
+ * say "That's me" (D1); household admins save someone as a guest or to a member ("This is…"),
+ * forget them, or split off a face that isn't the same person.
  */
 export default function PeopleYouMayKnow({ hh, isAdmin, onChanged }: { hh: string; isAdmin: boolean; onChanged: () => void }) {
   const qc = useQueryClient()
   const list = useQuery({ queryKey: strangersKey(hh), queryFn: () => listStrangers(hh), retry: false })
   const [saving, setSaving] = useState<Stranger | null>(null)
+  const [naming, setNaming] = useState<Stranger | null>(null)
   const [ignoring, setIgnoring] = useState<Stranger | null>(null)
   const [looking, setLooking] = useState<Stranger | null>(null)
   const [busy, setBusy] = useState(false)
@@ -70,6 +72,9 @@ export default function PeopleYouMayKnow({ hh, isAdmin, onChanged }: { hh: strin
                 </Button>
                 {isAdmin && (
                   <>
+                    <Button size="sm" variant="secondary" disabled={busy} onClick={() => setNaming(s)}>
+                      This is…
+                    </Button>
                     <Button size="sm" disabled={busy} onClick={() => setSaving(s)}>
                       Save as guest
                     </Button>
@@ -91,6 +96,17 @@ export default function PeopleYouMayKnow({ hh, isAdmin, onChanged }: { hh: strin
         onClose={() => setSaving(null)}
         onSave={async (name) => {
           if (saving && (await act(() => saveStranger(hh, saving.id, name), `Saved ${name} as a guest`, "Couldn't save the guest"))) setSaving(null)
+        }}
+      />
+      <SaveMemberDialog
+        key={naming?.id} // a fresh pick for each entry
+        stranger={naming}
+        hh={hh}
+        busy={busy}
+        onClose={() => setNaming(null)}
+        onSave={async (m) => {
+          if (naming && (await act(() => claimStranger(hh, naming.id, m.user_id), `Saved to ${memberName(m)}`, "Couldn't save it to them")))
+            setNaming(null)
         }}
       />
       <Dialog
@@ -170,6 +186,65 @@ function SaveGuestDialog({
         {stranger && <FacePicture hh={hh} faceId={stranger.face_id} label="Their face" size={56} />}
         <Input label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} wrapperClassName="flex-1" autoComplete="off" />
       </form>
+    </Dialog>
+  )
+}
+
+const memberName = (m: Member) => m.display_name || m.username
+
+/**
+ * SaveMemberDialog is an admin's "This is [member]" (decision 2026-12-07-door-face-signal point
+ * 4): the face becomes that member's, and they are told and can remove it.
+ */
+function SaveMemberDialog({
+  stranger,
+  hh,
+  busy,
+  onClose,
+  onSave,
+}: {
+  stranger: Stranger | null
+  hh: string
+  busy: boolean
+  onClose: () => void
+  onSave: (m: Member) => void
+}) {
+  const members = useQuery({ queryKey: ['household', hh, 'members'], queryFn: () => listMembers(hh), enabled: stranger !== null, retry: false })
+  const [picked, setPicked] = useState('')
+  const member = members.data?.find((m) => String(m.user_id) === picked)
+  return (
+    <Dialog
+      open={stranger !== null}
+      onClose={onClose}
+      title="Who is this?"
+      description="Jarvis recognises them as this member from now on. They get a notification and can remove the face if it isn't them."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button variant="primary" loading={busy} disabled={!member} onClick={() => member && onSave(member)}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      <div className="flex items-center gap-3">
+        {stranger && <FacePicture hh={hh} faceId={stranger.face_id} label="Their face" size={56} />}
+        {members.isError ? (
+          <ErrorState title="Couldn't load the members" message={errorMessage(members.error, 'Try again.')} onRetry={() => members.refetch()} />
+        ) : (
+          <Select
+            label="Member"
+            placeholder={members.isPending ? 'Loading…' : 'Pick a member'}
+            options={(members.data ?? []).map((m) => ({ value: String(m.user_id), label: memberName(m) }))}
+            value={picked}
+            onValueChange={setPicked}
+            disabled={members.isPending}
+            wrapperClassName="flex-1"
+          />
+        )}
+      </div>
     </Dialog>
   )
 }
