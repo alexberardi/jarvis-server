@@ -180,6 +180,10 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 			defer fp.Close()
 		}
 	}
+	door := &doorWatch{m: m, hh: hh, dev: s.device, live: e.live}
+	if fp != nil {
+		door.model = fp.model
+	}
 	dec := porch.NewDecoder(ffmpeg, porchFPS, m.deps.Log)
 	dec.Native = fp != nil // a face at the door is too small at 640 px (eyes ~13 px apart)
 	defer dec.Close()
@@ -290,6 +294,7 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 			keepBest(best, seen, f)
 			if fp != nil {
 				fp.keepFaces(faceOf, seen, f)
+				door.check(run, faceOf)
 			}
 			for _, k := range ended {
 				if k.Into != 0 { // half of a parked vehicle: not a visit of its own

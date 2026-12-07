@@ -251,6 +251,7 @@ type Module struct {
 	smart      *smartHome       // 5c smart home (smarthome.go)
 	cams       camLives         // live camera view (camera_live.go)
 	porch      porchSessions    // porch-feed's watching sessions (porch_session.go)
+	greets     doorGreets       // when each person was last greeted at a porch camera (porch_greet.go)
 	rt         *routineState    // 5c routines and errand schedules (routines.go)
 	sig        *signalState     // 5c signals, proposals and attention (signals.go)
 	phone      *phone.Service   // 5c phone calls (phone_wire.go)
