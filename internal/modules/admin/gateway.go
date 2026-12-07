@@ -269,6 +269,9 @@ var passRoutes = []passRoute{
 	// Add-ons: sign a device out (decision 2026-10-14). cc lets only the member who paired it,
 	// or an admin of its household, do it; a desktop agent gets no factory reset.
 	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/sign-out"),
+	// A node's page: reset its encryption key (decision 2026-12-06-k2-reset). cc lets only an
+	// admin of its household (a superuser for a node with none) do it, with the node's name typed.
+	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/k2/reset"),
 	// Add-ons and chat: which of the caller's own agents runs on the computer asking (install
 	// plan §3.2 Q2 (a)). A hint that grants nothing; cc matches the TCP peer address, which pass
 	// keeps (G11), never a forwarded header.

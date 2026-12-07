@@ -80,6 +80,23 @@ export async function signOutDevice(nodeId: string): Promise<void> {
   await apiClient.post(`/api/cc/api/v0/nodes/${encodeURIComponent(nodeId)}/sign-out`)
 }
 
+/**
+ * keyConfirmName is the name the key reset asks to be typed: cc compares against the same
+ * registered name, else room, else id (trimmed, case ignored).
+ */
+export function keyConfirmName(n: Pick<NodeLiveness, 'node_id' | 'name' | 'room'>): string {
+  return n.name || n.room || n.node_id
+}
+
+/**
+ * resetNodeKey makes a node forget its encryption key (decision 2026-12-06-k2-reset), so the next
+ * phone that opens it sets a new one. A household admin's; cc checks, and checks the typed name.
+ * It waits for the node to confirm (a 504 when it is offline: nothing changed).
+ */
+export async function resetNodeKey(nodeId: string, nodeName: string): Promise<void> {
+  await apiClient.post(`/api/cc/api/v0/nodes/${encodeURIComponent(nodeId)}/k2/reset`, { node_name: nodeName })
+}
+
 /** getNodeLiveness lists every active node cc knows (a superuser sees all households). */
 export async function getNodeLiveness(): Promise<NodeLiveness[]> {
   const { data } = await apiClient.get<NodeLiveness[]>('/api/cc/api/v0/admin/nodes')

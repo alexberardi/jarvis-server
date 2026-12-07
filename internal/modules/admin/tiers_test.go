@@ -165,6 +165,8 @@ var wantTiers = map[string]tier{
 	"POST /api/cc/api/v0/nodes/pairings/deny":                                      tierUser,
 	// Add-ons: device sign-out (cc: the pairer or a household admin) and "this computer" (a hint).
 	"POST /api/cc/api/v0/nodes/{node_id}/sign-out": tierUser,
+	// Reset a node's encryption key: cc checks household admin (decision 2026-12-06-k2-reset).
+	"POST /api/cc/api/v0/nodes/{node_id}/k2/reset": tierUser,
 	"GET /api/addons/this-device":                  tierUser,
 	// Taught workflows and recordings: cc checks the owner, sharing and the household admin role.
 	"GET /api/cc/api/v0/workflows":                            tierUser,

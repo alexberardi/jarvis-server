@@ -190,6 +190,7 @@ type Module struct {
 	bus      *Bus
 	now      func() time.Time
 	k2       *k2Store
+	k2Resets *k2Store // pending key resets: an entry's nodeID only, no key material
 	resets   *resetStore
 	ambient  *ambientStore
 	releases *releaseCache
@@ -318,6 +319,7 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 		m.HTTPClient = &http.Client{Timeout: 5 * time.Second}
 	}
 	m.k2 = newK2Store()
+	m.k2Resets = newK2Store()
 	m.resets = newResetStore()
 	m.ambient = newAmbientStore()
 	m.wakes = newWakeArbiter(func() time.Time { return m.now() }, m.wakeAfter)
@@ -410,6 +412,9 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	mux.HandleFunc("POST "+v0+"/nodes/{node_id}/k2", m.user(m.handleProvisionK2))
 	mux.HandleFunc("GET "+v0+"/nodes/{node_id}/k2/provision/{request_id}", m.node(m.handleFetchK2))
 	mux.HandleFunc("POST "+v0+"/nodes/{node_id}/k2/ack/{request_id}", m.node(m.handleAckK2))
+	// Reset the key (decision 2026-12-06-k2-reset): a household admin's; the node confirms, then acks above.
+	mux.HandleFunc("POST "+v0+"/nodes/{node_id}/k2/reset", m.user(m.handleResetK2))
+	mux.HandleFunc("GET "+v0+"/nodes/{node_id}/k2/reset/{request_id}", m.node(m.handleConfirmK2Reset))
 
 	// Config push relay (doc 07 owns it; pending/ack are node-bound per D6).
 	mux.HandleFunc("POST "+v0+"/nodes/{node_id}/config/push", m.handleCreateConfigPush)

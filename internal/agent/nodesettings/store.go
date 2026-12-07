@@ -191,6 +191,21 @@ func (st *Store) SaveK2(k2, kid, createdAt string) error {
 	return nil
 }
 
+// ForgetK2 deletes K2 from disk and memory (a reset from the web app, decision
+// 2026-12-06-k2-reset); the stored settings stay. Forgetting a key that isn't there is no error.
+func (st *Store) ForgetK2() error {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.sealed {
+		return ErrSealed
+	}
+	if err := os.Remove(filepath.Join(st.dir, K2File)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	st.k2, st.key = nil, nil
+	return nil
+}
+
 func (st *Store) saveLocked() error {
 	if st.sealed {
 		return ErrSealed

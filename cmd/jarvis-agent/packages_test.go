@@ -33,7 +33,7 @@ func TestWirePackages(t *testing.T) {
 	}
 	sort.Strings(topics)
 	// A computer answers Forge test installs as a Pi does: they run no system setup.
-	want := "config/push,k2/provision,package-install,package-revert,package-uninstall,settings/request,test-install"
+	want := "config/push,k2/provision,k2/reset,package-install,package-revert,package-uninstall,settings/request,test-install"
 	if strings.Join(topics, ",") != want {
 		t.Fatalf("topics = %v", topics)
 	}

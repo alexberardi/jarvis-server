@@ -202,6 +202,25 @@ func TestCCMQTTCatalogue(t *testing.T) {
 		awaitHTTP(t, pending).ExpectError(http.StatusBadGateway, "contract: refused")
 	})
 
+	// Row 23: reset the key from the web app (decision 2026-12-06-k2-reset).
+	t.Run("k2_reset", func(t *testing.T) {
+		if !Jarvisd() {
+			t.Skip("contract: k2 reset is jarvisd-only (no legacy equivalent); set " + EnvImpl + "=jarvisd")
+		}
+		path := "/api/v0/nodes/" + nid + "/k2/reset"
+		tg.Post(t, CommandCenter, path, map[string]any{"node_name": "not this node"}, u.H()).
+			ExpectError(http.StatusBadRequest, "The name typed doesn't match this node's name")
+		pending := tg.goDo(CommandCenter, http.MethodPost, path, map[string]any{"node_name": "contract cc node"}, u.H())
+		v := ExpectMQTT(t, c.NextTopic(t, mqttWait, base+"k2/reset"), Obj{"request_id": UUID})
+		rid := v.(map[string]any)["request_id"].(string)
+		confirm := "/api/v0/nodes/" + nid + "/k2/reset/" + rid
+		tg.Get(t, CommandCenter, confirm, n.APIKeyH()).Expect(http.StatusOK, Obj{"reset": Eq(true)})
+		tg.Get(t, CommandCenter, confirm, n.APIKeyH()).ExpectError(http.StatusNotFound, "No pending reset for this request")
+		tg.Post(t, CommandCenter, "/api/v0/nodes/"+nid+"/k2/ack/"+rid, map[string]any{"success": true}, n.APIKeyH()).
+			Expect(http.StatusOK, Obj{"status": Eq("ok")})
+		awaitHTTP(t, pending).Expect(http.StatusOK, Obj{"ok": Eq(true), "node_id": Eq(nid), "needs_k2": Eq(true)})
+	})
+
 	t.Run("callback", func(t *testing.T) {
 		r := tg.Post(t, CommandCenter, "/api/v0/callbacks", map[string]any{
 			"command_name": "contract_cmd", "callback_name": "contract_cb", "data": map[string]any{"x": 1},

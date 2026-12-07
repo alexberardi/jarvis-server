@@ -4,6 +4,7 @@ import { Cpu, Database, FlaskConical, GraduationCap, Laptop, RefreshCw, Trash2 }
 import { Link } from 'react-router-dom'
 import NodeSettings from '@/components/nodes/NodeSettings'
 import NodePlacement from '@/components/nodes/NodePlacement'
+import ResetKey from '@/components/nodes/ResetKey'
 import DisplaySettings from '@/components/display/DisplaySettings'
 import PendingPairings from '@/components/nodes/PendingPairings'
 import { Badge, Banner, Button, Card, EmptyState, ErrorState, PageHeader, Select, SkeletonList, buttonStyles, toast } from '@/components/ui'
@@ -12,7 +13,7 @@ import { errorMessage } from '@/lib/errors'
 import { formatVersion } from '@/lib/format'
 import { timeAgo } from '@/lib/time'
 import type { AdminNode } from '@/api/admin'
-import { computerControlState, extensionState, ledModeState, setLedMode, signOutDevice, websiteAccessState } from '@/api/nodes'
+import { computerControlState, extensionState, keyConfirmName, ledModeState, setLedMode, signOutDevice, websiteAccessState } from '@/api/nodes'
 import type { LedMode, NodeLiveness } from '@/api/nodes'
 
 const extensionText = { connected: 'connected', disconnected: 'not connected', disabled: 'off' } as const
@@ -123,7 +124,8 @@ function RemoveNode({ nodeId, name, desktop }: { nodeId: string; name: string; d
 /**
  * NodeCard is one node: its state, settings and removal. forge adds the Forge test link (an admin
  * page); data the Stored data link (the household's own nodes only: cc checks membership);
- * tuning the Tuned model link (a household admin's: cc checks the role).
+ * tuning the Tuned model link (a household admin's: cc checks the role); resetKey the Reset
+ * encryption key button (a household admin's, or the superuser's for a node with no household: cc checks).
  */
 export function NodeCard({
   node,
@@ -131,12 +133,14 @@ export function NodeCard({
   forge = true,
   data = false,
   tuning = false,
+  resetKey = false,
 }: {
   node: AdminNode
   live?: NodeLiveness
   forge?: boolean
   data?: boolean
   tuning?: boolean
+  resetKey?: boolean
 }) {
   const desktop = live?.node_kind === 'desktop'
   const ext = extensionState(live)
@@ -225,6 +229,7 @@ export function NodeCard({
               Test a Forge command
             </Link>
           )}
+          {node.is_active && resetKey && live && <ResetKey nodeId={node.node_id} name={keyConfirmName(live)} online={live.online} />}
           {removable && <RemoveNode nodeId={node.node_id} name={node.name} desktop={desktop} />}
         </div>
       )}
@@ -243,7 +248,8 @@ function NodeGrid({ nodes, liveness }: { nodes: AdminNode[]; liveness: Map<strin
   return (
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
       {nodes.map((node) => (
-        <NodeCard key={node.node_id} node={node} live={liveness.get(node.node_id)} />
+        // The operator resets keys here only for nodes with no household; a household's admins do it on its Nodes page.
+        <NodeCard key={node.node_id} node={node} live={liveness.get(node.node_id)} resetKey={!liveness.get(node.node_id)?.household_id} />
       ))}
     </div>
   )
