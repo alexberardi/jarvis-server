@@ -173,6 +173,9 @@ func (m *Manager) Report() []map[string]any {
 	return out
 }
 
+// sdkUpdateTimeout bounds Boot's SDK update: the desktop agent waits for Boot before serving.
+const sdkUpdateTimeout = 3 * time.Minute
+
 // Boot starts the sidecar on the installed packages, if there are any, and the built-ins.
 func (m *Manager) Boot(ctx context.Context) error {
 	m.mu.Lock()
@@ -195,6 +198,16 @@ func (m *Manager) Boot(ctx context.Context) error {
 		}
 	} else if len(m.List()) == 0 && len(m.tests()) == 0 {
 		return nil
+	} else if !m.Python.SDKCurrent() {
+		// On a Pi the built-ins' stamp covers the SDK; here an agent update may have moved the pin.
+		m.Log.Info("packages: updating the Python SDK", "requirement", m.Python.sdk())
+		uctx, cancel := context.WithTimeout(ctx, sdkUpdateTimeout)
+		err := m.Python.Install(uctx, nil)
+		cancel()
+		if err != nil {
+			// Offline: the venv's SDK serves until the next start tries again.
+			m.Log.Warn("packages: Python SDK not updated", "err", err)
+		}
 	}
 	if !m.Python.Ready() {
 		return errors.New("packages are installed but their Python environment is missing; reinstall them from the app")
@@ -267,11 +280,7 @@ func (m *Manager) builtinsStamp() string { return filepath.Join(m.Root, "builtin
 // installBuiltins pip-installs the built-ins (with the SDK) unless the venv already has this
 // requirement.
 func (m *Manager) installBuiltins(ctx context.Context) error {
-	sdk := m.Python.SDK
-	if sdk == "" {
-		sdk = SDKRequirement
-	}
-	want := sdk + "\n" + m.Builtins.Requirement + "\n"
+	want := m.Python.sdk() + "\n" + m.Builtins.Requirement + "\n"
 	if b, err := os.ReadFile(m.builtinsStamp()); err == nil && string(b) == want && m.Python.Ready() {
 		return nil
 	}
