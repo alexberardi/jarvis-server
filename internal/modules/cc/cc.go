@@ -61,7 +61,7 @@ func Definitions() []settings.Definition {
 		voiceDefinitions(prompts.DefaultPersona), followUpGateDefinitions(), packageDefinitions(), smartHomeDefinitions(),
 		memoryDefinitions(), signalDefinitions(), phone.Definitions(), errands.Definitions(), slotDefinitions(),
 		householdSettingDefinitions(), compactionDefinitions(), watchDefinitions(),
-		recordingDefinitions(), computerDefinitions(), cameraTurnDefinitions())))
+		recordingDefinitions(), computerDefinitions(), cameraTurnDefinitions(), porchDefinitions())))
 }
 
 func nodeDefinitions() []settings.Definition {
@@ -475,6 +475,7 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	m.registerHouseholdSettings(mux)
 	m.registerHouseholdPrompt(mux)
 	m.registerPorchRoutes(mux)
+	m.registerPorchLog(mux)
 	m.registerAdapterJobs(mux)
 	// Chat-service channels: the app's routes (docs/CHANNELS.md).
 	m.channelsSetup()
@@ -526,6 +527,9 @@ func (m *Module) Start(ctx context.Context) error {
 		return err
 	}
 	if err := m.startWatches(ctx); err != nil {
+		return err
+	}
+	if err := m.startPorchLog(ctx); err != nil {
 		return err
 	}
 	if err := m.startRecordings(ctx); err != nil {
