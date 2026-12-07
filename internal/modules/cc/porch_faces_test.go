@@ -87,11 +87,11 @@ func TestRecordFacesNamesKnownPeopleAndGroupsStrangers(t *testing.T) {
 		kind, person string
 		i            int
 	}{{"member", "5", 0}, {"guest", "g1", 1}} {
-		if err := se.m.addFace(ctx, "hh1", k.kind, k.person, testFaceModel, faceSample{emb: faceUnit(k.i)}); err != nil {
+		if _, err := se.m.addFace(ctx, "hh1", k.kind, k.person, testFaceModel, faceSample{emb: faceUnit(k.i)}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := se.m.addFace(ctx, "hh1", "member", "6", "other-model.onnx", faceSample{emb: faceUnit(9)}); err != nil {
+	if _, err := se.m.addFace(ctx, "hh1", "member", "6", "other-model.onnx", faceSample{emb: faceUnit(9)}); err != nil {
 		t.Fatal(err)
 	}
 	see := func(i int) faceSighting {
@@ -137,7 +137,7 @@ func TestRecordFacesRespectsTheSwitches(t *testing.T) {
 	se := newSigEnv(t)
 	ctx := context.Background()
 	dev := porchCamera(t, se.env, "hh1")
-	if err := se.m.addFace(ctx, "hh1", "member", "5", testFaceModel, faceSample{emb: faceUnit(0)}); err != nil {
+	if _, err := se.m.addFace(ctx, "hh1", "member", "5", testFaceModel, faceSample{emb: faceUnit(0)}); err != nil {
 		t.Fatal(err)
 	}
 	record := func(i int) bool {

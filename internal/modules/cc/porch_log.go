@@ -259,7 +259,7 @@ func (m *Module) stripPorchBefore(ctx context.Context, hh string, cutoff time.Ti
 func (m *Module) registerPorchLog(_ *http.ServeMux) {
 	if m.deps.Queue != nil {
 		m.deps.Queue.Register(porchSweepJob, queue.Handler{Run: func(ctx context.Context, _ queue.Job) ([]byte, error) {
-			return nil, m.sweepPorch(ctx)
+			return nil, errors.Join(m.sweepPorch(ctx), m.sweepStrangers(ctx))
 		}, Concurrency: 1})
 	}
 }
