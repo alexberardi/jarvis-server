@@ -9,6 +9,8 @@ const live = vi.hoisted(() => ({ openLiveView: vi.fn() }))
 vi.mock('@/api/cameras', () => api)
 vi.mock('@/lib/liveView', () => live)
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ activeHouseholdId: 'h1', households: [{ id: 'h1', role: 'member' }] }) }))
+// The card has its own tests; here only who may change it.
+vi.mock('@/components/faces/CameraWatchCard', () => ({ default: ({ canEdit }: { canEdit: boolean }) => <p>watch card{canEdit ? ', editable' : ''}</p> }))
 
 const porch = { device_id: 'c1', name: 'Porch', room_name: 'Front', is_streaming: false }
 beforeEach(() => { vi.clearAllMocks(); api.listCameras.mockResolvedValue([porch]) })
@@ -25,6 +27,7 @@ it('connects, goes live when the video plays and ends the session on leave', asy
   live.openLiveView.mockResolvedValue({ pc: {}, close })
   const { unmount } = view()
   expect(await screen.findByRole('heading', { name: 'Porch' })).toBeVisible()
+  expect(screen.getByText('watch card')).toBeVisible() // a member sees it, read-only
   expect(screen.getByRole('status')).toHaveTextContent('Connecting to the camera')
   expect(live.openLiveView).toHaveBeenCalledWith('h1', 'c1', expect.any(Function), expect.any(AbortSignal))
   fireEvent.playing(screen.getByLabelText('Porch live video'))

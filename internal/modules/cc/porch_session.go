@@ -183,11 +183,13 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 	door := &doorWatch{m: m, hh: hh, dev: s.device, live: e.live}
 	if fp != nil {
 		door.model = fp.model
+		m.background("door greetings", func() { door.prepare(run) })
 	}
 	dec := porch.NewDecoder(ffmpeg, porchFPS, m.deps.Log)
 	dec.Native = fp != nil // a face at the door is too small at 640 px (eyes ~13 px apart)
 	defer dec.Close()
-	remove := e.live.AddVideoSink(func(au [][]byte, _ int64) { dec.Write(au) })
+	// From the latest keyframe: on a ready stream the decoder starts now, not at the next one.
+	remove := e.live.AddVideoSinkFromKeyframe(func(au [][]byte, _ int64) { dec.Write(au) })
 	defer remove()
 	m.deps.Log.Info("porch: session started", "device", s.device)
 	det := m.porchDetector(model)

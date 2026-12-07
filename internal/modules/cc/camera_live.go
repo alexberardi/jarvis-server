@@ -32,16 +32,33 @@ type liveEntry struct {
 	mu     sync.Mutex
 	extend *time.Timer // a package camera's next keep-alive (camera-link task 10)
 	ended  bool
+	done   chan struct{} // closed when the stream ends
+	ready  bool          // held open by "Keep the stream ready" (camera_ready.go)
 }
 
 // end is the stream's onEnd: no more keep-alives.
 func (e *liveEntry) end() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.done != nil && !e.ended {
+		close(e.done)
+	}
 	e.ended = true
 	if e.extend != nil {
 		e.extend.Stop()
 	}
+}
+
+func (e *liveEntry) setReady(on bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.ready = on
+}
+
+func (e *liveEntry) isReady() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.ready
 }
 
 // camLives is the set of streams being watched; the zero value is ready.
@@ -179,7 +196,7 @@ func (m *Module) startLive(ctx context.Context, hh, dev string) (string, error) 
 	}
 
 	name := randomStreamName()
-	e := &liveEntry{household: hh, device: dev}
+	e := &liveEntry{household: hh, device: dev, done: make(chan struct{})}
 	onEnd := func() { e.end(); c.remove(name) }
 	var live *camera.Live
 	if src.webrtc {
@@ -368,9 +385,10 @@ func writeStreamStarted(w http.ResponseWriter, name string) {
 	})
 }
 
-// handleStopCameraStream ends the device's stream for everyone watching it. shortcut: one
-// viewer leaving stops a shared stream; the others' players reconnect via start. Upgrade to
-// per-viewer counts if two people watching at once becomes common.
+// handleStopCameraStream ends the device's stream for everyone watching it, unless it is kept
+// ready (then it stays connected for the next viewer or event). shortcut: one viewer leaving
+// stops a shared stream; the others' players reconnect via start. Upgrade to per-viewer counts
+// if two people watching at once becomes common.
 func (m *Module) handleStopCameraStream(w http.ResponseWriter, r *http.Request, a provAuth) {
 	hh, dev := r.PathValue("household_id"), r.PathValue("device_id")
 	if err := m.householdAccess(r.Context(), a, hh); err != nil {
@@ -384,7 +402,9 @@ func (m *Module) handleStopCameraStream(w http.ResponseWriter, r *http.Request, 
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"status": "not_streaming"})
 		return
 	}
-	e.live.Close() // onEnd removes it
+	if !e.isReady() {
+		e.live.Close() // onEnd removes it
+	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"status": "stopped"})
 }
 

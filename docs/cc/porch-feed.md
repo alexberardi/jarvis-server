@@ -97,7 +97,11 @@ type Area struct {
 - **Always:** decode only while gated on (an event, then the quiet period); one session per camera
   shared by every consumer; log entries and snapshots deleted by the retention sweep.
 - **Ask first:** a GPL ffmpeg build or a second decoder; continuous watching without
-  events (D2); any model whose license isn't Apache/MIT/BSD.
+  events (D2); any model whose license isn't Apache/MIT/BSD. Keeping a camera's stream
+  *connected* (not decoded) between events is a per-camera setting, off by default:
+  [camera-stream-ready](../decisions/2026-12-07-camera-stream-ready.md) (`ready` in the porch
+  config; `internal/modules/cc/camera_ready.go`). A session then starts on it at once and its
+  decoder from the latest keyframe (`camera.Live.AddVideoSinkFromKeyframe`).
 - **Never:** record or keep video; capture audio; send frames off the server; name or profile a
   neighbour (porch-map assumption 7).
 

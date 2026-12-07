@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"math"
 	"strings"
 	"sync"
@@ -13,8 +14,86 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/camera"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/camera/cameratest"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/faces"
+	"github.com/alexberardi/jarvis-server/internal/modules/llm"
 	"github.com/alexberardi/jarvis-server/internal/modules/tts"
 )
+
+// greetLLM writes "Welcome, <name>." for any greeting request and counts them.
+type greetLLM struct {
+	mu    sync.Mutex
+	calls int
+}
+
+func (l *greetLLM) Chat(_ context.Context, req llm.ChatRequest) (*llm.ChatResponse, error) {
+	l.mu.Lock()
+	l.calls++
+	l.mu.Unlock()
+	user := *req.Messages[len(req.Messages)-1].Content.Text
+	name := strings.SplitN(strings.TrimPrefix(user, "Name: "), ".", 2)[0]
+	return &llm.ChatResponse{Content: "Welcome, " + name + "."}, nil
+}
+
+func (l *greetLLM) Stream(context.Context, llm.ChatRequest) (<-chan llm.Frame, error) {
+	return nil, errors.New("not used")
+}
+
+func (l *greetLLM) Embed(context.Context, []string) (llm.Embeddings, error) {
+	return llm.Embeddings{}, errors.New("not used")
+}
+
+func (l *greetLLM) n() int { l.mu.Lock(); defer l.mu.Unlock(); return l.calls }
+
+// When a session opens, greetings for the household's members and guests are written ahead, so
+// a recognised person hears one without waiting for the model; each is used once, kept for
+// greetFresh, and not written for someone greeted within the backoff.
+func TestDoorGreetingsAreWrittenAhead(t *testing.T) {
+	tone, model := &toneTTS{}, &greetLLM{}
+	se := newSigEnv(t, func(m *Module) { m.TTS = tone; m.LLM = model })
+	ctx := context.Background()
+	url, _ := cameratest.ServeSpeaker(t)
+	lv, err := camera.StartLive(url, time.Minute, se.m.deps.Log, func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lv.Close()
+	dev := porchCamera(t, se.env, "hh1")
+	for _, k := range []struct {
+		kind, person string
+		i            int
+	}{{"member", "5", 0}, {"member", "5", 1}, {"guest", "g1", 2}} { // the member has two faces
+		if _, err := se.m.addFace(ctx, "hh1", k.kind, k.person, testFaceModel, faceSample{emb: faceUnit(k.i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := se.d.Write.Exec(`INSERT INTO cc_faces_people (id, household_id, name, created_by, created_at)
+		VALUES ('g1', 'hh1', 'Dana', 5, ?)`, dbTime(se.clock())); err != nil {
+		t.Fatal(err)
+	}
+	w := &doorWatch{m: se.m, hh: "hh1", dev: dev, model: testFaceModel, live: lv}
+
+	w.prepare(ctx)
+	se.wait()
+	if n := model.n(); n != 2 {
+		t.Fatalf("%d greetings written, want one per person (2)", n)
+	}
+	w.prepare(ctx) // another session soon after: the ones written are still fresh
+	se.wait()
+	if n := model.n(); n != 2 {
+		t.Fatalf("written again while fresh: %d", n)
+	}
+
+	se.m.doorFace(ctx, "hh1", dev, lv, faces.Enrolled{Kind: "guest", PersonID: "g1"}, 0.5)
+	if s := tone.texts(); len(s) != 1 || s[0] != "Welcome, Dana." || model.n() != 2 {
+		t.Fatalf("spoke %q after %d model calls; want the greeting written ahead", s, model.n())
+	}
+
+	se.advance(greetFresh)
+	w.prepare(ctx) // the member's is stale; the guest was just greeted (backoff)
+	se.wait()
+	if n := model.n(); n != 3 {
+		t.Fatalf("%d greetings written, want the member's again only (3)", n)
+	}
+}
 
 // A member or guest recognised during a session raises doorbell.face once per visit (a new
 // event_id each time) for routines; strangers raise nothing. The greeting has a per-person

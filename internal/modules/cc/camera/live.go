@@ -1,5 +1,6 @@
 // Package camera connects jarvisd to a household's cameras (docs/cc/camera-link.md). Nothing here
-// runs until someone asks for it: a Live exists only while a member is watching.
+// runs until someone asks for it: a Live exists while a member watches, porch feed watches, or
+// the camera's stream is kept ready (docs/decisions/2026-12-07-camera-stream-ready.md).
 package camera
 
 import (
@@ -53,16 +54,46 @@ type Live struct {
 	speaker    *speaker    // the camera's ONVIF backchannel; nil: no talk-back
 	now        func() time.Time
 	clockRate  int // the video's RTP clock, for sample durations
+
+	// gop is the video since the latest keyframe, for a sink that wants to start at once
+	// (AddVideoSinkFromKeyframe); empty until a keyframe, and after outgrowing MaxGOP.
+	gop      []gopAU
+	gopBytes int
 }
+
+type gopAU struct {
+	au  [][]byte
+	pts int64
+}
+
+// MaxGOP caps the access units kept since the latest keyframe (8 s at 15 fps); a longer GOP
+// isn't replayed. porch.Decoder's queue holds this many.
+const (
+	MaxGOP      = 120
+	maxGOPBytes = 16 << 20
+)
 
 // VideoSink receives each H.264 access unit (SPS/PPS in front of keyframes) and its
 // presentation time in the video clock. It runs on the camera's receive goroutine: keep it short.
 type VideoSink func(au [][]byte, pts int64)
 
 // AddVideoSink subscribes fn to the video until the returned func is called.
-func (l *Live) AddVideoSink(fn VideoSink) (remove func()) {
+func (l *Live) AddVideoSink(fn VideoSink) (remove func()) { return l.addVideoSink(fn, false) }
+
+// AddVideoSinkFromKeyframe is AddVideoSink, but fn first gets the video since the latest
+// keyframe (old timestamps, all at once), so a decoder starts now instead of at the next one.
+func (l *Live) AddVideoSinkFromKeyframe(fn VideoSink) (remove func()) {
+	return l.addVideoSink(fn, true)
+}
+
+func (l *Live) addVideoSink(fn VideoSink, replay bool) (remove func()) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if replay { // under the lock that deliver holds: the live video follows without a gap
+		for _, g := range l.gop {
+			fn(g.au, g.pts)
+		}
+	}
 	if l.sinks == nil {
 		l.sinks = map[int]VideoSink{}
 	}
@@ -376,8 +407,31 @@ func (l *Live) muxWrite(write func() error, kind string, log *slog.Logger) {
 func (l *Live) deliver(au [][]byte, pts int64, ntp time.Time, log *slog.Logger) {
 	l.muxWrite(func() error { return l.mux.WriteH264(l.videoHLS, ntp, pts, au) }, "h264", log)
 	l.mu.Lock()
+	l.keepGOP(au, pts)
 	for _, sink := range l.sinks {
 		sink(au, pts)
 	}
 	l.mu.Unlock()
+}
+
+// keepGOP adds au to the video since the latest keyframe; called with l.mu held. Access units
+// are kept as delivered: sinks (the HLS muxer, the porch decoder's queue) already keep them.
+func (l *Live) keepGOP(au [][]byte, pts int64) {
+	if hasIDR(au) {
+		clear(l.gop)
+		l.gop, l.gopBytes = l.gop[:0], 0
+	} else if len(l.gop) == 0 {
+		return // no keyframe since the start or since the cap: nothing would decode
+	}
+	n := 0
+	for _, nalu := range au {
+		n += len(nalu)
+	}
+	if len(l.gop) >= MaxGOP || l.gopBytes+n > maxGOPBytes {
+		clear(l.gop)
+		l.gop, l.gopBytes = l.gop[:0], 0
+		return
+	}
+	l.gop = append(l.gop, gopAU{au: au, pts: pts})
+	l.gopBytes += n
 }

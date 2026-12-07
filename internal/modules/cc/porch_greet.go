@@ -28,10 +28,62 @@ const (
 	doorFaceTTL  = 15 * time.Minute
 )
 
-// doorGreets remembers when each person was last greeted; the zero value is ready.
+// doorGreets remembers when each person was last greeted, and greetings written ahead (while a
+// session matches faces, so only TTS remains after a match); the zero value is ready.
 type doorGreets struct {
 	mu   sync.Mutex
 	last map[string]time.Time
+	prep map[string]*greetPrep
+}
+
+// greetFresh is how long a greeting written ahead may wait to be used: its time of day holds.
+const greetFresh = 10 * time.Minute
+
+// greetPrepMax caps the greetings one session writes ahead. shortcut: members first, then the
+// first guests; rank guests by recent visits if households enrol many.
+const greetPrepMax = 8
+
+// greetPrep is one greeting written ahead: text is set before done closes ("" for none).
+type greetPrep struct {
+	done chan struct{}
+	text string
+	at   time.Time
+}
+
+// recent reports whether key was greeted within the backoff, without recording anything.
+func (g *doorGreets) recent(key string, now time.Time) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	t, ok := g.last[key]
+	return ok && now.Sub(t) < greetBackoff
+}
+
+// claim returns a new greetPrep for key to fill, or nil when a fresh one is kept or under way.
+func (g *doorGreets) claim(key string, now time.Time) *greetPrep {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if p := g.prep[key]; p != nil && now.Sub(p.at) < greetFresh {
+		return nil
+	}
+	if g.prep == nil {
+		g.prep = map[string]*greetPrep{}
+	}
+	p := &greetPrep{done: make(chan struct{}), at: now}
+	g.prep[key] = p
+	return p
+}
+
+// take removes key's greeting written ahead and returns it if it is fresh (it may still be
+// being written: wait on done). Each is used once, so the next visit gets another.
+func (g *doorGreets) take(key string, now time.Time) *greetPrep {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	p := g.prep[key]
+	delete(g.prep, key)
+	if p == nil || now.Sub(p.at) >= greetFresh {
+		return nil
+	}
+	return p
 }
 
 // due reports whether key may be greeted at now, and if so records it.
@@ -71,6 +123,52 @@ type doorWatch struct {
 	known   []faces.Enrolled
 	loaded  bool
 	greeted map[int]bool
+}
+
+// prepare starts writing a greeting for each member and guest who may be recognised (not
+// greeted within the backoff), when the session opens: the model's ~1 s then overlaps the
+// stream and the matching instead of following them. It runs beside the session (its own read
+// of the known faces), so it never holds the session up.
+func (w *doorWatch) prepare(ctx context.Context) {
+	m := w.m
+	if w.live == nil || !w.live.HasSpeaker() || m.TTS == nil || m.LLM == nil {
+		return // no greeting, or only the fallback, which needs no writing
+	}
+	known, err := m.knownFaces(ctx, w.hh, w.model, false)
+	if err != nil {
+		return // check logs it
+	}
+	people := make([]faces.Enrolled, 0, len(known))
+	for _, kind := range []string{"member", "guest"} {
+		for _, k := range known {
+			if k.Kind == kind {
+				people = append(people, k)
+			}
+		}
+	}
+	now := m.now()
+	seen := map[string]bool{}
+	for _, who := range people {
+		key := w.hh + ":" + faceSubject(who)
+		if seen[key] || len(seen) == greetPrepMax {
+			continue
+		}
+		seen[key] = true
+		if m.greets.recent(key, now) {
+			continue
+		}
+		p := m.greets.claim(key, now)
+		if p == nil {
+			continue
+		}
+		name, member, hh := m.doorFaceName(ctx, w.hh, who), who.Kind == "member", w.hh
+		if !m.background("door greeting", func() {
+			defer close(p.done)
+			p.text = m.doorGreeting(context.Background(), hh, name, member)
+		}) {
+			close(p.done) // shutting down: doorFace writes its own
+		}
+	}
 }
 
 func (w *doorWatch) check(ctx context.Context, faceOf map[int][]faceSample) {
@@ -113,12 +211,11 @@ func (m *Module) doorFace(ctx context.Context, hh, dev string, lv *camera.Live, 
 	facts.Set("person_kind", who.Kind)
 	facts.Set("name", name)
 	var userID *int64
-	subject := who.Kind + ":" + who.PersonID
+	subject := faceSubject(who)
 	if who.Kind == "member" {
 		if uid, err := strconv.ParseInt(who.PersonID, 10, 64); err == nil {
 			userID = &uid
 			facts.Set("user_id", big.NewInt(uid))
-			subject = "user:" + who.PersonID
 		}
 	} else {
 		facts.Set("guest_id", who.PersonID)
@@ -144,12 +241,33 @@ func (m *Module) doorFace(ctx context.Context, hh, dev string, lv *camera.Live, 
 	if lv == nil || !lv.HasSpeaker() || m.TTS == nil {
 		return
 	}
-	text := m.doorGreeting(ctx, hh, name, who.Kind == "member")
+	text := ""
+	if p := m.greets.take(hh+":"+subject, m.now()); p != nil {
+		select {
+		case <-p.done: // written ahead (doorWatch.prepare)
+			text = p.text
+		case <-ctx.Done():
+		}
+	}
+	if text == "" {
+		text = m.doorGreeting(ctx, hh, name, who.Kind == "member")
+	}
 	if sent := m.speakAtDoor(ctx, lv, text); !sent {
 		m.deps.Log.Warn("porch: greeting not played (speaker busy or no audio)", "device", dev)
 		return
 	}
 	m.deps.Log.Info("porch: greeted", "device", dev, "kind", who.Kind)
+}
+
+// faceSubject is who a recognised face is, as the signal's subject: user:<id> for a member,
+// <kind>:<id> otherwise.
+func faceSubject(who faces.Enrolled) string {
+	if who.Kind == "member" {
+		if _, err := strconv.ParseInt(who.PersonID, 10, 64); err == nil {
+			return "user:" + who.PersonID
+		}
+	}
+	return who.Kind + ":" + who.PersonID
 }
 
 func (m *Module) doorFaceName(ctx context.Context, hh string, who faces.Enrolled) string {
@@ -264,7 +382,7 @@ func (m *Module) speakAtDoor(ctx context.Context, lv *camera.Live, text string) 
 }
 
 const (
-	greetLeadIn = 600 * time.Millisecond
+	greetLeadIn = 400 * time.Millisecond // the floor: with none the real doorbell played nothing
 	greetTail   = 300 * time.Millisecond
 )
 
