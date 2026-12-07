@@ -18,7 +18,7 @@ on the same foundation, so the camera connection and detection are built once.
 | `street-speed` | Already specced (D1–D12) | `porch-feed` |
 | `indoor-snapshot` | Show who's at the door on touch displays / TVs when the door rings or Jarvis needs a decision | `camera-link` (+ `door-screener` events) |
 | `porch-ask` | "Who's been by today?" from the event log, and "What's going on in the front yard?" from a live snapshot + vision model | `porch-feed`, `faces` |
-| `arrivals` | A recognised member arriving becomes a presence signal (`presence.seen`, source door) for routines. Never unlocks anything (door D19) | `faces` |
+| `arrivals` | A recognised member or guest at the doorbell becomes a `doorbell.face` signal for routines, plus an indoor announcement and a doorbell greeting with a 15-minute backoff ([2026-12-07 decision](../decisions/2026-12-07-door-face-signal.md)) | `faces` |
 | `packages` | Package delivered / still out at dusk / picked up by someone not recognised; matched to expected deliveries when known | `porch-feed`, `faces`; `email-deliveries` optional |
 | `email-deliveries` | Expected deliveries from "out for delivery" / "delivered" emails | email flow (exists); independent of the camera |
 | `bins` | Trash and recycling: pickup schedule; "bins aren't out" the night before and "bins still at the curb" after pickup, checked with a snapshot of the curb zone at set times | `camera-link` (snapshot only) |
