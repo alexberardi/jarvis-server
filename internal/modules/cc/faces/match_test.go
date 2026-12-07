@@ -12,7 +12,7 @@ func unit(i int) Embedding {
 func TestMatch(t *testing.T) {
 	near := unit(0)
 	near[1] = 0.5 // closer to 0 than to 1
-	known := []Enrolled{{"ann", unit(0)}, {"bo", unit(1)}, {"ann", unit(2)}}
+	known := []Enrolled{{"member", "ann", unit(0)}, {"guest", "bo", unit(1)}, {"member", "ann", unit(2)}}
 	if k, s, ok := Match(unit(0), known, SameFace); !ok || k.PersonID != "ann" || s != 1 {
 		t.Fatalf("%+v %v %v", k, s, ok)
 	}

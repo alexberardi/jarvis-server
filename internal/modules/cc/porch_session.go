@@ -50,6 +50,7 @@ type porchSessions struct {
 type porchSession struct {
 	device string
 	areas  []porch.Area  // as when the session opened
+	faces  bool          // "Recognise faces" on for the camera and the household, as when it opened
 	poke   chan struct{} // a new event: start the quiet period again
 }
 
@@ -84,9 +85,11 @@ func (m *Module) porchWake(hh, entity string) {
 	ctx, cancel := context.WithTimeout(context.Background(), cameraStreamWait+10*time.Second)
 	defer cancel()
 	var dev, areasJSON string
-	err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT d.id, p.areas FROM cc_devices d
+	var faces bool
+	err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT d.id, p.areas, p.faces AND COALESCE(f.enabled, 0) FROM cc_devices d
 		JOIN cc_porch_cameras p ON p.device_id = d.id AND p.enabled = 1
-		WHERE d.household_id = ? AND d.entity_id = ? AND d.domain = 'camera'`, hh, entity).Scan(&dev, &areasJSON)
+		LEFT JOIN cc_faces_households f ON f.household_id = d.household_id
+		WHERE d.household_id = ? AND d.entity_id = ? AND d.domain = 'camera'`, hh, entity).Scan(&dev, &areasJSON, &faces)
 	if errors.Is(err, sql.ErrNoRows) {
 		return // porch feed is off for this camera
 	}
@@ -130,7 +133,7 @@ func (m *Module) porchWake(hh, entity string) {
 		p.mu.Unlock()
 		return
 	}
-	s := &porchSession{device: dev, areas: areas, poke: make(chan struct{}, 1)}
+	s := &porchSession{device: dev, areas: areas, faces: faces, poke: make(chan struct{}, 1)}
 	if p.byDev == nil {
 		p.byDev = map[string]*porchSession{}
 	}
@@ -171,7 +174,14 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 	}
 	release := e.live.Hold()
 	defer release()
+	var fp *facePipeline
+	if s.faces {
+		if fp = m.loadFaces(ctx); fp != nil {
+			defer fp.Close()
+		}
+	}
 	dec := porch.NewDecoder(ffmpeg, porchFPS, m.deps.Log)
+	dec.Native = fp != nil // a face at the door is too small at 640 px (eyes ~13 px apart)
 	defer dec.Close()
 	remove := e.live.AddVideoSink(func(au [][]byte, _ int64) { dec.Write(au) })
 	defer remove()
@@ -181,8 +191,9 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 		defer det.Close()
 	}
 	tracks := porch.Tracker{Areas: s.areas}
-	var times []time.Time        // when each frame (Frame.N) arrived
-	best := map[int]*porchBest{} // the best frame so far of each confirmed track
+	var times []time.Time            // when each frame (Frame.N) arrived
+	best := map[int]*porchBest{}     // the best frame so far of each confirmed track
+	faceOf := map[int][]faceSample{} // the best faces so far of each confirmed person track
 	logTrack := func(what string, k porch.Track) {
 		m.deps.Log.Info("porch: "+what, "device", s.device, "track", k.ID, "class", k.Class,
 			"frames", fmt.Sprintf("%d-%d", k.First, k.Last), "seen", k.Hits, "areas", k.Areas)
@@ -199,11 +210,24 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 			v.Snapshot, v.Score = &b.frame, b.score
 		}
 		delete(best, k.ID)
+		samples := faceOf[k.ID]
+		delete(faceOf, k.ID)
 		// The session's own context may be ending (shutdown): the visit is still written.
 		lctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		if _, err := m.logPorchVisit(lctx, hh, s.device, v); err != nil {
+		id, err := m.logPorchVisit(lctx, hh, s.device, v)
+		if err != nil {
 			m.deps.Log.Warn("porch: visit not logged", "device", s.device, "track", k.ID, "err", err)
+			return
+		}
+		if fp == nil {
+			return
+		}
+		if who, ok, err := m.recordFaces(lctx, hh, id, fp.model, samples); err != nil {
+			m.deps.Log.Warn("porch: face not recorded", "device", s.device, "track", k.ID, "err", err)
+		} else if ok {
+			m.deps.Log.Info("porch: face", "device", s.device, "track", k.ID, "kind", who.Kind,
+				"similarity", fmt.Sprintf("%.2f", who.Similarity))
 		}
 	}
 	defer func() {
@@ -258,12 +282,20 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 			for _, k := range confirmed {
 				logTrack("seen", k)
 				best[k.ID] = &porchBest{}
+				if fp != nil && porch.Family(k.Class) == "person" {
+					faceOf[k.ID] = nil
+				}
 			}
-			keepBest(best, tracks.Seen(f.N), f)
+			seen := tracks.Seen(f.N)
+			keepBest(best, seen, f)
+			if fp != nil {
+				fp.keepFaces(faceOf, seen, f)
+			}
 			for _, k := range ended {
 				if k.Into != 0 { // half of a parked vehicle: not a visit of its own
 					m.deps.Log.Info("porch: part of another track", "device", s.device, "track", k.ID, "into", k.Into)
 					delete(best, k.ID)
+					delete(faceOf, k.ID)
 					continue
 				}
 				logTrack("gone", k)

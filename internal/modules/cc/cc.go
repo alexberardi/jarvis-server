@@ -157,6 +157,9 @@ type Module struct {
 	// (llm.Module.ModelPath "detector"); nil or false: no detection, so no porch-feed sessions
 	// (docs/cc/porch-feed.md D5).
 	DetectorModel func(ctx context.Context) (string, bool)
+	// FaceModels are YuNet's and SFace's model files (llm.Module.ModelPath "face_detector" and
+	// "face_embedder"); nil or false: no facial recognition (docs/cc/faces.md).
+	FaceModels func(ctx context.Context) (detector, embedder string, ok bool)
 	// AdaptersChanged, if set, reloads the LLM engines after a node's adapter changed
 	// (llm.Module.AdaptersChanged).
 	AdaptersChanged func()

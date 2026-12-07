@@ -1,0 +1,338 @@
+package cc
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"image"
+	"image/jpeg"
+	"math"
+	"path/filepath"
+	"sort"
+	"strconv"
+
+	"golang.org/x/image/draw"
+
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/faces"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/porch"
+	"github.com/alexberardi/jarvis-server/internal/voice/ort"
+)
+
+// Facial recognition on porch-feed's person tracks (docs/cc/faces.md step 2). Only on a camera
+// with "Recognise faces" on, only while the household's switch is on (checked again when a
+// visit is recorded, so turning it off stops recognition at once: success criterion 4). Faces
+// are found inside each person's box on frames decoded at the camera's own size, gated,
+// described, and at the visit's end matched against the household's members, guests and (with
+// People you may know on) strangers' groups. Members' faces are never kept as pictures (door
+// D4); guests' and strangers' are, as crops.
+
+const (
+	faceSamples = 3   // a visit's best faces kept to match with
+	faceCropMax = 160 // a kept face crop's longest side, px
+)
+
+// facePipeline is a session's face models.
+type facePipeline struct {
+	det   *faces.Detector
+	emb   *faces.Embedder
+	model string // the embedder's id, stored with each embedding (a model change re-enrols)
+}
+
+func (p *facePipeline) Close() { p.det.Close(); p.emb.Close() }
+
+// faceModelID tags embeddings: the embedder file's name, stable across installs.
+func faceModelID(path string) string { return filepath.Base(path) }
+
+// loadFaces loads the face models, or nil when they aren't installed or don't load.
+func (m *Module) loadFaces(ctx context.Context) *facePipeline {
+	if m.FaceModels == nil || m.deps.Config.Home == "" {
+		return nil
+	}
+	detPath, embPath, ok := m.FaceModels(ctx)
+	if !ok {
+		return nil
+	}
+	rt, err := ort.LoadEmbedded(filepath.Join(m.deps.Config.Home, "lib"))
+	if err == nil {
+		var d *faces.Detector
+		if d, err = faces.NewDetector(rt, detPath); err == nil {
+			var e *faces.Embedder
+			if e, err = faces.NewEmbedder(rt, embPath); err == nil {
+				return &facePipeline{det: d, emb: e, model: faceModelID(embPath)}
+			}
+			d.Close()
+		}
+	}
+	m.deps.Log.Warn("porch: face models don't load; no recognition", "err", err)
+	return nil
+}
+
+// faceSample is one good face of a track.
+type faceSample struct {
+	emb  faces.Embedding
+	q    float32 // score × eye gap: bigger and surer is better
+	crop []byte  // JPEG
+}
+
+// keepFaces finds the face of each confirmed person track seen in f and keeps the track's best.
+func (p *facePipeline) keepFaces(samples map[int][]faceSample, seen []porch.Track, f porch.Frame) {
+	for _, k := range seen {
+		if porch.Family(k.Class) != "person" {
+			continue
+		}
+		if _, ok := samples[k.ID]; !ok {
+			continue // not confirmed
+		}
+		fc, ok := p.faceIn(f, k.Box)
+		if !ok || faces.Quality(f, fc) != "" {
+			continue
+		}
+		s := faceSample{q: fc.Score * eyeGap(fc)}
+		have := samples[k.ID]
+		if len(have) == faceSamples && s.q <= have[len(have)-1].q {
+			continue
+		}
+		var err error
+		if s.emb, err = p.emb.Embed(f, fc); err != nil {
+			continue
+		}
+		s.crop = faceCrop(f, fc.Box)
+		have = append(have, s)
+		sort.Slice(have, func(i, j int) bool { return have[i].q > have[j].q })
+		samples[k.ID] = have[:min(len(have), faceSamples)]
+	}
+}
+
+// faceIn finds the face in the top of a person's box: the region is cut out (a person at the
+// door is a small part of a 5 MP frame) and the best face whose middle is inside the box wins.
+func (p *facePipeline) faceIn(f porch.Frame, b porch.Box) (faces.Face, bool) {
+	w := b.X1 - b.X0
+	x0 := int(max(b.X0-w/4, 0))
+	x1 := int(min(b.X1+w/4, float32(f.W)))
+	y0 := int(max(b.Y0-w/4, 0))
+	y1 := int(min(b.Y0+(b.Y1-b.Y0)/2, float32(f.H)))
+	if x1-x0 < 16 || y1-y0 < 16 {
+		return faces.Face{}, false
+	}
+	crop := porch.Frame{W: x1 - x0, H: y1 - y0, RGB: make([]byte, 0, (x1-x0)*(y1-y0)*3)}
+	for y := y0; y < y1; y++ {
+		crop.RGB = append(crop.RGB, f.RGB[(y*f.W+x0)*3:(y*f.W+x1)*3]...)
+	}
+	found, err := p.det.Detect(crop)
+	if err != nil {
+		return faces.Face{}, false
+	}
+	for _, fc := range found { // best first
+		dx, dy := float32(x0), float32(y0)
+		fc.Box.X0, fc.Box.X1, fc.Box.Y0, fc.Box.Y1 = fc.Box.X0+dx, fc.Box.X1+dx, fc.Box.Y0+dy, fc.Box.Y1+dy
+		for i := range fc.Marks {
+			fc.Marks[i][0] += dx
+			fc.Marks[i][1] += dy
+		}
+		if cx := (fc.Box.X0 + fc.Box.X1) / 2; cx >= b.X0 && cx <= b.X1 {
+			return fc, true
+		}
+	}
+	return faces.Face{}, false
+}
+
+func eyeGap(fc faces.Face) float32 {
+	return float32(math.Hypot(float64(fc.Marks[1][0]-fc.Marks[0][0]), float64(fc.Marks[1][1]-fc.Marks[0][1])))
+}
+
+// faceCrop is the face with some margin, at most faceCropMax px, as a JPEG.
+func faceCrop(f porch.Frame, b porch.Box) []byte {
+	m := (b.X1 - b.X0) * 0.3
+	r := image.Rect(int(max(b.X0-m, 0)), int(max(b.Y0-m, 0)), int(min(b.X1+m, float32(f.W))), int(min(b.Y1+m, float32(f.H))))
+	src := frameImage(f).SubImage(r)
+	w, h := r.Dx(), r.Dy()
+	if s := max(w, h); s > faceCropMax {
+		w, h = w*faceCropMax/s, h*faceCropMax/s
+	}
+	out := image.NewRGBA(image.Rect(0, 0, max(w, 1), max(h, 1)))
+	draw.ApproxBiLinear.Scale(out, out.Bounds(), src, r, draw.Src, nil)
+	var buf bytes.Buffer
+	_ = jpeg.Encode(&buf, out, &jpeg.Options{Quality: 85})
+	return buf.Bytes()
+}
+
+// facesHousehold is a household's facial recognition settings.
+type facesHousehold struct {
+	Enabled, Strangers bool
+	UnreviewedDays     int
+}
+
+func (m *Module) facesSettings(ctx context.Context, hh string) (facesHousehold, error) {
+	s := facesHousehold{Strangers: true, UnreviewedDays: 30}
+	err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT enabled, strangers, unreviewed_days FROM cc_faces_households
+		WHERE household_id = ?`, hh).Scan(&s.Enabled, &s.Strangers, &s.UnreviewedDays)
+	if errors.Is(err, sql.ErrNoRows) {
+		return s, nil // off by default
+	}
+	return s, err
+}
+
+func embeddingBytes(e faces.Embedding) []byte {
+	b := make([]byte, 4*len(e))
+	for i, v := range e {
+		binary.LittleEndian.PutUint32(b[4*i:], math.Float32bits(v))
+	}
+	return b
+}
+
+func embeddingOf(b []byte) (faces.Embedding, bool) {
+	var e faces.Embedding
+	if len(b) != 4*len(e) {
+		return e, false
+	}
+	for i := range e {
+		e[i] = math.Float32frombits(binary.LittleEndian.Uint32(b[4*i:]))
+	}
+	return e, true
+}
+
+// knownFaces is every embedding of the household from model; strangers' groups only when asked.
+func (m *Module) knownFaces(ctx context.Context, hh, model string, strangers bool) ([]faces.Enrolled, error) {
+	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT kind, person_id, embedding FROM cc_face_embeddings
+		WHERE household_id = ? AND model = ? AND (kind != 'unknown' OR ?)`, hh, model, strangers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []faces.Enrolled
+	for rows.Next() {
+		var k faces.Enrolled
+		var raw []byte
+		if err := rows.Scan(&k.Kind, &k.PersonID, &raw); err != nil {
+			return nil, err
+		}
+		if k.Embedding, _ = embeddingOf(raw); k.Embedding != (faces.Embedding{}) {
+			out = append(out, k)
+		}
+	}
+	return out, rows.Err()
+}
+
+// addFace stores one embedding, with its crop in the blob store (none for members).
+func (m *Module) addFace(ctx context.Context, hh, kind, person, model string, s faceSample) error {
+	res, err := m.deps.DB.Write.ExecContext(ctx, `INSERT INTO cc_face_embeddings
+		(household_id, kind, person_id, model, embedding, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		hh, kind, person, model, embeddingBytes(s.emb), dbTime(m.now()))
+	if err != nil || kind == "member" || len(s.crop) == 0 || m.deps.Blobs == nil {
+		return err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return err
+	}
+	key := fmt.Sprintf("faces/%s/%d.jpg", hh, id)
+	if _, err := m.deps.Blobs.Put(ctx, key, bytes.NewReader(s.crop), "image/jpeg"); err != nil {
+		return err
+	}
+	_, err = m.deps.DB.Write.ExecContext(ctx, `UPDATE cc_face_embeddings SET crop = ? WHERE id = ?`, key, id)
+	return err
+}
+
+// faceSighting is who a visit's face was.
+type faceSighting struct {
+	Kind, PersonID string
+	Similarity     float32
+}
+
+// recordFaces matches a person visit's faces and writes its sighting: a member or guest by
+// name; otherwise, with People you may know on, a stranger's group (an existing one the face
+// matches, or a new one). It returns the sighting, or ok=false when nothing was recorded.
+func (m *Module) recordFaces(ctx context.Context, hh string, event int64, model string, samples []faceSample) (faceSighting, bool, error) {
+	if len(samples) == 0 {
+		return faceSighting{}, false, nil
+	}
+	set, err := m.facesSettings(ctx, hh)
+	if err != nil || !set.Enabled {
+		return faceSighting{}, false, err // turned off since the session opened
+	}
+	known, err := m.knownFaces(ctx, hh, model, set.Strangers)
+	if err != nil {
+		return faceSighting{}, false, err
+	}
+	var best faces.Enrolled
+	var bestSim float32
+	found := false
+	for _, s := range samples {
+		if k, sim, ok := faces.Match(s.emb, known, faces.SameFace); ok && (!found || sim > bestSim) {
+			best, bestSim, found = k, sim, true
+		}
+	}
+	top := samples[0]
+	switch {
+	case found && best.Kind != "unknown":
+		// A member or guest: no new embedding (enrolment decides what they look like).
+	case !set.Strangers:
+		return faceSighting{}, false, nil // strangers aren't kept
+	case found: // a stranger seen before: this visit's face joins their group
+		if err := m.addFace(ctx, hh, "unknown", best.PersonID, model, top); err != nil {
+			return faceSighting{}, false, err
+		}
+	default: // a new stranger
+		best, bestSim = faces.Enrolled{Kind: "unknown", PersonID: uuid4()}, 1
+		if err := m.addFace(ctx, hh, "unknown", best.PersonID, model, top); err != nil {
+			return faceSighting{}, false, err
+		}
+	}
+	crop := ""
+	if best.Kind != "member" && len(top.crop) > 0 && m.deps.Blobs != nil {
+		key := fmt.Sprintf("faces/%s/sighting-%d.jpg", hh, event)
+		if _, err := m.deps.Blobs.Put(ctx, key, bytes.NewReader(top.crop), "image/jpeg"); err != nil {
+			return faceSighting{}, false, err
+		}
+		crop = key
+	}
+	if _, err := m.deps.DB.Write.ExecContext(ctx, `INSERT INTO cc_face_sightings
+		(household_id, event_id, kind, person_id, similarity, crop, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		hh, event, best.Kind, best.PersonID, bestSim, crop, dbTime(m.now())); err != nil {
+		return faceSighting{}, false, err
+	}
+	return faceSighting{Kind: best.Kind, PersonID: best.PersonID, Similarity: bestSim}, true, nil
+}
+
+// enrolFaces describes a member's or guest's photos and stores their embeddings; the photos
+// themselves are not kept (door D4). Each photo must hold one good face; problems name the
+// photos that didn't (by index) and why. Guests' face crops are kept, members' are not.
+func (m *Module) enrolFaces(ctx context.Context, p *facePipeline, hh, kind, person string, photos []porch.Frame) (added int, problems map[int]string, err error) {
+	problems = map[int]string{}
+	for i, f := range photos {
+		found, err := p.det.Detect(f)
+		if err != nil {
+			return added, problems, err
+		}
+		if len(found) == 0 {
+			problems[i] = "no face"
+			continue
+		}
+		if len(found) > 1 && found[1].Score > faces.MinFaceScore && eyeGap(found[1]) > eyeGap(found[0])/2 {
+			problems[i] = "more than one face"
+			continue
+		}
+		fc := found[0]
+		if q := faces.Quality(f, fc); q != "" {
+			problems[i] = q
+			continue
+		}
+		s := faceSample{q: fc.Score * eyeGap(fc)}
+		if s.emb, err = p.emb.Embed(f, fc); err != nil {
+			return added, problems, err
+		}
+		if kind != "member" {
+			s.crop = faceCrop(f, fc.Box)
+		}
+		if err := m.addFace(ctx, hh, kind, person, p.model, s); err != nil {
+			return added, problems, err
+		}
+		added++
+	}
+	return added, problems, nil
+}
+
+func memberFaceID(userID int64) string { return strconv.FormatInt(userID, 10) }
