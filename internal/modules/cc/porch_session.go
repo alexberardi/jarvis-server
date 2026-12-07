@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"image"
-	"image/jpeg"
 	"os"
 	"path/filepath"
 	"sync"
@@ -22,8 +20,8 @@ import (
 // with porch feed on opens its session, which shares the camera's live stream (startLive) and
 // decodes it through ffmpeg at porchFPS; the session closes after porchQuiet with no new event.
 // Nothing is decoded while nothing happens, nor without the detector (D5). Each frame goes
-// through the detector and the tracker with the camera's areas; the log comes next (step 4), so
-// for now visits are only logged.
+// through the detector and the tracker with the camera's areas; each visit, with its best frame,
+// goes to the porch event log (porch_log.go) when it ends or the session closes.
 
 // porchTriggers are the camera events that open (or extend) a session (D2).
 var porchTriggers = map[string]bool{
@@ -183,9 +181,30 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 		defer det.Close()
 	}
 	tracks := porch.Tracker{Areas: s.areas}
+	var times []time.Time        // when each frame (Frame.N) arrived
+	best := map[int]*porchBest{} // the best frame so far of each confirmed track
 	logTrack := func(what string, k porch.Track) {
 		m.deps.Log.Info("porch: "+what, "device", s.device, "track", k.ID, "class", k.Class,
 			"frames", fmt.Sprintf("%d-%d", k.First, k.Last), "seen", k.Hits, "areas", k.Areas)
+	}
+	at := func(n int) time.Time {
+		if n >= 0 && n < len(times) {
+			return times[n]
+		}
+		return m.now()
+	}
+	record := func(k porch.Track, still bool) {
+		v := porchVisit{Track: k, W: sum.W, H: sum.H, Started: at(k.First), Ended: at(k.Last), Still: still}
+		if b := best[k.ID]; b != nil {
+			v.Snapshot, v.Score = &b.frame, b.score
+		}
+		delete(best, k.ID)
+		// The session's own context may be ending (shutdown): the visit is still written.
+		lctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if _, err := m.logPorchVisit(lctx, hh, s.device, v); err != nil {
+			m.deps.Log.Warn("porch: visit not logged", "device", s.device, "track", k.ID, "err", err)
+		}
 	}
 	defer func() {
 		if det == nil {
@@ -194,6 +213,7 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 		for _, k := range tracks.Flush() {
 			logTrack("still there at the end", k)
 			sum.Tracks = append(sum.Tracks, k)
+			record(k, k.Still())
 		}
 	}()
 
@@ -216,6 +236,7 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 			}
 			sum.Frames++
 			sum.W, sum.H = f.W, f.H
+			times = append(times, m.now())
 			if dump != "" {
 				dumpPorchFrame(dump, s.device, f)
 			}
@@ -236,14 +257,18 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 			confirmed, ended := tracks.Update(f.N, boxes)
 			for _, k := range confirmed {
 				logTrack("seen", k)
+				best[k.ID] = &porchBest{}
 			}
+			keepBest(best, tracks.Seen(f.N), f)
 			for _, k := range ended {
 				if k.Into != 0 { // half of a parked vehicle: not a visit of its own
 					m.deps.Log.Info("porch: part of another track", "device", s.device, "track", k.ID, "into", k.Into)
+					delete(best, k.ID)
 					continue
 				}
 				logTrack("gone", k)
 				sum.Tracks = append(sum.Tracks, k)
+				record(k, false)
 			}
 		case <-s.poke:
 			if !quiet.Stop() {
@@ -256,6 +281,27 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 		case <-run.Done():
 			sum.Duration = time.Since(start)
 			return sum
+		}
+	}
+}
+
+// porchBest is a track's best frame so far: the biggest, surest sighting of it.
+type porchBest struct {
+	frame porch.Frame
+	score float32 // the detector's score then
+	q     float32 // score × box area, what "best" means
+}
+
+// keepBest copies frame f for each confirmed track seen in it that is better there than before.
+func keepBest(best map[int]*porchBest, seen []porch.Track, f porch.Frame) {
+	for _, k := range seen {
+		b := best[k.ID]
+		if b == nil {
+			continue // not confirmed: no visit to keep a picture for
+		}
+		if q := k.Box.Score * (k.Box.X1 - k.Box.X0) * (k.Box.Y1 - k.Box.Y0); q > b.q {
+			b.frame = porch.Frame{W: f.W, H: f.H, N: f.N, RGB: append(b.frame.RGB[:0], f.RGB...)}
+			b.score, b.q = k.Box.Score, q
 		}
 	}
 }
@@ -279,18 +325,10 @@ func (m *Module) porchDetector(path string) *porch.Detector {
 	return nil
 }
 
-// dumpPorchFrame writes a frame as a JPEG. shortcut: JARVIS_PORCH_DUMP is for tuning on a
-// developer's machine (what the decoder sees); replace it with the porch log's snapshots
-// (build step 4). Never set it on a real install: it keeps pictures of the street.
+// dumpPorchFrame writes a frame as a JPEG. JARVIS_PORCH_DUMP is for tuning on a developer's
+// machine: every frame a session decodes, for replaying through the detector and tracker
+// (TestDetectorOnAClip); the log keeps one picture per visit. Never set it on a real install:
+// it keeps pictures of the street, with no retention.
 func dumpPorchFrame(dir, device string, f porch.Frame) {
-	img := image.NewRGBA(image.Rect(0, 0, f.W, f.H))
-	for i, j := 0, 0; i < len(f.RGB); i, j = i+3, j+4 {
-		img.Pix[j], img.Pix[j+1], img.Pix[j+2], img.Pix[j+3] = f.RGB[i], f.RGB[i+1], f.RGB[i+2], 255
-	}
-	out, err := os.Create(filepath.Join(dir, fmt.Sprintf("%s-%05d.jpg", device, f.N)))
-	if err != nil {
-		return
-	}
-	defer out.Close()
-	_ = jpeg.Encode(out, img, &jpeg.Options{Quality: 80})
+	_ = os.WriteFile(filepath.Join(dir, fmt.Sprintf("%s-%05d.jpg", device, f.N)), frameJPEG(f), 0o600)
 }
