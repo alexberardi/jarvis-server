@@ -21,13 +21,18 @@ const (
 	// MaxTurn is how far the nose may sit off the eyes' midline, as a share of the eye gap,
 	// before the face counts as turned away (a frontal face is near 0, a half profile ~0.5).
 	MaxTurn = 0.35
+	// MaxEnrolTurn is MaxTurn for enrolment photos: the guided shots turn the head a little to
+	// each side, and angled faces enrolled help recognise people who approach the door at an
+	// angle. Matching at the door keeps MaxTurn.
+	MaxEnrolTurn = 0.55
 	// MinSharpness is the variance of the Laplacian of the aligned grey crop below which it
 	// is too blurred to tell people apart.
 	MinSharpness = 40
 )
 
-// Quality says why fc in f is not good enough to describe, or "".
-func Quality(f porch.Frame, fc Face) string {
+// Quality says why fc in f is not good enough to describe, or "": maxTurn is MaxTurn, or
+// MaxEnrolTurn for a photo being enrolled.
+func Quality(f porch.Frame, fc Face, maxTurn float32) string {
 	m := fc.Marks
 	ex, ey := m[1][0]-m[0][0], m[1][1]-m[0][1]
 	gap := float32(math.Hypot(float64(ex), float64(ey)))
@@ -37,7 +42,7 @@ func Quality(f porch.Frame, fc Face) string {
 	// The nose's offset from the eyes' midpoint, across the line between the eyes.
 	mx, my := (m[0][0]+m[1][0])/2, (m[0][1]+m[1][1])/2
 	along := ((m[2][0]-mx)*ex + (m[2][1]-my)*ey) / gap
-	if math.Abs(float64(along/gap)) > MaxTurn {
+	if math.Abs(float64(along/gap)) > float64(maxTurn) {
 		return Profile
 	}
 	if Sharpness(f, fc) < MinSharpness {

@@ -87,7 +87,7 @@ func (p *facePipeline) keepFaces(samples map[int][]faceSample, seen []porch.Trac
 			continue // not confirmed
 		}
 		fc, ok := p.faceIn(f, k.Box)
-		if !ok || faces.Quality(f, fc) != "" {
+		if !ok || faces.Quality(f, fc, faces.MaxTurn) != "" {
 			continue
 		}
 		s := faceSample{q: fc.Score * eyeGap(fc)}
@@ -318,7 +318,7 @@ func (m *Module) enrolFaces(ctx context.Context, p *facePipeline, hh, kind, pers
 			continue
 		}
 		fc := found[0]
-		if q := faces.Quality(f, fc); q != "" {
+		if q := faces.Quality(f, fc, faces.MaxEnrolTurn); q != "" {
 			problems[i] = q
 			continue
 		}
