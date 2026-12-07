@@ -342,7 +342,7 @@ func TestSignalAutomationsRoutes(t *testing.T) {
 	base := "/api/v0/mobile/household/" + sigHH + "/signal-automations"
 	r := se.do("GET", base, nil, bearer(member)).want(200).json()
 	autos := r["automations"].([]any)
-	if len(autos) != 4 || autos[0].(map[string]any)["kind"] != "presence.left" || autos[0].(map[string]any)["observed"] != false ||
+	if len(autos) != 5 || autos[0].(map[string]any)["kind"] != "presence.left" || autos[0].(map[string]any)["observed"] != false ||
 		autos[0].(map[string]any)["delivery"] != "notification" || autos[0].(map[string]any)["instruction"] != "" {
 		t.Fatal(autos)
 	}

@@ -815,6 +815,13 @@ var signalCatalog = []signalKind{
 		facts: [][2]string{{"appliance", "Its name, e.g. Dryer"}, {"domain", "Its type: washer, dryer, …"},
 			{"entity_id", "Device entity id"}, {"finished_at", "When it finished (ISO-8601)"}},
 		example: "Announce it on the kitchen speaker", source: "appliance packages (e.g. Whirlpool)"},
+	{kind: doorFaceKind, label: "Someone I know is at the front door",
+		description: "A household member or guest is recognised by face at a porch camera. Once per visit. " +
+			"A camera can be fooled by a photo of the person: think twice before unlocking on it.",
+		facts: [][2]string{{"name", "Who it is"}, {"person_kind", "member or guest"}, {"user_id", "The member's user id"},
+			{"guest_id", "The guest's id"}, {"camera", "Which camera saw them"}, {"device_id", "The camera's device id"},
+			{"similarity", "How close the face matched (0-1)"}},
+		example: "Turn on the entryway lights", source: "porch cameras (facial recognition)"},
 }
 
 func catalogKind(kind string) (signalKind, bool) {

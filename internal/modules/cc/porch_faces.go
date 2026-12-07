@@ -258,14 +258,7 @@ func (m *Module) recordFaces(ctx context.Context, hh string, event int64, model 
 	if err != nil {
 		return faceSighting{}, false, err
 	}
-	var best faces.Enrolled
-	var bestSim float32
-	found := false
-	for _, s := range samples {
-		if k, sim, ok := faces.Match(s.emb, known, faces.SameFace); ok && (!found || sim > bestSim) {
-			best, bestSim, found = k, sim, true
-		}
-	}
+	best, bestSim, found := matchFaces(known, samples)
 	top := samples[0]
 	var added int64 // a stranger's face this visit adds to their group
 	switch {
