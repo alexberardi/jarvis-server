@@ -8,13 +8,13 @@ import { apiClient } from './client'
 // --- labels and kinds ---
 
 export type EngineLabel = 'live' | 'background' | 'embeddings' | 'stt' | 'cloud'
-export type VoiceLabel = 'tts' | 'speaker'
+export type VoiceLabel = 'tts' | 'speaker' | 'detector'
 export type Label = EngineLabel | VoiceLabel
-export type ModelKind = 'llm' | 'mmproj' | 'embedding' | 'stt' | 'tts' | 'speaker'
+export type ModelKind = 'llm' | 'mmproj' | 'embedding' | 'stt' | 'tts' | 'speaker' | 'detector'
 
 /** The labels models are installed for; cloud (remote only) takes none. */
 export const ENGINE_LABELS: EngineLabel[] = ['live', 'background', 'embeddings', 'stt']
-export const VOICE_LABELS: VoiceLabel[] = ['tts', 'speaker']
+export const VOICE_LABELS: VoiceLabel[] = ['tts', 'speaker', 'detector']
 export const ALL_LABELS: Label[] = [...ENGINE_LABELS, ...VOICE_LABELS]
 
 /** The model kind each label runs (06 §1). */
@@ -26,6 +26,7 @@ export const LABEL_KIND: Record<Label, ModelKind> = {
   cloud: 'llm',
   tts: 'tts',
   speaker: 'speaker',
+  detector: 'detector',
 }
 
 export const LABEL_TITLE: Record<Label, string> = {
@@ -36,6 +37,7 @@ export const LABEL_TITLE: Record<Label, string> = {
   cloud: 'Cloud (optional)',
   tts: 'Text to speech',
   speaker: 'Speaker ID',
+  detector: 'Camera detection',
 }
 
 export function labelsForKind(kind: string): Label[] {

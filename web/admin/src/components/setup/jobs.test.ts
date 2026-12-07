@@ -15,6 +15,9 @@ import {
   voiceInfo,
   groupVoices,
 } from './jobs'
+import type { ModelJobDef } from './jobs'
+
+const modelJob = (id: string) => jobDef(id) as ModelJobDef
 
 const fit = { verdict: 'fits', needed_mb: 1, context: 0, kv_estimated: false }
 const e = (id: string, kind: string, over: Partial<CatalogEntry> = {}): CatalogEntry => ({
@@ -60,16 +63,16 @@ const job = (id: string, state: string, over: Partial<SetupJob> = {}): SetupJob 
 
 describe('model jobs (AD3b)', () => {
   it('pre-fills a step: in use, then downloading, then recommended', () => {
-    const llm = jobDef('llm')!
+    const llm = modelJob('llm')
     expect(defaultChoice(llm, catalog, {}, job('llm', 'missing'))).toBe('qwen3.5-9b')
     expect(
       defaultChoice(llm, catalog, {}, job('llm', 'downloading', { install: { id: 1, model_id: 'qwen3-4b', state: 'running', phase: 'model', bytes_done: 1, bytes_total: 2 } })),
     ).toBe('qwen3-4b')
-    expect(defaultChoice(jobDef('stt')!, catalog, { stt: 'whisper-base.en' }, job('stt', 'ready'))).toBe('whisper-base.en')
+    expect(defaultChoice(modelJob('stt'), catalog, { stt: 'whisper-base.en' }, job('stt', 'ready'))).toBe('whisper-base.en')
   })
 
   it('offers only what this machine runs: no unavailable or too-big MLX builds, the MLX ones first (#354)', () => {
-    const llm = jobDef('llm')!
+    const llm = modelJob('llm')
     const tooBig = { ...fit, verdict: 'too_big' }
     const cat: CatalogResponse = {
       ...catalog,
@@ -89,7 +92,7 @@ describe('model jobs (AD3b)', () => {
   })
 
   it('installs an llm with its projector, and for background while it has no model', () => {
-    const llm = jobDef('llm')!
+    const llm = modelJob('llm')
     const nine = catalog.models[1]
     expect(requestFor(llm, nine, {})).toEqual({ catalog_id: 'qwen3.5-9b', assign: ['live', 'background'], with_mmproj: true })
     expect(requestFor(llm, nine, { background: 'qwen3-14b' }).assign).toEqual(['live'])
@@ -103,6 +106,17 @@ describe('model jobs (AD3b)', () => {
       { catalog_id: 'eres2net', assign: ['speaker'] },
       { catalog_id: 'minilm', assign: ['embeddings'] },
     ])
+  })
+
+  it('"install everything" never installs the camera downloads, which are opt-in (porch-feed D5)', () => {
+    const withDetector = {
+      ...catalog,
+      models: [...catalog.models, e('yolox-tiny', 'detector')],
+      recommended: { ...catalog.recommended, detector: 'yolox-tiny' },
+    }
+    const jobs = [job('llm', 'ready'), job('stt', 'ready'), job('voice', 'ready'), job('speaker', 'ready'), job('memory', 'ready'),
+      job('cameras', 'missing'), job('detection', 'missing')]
+    expect(everythingRecommended(withDetector, jobs, {})).toEqual([])
   })
 
   it('names what voice still lacks', () => {

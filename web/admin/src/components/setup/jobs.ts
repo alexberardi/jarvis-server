@@ -5,18 +5,39 @@
 import type { JobState, SetupJob } from '@/api/auth'
 import type { CatalogEntry, CatalogResponse, InstallRequest, Label, ModelKind } from '@/api/llm'
 
-export type JobId = 'llm' | 'stt' | 'voice' | 'speaker' | 'memory'
+export type JobId = 'llm' | 'stt' | 'voice' | 'speaker' | 'memory' | 'cameras' | 'detection'
 
-export interface JobDef {
+interface JobBase {
   id: JobId
   title: string
+  required: boolean
+  /** Only ever installed when asked for (the Cameras step, porch-feed D5): never by "everything recommended". */
+  optIn?: boolean
+  blurb: string
+}
+
+/** A job whose choice is a catalog model. */
+export interface ModelJobDef extends JobBase {
   /** The label that decides the job's state. */
   label: Label
   /** Labels a confirmed choice is installed for (the primary one first). */
   labels: Label[]
+  /** The catalog kind a choice comes from. */
   kind: ModelKind
-  required: boolean
-  blurb: string
+}
+
+/** Camera monitoring: ffmpeg, which installs as an engine, not from the catalog. */
+export interface EngineJobDef extends JobBase {
+  label: 'ffmpeg'
+  labels: []
+  kind: null
+}
+
+export type JobDef = ModelJobDef | EngineJobDef
+
+/** isModelJob tells the jobs installed from the catalog from camera monitoring. */
+export function isModelJob(def: JobDef | undefined): def is ModelJobDef {
+  return !!def && def.kind !== null
 }
 
 /** JOBS in wizard order; ids match the server's jobs and the wizard's step names. */
@@ -65,6 +86,26 @@ export const JOBS: JobDef[] = [
     kind: 'embedding',
     required: false,
     blurb: 'Lets Jarvis find related memories and notes. Small, and runs on the CPU. Optional.',
+  },
+  {
+    id: 'cameras',
+    title: 'Camera monitoring',
+    label: 'ffmpeg',
+    labels: [],
+    kind: null,
+    required: false,
+    optIn: true,
+    blurb: 'Lets Jarvis watch your cameras while something happens out front (FFmpeg, about 2 MB). Optional.',
+  },
+  {
+    id: 'detection',
+    title: 'People and vehicle detection',
+    label: 'detector',
+    labels: ['detector'],
+    kind: 'detector',
+    required: false,
+    optIn: true,
+    blurb: 'Finds people, vehicles and animals in what the cameras see, on this computer. Needs camera monitoring. Optional.',
   },
 ]
 
@@ -131,12 +172,12 @@ export function jobStateText(job: SetupJob, wizard = false): string {
  * assignFor is what a confirmed choice is installed for: the job's label, plus its extra labels
  * (background with live) while they have no model of their own.
  */
-export function assignFor(def: JobDef, current: Partial<Record<Label, string>>): Label[] {
+export function assignFor(def: ModelJobDef, current: Partial<Record<Label, string>>): Label[] {
   return def.labels.filter((l) => l === def.label || !current[l])
 }
 
 /** requestFor is the install a confirmed choice starts (an llm's vision projector comes with it). */
-export function requestFor(def: JobDef, entry: CatalogEntry, current: Partial<Record<Label, string>>): InstallRequest {
+export function requestFor(def: ModelJobDef, entry: CatalogEntry, current: Partial<Record<Label, string>>): InstallRequest {
   const req: InstallRequest = { catalog_id: entry.id, assign: assignFor(def, current) }
   if (entry.mmproj) req.with_mmproj = true
   return req
@@ -147,7 +188,7 @@ export function requestFor(def: JobDef, entry: CatalogEntry, current: Partial<Re
  * MLX build (a model folder) is left out off Apple Silicon (unavailable) and below the memory it
  * needs (too_big); the ones that remain come first, the GGUFs after them as the alternative.
  */
-export function jobOptions(def: JobDef, catalog: CatalogResponse | undefined): CatalogEntry[] {
+export function jobOptions(def: ModelJobDef, catalog: CatalogResponse | undefined): CatalogEntry[] {
   const options = (catalog?.models ?? []).filter(
     (m) => m.kind === def.kind && !m.unavailable && !(m.directory && m.fit.verdict === 'too_big'),
   )
@@ -155,7 +196,7 @@ export function jobOptions(def: JobDef, catalog: CatalogResponse | undefined): C
 }
 
 /** recommendedEntry is the hardware-fit recommendation for a job, if the step offers it. */
-export function recommendedEntry(def: JobDef, catalog: CatalogResponse | undefined): CatalogEntry | undefined {
+export function recommendedEntry(def: ModelJobDef, catalog: CatalogResponse | undefined): CatalogEntry | undefined {
   const id = catalog?.recommended[def.label]
   return id ? jobOptions(def, catalog).find((m) => m.id === id) : undefined
 }
@@ -165,7 +206,7 @@ export function recommendedEntry(def: JobDef, catalog: CatalogResponse | undefin
  * else the recommendation, else the first entry the step offers.
  */
 export function defaultChoice(
-  def: JobDef,
+  def: ModelJobDef,
   catalog: CatalogResponse | undefined,
   current: Partial<Record<Label, string>>,
   job: SetupJob,
@@ -189,7 +230,7 @@ export function everythingRecommended(
 ): { req: InstallRequest; name: string }[] {
   const out: { req: InstallRequest; name: string }[] = []
   for (const def of JOBS) {
-    if (underWay(jobFor(jobs, def.id).state)) continue
+    if (def.optIn || !isModelJob(def) || underWay(jobFor(jobs, def.id).state)) continue
     const entry = recommendedEntry(def, catalog)
     if (!entry) continue
     const req = requestFor(def, entry, current)

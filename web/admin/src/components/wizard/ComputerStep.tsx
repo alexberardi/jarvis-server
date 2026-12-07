@@ -30,7 +30,7 @@ function Tick({ done, children }: { done: boolean; children: ReactNode }) {
   )
 }
 
-function Option({
+export function Option({
   checked,
   disabled,
   onChange,

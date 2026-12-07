@@ -138,38 +138,44 @@ func (m *Module) openLive(w http.ResponseWriter, r *http.Request, a provAuth) (s
 		m.writeErr(w, err)
 		return "", false
 	}
+	name, err := m.startLive(ctx, hh, dev)
+	if err != nil {
+		m.writeErr(w, err)
+		return "", false
+	}
+	return name, true
+}
+
+// startLive is the household camera's running stream, started if none is: its name, or an
+// error (a fail() answer for the app, else an internal error). Live view and porch-feed share it;
+// ctx bounds only the start.
+func (m *Module) startLive(ctx context.Context, hh, dev string) (string, error) {
 	var enc sql.NullString
 	err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT s.rtsp_url_enc FROM cc_devices d
 		LEFT JOIN cc_camera_streams s ON s.device_id = d.id
 		WHERE d.id = ? AND d.household_id = ? AND d.domain = 'camera'`, dev, hh).Scan(&enc)
 	if errors.Is(err, sql.ErrNoRows) {
-		detail(w, http.StatusNotFound, "Camera not found")
-		return "", false
+		return "", fail(http.StatusNotFound, "Camera not found")
 	}
 	if err != nil {
-		m.internalError(w, err)
-		return "", false
+		return "", err
 	}
 
 	c := &m.cams
 	c.mu.Lock()
 	if name, ok := c.byDevice[dev]; ok { // a second viewer shares the stream
 		c.mu.Unlock()
-		return name, true
+		return name, nil
 	}
 	c.mu.Unlock()
 
 	var src liveSource
 	if enc.Valid {
 		if src.url, err = m.smart.cipher.decrypt(enc.String); err != nil {
-			m.internalError(w, err)
-			return "", false
+			return "", err
 		}
-	} else {
-		var ok bool
-		if src, ok = m.packageStream(w, r, hh, dev); !ok {
-			return "", false
-		}
+	} else if src, err = m.packageStream(ctx, hh, dev); err != nil {
+		return "", err
 	}
 
 	name := randomStreamName()
@@ -178,7 +184,7 @@ func (m *Module) openLive(w http.ResponseWriter, r *http.Request, a provAuth) (s
 	var live *camera.Live
 	if src.webrtc {
 		live, err = camera.StartLiveWebRTC(func(offer string) (string, error) {
-			res, ok := m.askCameraStream(r.Context(), src.node, src.dev, map[string]any{"offer_sdp": offer})
+			res, ok := m.askCameraStream(ctx, src.node, src.dev, map[string]any{"offer_sdp": offer})
 			if !ok {
 				return "", errCameraNodeTimeout
 			}
@@ -193,31 +199,27 @@ func (m *Module) openLive(w http.ResponseWriter, r *http.Request, a provAuth) (s
 			return answer, nil
 		}, liveIdle, m.deps.Log, onEnd)
 		if errors.Is(err, errNoCameraStream) {
-			detail(w, http.StatusNotImplemented, "This camera has no local stream")
-			return "", false
+			return "", fail(http.StatusNotImplemented, "This camera has no local stream")
 		}
 		if errors.Is(err, errCameraNodeTimeout) {
-			detail(w, http.StatusGatewayTimeout, errNodeTimeout)
-			return "", false
+			return "", fail(http.StatusGatewayTimeout, errNodeTimeout)
 		}
 	} else {
 		live, err = camera.StartLive(src.url, liveIdle, m.deps.Log, onEnd)
 	}
 	if errors.Is(err, camera.ErrUnreachable) {
-		detail(w, http.StatusGatewayTimeout, "The camera didn't answer. Check that it's on and connected to the network.")
-		return "", false
+		return "", fail(http.StatusGatewayTimeout, "The camera didn't answer. Check that it's on and connected to the network.")
 	}
 	if err != nil {
 		m.deps.Log.Warn("camera: stream did not start", "device", dev, "webrtc", src.webrtc, "err", redactURL(err, src.url))
-		detail(w, http.StatusBadGateway, "The camera's stream could not be opened")
-		return "", false
+		return "", fail(http.StatusBadGateway, "The camera's stream could not be opened")
 	}
 	e.live = live
 	c.mu.Lock()
 	if other, ok := c.byDevice[dev]; ok { // lost a race with another viewer: keep theirs
 		c.mu.Unlock()
 		live.Close()
-		return other, true
+		return other, nil
 	}
 	if c.byName == nil {
 		c.byName, c.byDevice = map[string]*liveEntry{}, map[string]string{}
@@ -228,50 +230,43 @@ func (m *Module) openLive(w http.ResponseWriter, r *http.Request, a provAuth) (s
 	if !src.expires.IsZero() {
 		m.keepAlive(e, src)
 	}
-	return name, true
+	return name, nil
 }
 
-// packageStream asks the camera's node for a URL; it writes the error answer itself.
-func (m *Module) packageStream(w http.ResponseWriter, r *http.Request, hh, dev string) (liveSource, bool) {
-	ctx := r.Context()
+// packageStream asks the camera's node for a URL; its errors are fail() answers for the app.
+func (m *Module) packageStream(ctx context.Context, hh, dev string) (liveSource, error) {
 	d, err := m.device(ctx, hh, dev)
 	if err != nil {
-		m.writeErr(w, err)
-		return liveSource{}, false
+		return liveSource{}, err
 	}
 	if d.protocol.String == "" { // e.g. a Home Assistant camera: no family to ask
-		detail(w, http.StatusNotImplemented, "This camera has no local stream")
-		return liveSource{}, false
+		return liveSource{}, fail(http.StatusNotImplemented, "This camera has no local stream")
 	}
 	node, err := m.pickDeviceNode(ctx, hh, d)
 	if err != nil {
-		m.writeErr(w, err)
-		return liveSource{}, false
+		return liveSource{}, err
 	}
 	if !m.bus.Available() {
-		detail(w, http.StatusServiceUnavailable, "MQTT not available")
-		return liveSource{}, false
+		return liveSource{}, fail(http.StatusServiceUnavailable, "MQTT not available")
 	}
 	if m.cams.isWebRTCOnly(dev) { // known from an earlier try: skip the RTSP request
-		return liveSource{webrtc: true, node: node.nodeID, dev: d}, true
+		return liveSource{webrtc: true, node: node.nodeID, dev: d}, nil
 	}
 	res, ok := m.askCameraStream(ctx, node.nodeID, d, nil)
 	if !ok {
-		detail(w, http.StatusGatewayTimeout, errNodeTimeout)
-		return liveSource{}, false
+		return liveSource{}, fail(http.StatusGatewayTimeout, errNodeTimeout)
 	}
 	if e, _ := res["error"].(string); e != "" {
 		m.deps.Log.Warn("camera: the node could not get a stream", "device", dev, "node", node.nodeID, "err", e)
-		detail(w, http.StatusBadGateway, "The camera's node could not get its stream")
-		return liveSource{}, false
+		return liveSource{}, fail(http.StatusBadGateway, "The camera's node could not get its stream")
 	}
 	src, ok := parseLiveStream(res)
 	if !ok { // no RTSP stream: a WebRTC-only camera (newer Nest doorbells) is offered WebRTC next
 		m.cams.markWebRTCOnly(dev)
-		return liveSource{webrtc: true, node: node.nodeID, dev: d}, true
+		return liveSource{webrtc: true, node: node.nodeID, dev: d}, nil
 	}
 	src.node, src.dev = node.nodeID, d
-	return src, true
+	return src, nil
 }
 
 // parseWebRTCStream reads a WebRTC answer from the node ({"webrtc": WebRtcStream.to_dict() | null}):

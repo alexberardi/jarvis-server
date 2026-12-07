@@ -15,7 +15,8 @@ import PromptEditorCard from '@/components/models/PromptEditorCard'
 import ModelCard from '@/components/models/ModelCard'
 import { Banner, Button, PageHeader, Tabs } from '@/components/ui'
 import JobChecklist from '@/components/setup/JobChecklist'
-import { jobDef, underWay } from '@/components/setup/jobs'
+import { isModelJob, jobDef, underWay } from '@/components/setup/jobs'
+import { useCameraInstalls } from '@/components/setup/useCameraInstalls'
 import { useSetupState } from '@/hooks/useSetup'
 
 const TABS = ['jobs', 'catalog', 'installed', 'prompts', 'hardware'] as const
@@ -33,8 +34,10 @@ export default function ModelsPage() {
   const [tokenReason, setTokenReason] = useState<string | null>(null)
   const [params, setParams] = useSearchParams()
   const setup = useSetupState()
+  const { installFFmpeg, isPending: cameraInstalling } = useCameraInstalls()
   const catalogRef = useRef<HTMLDivElement>(null)
-  const filter = jobDef(params.get('job') ?? '')
+  const askedJob = jobDef(params.get('job') ?? '')
+  const filter = isModelJob(askedJob) ? askedJob : undefined
   const asked = params.get('tab') as Tab | null
   const tab: Tab = asked && TABS.includes(asked) ? asked : filter ? 'catalog' : 'jobs'
 
@@ -78,11 +81,17 @@ export default function ModelsPage() {
                       <JobChecklist
                         jobs={setup.data.jobs}
                         action={(def, job) =>
-                          !underWay(job.state) && (
+                          !underWay(job.state) &&
+                          (def.id === 'cameras' ? (
+                            // ffmpeg is an engine, not a catalog model: install it in place.
+                            <Button size="sm" onClick={() => installFFmpeg()} disabled={cameraInstalling} aria-label={`Install ${def.title}`}>
+                              Install
+                            </Button>
+                          ) : (
                             <Button size="sm" onClick={() => showJob(def.id)} aria-label={`Set up ${def.title}`}>
                               Set up
                             </Button>
-                          )
+                          ))
                         }
                       />
                     </ModelCard>

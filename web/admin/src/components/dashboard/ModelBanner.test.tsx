@@ -1,3 +1,4 @@
+import type { Label } from '@/api/llm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -10,7 +11,7 @@ vi.mock('@/api/auth', async (orig) => ({ ...(await orig<typeof import('@/api/aut
 
 const auth = vi.mocked(authApi)
 
-const LABEL: Record<string, SetupJob['label']> = { llm: 'live', stt: 'stt', voice: 'tts', speaker: 'speaker', memory: 'embeddings' }
+const LABEL: Record<string, Label> = { llm: 'live', stt: 'stt', voice: 'tts', speaker: 'speaker', memory: 'embeddings' }
 function jobs(states: Record<string, string>, over: Record<string, Partial<SetupJob>> = {}): SetupJob[] {
   return ['llm', 'stt', 'voice', 'speaker', 'memory'].map((j) => ({
     job: j,

@@ -252,8 +252,8 @@ func readTemplateTraits(e models.Entry, inCatalog bool, mod models.Model) (Model
 
 // LabelStates reports every label's state for the admin's setup state: the engine labels
 // (live, background, embeddings, stt) as GET /v1/models/labels reports them (ready, degraded,
-// remote, not_configured, a loading state, ...), and the in-binary voice labels (tts,
-// speaker) as ready or not_configured. Nil without the local engine stack.
+// remote, not_configured, a loading state, ...), the in-binary labels (tts, speaker, detector)
+// as ready or not_configured, and ffmpeg (LabelFFmpeg). Nil without the local engine stack.
 func (m *Module) LabelStates(ctx context.Context) map[string]string {
 	if m.stack == nil || m.stack.Resolver == nil || m.stack.Manager == nil {
 		return nil
@@ -272,8 +272,23 @@ func (m *Module) LabelStates(ctx context.Context) map[string]string {
 			out[v.Label] = "error"
 		}
 	}
+	// ffmpeg, which porch feed decodes cameras with (docs/cc/porch-feed.md D5), reports like a
+	// label so the setup checklist shows it: ready, downloading, failed or not_configured.
+	switch running, err := m.stack.Binaries.FetchState(engine.KindFFmpeg, engine.FlavourCPU); {
+	case func() bool { _, ok := m.FFmpegPath(); return ok }():
+		out[LabelFFmpeg] = "ready"
+	case running:
+		out[LabelFFmpeg] = "downloading"
+	case err != nil:
+		out[LabelFFmpeg] = "failed"
+	default:
+		out[LabelFFmpeg] = StateNotConfigured
+	}
 	return out
 }
+
+// LabelFFmpeg is ffmpeg's entry in LabelStates.
+const LabelFFmpeg = "ffmpeg"
 
 // SetupHardware is the summary the admin setup wizard's Hardware step starts from (AD3). The
 // full view, with installed engine builds and running engines, is GET /v1/hardware.
@@ -330,4 +345,13 @@ func (m *Module) RecentInstalls(ctx context.Context) []SetupInstall {
 // own schema modes refuse this schema's optional fields.
 func enforcesSchema(ep engine.Endpoint) bool {
 	return ep.Grammar || (ep.Remote && ep.ThinkingControls && ep.API != engine.APIAnthropic)
+}
+
+// FFmpegPath is the ffmpeg porch-feed decodes camera video with: cameras.ffmpeg_path, else the
+// installed build; false when there is neither.
+func (m *Module) FFmpegPath() (string, bool) {
+	if m.stack == nil || m.stack.Binaries == nil {
+		return "", false
+	}
+	return m.stack.Binaries.Path(engine.KindFFmpeg, engine.FlavourCPU)
 }

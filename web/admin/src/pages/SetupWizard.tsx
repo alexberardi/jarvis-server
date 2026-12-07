@@ -7,6 +7,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { setupKeys, useSetupState } from '@/hooks/useSetup'
 import { updateSetting } from '@/api/settings'
 import AccountStep from '@/components/wizard/AccountStep'
+import CamerasStep from '@/components/wizard/CamerasStep'
 import CheckStep from '@/components/wizard/CheckStep'
 import ComputerStep from '@/components/wizard/ComputerStep'
 import DoneStep from '@/components/wizard/DoneStep'
@@ -16,7 +17,7 @@ import PrivacyStep from '@/components/wizard/PrivacyStep'
 import { AuthLoading } from '@/components/auth/AuthScreen'
 import { Button, Card } from '@/components/ui'
 import { StepActions } from '@/components/wizard/StepFrame'
-import { jobDef } from '@/components/setup/jobs'
+import { isModelJob, jobDef } from '@/components/setup/jobs'
 import {
   JOB_STEPS,
   STEPS,
@@ -31,9 +32,9 @@ import {
 } from '@/components/wizard/steps'
 
 /**
- * The step list. From `sm` up it is a row of labelled pills that wraps. Eleven don't fit a
+ * The step list. From `sm` up it is a row of labelled pills that wraps. Twelve don't fit a
  * phone (audit 2026-10 #7: numbered dots that said nothing), so there the wizard says
- * "Step 6 of 11: Voice" over a progress line, and that line opens the same list, one step per
+ * "Step 6 of 12: Voice" over a progress line, and that line opens the same list, one step per
  * row, for going back to an earlier step.
  */
 function Stepper({ step, onPick }: { step: Step; onPick: (s: Step) => void }) {
@@ -147,6 +148,7 @@ export default function SetupWizard({ needsSuperuser }: { needsSuperuser: boolea
 
   const wide = JOB_STEPS.includes(step)
   const job = jobDef(step)
+  const modelJob = isModelJob(job) ? job : undefined
 
   return (
     <main className="flex min-h-dvh justify-center bg-background px-4 py-6 sm:items-center sm:py-10">
@@ -171,18 +173,19 @@ export default function SetupWizard({ needsSuperuser }: { needsSuperuser: boolea
             />
           )}
           {step === 'hardware' && <HardwareStep onDone={next} />}
-          {job && (
+          {modelJob && (
             <JobStep
-              key={job.id}
-              def={job}
+              key={modelJob.id}
+              def={modelJob}
               onNext={next}
               onBack={back}
               // "Install everything recommended" confirms all five job steps at once.
-              onAllConfirmed={job.id === 'llm' ? () => go('privacy') : undefined}
+              onAllConfirmed={modelJob.id === 'llm' ? () => go('privacy') : undefined}
             />
           )}
           {step === 'privacy' && <PrivacyStep onDone={next} />}
           {step === 'computer' && <ComputerStep onNext={next} onBack={back} />}
+          {step === 'cameras' && <CamerasStep onNext={next} onBack={back} />}
           {step === 'done' && <DoneStep onFinish={finish} />}
         </Card>
       </div>

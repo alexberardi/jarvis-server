@@ -1,6 +1,6 @@
 # Spec: faces
 
-Module of [porch-map.md](porch-map.md) (approved 2026-11-30). Status: **D1–D4 decided by the user 2026-12-06; awaiting approval of the spec as a whole.** Depends on [porch-feed](porch-feed.md). The rules for who is known and what happens
+Module of [porch-map.md](porch-map.md) (approved 2026-11-30). Status: **approved by the user 2026-12-06** (D1–D4 decided the same day; the web app added). Depends on [porch-feed](porch-feed.md). The rules for who is known and what happens
 to strangers' faces were decided with the door screener ([door-screener.md](door-screener.md)
 D4–D9) and are not reopened here.
 
@@ -11,7 +11,7 @@ else as "a stranger", and list strangers for the household to name or forget ("P
 know"). The door screener greets and routes by it, arrivals turns a member's face into presence,
 porch-ask answers "who's been by today?".
 
-**Where it lives in the app (the user, 2026-12-06):**
+**Where it lives, in the mobile app and the web app alike (the user, 2026-12-06):**
 - **Household settings → Facial Recognition:** the household switch, People you may know, the
   guest list, members' enrolment, and how long unreviewed faces are kept.
 - **Each camera's details:** "Recognise faces" for that camera, next to porch-feed's areas.
@@ -43,7 +43,7 @@ seconds; an enrolled guest is named as a guest; a stranger appears once in Peopl
 - YuNet + SFace ONNX on `internal/voice/ort`; models fetched and pinned like the voice models.
 - SQLite: `cc_faces_people` (guests), `cc_face_embeddings` (member/guest/unknown, model id),
   `cc_face_sightings` (porch event ↔ face, crop in the blob store).
-- Mobile: Facial Recognition in household settings; "Recognise faces" in camera details.
+- Mobile and web: Facial Recognition in household settings; "Recognise faces" in camera details.
 
 ## Commands
 
@@ -63,6 +63,7 @@ internal/modules/cc/migrations/     the three tables above (UTC-timestamped name
 fixtures/faces/                     test faces from a public, permissively licensed set (never household photos)
 jarvis-node-mobile/src/screens/Household/   Facial Recognition, People you may know, guests
 jarvis-node-mobile/src/screens/Devices/     "Recognise faces" in camera details
+web/admin/src/                     the same two places in the web app
 ```
 
 ## Code style
@@ -147,5 +148,5 @@ None open. Q1–Q4 were asked one at a time on 2026-12-06.
 | 2 | Members and guests: enrolment, matching, sightings on porch events, signals for door/arrivals | unit + sandbox |
 | 3 | People you may know: unknown faces, grouping, save/ignore, retention sweep | unit + sandbox |
 | 4 | Routes + tiers (held for review) | tier tests |
-| 5 | Mobile: Facial Recognition section, People you may know, guests, member enrolment, camera switch | jest, emulator screenshots |
+| 5 | Mobile and web: Facial Recognition section, People you may know, guests, member enrolment, camera switch | jest, Vitest, emulator and web screenshots |
 | 6 | The user's doorbell by day and night | success criteria 1–4 |

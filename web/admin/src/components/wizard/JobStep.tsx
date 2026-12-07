@@ -20,7 +20,7 @@ import {
   recommendedEntry,
   requestFor,
   underWay,
-  type JobDef,
+  type ModelJobDef,
 } from '@/components/setup/jobs'
 import { Badge, Button, ErrorState } from '@/components/ui'
 import { useCatalog, useLabels } from '@/hooks/useModelManager'
@@ -84,7 +84,7 @@ export default function JobStep({
   onBack,
   onAllConfirmed,
 }: {
-  def: JobDef
+  def: ModelJobDef
   onNext: () => void
   onBack: () => void
   onAllConfirmed?: () => void

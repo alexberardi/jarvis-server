@@ -14,8 +14,9 @@ import (
 // In-binary model kinds: run by sherpa-onnx inside jarvisd (PLAN §3.3), so they get no engine
 // process and no Resolve endpoint. The voice module asks ModelPath for them.
 const (
-	KindTTS     = "tts"     // Kokoro: a directory (model.onnx, voices.bin, tokens.txt, lexicons, espeak-ng-data)
-	KindSpeaker = "speaker" // speaker embedding .onnx (3D-Speaker ERes2Net)
+	KindTTS      = "tts"      // Kokoro: a directory (model.onnx, voices.bin, tokens.txt, lexicons, espeak-ng-data)
+	KindSpeaker  = "speaker"  // speaker embedding .onnx (3D-Speaker ERes2Net)
+	KindDetector = "detector" // camera object detector .onnx (YOLOX), loaded by porch feed (docs/cc/porch-feed.md)
 )
 
 // VoiceLabel is a label for an in-binary model: the setting naming the model in use.
@@ -30,6 +31,7 @@ type VoiceLabel struct {
 var VoiceLabels = []VoiceLabel{
 	{Name: "tts", Key: "tts.model", ModelKind: KindTTS, DefaultModel: "kokoro-multi-lang-v1_0"},
 	{Name: "speaker", Key: "speaker.model", ModelKind: KindSpeaker, DefaultModel: "eres2net-voxceleb-16k"},
+	{Name: "detector", Key: "cameras.detector_model", ModelKind: KindDetector, DefaultModel: "yolox-tiny"},
 }
 
 // SettingDefinitions is every setting of the engine stack and the model manager: the llm

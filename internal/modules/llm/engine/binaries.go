@@ -35,8 +35,9 @@ type Binaries struct {
 	// DiskFree is the space free on the filesystem holding a path (nil = sysinfo.DiskFree).
 	DiskFree func(path string) uint64
 
-	mu    sync.Mutex
-	locks map[string]*sync.Mutex
+	mu      sync.Mutex
+	locks   map[string]*sync.Mutex
+	fetches map[string]error // kind/flavour: nil while its fetch runs, the error after one fails
 }
 
 // NewBinaries returns the store rooted at <home>/engines.
@@ -144,6 +145,34 @@ func (b *Binaries) lock(key string) *sync.Mutex {
 // bytes downloaded so far out of the flavour's total. Concurrent fetches of the same build
 // wait for one another; downloads resume from their .part files after an interruption.
 func (b *Binaries) Fetch(ctx context.Context, k Kind, f Flavour, progress func(done, total int64)) (string, error) {
+	key := string(k) + "/" + string(f)
+	b.mu.Lock()
+	if b.fetches == nil {
+		b.fetches = map[string]error{}
+	}
+	b.fetches[key] = nil
+	b.mu.Unlock()
+	p, err := b.fetch(ctx, k, f, progress)
+	b.mu.Lock()
+	if err != nil {
+		b.fetches[key] = err
+	} else {
+		delete(b.fetches, key)
+	}
+	b.mu.Unlock()
+	return p, err
+}
+
+// FetchState is how the last fetch of a kind's flavour in this process went: running (a fetch
+// is under way), or its error if it failed. Neither once it succeeded or before any.
+func (b *Binaries) FetchState(k Kind, f Flavour) (running bool, err error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	e, ok := b.fetches[string(k)+"/"+string(f)]
+	return ok && e == nil, e
+}
+
+func (b *Binaries) fetch(ctx context.Context, k Kind, f Flavour, progress func(done, total int64)) (string, error) {
 	if e, ok := k.Python(); ok {
 		return b.fetchPython(ctx, e, f, progress)
 	}

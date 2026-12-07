@@ -63,7 +63,7 @@ cd ../jarvis-node-mobile && npm test -- --ci && npx tsc --noEmit
 ```
 internal/modules/cc/porch/          session (decode + sample), detector (ort), tracker, areas, log
 internal/modules/cc/porch_*.go      wiring: camera signals → sessions, settings, routes, retention sweep
-internal/modules/cc/migrations/     cc_porch_areas, cc_porch_events (UTC-timestamped names)
+internal/modules/cc/migrations/     cc_porch_cameras (on/off + areas as JSON), cc_porch_events (UTC-timestamped names)
 fixtures/porch/                     short recorded clips with expected tracks (from the user's doorbell, no faces of non-members)
 jarvis-node-mobile/src/screens/Devices/   Porch feed section + area editor
 ```

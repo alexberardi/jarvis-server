@@ -51,6 +51,8 @@ test('the wizard sets up an empty install', async ({ freshPage }) => {
   await click('Continue')
   await step('Also use Jarvis Automation on this computer')
   await click('Skip for now')
+  await step('Cameras')
+  await click('Skip for now')
   await step('Jarvis is set up')
   await click('Go to the dashboard')
   await expect(page).toHaveURL(/\/admin\/dashboard$/)

@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import * as authApi from '@/api/auth'
 import type { SetupJob } from '@/api/auth'
 import * as llm from '@/api/llm'
-import type { CatalogEntry } from '@/api/llm'
+import type { CatalogEntry, Label } from '@/api/llm'
 import ModelsPage from './ModelsPage'
 
 vi.mock('sonner', () => ({
@@ -33,7 +33,7 @@ const api = vi.mocked(llm)
 const fit = { verdict: 'fits', needed_mb: 1, context: 0, kv_estimated: false }
 const entry = (id: string, kind: string): CatalogEntry => ({ id, display: id, kind, file: id, size: 1, sha256: '', fit, installed: false })
 
-const LABEL: Record<string, SetupJob['label']> = { llm: 'live', stt: 'stt', voice: 'tts', speaker: 'speaker', memory: 'embeddings' }
+const LABEL: Record<string, Label> = { llm: 'live', stt: 'stt', voice: 'tts', speaker: 'speaker', memory: 'embeddings' }
 const STATES: Record<string, string> = { llm: 'ready', stt: 'missing', voice: 'downloading', speaker: 'missing', memory: 'ready' }
 const jobs: SetupJob[] = Object.keys(LABEL).map((j) => ({
   job: j,

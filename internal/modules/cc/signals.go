@@ -684,6 +684,7 @@ func (m *Module) handlePostSignal(w http.ResponseWriter, r *http.Request) {
 		proposed = m.emitDirectedProposal(ctx, hh, nodeID, in.command, in.data, in.sourceKey, userID)
 	}
 	m.dispatchSignal(reactionCtx{HouseholdID: hh, NodeID: nodeID, UserID: userID, Kind: in.kind, Facts: factsText(in.data)})
+	m.porchEvent(hh, in.kind, in.data)
 
 	mode := "open"
 	if in.command != "" {

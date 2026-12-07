@@ -206,6 +206,9 @@ var passRoutes = []passRoute{
 	ccUserRoute("DELETE /api/cc/api/v0/cameras/webrtc/{session_id}"),
 	ccUserRoute("PUT /api/cc/api/v0/cameras/webrtc/{session_id}"),
 	ccUserRoute("GET /api/cc/api/v0/households/{household_id}/cameras/ice-servers"),
+	// Porch feed (docs/cc/porch-feed.md): a camera's on/off and areas; cc checks member (GET) and household admin (PUT).
+	ccUserRoute("GET /api/cc/api/v0/households/{household_id}/cameras/{device_id}/porch"),
+	ccUserRoute("PUT /api/cc/api/v0/households/{household_id}/cameras/{device_id}/porch"),
 	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/device-scan/request"),
 	ccUserRoute("GET /api/cc/api/v0/nodes/{node_id}/device-scan/{request_id}"),
 	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/device-list/request"),
