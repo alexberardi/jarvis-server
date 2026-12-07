@@ -1,6 +1,6 @@
 # Spec: continuous porch watch with a talk handover
 
-Status: **draft, for the user's approval.** Supersedes porch-feed D2 ("watching starts only on
+Status: **questions answered by the user 2026-12-07; awaiting approval to build.** Supersedes porch-feed D2 ("watching starts only on
 the camera's events") for cameras that turn it on. Builds on
 [porch-feed](porch-feed.md), [faces](faces.md) and the doorbell talk rule
 (the doorbell talk rule (PR #788, docs/decisions/2026-12-07-doorbell-talk-rule.md)).
@@ -68,9 +68,8 @@ removes them:
 - **Ask first:** watching any camera without the setting; the main stream all day.
 - **Never:** keep frames; send video off the server.
 
-## Open questions
+## Decisions
 
-- **Q1 — The setting's default and scope.** Per camera, off by default (recommended), or on for
-  doorbells?
-- **Q2 — What hands over.** A confirmed person in an area (recommended), or any person anywhere
-  in view (earlier, but strangers on the sidewalk would open sessions).
+- **Q1 (2026-12-07, the user): per camera, off by default.** The user turns it on for the doorbell.
+- **Q2 (2026-12-07, the user): a confirmed person in an area hands over** (option a): passers-by on
+  the sidewalk or street never open a full session.
