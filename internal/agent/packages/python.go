@@ -137,15 +137,34 @@ func (p *Python) Install(ctx context.Context, reqs []string) error {
 			return fmt.Errorf("making the Python environment: %v: %s", err, tail(out))
 		}
 	}
-	sdk := p.SDK
-	if sdk == "" {
-		sdk = SDKRequirement
-	}
-	args := append([]string{"pip", "install", "--python", p.Interpreter(), "--quiet", sdk, NodeBaseRequirement}, reqs...)
+	args := append([]string{"pip", "install", "--python", p.Interpreter(), "--quiet", p.sdk(), NodeBaseRequirement}, reqs...)
 	if out, err := p.Run(ctx, p.env(), uv, args...); err != nil {
 		return fmt.Errorf("installing Python packages: %v: %s", err, tail(out))
 	}
+	// A lost stamp only costs one more SDK install at the next start.
+	_ = writeAtomic(p.sdkStamp(), []byte(p.sdk()))
 	return nil
+}
+
+func (p *Python) sdk() string {
+	if p.SDK != "" {
+		return p.SDK
+	}
+	return SDKRequirement
+}
+
+// sdkStamp is the SDK requirement last installed into the venv (inside it: it goes with it).
+func (p *Python) sdkStamp() string { return filepath.Join(p.Root, "venv", "jarvis-sdk.txt") }
+
+// SDKCurrent reports whether the venv has this agent's SDK requirement, or there is no venv.
+// A venv made by an older agent (no stamp, or another pin) hasn't: an agent update moves
+// SDKRequirement, and nothing else reinstalls the SDK until a package is installed.
+func (p *Python) SDKCurrent() bool {
+	if !p.Ready() {
+		return true
+	}
+	b, err := os.ReadFile(p.sdkStamp())
+	return err == nil && string(b) == p.sdk()
 }
 
 // NodeBaseRequirement is what the Python node had beside the SDK that the sidecar's node

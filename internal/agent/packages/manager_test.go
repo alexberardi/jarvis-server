@@ -239,6 +239,66 @@ func TestBootServesInstalledPackages(t *testing.T) {
 	}
 }
 
+// An agent update that moves the SDK pin brings an existing venv's SDK up to it at the next
+// start (once), and offline the old SDK serves until a later start manages it.
+func TestBootBringsTheSDKUpToThePin(t *testing.T) {
+	r := newRepos(t)
+	repo := r.add(t, "o/weather", "HEAD", weather("1.0.0"))
+	m, fr, _ := newTestManager(t, r)
+	ctx := context.Background()
+	if _, err := m.Install(ctx, repo, ""); err != nil {
+		t.Fatal(err)
+	}
+	boot := func() *fakeSidecars {
+		t.Helper()
+		sc := &fakeSidecars{}
+		m2 := &Manager{Root: m.Root, Python: m.Python, HTTP: m.HTTP, GOOS: "linux", Sidecars: sc, Log: quiet}
+		if err := m2.Boot(ctx); err != nil || sc.live == nil {
+			t.Fatalf("boot: %v, live %v", err, sc.live)
+		}
+		return sc
+	}
+	sdkInstalls := func() (n int, last string) {
+		for _, c := range fr.calls {
+			if c[1] == "pip" && len(c) == 8 { // uv pip install --python PY --quiet SDK pytz
+				n, last = n+1, c[6]
+			}
+		}
+		return n, last
+	}
+
+	boot() // installed at this pin: nothing to do
+	if n, _ := sdkInstalls(); n != 0 {
+		t.Fatalf("reinstalled the current SDK: %v", fr.calls)
+	}
+
+	// A venv from an agent before the stamp.
+	if err := os.Remove(filepath.Join(m.Root, "venv", "jarvis-sdk.txt")); err != nil {
+		t.Fatal(err)
+	}
+	boot()
+	boot()
+	if n, last := sdkInstalls(); n != 1 || last != SDKRequirement {
+		t.Fatalf("old venv: %d installs, last %q", n, last)
+	}
+
+	// A new pin (JARVIS_AGENT_SDK here), offline first.
+	m.Python.SDK = "jarvis-command-sdk @ https://x/new.tar.gz"
+	fr.pipFail = errors.New("no network")
+	boot()
+	fr.pipFail = nil
+	boot()
+	boot()
+	if n, last := sdkInstalls(); n != 3 || last != m.Python.SDK {
+		t.Fatalf("new pin: %d installs, last %q", n, last)
+	}
+
+	// No venv: nothing to update (and the boot says the environment is missing, as before).
+	if err := os.RemoveAll(filepath.Join(m.Root, "venv")); err != nil || !m.Python.SDKCurrent() {
+		t.Fatalf("no venv: %v", err)
+	}
+}
+
 // The Pi profile: the node's built-in commands are pip-installed into the venv at boot, once
 // per pinned requirement, and every sidecar loads them, with or without packages.
 func TestBootInstallsAndServesTheBuiltins(t *testing.T) {
