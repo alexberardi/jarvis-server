@@ -26,8 +26,8 @@ func porchFFmpeg(t *testing.T) string {
 }
 
 // A camera event from a camera with porch feed on opens a session that decodes the camera's
-// stream; the module's end closes it. Another camera's event, porch feed off, and a kind that
-// isn't a trigger open nothing (D2).
+// stream; the module's end closes it. Another camera's event, porch feed off, a kind that isn't
+// a trigger and no detector installed open nothing (D2, D5).
 func TestPorchSessionDecodesTheCameraAfterAnEvent(t *testing.T) {
 	ffmpeg := porchFFmpeg(t)
 	se := newSigEnv(t)
@@ -61,6 +61,9 @@ func TestPorchSessionDecodesTheCameraAfterAnEvent(t *testing.T) {
 	se.m.porch.ended = func(s porchSummary) { ended <- s }
 	se.m.porch.mu.Unlock()
 	se.m.FFmpeg = func() (string, bool) { return ffmpeg, true }
+	// A model that doesn't load (and no home for the native libraries): the session falls back to
+	// decoding only, so this test needs no YOLOX (the detector has its own tests).
+	se.m.DetectorModel = func(context.Context) (string, bool) { return "/nonexistent/yolox.onnx", true }
 
 	event := func(kind, dev string) {
 		var entity string
@@ -72,6 +75,23 @@ func TestPorchSessionDecodesTheCameraAfterAnEvent(t *testing.T) {
 		b["data"] = map[string]any{"entity_id": entity, "protocol": "rtsp", "at": "2026-12-06T18:00:00+00:00", "detail": map[string]any{}}
 		se.do("POST", "/api/v0/signals", b, n.h()).want(200)
 	}
+
+	// No detector installed: nothing is decoded (D5).
+	model := se.m.DetectorModel
+	se.m.DetectorModel = func(context.Context) (string, bool) { return "", false }
+	var entity string
+	if err := se.d.Read.QueryRow(`SELECT entity_id FROM cc_devices WHERE id = ?`, on).Scan(&entity); err != nil {
+		t.Fatal(err)
+	}
+	se.m.porchWake("hh1", entity) // what an event runs in the background, here to its end
+	select {
+	case f := <-frames:
+		t.Fatalf("decoded without a detector: %dx%d", f.W, f.H)
+	case s := <-ended:
+		t.Fatalf("a session ran without a detector: %+v", s)
+	default:
+	}
+	se.m.DetectorModel = model
 
 	event("camera.online", on)  // not a trigger
 	event("camera.motion", off) // porch feed off

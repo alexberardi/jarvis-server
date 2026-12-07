@@ -378,6 +378,13 @@ func TestBinariesFetchWindowsZipAndErrors(t *testing.T) {
 	if _, err := b.Fetch(context.Background(), KindWhisper, FlavourCUDA, nil); !errors.Is(err, ErrChecksum) {
 		t.Fatalf("checksum: %v", err)
 	}
+	// The setup checklist sees the failure, and a successful fetch leaves no state behind.
+	if running, err := b.FetchState(KindWhisper, FlavourCUDA); running || !errors.Is(err, ErrChecksum) {
+		t.Fatalf("fetch state after a failure: %v %v", running, err)
+	}
+	if running, err := b.FetchState(KindWhisper, FlavourCPU); running || err != nil {
+		t.Fatalf("fetch state after a success: %v %v", running, err)
+	}
 	if _, err := b.Fetch(context.Background(), KindWhisper, FlavourMetal, nil); err == nil {
 		t.Fatal("no build")
 	}

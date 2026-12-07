@@ -111,8 +111,8 @@ func fitAlongside(hw engine.Hardware, kind string, weights, host, kvPerTok int64
 	if ctx <= 0 {
 		ctx = 8192
 	}
-	if kind == KindTTS || kind == KindSpeaker {
-		// In-binary (sherpa-onnx, CPU): RAM only.
+	if kind == KindTTS || kind == KindSpeaker || kind == KindDetector {
+		// In-binary (onnxruntime, CPU): RAM only.
 		return Fit{Verdict: "in_binary", NeededMB: (weights + 100*mb) / mb}
 	}
 	need, guessed := estimateNeed(kind, weights, kvPerTok, ctx)

@@ -27,7 +27,7 @@ func jobByID(t *testing.T, jobs []JobSummary, id string) JobSummary {
 func TestSummarizeJobs(t *testing.T) {
 	labels := map[string]string{
 		"live": "starting", "background": "starting", "stt": "not_configured", "tts": "ready",
-		"speaker": "not_configured", "embeddings": "no_engine_build",
+		"speaker": "not_configured", "embeddings": "no_engine_build", "ffmpeg": "downloading", "detector": "ready",
 	}
 	installs := []llmmod.SetupInstall{ // newest first
 		{ID: 9, ModelID: "eres2net", Assign: []string{"speaker"}, State: "failed", Error: "sha256 mismatch"},
@@ -36,11 +36,12 @@ func TestSummarizeJobs(t *testing.T) {
 		{ID: 6, ModelID: "qwen3-4b", Assign: []string{"live", "background"}, State: "done"},
 	}
 	jobs := summarizeJobs(labels, installs)
-	if len(jobs) != 5 || jobs[0].Job != "llm" || jobs[4].Job != "memory" {
+	if len(jobs) != 7 || jobs[0].Job != "llm" || jobs[4].Job != "memory" || jobs[5].Job != "cameras" || jobs[6].Job != "detection" {
 		t.Fatalf("order: %+v", jobs)
 	}
 	for id, want := range map[string]string{
 		"llm": JobLoading, "stt": JobDownloading, "voice": JobReady, "speaker": JobFailed, "memory": JobFailed,
+		"cameras": JobDownloading, "detection": JobReady, // ffmpeg downloads as an engine, with no install
 	} {
 		if got := jobByID(t, jobs, id); got.State != want {
 			t.Errorf("%s: %s, want %s (%+v)", id, got.State, want, got)

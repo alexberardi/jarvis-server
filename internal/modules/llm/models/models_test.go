@@ -1492,7 +1492,7 @@ func TestVoiceModels(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(e.home, "models", ".partial", "kokoro-x")); !os.IsNotExist(err) {
 		t.Fatal("archive left behind")
 	}
-	if st := e.mgr.VoiceStatus(e.ctx); len(st) != 2 || st[0].Problem != "" || st[1].Problem != "" {
+	if st := e.mgr.VoiceStatus(e.ctx); len(st) != 3 || st[0].Problem != "" || st[1].Problem != "" || st[2].Problem != "not configured" {
 		t.Fatalf("voice status %+v", st)
 	}
 	if err := e.mgr.UpdateLabels(e.ctx, map[string]map[string]any{"speaker": {"model": "kokoro-x"}}); err == nil {

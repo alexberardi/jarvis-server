@@ -21,8 +21,9 @@ import (
 // Porch-feed's watching sessions (docs/cc/porch-feed.md D1, D2): a camera event from a camera
 // with porch feed on opens its session, which shares the camera's live stream (startLive) and
 // decodes it through ffmpeg at porchFPS; the session closes after porchQuiet with no new event.
-// Nothing is decoded while nothing happens. Each frame goes through the detector and tracker
-// (build step 2); areas and the log come next (steps 3–4), so for now visits are only logged.
+// Nothing is decoded while nothing happens, nor without the detector (D5). Each frame goes
+// through the detector and the tracker with the camera's areas; the log comes next (step 4), so
+// for now visits are only logged.
 
 // porchTriggers are the camera events that open (or extend) a session (D2).
 var porchTriggers = map[string]bool{
@@ -110,7 +111,7 @@ func (m *Module) porchWake(hh, entity string) {
 		}
 		return
 	}
-	var path string
+	var path, model string
 	ok := m.FFmpeg != nil
 	if ok {
 		path, ok = m.FFmpeg()
@@ -120,6 +121,14 @@ func (m *Module) porchWake(hh, entity string) {
 			p.warned = true
 			m.deps.Log.Warn("porch: a camera with porch feed on had an event, but there is no ffmpeg", "err", porch.ErrNoFFmpeg)
 		}
+		p.mu.Unlock()
+		return
+	}
+	// Without the detector nothing is tracked, so nothing is decoded (D5).
+	if m.DetectorModel != nil {
+		model, ok = m.DetectorModel(ctx)
+	}
+	if !ok || model == "" {
 		p.mu.Unlock()
 		return
 	}
@@ -135,7 +144,7 @@ func (m *Module) porchWake(hh, entity string) {
 		run = context.Background()
 	}
 
-	sum := m.runPorchSession(ctx, run, hh, s, path, onFrame)
+	sum := m.runPorchSession(ctx, run, hh, s, path, model, onFrame)
 	p.mu.Lock()
 	delete(p.byDev, dev)
 	ended := p.ended
@@ -149,7 +158,7 @@ func (m *Module) porchWake(hh, entity string) {
 
 // runPorchSession watches one camera until porchQuiet passes with no event or run ends. ctx
 // bounds only opening the stream.
-func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSession, ffmpeg string, onFrame func(porch.Frame)) (sum porchSummary) {
+func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSession, ffmpeg, model string, onFrame func(porch.Frame)) (sum porchSummary) {
 	start := time.Now()
 	sum.Device = s.device
 	name, err := m.startLive(ctx, hh, s.device)
@@ -169,7 +178,7 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 	remove := e.live.AddVideoSink(func(au [][]byte, _ int64) { dec.Write(au) })
 	defer remove()
 	m.deps.Log.Info("porch: session started", "device", s.device)
-	det := m.porchDetector()
+	det := m.porchDetector(model)
 	if det != nil {
 		defer det.Close()
 	}
@@ -247,12 +256,12 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 	}
 }
 
-// porchDetector loads a session's detector, or returns nil (decoding only) without a model.
-// shortcut: the model is JARVIS_PORCH_MODEL (a YOLOX ONNX file) and each session loads its own
-// copy (~0.1 s); the install wizard and Models page will manage it (build step 3, D5).
-func (m *Module) porchDetector() *porch.Detector {
-	path := os.Getenv("JARVIS_PORCH_MODEL")
-	if path == "" {
+// porchDetector loads a session's detector, or returns nil (decoding only) when it can't.
+// shortcut: each session loads its own copy (~0.1 s, 20 MB); share one when several cameras
+// watch at once.
+func (m *Module) porchDetector(path string) *porch.Detector {
+	if m.deps.Config.Home == "" { // never extract the native libraries into the working directory
+		m.deps.Log.Warn("porch: no home directory for the native libraries; decoding only")
 		return nil
 	}
 	rt, err := ort.LoadEmbedded(filepath.Join(m.deps.Config.Home, "lib"))

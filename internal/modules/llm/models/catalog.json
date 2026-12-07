@@ -478,5 +478,18 @@
     "tags": [
       "speaker"
     ]
+  },
+  {
+    "id": "yolox-tiny",
+    "display": "YOLOX-tiny (people, vehicles and animals on cameras)",
+    "kind": "detector",
+    "url": "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_tiny.onnx",
+    "file": "yolox_tiny.onnx",
+    "size": 20219662,
+    "sha256": "427cc366d34e27ff7a03e2899b5e3671425c262ea2291f88bb942bc1cc70b0f7",
+    "tags": [
+      "cameras"
+    ],
+    "notes": "Apache-2.0. Porch feed's detector: finds people, vehicles and animals in camera frames, on the CPU (about 25 ms a frame)."
   }
 ]

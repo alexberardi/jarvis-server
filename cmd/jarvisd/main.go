@@ -224,6 +224,7 @@ func modules(env config.Env) []module.Module {
 	cc.LiveModelTraits = llm.LiveModelTraits
 	// Porch-feed decodes camera video with the ffmpeg the llm module's engine store holds.
 	cc.FFmpeg = llm.FFmpegPath
+	cc.DetectorModel = func(ctx context.Context) (string, bool) { return llm.ModelPath(ctx, "detector") }
 	// Slot capabilities: vision for chat images, context size for compaction.
 	cc.Endpoints = func(ctx context.Context, label string) (llmmod.Endpoint, error) {
 		if llm.Resolver == nil {

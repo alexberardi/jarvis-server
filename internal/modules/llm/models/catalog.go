@@ -38,14 +38,14 @@ type Entry struct {
 	Revision string `json:"revision,omitempty"`
 	// URL downloads from somewhere other than Hugging Face (sherpa-onnx releases). Archive
 	// (tar.bz2, tar.gz, zip) means the file is extracted into a directory, the model's path.
-	URL            string `json:"url,omitempty"`
-	Archive        string `json:"archive,omitempty"`
-	File           string `json:"file"`
-	Size           int64  `json:"size"`
-	SHA256         string `json:"sha256"`
+	URL     string `json:"url,omitempty"`
+	Archive string `json:"archive,omitempty"`
+	File    string `json:"file"`
+	Size    int64  `json:"size"`
+	SHA256  string `json:"sha256"`
 	// Shards are a split GGUF's files in order (File, SHA256: the first; Size: all of them).
 	// llama.cpp is given the first and finds the rest beside it.
-	Shards []File `json:"shards,omitempty"`
+	Shards         []File `json:"shards,omitempty"`
 	MMProj         string `json:"mmproj,omitempty"`
 	ContextDefault int    `json:"context_default,omitempty"`
 	ContextMax     int    `json:"context_max,omitempty"`
@@ -145,7 +145,7 @@ func EngineKind(modelKind string) (engine.Kind, bool) {
 // ValidKind reports whether k is a model kind.
 func ValidKind(k string) bool {
 	switch k {
-	case engine.ModelLLM, engine.ModelMMProj, engine.ModelEmbedding, engine.ModelSTT, KindTTS, KindSpeaker:
+	case engine.ModelLLM, engine.ModelMMProj, engine.ModelEmbedding, engine.ModelSTT, KindTTS, KindSpeaker, KindDetector:
 		return true
 	}
 	return false

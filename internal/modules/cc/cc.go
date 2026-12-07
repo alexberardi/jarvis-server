@@ -153,6 +153,10 @@ type Module struct {
 	// FFmpeg is the ffmpeg porch-feed decodes camera video with (llm.Module.FFmpegPath); nil or
 	// false: porch-feed stays off.
 	FFmpeg func() (string, bool)
+	// DetectorModel is the detector model file porch feed finds people and vehicles with
+	// (llm.Module.ModelPath "detector"); nil or false: no detection, so no porch-feed sessions
+	// (docs/cc/porch-feed.md D5).
+	DetectorModel func(ctx context.Context) (string, bool)
 	// AdaptersChanged, if set, reloads the LLM engines after a node's adapter changed
 	// (llm.Module.AdaptersChanged).
 	AdaptersChanged func()

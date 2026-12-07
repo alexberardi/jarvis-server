@@ -499,7 +499,7 @@ func TestSetupState(t *testing.T) {
 			BytesDone: 50, BytesTotal: 100}}}
 	out = decode(t, send(e.mux, "GET", "/api/setup/state", "", root...))
 	jobs := out["jobs"].([]any)
-	if len(jobs) != 5 || jobs[0].(map[string]any)["state"] != "ready" || jobs[1].(map[string]any)["state"] != "downloading" ||
+	if len(jobs) != 7 || jobs[0].(map[string]any)["state"] != "ready" || jobs[1].(map[string]any)["state"] != "downloading" ||
 		jobs[1].(map[string]any)["install"].(map[string]any)["bytes_done"] != 50.0 || out["setup_step"] != "voice" {
 		t.Fatalf("jobs: %v", out)
 	}

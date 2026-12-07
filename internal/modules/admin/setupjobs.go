@@ -31,13 +31,16 @@ type setupJob struct {
 }
 
 // setupJobs are the wizard's model steps in order: Language model, Speech-to-text, Voice,
-// Voice recognition, Memory & search. The ids are the wizard's step names.
+// Voice recognition, Memory & search (the ids are those steps' names); then the Cameras step's
+// two downloads (docs/cc/porch-feed.md D5): ffmpeg for camera monitoring and the detector.
 var setupJobs = []setupJob{
 	{ID: "llm", Label: "live", Extra: []string{"background"}, Required: true},
 	{ID: "stt", Label: "stt", Required: true},
 	{ID: "voice", Label: "tts", Required: true},
 	{ID: "speaker", Label: "speaker"},
 	{ID: "memory", Label: "embeddings"},
+	{ID: "cameras", Label: llmmod.LabelFFmpeg},
+	{ID: "detection", Label: "detector"},
 }
 
 // JobInstall is the install a job waits on (or whose failure it reports).
@@ -94,6 +97,8 @@ func summarizeJobs(labels map[string]string, installs []llmmod.SetupInstall) []J
 		switch {
 		case slices.Contains(liveStates, ls):
 			s.State = JobReady
+		case ls == "downloading": // an engine download (ffmpeg), which is no model install
+			s.State = JobDownloading
 		case active != nil:
 			s.State, s.Install = JobDownloading, jobInstall(active)
 		case ls == llmmod.StateNotConfigured:
@@ -120,7 +125,7 @@ func jobInstall(i *llmmod.SetupInstall) *JobInstall {
 func chosen(s JobSummary) bool { return s.State != JobMissing }
 
 // wizardSteps are the steps a signed-in superuser can resume at, in order (AD3, AD3a, AD3b).
-var wizardSteps = []string{"hardware", "llm", "stt", "voice", "speaker", "memory", "privacy", "computer", "done"}
+var wizardSteps = []string{"hardware", "llm", "stt", "voice", "speaker", "memory", "privacy", "computer", "cameras", "done"}
 
 // setupStep is where a signed-in superuser resumes the wizard, from the install itself rather
 // than one tab's storage (A10 F9): "" once it was finished; else the step the wizard last
