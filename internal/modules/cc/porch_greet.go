@@ -54,7 +54,7 @@ func matchFaces(known []faces.Enrolled, samples []faceSample) (faces.Enrolled, f
 	var bestSim float32
 	found := false
 	for _, s := range samples {
-		if k, sim, ok := faces.Match(s.emb, known, faces.SameFace); ok && (!found || sim > bestSim) {
+		if k, sim, ok := faces.Match(s.emb, known, faces.SameFace); ok && (!found || faces.Better(k, sim, best, bestSim)) {
 			best, bestSim, found = k, sim, true
 		}
 	}

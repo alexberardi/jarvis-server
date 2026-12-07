@@ -26,3 +26,26 @@ func TestMatch(t *testing.T) {
 		t.Fatal("matched nobody")
 	}
 }
+
+// A member or guest above the threshold beats a stranger's group that is closer (the user's face
+// went to a hedge's "face" group at 0.42 over their own enrolment); below the threshold the group
+// still wins, and between two strangers or two known people the closer one does.
+func TestKnownPeopleBeatStrangerGroups(t *testing.T) {
+	face := unit(0)
+	face[1], face[2] = 0.9, 0.7 // most like the hedge (1), less like the member (2)
+	hedge := Enrolled{"unknown", "hedge", unit(1)}
+	member := Enrolled{"member", "alex", unit(2)}
+	if k, _, ok := Match(face, []Enrolled{hedge, member}, 0.3); !ok || k.PersonID != "alex" {
+		t.Fatalf("known person above the threshold: %+v %v", k, ok)
+	}
+	if k, _, ok := Match(face, []Enrolled{hedge, member}, 0.8); !ok || k.PersonID != "hedge" { // member 0.7, hedge 0.9 (embeddings are unit length)
+		t.Fatalf("member below the threshold: %+v %v", k, ok)
+	}
+	other := Enrolled{"unknown", "other", unit(2)}
+	if k, _, _ := Match(face, []Enrolled{other, hedge}, 0.3); k.PersonID != "hedge" {
+		t.Fatalf("two strangers: %+v", k)
+	}
+	if !Better(member, 0.4, hedge, 0.9) || Better(hedge, 0.9, member, 0.4) || !Better(hedge, 0.5, other, 0.4) {
+		t.Fatal("Better")
+	}
+}
