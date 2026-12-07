@@ -238,18 +238,41 @@ func (m *Module) speakAtDoor(ctx context.Context, lv *camera.Live, text string) 
 			break
 		}
 	}
-	ulaw := live.MulawEncode(live.Resample(pcm, format.SampleRate, 8000))
+	speech := live.MulawEncode(live.Resample(pcm, format.SampleRate, 8000))
+	// A doorbell's speaker can take a moment to wake and cut the start of a short clip: lead in
+	// with near-silence that isn't digital silence (Speak drops that), and trail a little.
+	ulaw := append(append(hush(greetLeadIn), speech...), hush(greetTail)...)
 	talker := new(int) // this greeting is one talker: a member holding Talk keeps the speaker
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
-	sent := false
+	packets, refused := 0, 0
 	for i := 0; i < len(ulaw); i += 160 {
-		sent = lv.Speak(talker, ulaw[i:min(i+160, len(ulaw))]) || sent
+		if lv.Speak(talker, ulaw[i:min(i+160, len(ulaw))]) {
+			packets++
+		} else if refused++; i == 0 {
+			return false // someone is talking at the door: don't start
+		}
 		select {
 		case <-ctx.Done():
-			return sent
+			return packets > 0
 		case <-tick.C:
 		}
 	}
-	return sent
+	m.deps.Log.Info("porch: greeting audio", "text", text, "speech_ms", len(speech)/8, "packets", packets, "refused", refused,
+		"pcm_samples", len(pcm), "rate", format.SampleRate)
+	return packets > 0
+}
+
+const (
+	greetLeadIn = 600 * time.Millisecond
+	greetTail   = 300 * time.Millisecond
+)
+
+// hush is d of the quietest mu-law that isn't silence (+1 and -1 alternating).
+func hush(d time.Duration) []byte {
+	b := make([]byte, int(d/time.Millisecond)*8)
+	for i := range b {
+		b[i] = 0xFE ^ byte(i&1)<<7 // 0xFE, 0x7E
+	}
+	return b
 }
