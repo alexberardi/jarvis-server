@@ -145,7 +145,7 @@ func EngineKind(modelKind string) (engine.Kind, bool) {
 // ValidKind reports whether k is a model kind.
 func ValidKind(k string) bool {
 	switch k {
-	case engine.ModelLLM, engine.ModelMMProj, engine.ModelEmbedding, engine.ModelSTT, KindTTS, KindSpeaker, KindDetector:
+	case engine.ModelLLM, engine.ModelMMProj, engine.ModelEmbedding, engine.ModelSTT, KindTTS, KindSpeaker, KindDetector, KindFaceDetector, KindFaceEmbedder:
 		return true
 	}
 	return false

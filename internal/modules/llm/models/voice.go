@@ -17,6 +17,9 @@ const (
 	KindTTS      = "tts"      // Kokoro: a directory (model.onnx, voices.bin, tokens.txt, lexicons, espeak-ng-data)
 	KindSpeaker  = "speaker"  // speaker embedding .onnx (3D-Speaker ERes2Net)
 	KindDetector = "detector" // camera object detector .onnx (YOLOX), loaded by porch feed (docs/cc/porch-feed.md)
+	// Facial recognition (docs/cc/faces.md): YuNet finds faces, SFace describes them.
+	KindFaceDetector = "face_detector"
+	KindFaceEmbedder = "face_embedder"
 )
 
 // VoiceLabel is a label for an in-binary model: the setting naming the model in use.
@@ -32,6 +35,8 @@ var VoiceLabels = []VoiceLabel{
 	{Name: "tts", Key: "tts.model", ModelKind: KindTTS, DefaultModel: "kokoro-multi-lang-v1_0"},
 	{Name: "speaker", Key: "speaker.model", ModelKind: KindSpeaker, DefaultModel: "eres2net-voxceleb-16k"},
 	{Name: "detector", Key: "cameras.detector_model", ModelKind: KindDetector, DefaultModel: "yolox-tiny"},
+	{Name: "face_detector", Key: "cameras.face_detector_model", ModelKind: KindFaceDetector, DefaultModel: "yunet-2023mar"},
+	{Name: "face_embedder", Key: "cameras.face_embedder_model", ModelKind: KindFaceEmbedder, DefaultModel: "sface-2021dec"},
 }
 
 // SettingDefinitions is every setting of the engine stack and the model manager: the llm
