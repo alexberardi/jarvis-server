@@ -17,6 +17,7 @@ import (
 // carrying ids only; the node fetches the material over its authenticated HTTP channel.
 const (
 	TopicK2Provision     = "k2/provision"
+	TopicK2Reset         = "k2/reset"
 	TopicSettingsRequest = "settings/request"
 	TopicConfigPush      = "config/push"
 )
@@ -44,7 +45,7 @@ type Handler struct {
 	// nil reports a computer's (DesktopNodeConfig).
 	NodeConfig func() map[string]any
 	Log        *slog.Logger
-	// KeyChanged, if set, runs after K2 is stored (the heartbeat then says needs_k2: false).
+	// KeyChanged, if set, runs after K2 is stored or forgotten (the heartbeat then says needs_k2).
 	KeyChanged func()
 	// SecretsChanged, if set, runs after a secrets push is applied (a Pi's device families
 	// read their secrets to say whether they are configured).
@@ -75,6 +76,8 @@ func (h *Handler) Handle(ctx context.Context, sub string, payload []byte) bool {
 	switch sub {
 	case TopicK2Provision:
 		h.K2Provision(ctx, payload)
+	case TopicK2Reset:
+		h.K2Reset(ctx, payload)
 	case TopicSettingsRequest:
 		h.SettingsRequest(ctx, payload)
 	case TopicConfigPush:
@@ -116,6 +119,33 @@ func (h *Handler) K2Provision(ctx context.Context, payload []byte) {
 		return
 	}
 	h.Log.Info("k2: settings key provisioned", "kid", k.Kid)
+	h.ackK2(ctx, rid, nil)
+	if h.KeyChanged != nil {
+		h.KeyChanged()
+	}
+}
+
+// K2Reset forgets K2 when a household admin reset it in the web app (decision
+// 2026-12-06-k2-reset), so the next phone sets a new one. The nudge is untrusted: the reset is
+// confirmed with command-center over the node's authenticated channel first, so a spoofed
+// broker message can't wipe the key. The stored settings stay.
+func (h *Handler) K2Reset(ctx context.Context, payload []byte) {
+	rid := str(ids(payload), "request_id")
+	if rid == "" {
+		h.Log.Warn("k2: reset nudge without request_id")
+		return
+	}
+	if err := h.API.Do(ctx, http.MethodGet, h.path("/k2/reset/%s", rid), nil, nil); err != nil {
+		h.Log.Warn("k2: reset verification failed", "err", err)
+		h.ackK2(ctx, rid, errors.New("verification failed"))
+		return
+	}
+	if err := h.Store.ForgetK2(); err != nil {
+		h.Log.Error("k2: couldn't forget the key", "err", err)
+		h.ackK2(ctx, rid, err)
+		return
+	}
+	h.Log.Info("k2: settings key reset; the next phone sets a new one")
 	h.ackK2(ctx, rid, nil)
 	if h.KeyChanged != nil {
 		h.KeyChanged()

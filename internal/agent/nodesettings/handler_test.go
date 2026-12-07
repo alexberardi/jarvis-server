@@ -25,6 +25,7 @@ type fakeCC struct {
 	calls    []string
 	bodies   map[string]any
 	k2       map[string]any // GET k2/provision/{rid}; nil is a 404
+	reset    string         // the rid GET k2/reset/{rid} confirms; any other is a 404
 	requests []map[string]any
 	confirm  int // status of GET settings/requests/{rid}; 0 is 200
 	pending  []map[string]any
@@ -52,6 +53,11 @@ func (f *fakeCC) Do(_ context.Context, method, path string, body, out any) error
 			return &node.HTTPError{Method: method, Path: path, Status: 404, Detail: "No pending K2 for this request"}
 		}
 		return answer(f.k2)
+	case method == http.MethodGet && strings.Contains(path, "/k2/reset/"):
+		if f.reset == "" || !strings.HasSuffix(path, "/k2/reset/"+f.reset) {
+			return &node.HTTPError{Method: method, Path: path, Status: 404, Detail: "No pending reset for this request"}
+		}
+		return answer(map[string]any{"reset": true})
 	case method == http.MethodGet && strings.HasSuffix(path, "/settings/requests"):
 		return answer(f.requests)
 	case method == http.MethodGet && strings.Contains(path, "/settings/requests/"):
@@ -138,6 +144,51 @@ func TestK2ProvisionRefusesASpoofedNudge(t *testing.T) {
 	h.Handle(context.Background(), TopicK2Provision, []byte(`{"request_id":"r2"}`))
 	if ack := f.body("POST /api/v0/nodes/n1/k2/ack/r2"); ack["success"] != false || h.Store.HasK2() {
 		t.Fatalf("short key: ack = %v", ack)
+	}
+}
+
+// A reset (decision 2026-12-06-k2-reset) is confirmed with command-center before the key goes:
+// a spoofed nudge leaves it; a confirmed one removes the file and the key in memory, keeps the
+// settings, acks and reports the change.
+func TestK2Reset(t *testing.T) {
+	h, f, dir := newHandler(t, "n1")
+	changed := 0
+	h.KeyChanged = func() { changed++ }
+	if err := h.Store.SaveK2(testKey, "k2-2026-10", "2026-10-14T00:00:00Z"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Store.SetSecret("API_KEY", "s3cret", "integration", "string", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	h.Handle(context.Background(), TopicK2Reset, []byte(`{"request_id":"forged"}`))
+	if ack := f.body("POST /api/v0/nodes/n1/k2/ack/forged"); ack["success"] != false || ack["error"] != "verification failed" {
+		t.Fatalf("ack = %v", ack)
+	}
+	if _, err := os.Stat(filepath.Join(dir, K2File)); err != nil || !h.Store.HasK2() || changed != 0 {
+		t.Fatalf("a spoofed reset touched the key: %v %v %d", err, h.Store.HasK2(), changed)
+	}
+
+	f.reset = "r1"
+	h.Handle(context.Background(), TopicK2Reset, []byte(`{"request_id":"r1"}`))
+	if !f.called("GET /api/v0/nodes/n1/k2/reset/r1") {
+		t.Fatalf("calls = %v", f.calls)
+	}
+	if ack := f.body("POST /api/v0/nodes/n1/k2/ack/r1"); ack["success"] != true {
+		t.Fatalf("ack = %v", ack)
+	}
+	if _, err := os.Stat(filepath.Join(dir, K2File)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("k2.json still there: %v", err)
+	}
+	if h.Store.HasK2() || h.Store.Key() != nil || changed != 1 {
+		t.Fatalf("key in memory %v, changed %d", h.Store.HasK2(), changed)
+	}
+	again, err := OpenStore(dir, "n1")
+	if err != nil || again.HasK2() {
+		t.Fatalf("reopen: %v %v", again.HasK2(), err)
+	}
+	if v := again.Secret("API_KEY", "integration", nil); v != "s3cret" {
+		t.Fatalf("secret lost: %q", v)
 	}
 }
 

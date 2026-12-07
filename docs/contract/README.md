@@ -477,7 +477,7 @@ the 410 `Stage recipe expired` (72 h), staples delete-by-name (needs duplicate r
   **2** `settings/request` (with and without `include_values`), **3** `k2/provision`, **4**
   `factory-reset` (the DELETE path, no `task_id`), **6** `routines/sync`, **13**
   `bluetooth-disconnect`, **14** `bluetooth-discoverable`, **20** `command-data/{op}` (op
-  `commands`) with the node's `…/response/{correlation_id}`. It also asserts nothing else was
+  `commands`) with the node's `…/response/{correlation_id}`, and **23** `k2/reset` (jarvisd-only). It also asserts nothing else was
   published to the node. **Not covered:** 5 config/push, 7 device-scan, 8 device-list,
   9 device-state, 10 camera-credentials (D29 defers), 11 bluetooth-scan, 12 bluetooth-pair,
   16–18 package-*, 19 test-install (cut, D5; ported 2026-10-08), 21 context/query, 22 `jarvis/auth/+/ready`, and

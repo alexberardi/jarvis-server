@@ -719,6 +719,23 @@ func TestAddonsDeviceRoutesEndToEnd(t *testing.T) {
 		}
 	}
 
+	// Reset the encryption key: a household admin or the superuser, with the node's name typed
+	// (decision 2026-12-06-k2-reset). A wrong name is a 400 past the role check: the success
+	// path waits on the node's MQTT ack, which cc's own tests cover.
+	for who, c := range map[string]struct {
+		tok  string
+		want int
+	}{"anonymous": {"", 401}, "the pairer (a member)": {m1, 403}, "power user": {p1, 403}, "another household's member": {m2, 403},
+		"household admin": {a1, 400}, "superuser": {root, 400}} {
+		h := []string{}
+		if c.tok != "" {
+			h = bearer(c.tok)
+		}
+		if code, out := call(t, "POST", base+"/api/cc/api/v0/nodes/"+agent+"/k2/reset", map[string]any{"node_name": "not it"}, h...); code != c.want {
+			t.Errorf("k2 reset as %s: %d %v, want %d", who, code, out, c.want)
+		}
+	}
+
 	// Sign-out: the pairer or a household admin; nobody else.
 	signOut := func(id, tok string) int {
 		h := []string{}

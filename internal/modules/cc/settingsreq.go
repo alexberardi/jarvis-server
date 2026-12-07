@@ -369,6 +369,101 @@ func (m *Module) handleAckK2(w http.ResponseWriter, r *http.Request, n *nodeCtx)
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"status": "ok"})
 }
 
+// confirmName is what the reset dialog asks the admin to type: the node's registered name, else
+// its room, else its id (as the web app's node card labels it).
+func (m *Module) confirmName(ctx context.Context, n *nodeRow) string {
+	if name, ok := nodeName(n.nodeID, m.nodeNames(ctx, n)[n.nodeID]).(string); ok {
+		return name
+	}
+	if n.room != "" {
+		return n.room
+	}
+	return n.nodeID
+}
+
+// handleResetK2 makes a node forget its K2 (decision 2026-12-06-k2-reset) so the next phone
+// sets a new one, when no phone holds the old key any more. Household admins only (superuser
+// for a household-less node); node_name must match, so the call can't be made blindly. The
+// nudge carries only a request id: the node confirms it with handleConfirmK2Reset before it
+// deletes the key, and acks on the K2 ack route. The node keeps its stored secrets.
+func (m *Module) handleResetK2(w http.ResponseWriter, r *http.Request, u authn.User) {
+	ctx := r.Context()
+	id := r.PathValue("node_id")
+	b, _, ok := readBody(w, r, false)
+	if !ok {
+		return
+	}
+	typed, _ := b.str("node_name", true)
+	if !b.done(w) {
+		return
+	}
+	n, err := m.requireNodeAccess(ctx, u, id, authn.RoleAdmin, "Not authorized")
+	if err != nil {
+		m.writeErr(w, err)
+		return
+	}
+	if !strings.EqualFold(strings.TrimSpace(typed), strings.TrimSpace(m.confirmName(ctx, n))) {
+		detail(w, http.StatusBadRequest, "The name typed doesn't match this node's name")
+		return
+	}
+	if !m.bus.Available() {
+		detail(w, http.StatusServiceUnavailable, "MQTT not available")
+		return
+	}
+	rid := uuid4()
+	m.k2Resets.put(rid, k2Entry{nodeID: id})
+	defer m.k2Resets.drop(rid)
+	m.bus.Expect(rid, id)
+	defer m.bus.Drop(rid)
+	if err := m.bus.Publish(id, "k2/reset", map[string]any{"request_id": rid}); err != nil {
+		m.deps.Log.Warn("cc: k2 reset nudge not published", "node", id, "err", err)
+	}
+	wctx, cancel := context.WithTimeout(ctx, k2Wait)
+	defer cancel()
+	res, err := m.bus.Await(wctx, rid)
+	if err != nil {
+		if errors.Is(err, ErrNoResult) {
+			detail(w, http.StatusGatewayTimeout, "Node did not acknowledge the reset; it may be offline. Its key was not changed.")
+			return
+		}
+		m.internalError(w, err)
+		return
+	}
+	var ack map[string]any
+	_ = json.Unmarshal(res, &ack)
+	if success, _ := ack["success"].(bool); !success {
+		msg, isStr := ack["error"].(string)
+		if !isStr || msg == "" {
+			msg = "Node failed to reset its key"
+		}
+		detail(w, http.StatusBadGateway, msg)
+		return
+	}
+	// The app offers "generate a key" at once, without waiting for the next heartbeat.
+	if _, err := m.deps.DB.Write.ExecContext(ctx, `UPDATE cc_nodes SET needs_k2 = 1 WHERE node_id = ?`, id); err != nil {
+		m.internalError(w, err)
+		return
+	}
+	m.deps.Log.Info("cc: node encryption key reset", "node", id, "user_id", u.ID)
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "node_id": id, "needs_k2": true})
+}
+
+// handleConfirmK2Reset is the node checking a reset nudge before it forgets its key: 200 only
+// for a pending reset issued to this node, once.
+func (m *Module) handleConfirmK2Reset(w http.ResponseWriter, r *http.Request, n *nodeCtx) {
+	id := r.PathValue("node_id")
+	if n.ID != id {
+		detail(w, http.StatusForbidden, "Node mismatch")
+		return
+	}
+	e, ok := m.k2Resets.take(r.PathValue("request_id"))
+	if !ok || e.nodeID != id {
+		detail(w, http.StatusNotFound, "No pending reset for this request")
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"reset": true})
+}
+
 // --- config push (encrypted mobile→node relay) ---
 
 func (m *Module) handleCreateConfigPush(w http.ResponseWriter, r *http.Request) {

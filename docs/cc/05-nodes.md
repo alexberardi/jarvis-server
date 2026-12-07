@@ -71,6 +71,8 @@ Auth: **N** = node `X-API-Key: node_id:node_key` (`deps.py:162-217`); **J** = us
 | POST | `/nodes/{id}/k2` | J (member) | mobile (`nodeSettingsApi.ts:70`) | `node_settings.py:451` |
 | GET | `/nodes/{id}/k2/provision/{rid}` | N (self) | node `_fetch_k2_from_cc` (`mqtt_tts_listener.py:1610`) | `node_settings.py:531` |
 | POST | `/nodes/{id}/k2/ack/{rid}` | N (**not checked against the path id**) | node `_ack_k2_provision` (`:1751`) | `node_settings.py:569` |
+| POST | `/nodes/{id}/k2/reset` | J (household admin; body `{node_name}` must match) | web app node card (jarvisd-only, decision 2026-12-06-k2-reset) | – |
+| GET | `/nodes/{id}/k2/reset/{rid}` | N (self) | Go agent `K2Reset` confirms before deleting its key (jarvisd-only) | – |
 | GET | `/node/mqtt-credentials` | N | node `utils/mqtt_credentials.py:58` | `api/node_mqtt.py:22` |
 | POST | `/nodes/{id}/actions` | J (member; a desktop agent: owner or household admin) | mobile (`commandCenterApi.ts`) | `api/node_commands.py:79` |
 | POST | `/nodes/{id}/commands` | A | jarvis-admin `routes/nodes.ts:44`, which only sends `train_adapter`. So it is **effectively LoRA-only.** **CUT (D9)** | `api/node_commands.py:138` |
@@ -143,6 +145,7 @@ The broker is the URL from discovery or `JARVIS_MQTT_BROKER_URL`, default `mqtt:
 | 20 | `jarvis/nodes/{nid}/command-data/{op}` op∈`commands,schema,list,get,create,update,delete` | CC→node | JSON incl. `correlation_id` | node publishes **`…/command-data/{op}/response/{correlation_id}`** (QoS 1); CC waits 10 s → 504 | 12 |
 | 21 | `jarvis/nodes/{nid}/context/query` and `context/operations` (the call plan lists each node's `call_context` providers, then queries each by `command`) | CC→node | JSON incl. `correlation_id`, `operation`, `params`, `user_id`, optional `command` | **`…/context/{query,operations}/response/{correlation_id}`**; a call plan asks every live node in parallel within 5 s (`cc/nodecontext.go`) | 10 |
 | 22 | `jarvis/auth/{provider}/ready` | CC→**all nodes** | `{provider,node_id,session_id,user_id}` | node filters on `node_id`, pulls creds over HTTP | 07 |
+| 23 | `jarvis/nodes/{nid}/k2/reset` (jarvisd-only, decision 2026-12-06-k2-reset) | CC→node | `{request_id}` | node GETs `/nodes/{id}/k2/reset/{rid}`, deletes K2, POSTs the K2 ack; CC waits 15 s | 05 |
 
 Nodes publish **only** response topics (rows 20 and 21). Every other node→CC message goes over HTTP.
 
