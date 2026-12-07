@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Mic, VideoOff, Volume2, VolumeX } from 'lucide-react'
+import { ArrowLeft, LandPlot, Mic, VideoOff, Volume2, VolumeX } from 'lucide-react'
 import { listCameras } from '@/api/cameras'
 import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, Skeleton, Spinner, buttonStyles } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
@@ -47,6 +47,7 @@ function LiveView({ household, device, name, room }: { household: string; device
   const [attempt, setAttempt] = useState(0)
   const [session, setSession] = useState<Session | null>(null)
   const [muted, setMuted] = useState(true) // browsers only autoplay muted
+  const navigate = useNavigate()
   useEffect(() => { if (video.current) video.current.muted = muted }, [muted])
 
   useEffect(() => {
@@ -72,9 +73,17 @@ function LiveView({ household, device, name, room }: { household: string; device
     }
   }, [household, device, attempt])
 
+  const areas = `/devices/${encodeURIComponent(device)}/areas`
   return <>
     <PageHeader title={name} description={room || 'Live view'}
-      actions={status.kind === 'live' ? <Badge tone="success" dot>Live</Badge> : status.kind === 'connecting' ? <Badge>Connecting</Badge> : <Badge tone="danger">Offline</Badge>} />
+      actions={<>
+        {status.kind === 'live' ? <Badge tone="success" dot>Live</Badge> : status.kind === 'connecting' ? <Badge>Connecting</Badge> : <Badge tone="danger">Offline</Badge>}
+        {/* The area editor draws on the frame showing now, frozen. */}
+        <Link to={areas} className={buttonStyles({ size: 'sm' })}
+          onClick={(e) => { e.preventDefault(); navigate(areas, { state: { frame: frameOf(video.current) } }) }}>
+          <LandPlot size={16} aria-hidden />Areas
+        </Link>
+      </>} />
     <Card flush className="overflow-hidden">
       <div className="relative aspect-video bg-background">
         <video ref={video} autoPlay muted playsInline aria-label={`${name} live video`}
@@ -145,6 +154,18 @@ function Controls({ session, muted, onToggleSound }: { session: Session; muted: 
       : <p className="text-small text-text-muted sm:ms-auto">Listen only: this camera has no speaker.</p>}
     {micError && <p role="alert" className="w-full text-small text-danger">{micError}</p>}
   </div>
+}
+
+/** frameOf is the video's current picture as a JPEG data URL, or undefined while it shows none. */
+function frameOf(v: HTMLVideoElement | null): string | undefined {
+  if (!v?.videoWidth || !v.videoHeight) return undefined
+  const c = document.createElement('canvas')
+  c.width = v.videoWidth
+  c.height = v.videoHeight
+  const ctx = c.getContext('2d')
+  if (!ctx) return undefined
+  ctx.drawImage(v, 0, 0)
+  return c.toDataURL('image/jpeg', 0.85)
 }
 
 function micMessage(err: unknown): string {

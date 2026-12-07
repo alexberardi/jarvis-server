@@ -11,6 +11,7 @@
     "/nodes/:id/tuning": { "tests": ["e2e/web/tests/node-tuning.spec.ts"] },
     "/devices": { "tests": ["e2e/web/tests/devices.spec.ts", "e2e/web/tests/roles.spec.ts", "e2e/web/tests/rooms.spec.ts"] },
     "/devices/:id/live": { "tests": ["e2e/web/tests/camera-live.spec.ts"] },
+    "/devices/:id/areas": { "tests": ["e2e/web/tests/camera-areas.spec.ts"] },
     "/now-playing": { "tests": ["e2e/web/tests/now-playing.spec.ts"] },
     "/addons": { "tests": ["e2e/web/tests/addons.spec.ts"] },
     "/inbox": { "tests": ["e2e/web/tests/inbox.spec.ts", "e2e/web/tests/household.spec.ts", "e2e/web/tests/inbox-alerts.spec.ts"] },

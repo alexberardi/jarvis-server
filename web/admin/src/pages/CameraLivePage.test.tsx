@@ -116,3 +116,16 @@ it('shows no sound controls for a camera without sound', async () => {
   await goLive({ audio: 'none', talk: vi.fn() })
   expect(screen.queryByRole('button', { name: 'Sound' })).toBeNull()
 })
+
+it('opens the area editor from the live view', async () => {
+  live.openLiveView.mockReturnValue(new Promise(() => {}))
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={['/devices/c1/live']}>
+    <Routes>
+      <Route path="/devices/:id/live" element={<CameraLivePage />} />
+      <Route path="/devices/:id/areas" element={<p>Area editor</p>} />
+    </Routes>
+  </MemoryRouter></QueryClientProvider>)
+  fireEvent.click(await screen.findByRole('link', { name: 'Areas' }))
+  expect(await screen.findByText('Area editor')).toBeVisible()
+})
