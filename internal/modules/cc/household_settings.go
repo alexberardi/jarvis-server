@@ -69,6 +69,7 @@ var householdControllable = []householdSetting{
 	{key: settingWatchesEnabled, typ: "bool"},        // A8: watches (autonomy P2)
 	{key: errands.SettingAutonomous, typ: "bool"},    // A1: household rules may run background errands
 	{key: settingRecordingRetention, typ: "int"},     // plan P3 piece 27: the Recordings page
+	{key: settingCameraRetention, typ: "int"},        // porch-feed D4 / door D9: what the cameras keep
 	// camera-webrtc D3: the household's TURN server for live view away from home.
 	{key: settingTurnURL, typ: "string", own: true},
 	{key: settingTurnUsername, typ: "string", own: true},

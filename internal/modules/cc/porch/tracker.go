@@ -45,6 +45,29 @@ type Tracker struct {
 	live  []*Track
 }
 
+// Family is the kind of thing a class is: person, vehicle or animal.
+func Family(class string) string { return group(class) }
+
+// FirstBox is where the track was first seen.
+func (tr Track) FirstBox() Box { return tr.first }
+
+// Cover is how much of the smaller box lies inside the other (0..1).
+func Cover(a, b Box) float32 { return cover(a, b) }
+
+// Still reports whether the track hasn't moved since it was first seen (a parked car).
+func (tr Track) Still() bool { return tr.Hits >= minHits && cover(tr.first, tr.Box) > stillCover }
+
+// Seen is the live tracks found in frame n, as they are now.
+func (t *Tracker) Seen(n int) []Track {
+	var out []Track
+	for _, tr := range t.live {
+		if tr.Last == n {
+			out = append(out, *tr)
+		}
+	}
+	return out
+}
+
 // group is the class family a track keeps across frames: the detector flips between car and
 // truck for the same vehicle, and between cat and dog.
 func group(class string) string {
@@ -170,7 +193,7 @@ func (t *Tracker) see(tr *Track, n int, b Box) bool {
 
 // patience is how many frames the track may go unseen before it ends.
 func (tr *Track) patience() int {
-	if tr.Hits >= minHits && cover(tr.first, tr.Box) > stillCover {
+	if tr.Still() {
 		return maxMissedStill
 	}
 	return maxMissed
