@@ -26,6 +26,7 @@ const KIND_GROUPS: { kind: string; title: string }[] = [
   { kind: 'stt', title: 'Speech to text' },
   { kind: 'tts', title: 'Text to speech' },
   { kind: 'speaker', title: 'Speaker ID' },
+  { kind: 'detector', title: 'Camera detection' },
 ]
 
 function CatalogRow({

@@ -168,6 +168,28 @@ describe('Models install flow', () => {
     expect(screen.queryByRole('progressbar')).toBeNull()
   })
 
+  // Porch-feed D5: "Set up" on the detection job narrows the catalog to detectors, which must be listed.
+  it('lists the camera detector under its kind and installs it for the detector label', async () => {
+    api.getCatalog.mockResolvedValue({
+      ...catalog,
+      models: [...catalog.models, entry({ id: 'yolox-tiny', display: 'YOLOX-tiny', kind: 'detector', size: 20 << 20 })],
+      recommended: { ...catalog.recommended, detector: 'yolox-tiny' },
+    })
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <CatalogList kinds={['detector']} />
+      </QueryClientProvider>,
+    )
+    const row = await screen.findByTestId('catalog-yolox-tiny')
+    expect(screen.queryByTestId('catalog-qwen3-4b')).toBeNull()
+    fireEvent.click(within(row).getByRole('button', { name: 'Install' }))
+    expect(within(row).getByLabelText('Camera detection')).toBeChecked()
+    api.startInstall.mockResolvedValue({ install: install({ model_id: 'yolox-tiny', assign: ['detector'] }), existing: false })
+    fireEvent.click(within(row).getByRole('button', { name: 'Install YOLOX-tiny' }))
+    await waitFor(() => expect(api.startInstall).toHaveBeenCalledWith({ catalog_id: 'yolox-tiny', assign: ['detector'] }))
+  })
+
   it('sends the vision projector for a model that has one', async () => {
     api.startInstall.mockResolvedValue({ install: install({ model_id: 'qwen3.5-9b' }), existing: false })
     renderFlow()
