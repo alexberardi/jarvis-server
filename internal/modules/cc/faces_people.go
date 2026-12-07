@@ -18,10 +18,12 @@ var errNoFaceGroup = errors.New("no such face group")
 
 // strangerGroup is one entry of People you may know.
 type strangerGroup struct {
-	ID                  string
-	Faces, Visits       int
-	FirstSeen, LastSeen string
-	Crop                string // the newest face's crop (a blob key)
+	ID        string `json:"id"`
+	Faces     int    `json:"faces"`
+	Visits    int    `json:"visits"`
+	FirstSeen string `json:"first_seen"`
+	LastSeen  string `json:"last_seen"`
+	FaceID    int64  `json:"face_id"` // the newest face, for its picture
 }
 
 // listStrangers is the household's stranger groups, most recently seen first.
@@ -29,7 +31,7 @@ func (m *Module) listStrangers(ctx context.Context, hh string) ([]strangerGroup,
 	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT e.person_id, COUNT(*),
 		(SELECT COUNT(*) FROM cc_face_sightings s WHERE s.household_id = e.household_id AND s.kind = 'unknown' AND s.person_id = e.person_id),
 		MIN(e.created_at), MAX(e.created_at),
-		(SELECT crop FROM cc_face_embeddings c WHERE c.household_id = e.household_id AND c.kind = 'unknown'
+		(SELECT id FROM cc_face_embeddings c WHERE c.household_id = e.household_id AND c.kind = 'unknown'
 			AND c.person_id = e.person_id ORDER BY c.created_at DESC, c.id DESC LIMIT 1)
 		FROM cc_face_embeddings e WHERE e.household_id = ? AND e.kind = 'unknown'
 		GROUP BY e.person_id ORDER BY MAX(e.created_at) DESC`, hh)
@@ -40,7 +42,7 @@ func (m *Module) listStrangers(ctx context.Context, hh string) ([]strangerGroup,
 	var out []strangerGroup
 	for rows.Next() {
 		var g strangerGroup
-		if err := rows.Scan(&g.ID, &g.Faces, &g.Visits, &g.FirstSeen, &g.LastSeen, &g.Crop); err != nil {
+		if err := rows.Scan(&g.ID, &g.Faces, &g.Visits, &g.FirstSeen, &g.LastSeen, &g.FaceID); err != nil {
 			return nil, err
 		}
 		out = append(out, g)
