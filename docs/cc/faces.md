@@ -90,7 +90,7 @@ func match(e Embedding, known []Enrolled, threshold float32) (Enrolled, float32,
 - **Always:** household switch and camera switch both on before any face is detected; embeddings
   tagged with model id; deletes are hard deletes (embeddings and crops).
 - **Ask first:** any change to D4–D9; keeping face crops of members beyond enrolment; any use of a
-  face to unlock or grant anything physical (door D5, D19: never inherited).
+  face to unlock or grant anything physical beyond the `doorbell.face` signal routines may act on ([2026-12-07 decision](../decisions/2026-12-07-door-face-signal.md)); a guest is never granted it by default (door D5).
 - **Never:** send faces off the server; recognise people at cameras or in photos other than the
   household's cameras; name a stranger from outside data.
 
