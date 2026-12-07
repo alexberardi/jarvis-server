@@ -85,9 +85,10 @@ jobs:
           set -euo pipefail
           rm -rf smoke && mkdir smoke && tar -xzf "out/$ASSET.tar.gz" -C smoke
           exe="smoke/$ASSET/ffmpeg"; [ "$RUNNER_OS" = Windows ] && exe="$exe.exe"
-          # The decoder's own flags (internal/modules/cc/porch/decoder.go), on the test fixture.
-          "$exe" -hide_banner -loglevel error -nostdin -fflags nobuffer -flags low_delay \
-            -probesize 32 -analyzeduration 0 -thread_type slice \
+          # The decoder's output flags (internal/modules/cc/porch/decoder.go) on the test fixture.
+          # Not its 32-byte probe: that is for access units fed one by one, and on a raw file
+          # it skips the first group of pictures (decoder_test.go covers the probe).
+          "$exe" -hide_banner -loglevel error -nostdin -thread_type slice \
             -f h264 -i pipe:0 -an -vf scale=320:240 -pix_fmt rgb24 -f rawvideo pipe:1 \
             < internal/modules/cc/porch/testdata/testsrc-320x240-30f.h264 > frames.rgb
           got=$(wc -c < frames.rgb | tr -d ' ')

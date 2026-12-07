@@ -19,6 +19,7 @@ URL="https://ffmpeg.org/releases/ffmpeg-$VERSION.tar.xz"
 # Verified 2026-12-06 against the FFmpeg release signing key FCF986EA15E6E293A5644F10B4322F04D67658D8.
 SHA256=05ee0b03119b45c0bdb4df654b96802e909e0a752f72e4fe3794f487229e5a41
 
+# shellcheck disable=SC2054 # the commas are inside ffmpeg flags (--enable-protocol=file,pipe)
 CONFIGURE=(
 	--disable-everything --disable-autodetect --disable-doc --disable-debug
 	--disable-ffplay --disable-ffprobe --disable-avdevice --disable-swresample
@@ -75,10 +76,10 @@ mkdir -p "$dest"
 		echo "ffmpeg-build: configure enabled GPL or nonfree code" >&2
 		exit 1
 	fi
-	make -j"$( (nproc || sysctl -n hw.ncpu) 2>/dev/null)" ffmpeg >"$work/make.log" 2>&1 ||
-		{ tail -40 "$work/make.log" >&2; exit 1; }
 	exe=ffmpeg
-	[[ $os == windows ]] && exe=ffmpeg.exe
+	[[ $os == windows ]] && exe=ffmpeg.exe # make's target carries the suffix there too
+	make -j"$( (nproc || sysctl -n hw.ncpu) 2>/dev/null)" "$exe" >"$work/make.log" 2>&1 ||
+		{ tail -40 "$work/make.log" >&2; exit 1; }
 	cp "$exe" "$dest/"
 	cp COPYING.LGPLv2.1 "$dest/LICENSE"
 )
