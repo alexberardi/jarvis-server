@@ -25,6 +25,11 @@ func TestDown(t *testing.T) {
 		}
 		go cmd.Wait()
 		t.Cleanup(func() { killGroup(cmd.Process.Pid, true) })
+		// Until the child has exec'd, its command line is empty and down takes the leader as
+		// gone (ours), so "other" would be stopped: wait for it, as TestLeaderIs does.
+		for i := 0; i < 200 && !execd(cmd.Process.Pid); i++ {
+			time.Sleep(5 * time.Millisecond)
+		}
 		return cmd
 	}
 	ours, other := start(), start()
