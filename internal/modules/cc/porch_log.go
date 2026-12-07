@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"time"
 
+	"golang.org/x/image/draw"
+
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/porch"
 	"github.com/alexberardi/jarvis-server/internal/platform/queue"
 	"github.com/alexberardi/jarvis-server/internal/platform/scheduler"
@@ -147,15 +149,26 @@ func nonNil(s []string) []string {
 	return s
 }
 
-// frameJPEG encodes a decoded frame.
+// frameJPEG encodes a decoded frame, at most porch.Width wide (a camera decoded at its own
+// size for faces still keeps a small snapshot).
 func frameJPEG(f porch.Frame) []byte {
-	img := image.NewRGBA(image.Rect(0, 0, f.W, f.H))
-	for i, j := 0, 0; i+2 < len(f.RGB) && j+3 < len(img.Pix); i, j = i+3, j+4 {
-		img.Pix[j], img.Pix[j+1], img.Pix[j+2], img.Pix[j+3] = f.RGB[i], f.RGB[i+1], f.RGB[i+2], 255
+	var img image.Image = frameImage(f)
+	if f.W > porch.Width {
+		small := image.NewRGBA(image.Rect(0, 0, porch.Width, f.H*porch.Width/f.W))
+		draw.ApproxBiLinear.Scale(small, small.Bounds(), img, img.Bounds(), draw.Src, nil)
+		img = small
 	}
 	var b bytes.Buffer
 	_ = jpeg.Encode(&b, img, &jpeg.Options{Quality: 85})
 	return b.Bytes()
+}
+
+func frameImage(f porch.Frame) *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, f.W, f.H))
+	for i, j := 0, 0; i+2 < len(f.RGB) && j+3 < len(img.Pix); i, j = i+3, j+4 {
+		img.Pix[j], img.Pix[j+1], img.Pix[j+2], img.Pix[j+3] = f.RGB[i], f.RGB[i+1], f.RGB[i+2], 255
+	}
+	return img
 }
 
 // cameraRetention is the household's window in days (the default when unset or invalid).

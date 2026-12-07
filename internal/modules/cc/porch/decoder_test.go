@@ -94,6 +94,16 @@ func TestDecoderDecodesEveryFrame(t *testing.T) {
 	}
 }
 
+// Native keeps the camera's own size (the fixture is 320×240), for faces.
+func TestDecoderNativeSize(t *testing.T) {
+	d := NewDecoder(ffmpegForTest(t), 0, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	d.Native = true
+	f := decodeAll(t, d, fixtureAUs(t), 1)[0]
+	if f.W != 320 || f.H != 240 || len(f.RGB) != 320*240*3 {
+		t.Fatalf("%dx%d, %d bytes", f.W, f.H, len(f.RGB))
+	}
+}
+
 // Nothing reaches ffmpeg before a keyframe that carries the picture size: a session that opens
 // mid-group starts at the next keyframe.
 func TestDecoderStartsAtAKeyframe(t *testing.T) {

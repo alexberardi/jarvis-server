@@ -1,7 +1,9 @@
 package faces
 
-// Enrolled is a known face: one embedding of a member or guest (several per person).
+// Enrolled is a known face: one embedding of a member, a guest or a stranger's group (several
+// per person).
 type Enrolled struct {
+	Kind      string // member, guest or unknown
 	PersonID  string
 	Embedding Embedding
 }

@@ -20,7 +20,10 @@ import (
 // detector, a few hundred KB a frame.
 const Width = 640
 
-// Frame is one decoded picture: Width×H pixels, 3 bytes each (R, G, B), rows top to bottom.
+// MaxNative caps a native-size decode (Decoder.Native): 5 MP cameras are 2560 wide.
+const MaxNative = 2560
+
+// Frame is one decoded picture: W×H pixels, 3 bytes each (R, G, B), rows top to bottom.
 type Frame struct {
 	W, H int
 	RGB  []byte
@@ -33,6 +36,10 @@ const queueAUs = 64
 // Decoder runs ffmpeg for one camera session. Write is called from the camera's video sink and
 // never blocks; Frames delivers what ffmpeg decodes until Close.
 type Decoder struct {
+	// Native keeps the camera's own picture size (up to MaxNative) instead of Width: faces
+	// need it (docs/cc/faces.md). Set before the first Write.
+	Native bool
+
 	ffmpeg string
 	fps    int
 	log    *slog.Logger
@@ -99,8 +106,12 @@ func (d *Decoder) Write(au [][]byte) {
 
 // start runs ffmpeg for a w×h stream; called with d.mu held.
 func (d *Decoder) start(w, h int) error {
-	oh := (h*Width/w + 1) &^ 1 // even, as the scaler wants
-	vf := "scale=" + strconv.Itoa(Width) + ":" + strconv.Itoa(oh)
+	ow := Width
+	if d.Native {
+		ow = min(w, MaxNative) &^ 1
+	}
+	oh := (h*ow/w + 1) &^ 1 // even, as the scaler wants
+	vf := "scale=" + strconv.Itoa(ow) + ":" + strconv.Itoa(oh)
 	if d.fps > 0 {
 		vf = "fps=" + strconv.Itoa(d.fps) + "," + vf
 	}
@@ -153,9 +164,9 @@ func (d *Decoder) start(w, h int) error {
 	go func() { // stdout: fixed-size RGB frames
 		defer d.wg.Done()
 		defer close(d.frames)
-		r := bufio.NewReaderSize(out, Width*oh*3)
+		r := bufio.NewReaderSize(out, ow*oh*3)
 		for n := 0; ; n++ {
-			buf := make([]byte, Width*oh*3)
+			buf := make([]byte, ow*oh*3)
 			if _, err := io.ReadFull(r, buf); err != nil {
 				if err := cmd.Wait(); err != nil && !d.isClosed() {
 					d.log.Warn("porch: ffmpeg ended", "err", err, "stderr", stderr.String())
@@ -163,7 +174,7 @@ func (d *Decoder) start(w, h int) error {
 				return
 			}
 			select {
-			case d.frames <- Frame{W: Width, H: oh, RGB: buf, N: n}:
+			case d.frames <- Frame{W: ow, H: oh, RGB: buf, N: n}:
 			case <-d.done:
 				// Close: keep reading so ffmpeg isn't stuck on a full pipe while it exits.
 			}
