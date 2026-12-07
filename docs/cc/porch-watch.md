@@ -1,6 +1,6 @@
 # Spec: continuous porch watch with a talk handover
 
-Status: **questions answered by the user 2026-12-07; awaiting approval to build.** Supersedes porch-feed D2 ("watching starts only on
+Status: **approved by the user 2026-12-07.** Supersedes porch-feed D2 ("watching starts only on
 the camera's events") for cameras that turn it on. Builds on
 [porch-feed](porch-feed.md), [faces](faces.md) and the doorbell talk rule
 (the doorbell talk rule (PR #788, docs/decisions/2026-12-07-doorbell-talk-rule.md)).
