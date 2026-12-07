@@ -111,7 +111,7 @@ func fitAlongside(hw engine.Hardware, kind string, weights, host, kvPerTok int64
 	if ctx <= 0 {
 		ctx = 8192
 	}
-	if kind == KindTTS || kind == KindSpeaker || kind == KindDetector {
+	if kind == KindTTS || kind == KindSpeaker || kind == KindDetector || kind == KindFaceDetector || kind == KindFaceEmbedder {
 		// In-binary (onnxruntime, CPU): RAM only.
 		return Fit{Verdict: "in_binary", NeededMB: (weights + 100*mb) / mb}
 	}

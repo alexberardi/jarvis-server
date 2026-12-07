@@ -491,5 +491,33 @@
       "cameras"
     ],
     "notes": "Apache-2.0. Porch feed's detector: finds people, vehicles and animals in camera frames, on the CPU (about 25 ms a frame)."
+  },
+  {
+    "id": "yunet-2023mar",
+    "display": "YuNet (finds faces on cameras)",
+    "kind": "face_detector",
+    "repo": "opencv/face_detection_yunet",
+    "revision": "3cc26e7f1014a5ee5d74a42acee58bafc9d0a310",
+    "file": "face_detection_yunet_2023mar.onnx",
+    "size": 232589,
+    "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+    "tags": [
+      "cameras"
+    ],
+    "notes": "MIT, from the OpenCV Zoo. Facial recognition's face finder: each face and five landmarks in camera frames, on the CPU."
+  },
+  {
+    "id": "sface-2021dec",
+    "display": "SFace (recognises faces on cameras)",
+    "kind": "face_embedder",
+    "repo": "opencv/face_recognition_sface",
+    "revision": "3d7082438a6e4551e840c9b2bb60b71e8da4b524",
+    "file": "face_recognition_sface_2021dec.onnx",
+    "size": 38696353,
+    "sha256": "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79",
+    "tags": [
+      "cameras"
+    ],
+    "notes": "Apache-2.0, from the OpenCV Zoo. Facial recognition's face describer: 128 numbers per face, compared with the household's known faces."
   }
 ]
