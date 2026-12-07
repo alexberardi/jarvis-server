@@ -1,4 +1,5 @@
 import { apiClient } from './client'
+import type { Area } from '@/lib/areas'
 
 const CC = '/api/cc/api/v0'
 
@@ -53,7 +54,7 @@ export async function stopWebRTC(session: string): Promise<void> {
 /** A camera's porch feed (docs/cc/porch-feed.md) and "Recognise faces" (docs/cc/faces.md). */
 export interface PorchConfig {
   enabled: boolean
-  areas: unknown[]
+  areas: Area[]
   faces?: boolean
 }
 
@@ -63,7 +64,7 @@ export async function getPorch(hh: string, device: string): Promise<PorchConfig>
   return (await apiClient.get(porchURL(hh, device))).data
 }
 
-/** putPorch replaces the camera's porch feed; areas are sent back as read (the area editor is mobile's). */
+/** putPorch replaces the camera's porch feed, areas and all; a PUT without faces keeps it as it is. */
 export async function putPorch(hh: string, device: string, cfg: PorchConfig): Promise<PorchConfig> {
   return (await apiClient.put(porchURL(hh, device), cfg)).data
 }

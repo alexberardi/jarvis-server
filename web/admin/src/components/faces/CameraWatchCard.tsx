@@ -11,7 +11,7 @@ import { errorMessage } from '@/lib/errors'
  * CameraWatchCard is what Jarvis does with one camera's video (household admins): the porch feed
  * (docs/cc/porch-feed.md: people, vehicles and animals, on the camera's events) and "Recognise
  * faces" (docs/cc/faces.md), which needs the porch feed and the household's facial recognition.
- * The camera's areas are kept as they are; drawing them is the mobile app's area editor.
+ * The camera's areas are sent back as read; they are drawn on the Areas page (CameraAreasPage).
  */
 export default function CameraWatchCard({ hh, device }: { hh: string; device: string }) {
   const qc = useQueryClient()
