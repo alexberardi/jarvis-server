@@ -13,12 +13,17 @@ const (
 	KeyFFmpegPath    = "cameras.ffmpeg_path"
 )
 
-// ffmpegRelease pins the published builds. shortcut: no assets until the first
-// engines-ffmpeg release is published; until then cameras.ffmpeg_path names a local build.
+// ffmpegRelease pins the published builds (.github/workflows/ffmpeg-builds.yml, release
+// engines-ffmpeg-8.0.1). No Intel Mac build: cameras.ffmpeg_path names a local ffmpeg there.
 var ffmpegRelease = Release{
 	Kind: KindFFmpeg, Build: "8.0.1", TagPrefix: "engines-ffmpeg-",
 	DefaultBaseURL: "https://github.com/alexberardi/jarvis-server/releases/download",
-	Assets:         map[Platform]map[Flavour][]Asset{},
+	Assets: map[Platform]map[Flavour][]Asset{
+		{"linux", "amd64"}:   {FlavourCPU: {{"ffmpeg-8.0.1-linux-amd64.tar.gz", 1268451, "36e9535079a6715816c6aabd497711a506f7e766a311d9e5bd3c34fbab84a8c3"}}},
+		{"linux", "arm64"}:   {FlavourCPU: {{"ffmpeg-8.0.1-linux-arm64.tar.gz", 1260150, "7bca1ae76433260b842d7c5453824d8add74a0860c950d5e9055fcd6d9ae7411"}}},
+		{"darwin", "arm64"}:  {FlavourCPU: {{"ffmpeg-8.0.1-darwin-arm64.tar.gz", 1428867, "fd2e9de5c3998c56c79ca96240350408c94e257b51cccfa980fb5c4b7db6312f"}}},
+		{"windows", "amd64"}: {FlavourCPU: {{"ffmpeg-8.0.1-windows-amd64.tar.gz", 1738746, "405c03d93f62f77be2002577da4eaa8ae35e941199348295dc89011a071d1da0"}}},
+	},
 }
 
 func init() { Releases[KindFFmpeg] = ffmpegRelease }
