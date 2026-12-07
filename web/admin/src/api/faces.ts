@@ -1,0 +1,114 @@
+import { apiClient } from './client'
+
+const CC = '/api/cc/api/v0'
+export const facesKey = (hh: string) => ['faces', hh]
+export const strangersKey = (hh: string) => ['faces', hh, 'strangers']
+
+const base = (hh: string) => `${CC}/households/${encodeURIComponent(hh)}/faces`
+
+/** A household's facial recognition (docs/cc/faces.md). */
+export interface FacesState {
+  enabled: boolean
+  /** People you may know: strangers' faces are kept for review. */
+  strangers: boolean
+  unreviewed_days: number
+  /** The D4 warning's acceptance; null before anyone accepted it. */
+  accepted: { by: number; at: string; region: string } | null
+  models_installed: boolean
+  guests: FaceGuest[]
+  /** How many faces the signed-in member has enrolled. */
+  my_faces: number
+}
+
+export interface FaceGuest {
+  id: string
+  name: string
+  faces: number
+  /** Their newest face, for its picture; 0 with none. */
+  face_id: number
+}
+
+export interface Stranger {
+  id: string
+  faces: number
+  visits: number
+  first_seen: string
+  last_seen: string
+  face_id: number
+}
+
+export interface FacesUpdate {
+  enabled: boolean
+  strangers: boolean
+  unreviewed_days: number
+  accept_warning?: boolean
+  region?: string
+}
+
+/** Each photo's problem by its number (1-based), when it couldn't be used. */
+export interface EnrolResult {
+  added: number
+  problems: Record<string, string>
+}
+
+export async function getFaces(hh: string): Promise<FacesState> {
+  return (await apiClient.get(base(hh))).data
+}
+
+export async function putFaces(hh: string, u: FacesUpdate): Promise<FacesState> {
+  return (await apiClient.put(base(hh), u)).data
+}
+
+export async function listStrangers(hh: string): Promise<Stranger[]> {
+  return (await apiClient.get(`${base(hh)}/strangers`)).data.strangers
+}
+
+export async function strangerFaces(hh: string, group: string): Promise<{ id: number; seen_at: string }[]> {
+  return (await apiClient.get(`${base(hh)}/strangers/${encodeURIComponent(group)}`)).data.faces
+}
+
+export async function saveStranger(hh: string, group: string, name: string): Promise<string> {
+  return (await apiClient.post(`${base(hh)}/strangers/${encodeURIComponent(group)}/guest`, { name })).data.guest_id
+}
+
+export async function ignoreStranger(hh: string, group: string): Promise<void> {
+  await apiClient.delete(`${base(hh)}/strangers/${encodeURIComponent(group)}`)
+}
+
+export async function claimStranger(hh: string, group: string): Promise<void> {
+  await apiClient.post(`${base(hh)}/strangers/${encodeURIComponent(group)}/claim`)
+}
+
+export async function splitFace(hh: string, faceId: number): Promise<string> {
+  return (await apiClient.post(`${base(hh)}/pictures/${faceId}/split`)).data.group
+}
+
+export async function facePicture(hh: string, faceId: number, signal?: AbortSignal): Promise<Blob> {
+  return (await apiClient.get(`${base(hh)}/pictures/${faceId}`, { responseType: 'blob', signal })).data
+}
+
+function photoForm(photos: File[], name?: string): FormData {
+  const f = new FormData()
+  if (name !== undefined) f.append('name', name)
+  for (const p of photos) f.append('photo', p)
+  return f
+}
+
+// Enrolment describes faces with the models, a few seconds for five photos.
+const enrolTimeout = 60000
+
+export async function addGuest(hh: string, name: string, photos: File[]): Promise<EnrolResult> {
+  return (await apiClient.post(`${base(hh)}/guests`, photoForm(photos, name), { timeout: enrolTimeout })).data
+}
+
+export async function removeGuest(hh: string, id: string): Promise<void> {
+  await apiClient.delete(`${base(hh)}/guests/${encodeURIComponent(id)}`)
+}
+
+export async function enrolMe(hh: string, photos: File[]): Promise<EnrolResult> {
+  return (await apiClient.post(`${base(hh)}/me`, photoForm(photos), { timeout: enrolTimeout })).data
+}
+
+export async function forgetMe(hh: string): Promise<void> {
+  await apiClient.delete(`${base(hh)}/me`)
+}

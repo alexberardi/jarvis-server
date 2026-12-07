@@ -49,3 +49,21 @@ export async function cameraICEServers(hh: string, signal?: AbortSignal): Promis
 export async function stopWebRTC(session: string): Promise<void> {
   await apiClient.delete(session)
 }
+
+/** A camera's porch feed (docs/cc/porch-feed.md) and "Recognise faces" (docs/cc/faces.md). */
+export interface PorchConfig {
+  enabled: boolean
+  areas: unknown[]
+  faces?: boolean
+}
+
+const porchURL = (hh: string, device: string) => `${CC}/households/${encodeURIComponent(hh)}/cameras/${encodeURIComponent(device)}/porch`
+
+export async function getPorch(hh: string, device: string): Promise<PorchConfig> {
+  return (await apiClient.get(porchURL(hh, device))).data
+}
+
+/** putPorch replaces the camera's porch feed; areas are sent back as read (the area editor is mobile's). */
+export async function putPorch(hh: string, device: string, cfg: PorchConfig): Promise<PorchConfig> {
+  return (await apiClient.put(porchURL(hh, device), cfg)).data
+}
