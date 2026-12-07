@@ -1,0 +1,76 @@
+# Spec: continuous porch watch with a talk handover
+
+Status: **draft, for the user's approval.** Supersedes porch-feed D2 ("watching starts only on
+the camera's events") for cameras that turn it on. Builds on
+[porch-feed](porch-feed.md), [faces](faces.md) and the doorbell talk rule
+(the doorbell talk rule (PR #788, docs/decisions/2026-12-07-doorbell-talk-rule.md)).
+
+## Objective
+
+Greet a recognised person about 2–3 s after they come into the doorbell's view; today it is
+~9 s (walk-up 2026-12-07 17:32). Two waits cause most of it and only continuous watching
+removes them:
+
+| Wait | Today | Why |
+| --- | --- | --- |
+| Coming into view → the doorbell's person event | ~2 s+ | The camera's own detection; jarvisd starts only on it (D2). |
+| New connection → first decodable frame | ~1–2 s | A new RTSP session waits for the next keyframe. |
+
+## Design
+
+1. **Watch.** With the camera's new setting "Watch continuously" on, jarvisd keeps one
+   connection to the camera's **sub stream** (the D340W: 640×480, 10 fps), *video only* (no
+   backchannel), and runs the person/vehicle detector on it at **2 fps**. Nothing is recorded;
+   frames pass through memory. Areas apply as today (they are 0..1 coordinates, so the same
+   polygons fit both streams).
+2. **Hand over** when the watch confirms a **person** in an area:
+   1. close the sub-stream connection (the talk rule: the talking connection must be the only one);
+   2. open the **main stream with the speaker** (a fresh, lone connection: the case that played at
+      13:08 and 16:25) and run today's porch session on it: native-resolution faces, tracking,
+      the visit log, the greeting (written ahead, as now);
+   3. the session starts its decoder from the first keyframe of the main stream.
+3. **Back to watching** when the session ends (porch quiet, as today): close the main stream,
+   reopen the sub stream.
+4. **Events still count.** A camera event while watching (a ring, a vehicle) opens a session the
+   same way (handover). If the watch connection is down, events work as today (fallback).
+5. **One connection at a time** to the camera from jarvisd, always. Live view by a member while
+   watching: the watch steps aside the same way (the viewer's stream is the only connection).
+
+## Costs (to be measured before any walk-up)
+
+- **Network:** the sub stream all day (expected well under 1 Mbit/s; measured and reported).
+- **CPU:** the detector on 640×480 at 2 fps all day (estimate: a fraction of a core; measured).
+- **Camera:** one stream slot all day.
+
+## Success criteria
+
+1. Walk-up (the user, day and night): words within **3 s** of first coming into view, measured
+   from the log (first detection on the sub stream → `porch: greeting audio` start + lead-in).
+2. The greeting is heard on every walk-up of the test (the talk rule holds through the handover).
+3. A car passing on the street (outside areas) causes no handover.
+4. Idle cost: CPU and bandwidth reported from a 10-minute quiet period, and within the limits
+   above or flagged.
+5. With the setting off, behaviour is exactly today's.
+
+## Test plan (before asking for a walk-up)
+
+- Unit/integration on `cameratest` (it serves a speaker stream): watch → confirmed person →
+  sub connection closed **before** the main one opens (never two at once) → greeting heard on the
+  main connection → back to watching.
+- On the real doorbell, no walk-up: the watch running 10 minutes (CPU, bandwidth, reconnects),
+  and passing cars causing no handover.
+- Then one walk-up with a written prediction; a second only if the first misses.
+
+## Boundaries
+
+- **Always:** at most one jarvisd connection to the camera; nothing recorded; setting off by
+  default.
+- **Ask first:** watching any camera without the setting; the main stream all day.
+- **Never:** keep frames; send video off the server.
+
+## Open questions
+
+- **Q1 — The setting's default and scope.** Per camera, off by default (recommended), or on for
+  doorbells?
+- **Q2 — What hands over.** A confirmed person in an area (recommended), or any person anywhere
+  in view (earlier, but strangers on the sidewalk would open sessions).
