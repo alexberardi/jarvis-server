@@ -18,10 +18,13 @@ const api = vi.hoisted(() => ({
   removeGuest: vi.fn(),
   enrolMe: vi.fn(),
   forgetMe: vi.fn(),
+  removeAddedFaces: vi.fn(),
 }))
 vi.mock('@/api/faces', async (orig) => ({ ...(await orig<typeof import('@/api/faces')>()), ...api }))
+const household = vi.hoisted(() => ({ listMembers: vi.fn() }))
+vi.mock('@/api/household', async (orig) => ({ ...(await orig<typeof import('@/api/household')>()), ...household }))
 
-const OFF = { enabled: false, strangers: true, unreviewed_days: 30, accepted: null, models_installed: true, guests: [], my_faces: 0 }
+const OFF = { enabled: false, strangers: true, unreviewed_days: 30, accepted: null, models_installed: true, guests: [], my_faces: 0, added_faces: [] }
 const ON = { ...OFF, enabled: true, accepted: { by: 12, at: '2026-12-06T10:00:00Z', region: 'New Jersey, US' } }
 
 function renderCard(isAdmin: boolean) {
@@ -103,5 +106,34 @@ describe('facial recognition card', () => {
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: ' Dana ' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
     await vi.waitFor(() => expect(api.saveStranger).toHaveBeenCalledWith('h1', 'g1', 'Dana'))
+  })
+
+  it('an admin saves a stranger to a member with "This is…"; members don’t see it', async () => {
+    api.getFaces.mockResolvedValue(ON)
+    api.listStrangers.mockResolvedValue([{ id: 'g1', faces: 1, visits: 1, first_seen: '2026-12-05T10:00:00Z', last_seen: '2026-12-05T10:00:00Z', face_id: 7 }])
+    api.claimStranger.mockResolvedValue(undefined)
+    household.listMembers.mockResolvedValue([
+      { user_id: 11, username: 'sam', display_name: 'Sam', email: 's@example.com', role: 'member', created_at: '' },
+      { user_id: 12, username: 'alex', display_name: null, email: 'a@example.com', role: 'admin', created_at: '' },
+    ])
+    renderCard(true)
+    fireEvent.click(await screen.findByRole('button', { name: 'This is…' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Who is this?' })
+    const save = within(dialog).getByRole('button', { name: 'Save' })
+    expect(save).toBeDisabled()
+    fireEvent.change(await within(dialog).findByLabelText('Member'), { target: { value: '11' } })
+    fireEvent.click(save)
+    await vi.waitFor(() => expect(api.claimStranger).toHaveBeenCalledWith('h1', 'g1', 11))
+  })
+
+  it('a member sees faces an admin added to them, and removes them', async () => {
+    api.getFaces.mockResolvedValue({ ...ON, my_faces: 4, added_faces: [{ id: 'g9', by: 12, by_name: 'Alex', at: '2026-12-07T10:00:00Z', faces: 2 }] })
+    api.removeAddedFaces.mockResolvedValue(undefined)
+    renderCard(false)
+    expect(screen.queryByRole('button', { name: 'This is…' })).not.toBeInTheDocument()
+    const list = await screen.findByRole('list', { name: 'Faces added by others' })
+    expect(within(list).getByText(/Alex added 2 faces from the door/)).toBeInTheDocument()
+    fireEvent.click(within(list).getByRole('button', { name: 'Remove' }))
+    await vi.waitFor(() => expect(api.removeAddedFaces).toHaveBeenCalledWith('h1', 'g9'))
   })
 })

@@ -7,6 +7,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/alexberardi/jarvis-server/internal/platform/authn"
@@ -113,6 +114,75 @@ func TestPeopleYouMayKnowRoutes(t *testing.T) {
 	e.do("DELETE", facesBase+"/me", nil, member).want(204)
 	if st := e.do("GET", facesBase, nil, member).want(200).json(); st["my_faces"] != float64(0) {
 		t.Fatalf("after forgetting %v", st)
+	}
+}
+
+// "This is [member]" (decision 2026-12-07-door-face-signal point 4): an admin saves a stranger
+// to any member of the household; a member only to themselves. The member is told, sees who
+// added it and when, and can remove those faces without losing their own enrolment.
+func TestAdminSavesAStrangerToAMember(t *testing.T) {
+	e := newStrangerEnv(t)
+	member := bearer(e.auth.addUser(11, "hh1", authn.RoleMember))
+	admin := bearer(e.auth.addUser(12, "hh1", authn.RoleAdmin))
+	outsider := bearer(e.auth.addUser(13, "hh2", authn.RoleAdmin))
+	other := bearer(e.auth.addUser(14, "hh1", authn.RoleMember))
+	claim := facesBase + "/strangers/" + e.group + "/claim"
+
+	e.do("POST", claim, map[string]any{"user_id": 14}, member).want(403)
+	e.do("POST", claim, map[string]any{"user_id": 13}, admin).want(404) // not in hh1
+	e.do("POST", claim, map[string]any{"user_id": 999}, admin).want(404)
+	e.do("POST", claim, map[string]any{"user": 11}, admin).want(400)
+	e.do("POST", "/api/v0/households/hh2/faces/strangers/"+e.group+"/claim", map[string]any{"user_id": 13}, outsider).want(404)
+	if n := e.rows(t, "cc_face_embeddings", "unknown", e.group); n != 2 {
+		t.Fatalf("refused saves changed the group: %d left", n)
+	}
+
+	// The member's own faces, claimed themselves, aren't "added by someone else".
+	own := e.see(t, 5).PersonID
+	e.do("POST", facesBase+"/strangers/"+own+"/claim", map[string]any{"user_id": 11}, member).want(204)
+	if len(e.items()) != 0 {
+		t.Fatalf("claiming yourself notified: %v", e.items())
+	}
+
+	e.do("POST", claim, map[string]any{"user_id": 11}, admin).want(204)
+	items := e.items()
+	if len(items) != 1 || items[0].UserID == nil || *items[0].UserID != 11 || items[0].HouseholdID != "hh1" ||
+		!strings.Contains(items[0].Summary, "Not you?") {
+		t.Fatalf("notice %+v", items)
+	}
+	if p := e.notify.pushes; len(p) != 1 || p[0].TargetType != "user" || p[0].TargetID != "11" {
+		t.Fatalf("push %+v", p)
+	}
+	st := e.do("GET", facesBase, nil, member).want(200).json()
+	added, _ := st["added_faces"].([]any)
+	if st["my_faces"] != float64(3) || len(added) != 1 {
+		t.Fatalf("member state %v", st)
+	}
+	a := added[0].(map[string]any)
+	if a["id"] != e.group || a["by"] != float64(12) || a["faces"] != float64(2) || a["at"] == "" {
+		t.Fatalf("added %v", a)
+	}
+	if st := e.do("GET", facesBase, nil, other).want(200).json(); len(st["added_faces"].([]any)) != 0 {
+		t.Fatalf("another member sees the added faces: %v", st)
+	}
+
+	// Removing: only the caller's own added faces; their enrolment stays.
+	e.do("DELETE", facesBase+"/me/added/"+e.group, nil, other).want(404)
+	e.do("DELETE", "/api/v0/households/hh1/faces/me/added/"+e.group, nil, outsider).want(403)
+	e.do("DELETE", facesBase+"/me/added/"+own, nil, member).want(404)
+	e.do("DELETE", facesBase+"/me/added/"+e.group, nil, member).want(204)
+	st = e.do("GET", facesBase, nil, member).want(200).json()
+	if st["my_faces"] != float64(1) || len(st["added_faces"].([]any)) != 0 {
+		t.Fatalf("after removing %v", st)
+	}
+	var sightings int
+	_ = e.d.Read.QueryRow(`SELECT COUNT(*) FROM cc_face_sightings WHERE kind = 'member' AND person_id = '11'`).Scan(&sightings)
+	if sightings != 1 {
+		t.Fatalf("%d member sightings left, want the own claim's 1", sightings)
+	}
+	// The removed face is a stranger again next time, not the member.
+	if w := e.see(t, 2); w.Kind != "unknown" {
+		t.Fatalf("next visit %+v", w)
 	}
 }
 

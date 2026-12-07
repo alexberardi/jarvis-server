@@ -1,6 +1,7 @@
 package cc
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -45,6 +46,7 @@ func (m *Module) registerFacesRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE "+base+"/guests/{guest_id}", m.facesAdmin(m.handleRemoveGuest))
 	mux.HandleFunc("POST "+base+"/me", m.facesMember(m.handleEnrolMe))
 	mux.HandleFunc("DELETE "+base+"/me", m.facesMember(m.handleForgetMe))
+	mux.HandleFunc("DELETE "+base+"/me/added/{group}", m.facesMember(m.handleRemoveAddedFaces))
 }
 
 // facesHandler gets the household and the caller once their role is checked.
@@ -74,7 +76,8 @@ type facesState struct {
 	Accepted        *facesAccepted `json:"accepted"` // the D4 warning's acceptance; null before
 	ModelsInstalled bool           `json:"models_installed"`
 	Guests          []faceGuest    `json:"guests"`
-	MyFaces         int            `json:"my_faces"` // the caller's enrolled faces
+	MyFaces         int            `json:"my_faces"`    // the caller's enrolled faces
+	AddedFaces      []addedFaces   `json:"added_faces"` // of those, the ones others saved to the caller
 }
 
 type facesAccepted struct {
@@ -130,6 +133,10 @@ func (m *Module) facesState(ctx context.Context, hh string, u authn.User) (faces
 	}
 	err = m.deps.DB.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM cc_face_embeddings
 		WHERE household_id = ? AND kind = 'member' AND person_id = ?`, hh, memberFaceID(u.ID)).Scan(&st.MyFaces)
+	if err != nil {
+		return st, err
+	}
+	st.AddedFaces, err = m.listAddedFaces(ctx, hh, u.ID)
 	return st, err
 }
 
@@ -291,8 +298,54 @@ func (m *Module) handleSaveStranger(w http.ResponseWriter, r *http.Request, hh s
 	httpx.WriteJSON(w, http.StatusCreated, map[string]any{"guest_id": id})
 }
 
+// handleClaimStranger saves a stranger's group to a member: the caller ("that's me", D1), or
+// with {"user_id": N} another member of the household, which only a household admin may do
+// (decision 2026-12-07-door-face-signal point 4). That member is told, and can remove it.
 func (m *Module) handleClaimStranger(w http.ResponseWriter, r *http.Request, hh string, u authn.User) {
-	if err := m.claimStranger(r.Context(), hh, r.PathValue("group"), u.ID); err != nil {
+	var in struct {
+		UserID int64 `json:"user_id"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil && !errors.Is(err, io.EOF) {
+		detail(w, http.StatusBadRequest, `The body must be empty or {"user_id": int}`)
+		return
+	}
+	ctx := r.Context()
+	target := cmp.Or(in.UserID, u.ID)
+	if target != u.ID {
+		if err := m.requireRole(ctx, u.ID, hh, authn.RoleAdmin); err != nil {
+			m.writeErr(w, err)
+			return
+		}
+		_, member, err := m.Auth.HouseholdRole(ctx, target, hh)
+		if err != nil {
+			m.internalError(w, err)
+			return
+		}
+		if !member {
+			detail(w, http.StatusNotFound, "Member not found")
+			return
+		}
+	}
+	if err := m.claimStranger(ctx, hh, r.PathValue("group"), target, u.ID); err != nil {
+		m.faceErr(w, err)
+		return
+	}
+	if target != u.ID {
+		// Straight to the inbox and a push, not through the attention budget: a wrong save
+		// makes this face the member from then on, so they must hear about it.
+		by := cmp.Or(m.userName(ctx, u.ID), "A household admin")
+		m.postInboxItem(ctx, hh, &target, "A face was added to you",
+			by+" saved a face seen at the door as you. Not you? Remove it in Facial recognition.", "",
+			"faces_added", map[string]any{"group": r.PathValue("group"), "by": u.ID}, true, "user")
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleRemoveAddedFaces deletes faces someone else saved to the caller, keeping their own.
+func (m *Module) handleRemoveAddedFaces(w http.ResponseWriter, r *http.Request, hh string, u authn.User) {
+	if err := m.removeAddedFaces(r.Context(), hh, u.ID, r.PathValue("group")); err != nil {
 		m.faceErr(w, err)
 		return
 	}

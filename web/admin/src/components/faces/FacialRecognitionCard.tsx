@@ -2,7 +2,23 @@ import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { addGuest, enrolMe, facesKey, strangersKey, forgetMe, getFaces, putFaces, removeGuest, type EnrolResult, type FaceGuest, type FacesState, type FacesUpdate } from '@/api/faces'
+import {
+  addGuest,
+  enrolMe,
+  facesKey,
+  strangersKey,
+  forgetMe,
+  getFaces,
+  putFaces,
+  removeAddedFaces,
+  removeGuest,
+  type AddedFaces,
+  type EnrolResult,
+  type FaceGuest,
+  type FacesState,
+  type FacesUpdate,
+} from '@/api/faces'
+import { formatServerTime } from '@/lib/time'
 import { Alert, Button, Card, CardHeader, Dialog, ErrorState, Input, Select, SkeletonList, Switch } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
 import FacePicture from './FacePicture'
@@ -120,7 +136,7 @@ export default function FacialRecognitionCard({ hh, isAdmin }: { hh: string; isA
             </p>
           )}
 
-          <MyFace hh={hh} count={state.data.my_faces} onChanged={refresh} />
+          <MyFace hh={hh} count={state.data.my_faces} added={state.data.added_faces ?? []} onChanged={refresh} />
           <Guests hh={hh} guests={state.data.guests} isAdmin={isAdmin} onChanged={refresh} />
 
           {state.data.enabled && state.data.strangers && (
@@ -172,9 +188,25 @@ function PhotoButton({ label, busy, onPick, variant = 'secondary' }: { label: st
   )
 }
 
-/** MyFace is the member's own enrolment (D1): a few clear photos, which aren't kept. */
-function MyFace({ hh, count, onChanged }: { hh: string; count: number; onChanged: () => void }) {
-  const [busy, setBusy] = useState<'add' | 'delete' | null>(null)
+/**
+ * MyFace is the member's own enrolment (D1): a few clear photos, which aren't kept. Faces an admin
+ * saved to them from People you may know are listed apart, each removable on its own.
+ */
+function MyFace({ hh, count, added, onChanged }: { hh: string; count: number; added: AddedFaces[]; onChanged: () => void }) {
+  const [busy, setBusy] = useState<string | null>(null) // 'add', 'delete' or the added faces' id being removed
+
+  async function removeAdded(a: AddedFaces) {
+    setBusy(a.id)
+    try {
+      await removeAddedFaces(hh, a.id)
+      toast.success('Removed')
+      onChanged()
+    } catch (err) {
+      toast.error(errorMessage(err, "Couldn't remove it"))
+    } finally {
+      setBusy(null)
+    }
+  }
   const [problems, setProblems] = useState<string[]>([])
   const [confirm, setConfirm] = useState(false)
 
@@ -227,6 +259,22 @@ function MyFace({ hh, count, onChanged }: { hh: string; count: number; onChanged
           </Button>
         )}
       </div>
+      {added.length > 0 && (
+        <ul className="divide-y divide-border" aria-label="Faces added by others">
+          {added.map((a) => (
+            <li key={a.id} className="flex flex-wrap items-center gap-3 py-2">
+              <p className="min-w-0 flex-1 text-small text-text">
+                {a.by_name || 'A household admin'} added {a.faces === 1 ? '1 face' : `${a.faces} faces`} from the door to you,{' '}
+                {formatServerTime(a.at, { dateStyle: 'medium' })}.{' '}
+                <span className="text-text-muted">Not you? Remove it.</span>
+              </p>
+              <Button size="sm" variant="ghost" loading={busy === a.id} disabled={busy !== null && busy !== a.id} onClick={() => void removeAdded(a)}>
+                Remove
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
       {problems.length > 0 && (
         <Alert tone="warning" title="Some photos couldn't be used">
           <ul>{problems.map((p) => <li key={p}>{p}</li>)}</ul>

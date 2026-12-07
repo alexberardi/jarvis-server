@@ -137,7 +137,7 @@ func TestClaimingAStrangerEnrolsTheMemberWithoutPictures(t *testing.T) {
 	e := newStrangerEnv(t)
 	ctx := context.Background()
 	keys := e.cropsOf(t, "unknown", e.group)
-	if err := e.m.claimStranger(ctx, "hh1", e.group, 7); err != nil {
+	if err := e.m.claimStranger(ctx, "hh1", e.group, 7, 7); err != nil {
 		t.Fatal(err)
 	}
 	if n := e.rows(t, "cc_face_embeddings", "member", "7"); n != 2 || len(e.cropsOf(t, "member", "7")) != 0 {

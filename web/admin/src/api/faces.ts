@@ -18,6 +18,18 @@ export interface FacesState {
   guests: FaceGuest[]
   /** How many faces the signed-in member has enrolled. */
   my_faces: number
+  /** Of those, the faces an admin saved to the signed-in member, one entry per save. */
+  added_faces: AddedFaces[]
+}
+
+/** Faces an admin saved to a member from People you may know ("This is [member]"). */
+export interface AddedFaces {
+  /** The People you may know entry they came from. */
+  id: string
+  by: number
+  by_name: string
+  at: string
+  faces: number
 }
 
 export interface FaceGuest {
@@ -75,8 +87,14 @@ export async function ignoreStranger(hh: string, group: string): Promise<void> {
   await apiClient.delete(`${base(hh)}/strangers/${encodeURIComponent(group)}`)
 }
 
-export async function claimStranger(hh: string, group: string): Promise<void> {
-  await apiClient.post(`${base(hh)}/strangers/${encodeURIComponent(group)}/claim`)
+/** claimStranger saves a stranger to the caller, or (household admins) to the member userId. */
+export async function claimStranger(hh: string, group: string, userId?: number): Promise<void> {
+  await apiClient.post(`${base(hh)}/strangers/${encodeURIComponent(group)}/claim`, userId === undefined ? undefined : { user_id: userId })
+}
+
+/** removeAddedFaces deletes faces an admin saved to the caller; their own enrolment stays. */
+export async function removeAddedFaces(hh: string, group: string): Promise<void> {
+  await apiClient.delete(`${base(hh)}/me/added/${encodeURIComponent(group)}`)
 }
 
 export async function splitFace(hh: string, faceId: number): Promise<string> {

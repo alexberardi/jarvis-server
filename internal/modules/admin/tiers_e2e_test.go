@@ -488,6 +488,12 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 	if code, out := call(t, "DELETE", base+faces+"/strangers/g", nil, bearer(m1)...); code != 403 {
 		t.Errorf("member ignoring a stranger: %d %v", code, out)
 	}
+	if code, out := call(t, "POST", base+faces+"/strangers/g/claim", map[string]any{"user_id": m1ID + 1}, bearer(m1)...); code != 403 {
+		t.Errorf("member saving a face to someone else: %d %v", code, out)
+	}
+	if code, out := call(t, "DELETE", base+"/api/cc/api/v0/households/"+h2+"/faces/me/added/g", nil, bearer(m1)...); code != 403 {
+		t.Errorf("foreign added faces: %d %v", code, out)
+	}
 	if code, out := call(t, "PUT", base+faces, map[string]any{"enabled": true, "strangers": true, "unreviewed_days": 30}, bearer(a1)...); code != 409 {
 		t.Errorf("admin turning faces on without the warning: %d %v", code, out)
 	}
