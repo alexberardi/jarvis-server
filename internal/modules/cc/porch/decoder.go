@@ -30,8 +30,9 @@ type Frame struct {
 	N    int // 0 for the first frame of the session
 }
 
-// queueAUs is how many access units wait for ffmpeg's stdin before the decoder drops video.
-const queueAUs = 64
+// queueAUs is how many access units wait for ffmpeg's stdin before the decoder drops video: a
+// session starts with the camera's latest GOP all at once (camera.MaxGOP, 120), plus room.
+const queueAUs = 128
 
 // Decoder runs ffmpeg for one camera session. Write is called from the camera's video sink and
 // never blocks; Frames delivers what ffmpeg decodes until Close.

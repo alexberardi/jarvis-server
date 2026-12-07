@@ -82,3 +82,80 @@ func TestWithParamsPrependsMissingSPSAndPPSOnKeyframes(t *testing.T) {
 		t.Fatalf("no known params: %x", got)
 	}
 }
+
+// A sink added with AddVideoSinkFromKeyframe gets the video since the latest keyframe at once
+// (so a decoder needn't wait for the next one), then the live video in order.
+func TestAddVideoSinkFromKeyframeReplaysTheLatestGOP(t *testing.T) {
+	l, err := StartLive(cameratest.Serve(t), time.Hour, slog.New(slog.DiscardHandler), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	_, _, clip := cameratest.AccessUnits(t)
+	seen := make(chan struct{})
+	var n int
+	remove := l.AddVideoSink(func([][]byte, int64) { // runs under the Live's lock
+		if n++; n == len(clip)+1 { // the whole clip once: a keyframe has gone by
+			close(seen)
+		}
+	})
+	select {
+	case <-seen:
+	case <-time.After(20 * time.Second):
+		t.Fatal("no video from the camera")
+	}
+	remove()
+
+	var got [][][]byte
+	var pts []int64
+	stop := l.AddVideoSinkFromKeyframe(func(au [][]byte, p int64) { got = append(got, au); pts = append(pts, p) })
+	l.mu.Lock() // the live video may follow the replay at any time
+	replayed := len(got)
+	l.mu.Unlock()
+	stop()
+	if replayed == 0 || !hasIDR(got[0]) {
+		t.Fatalf("replayed %d access units, want the latest keyframe first", replayed)
+	}
+	first := got[0]
+	if first[0][0]&0x1f != nalSPS || first[1][0]&0x1f != nalPPS {
+		t.Fatalf("the replayed keyframe lacks its SPS/PPS: %x", first[0][:1])
+	}
+	for i := 1; i < len(got); i++ {
+		if pts[i] <= pts[i-1] {
+			t.Fatalf("pts out of order at %d: %d after %d", i, pts[i], pts[i-1])
+		}
+	}
+}
+
+// The kept GOP restarts at each keyframe, waits for one, and is dropped (until the next
+// keyframe) when it grows past its cap.
+func TestKeptGOPStartsAtAKeyframeAndIsCapped(t *testing.T) {
+	l := &Live{muxClosed: true}
+	log := slog.New(slog.DiscardHandler)
+	idr, p := [][]byte{{0x65, 1}}, [][]byte{{0x41, 2}}
+	replay := func() (n int) {
+		l.AddVideoSinkFromKeyframe(func([][]byte, int64) { n++ })()
+		return n
+	}
+	l.deliver(p, 0, time.Time{}, log)
+	if n := replay(); n != 0 {
+		t.Fatalf("no keyframe yet: replayed %d", n)
+	}
+	l.deliver(idr, 1, time.Time{}, log)
+	l.deliver(p, 2, time.Time{}, log)
+	l.deliver(idr, 3, time.Time{}, log)
+	l.deliver(p, 4, time.Time{}, log)
+	if n := replay(); n != 2 {
+		t.Fatalf("replayed %d, want the latest keyframe and one frame", n)
+	}
+	for i := range MaxGOP {
+		l.deliver(p, int64(5+i), time.Time{}, log)
+	}
+	if n := replay(); n != 0 {
+		t.Fatalf("over the cap: replayed %d, want none until the next keyframe", n)
+	}
+	l.deliver(idr, 1000, time.Time{}, log)
+	if n := replay(); n != 1 {
+		t.Fatalf("after the next keyframe: replayed %d", n)
+	}
+}

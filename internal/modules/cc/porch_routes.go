@@ -12,7 +12,8 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/platform/httpx"
 )
 
-// A camera's porch feed (docs/cc/porch-feed.md): on or off, and the areas drawn on its picture.
+// A camera's porch feed (docs/cc/porch-feed.md): on or off, the areas drawn on its picture,
+// "Recognise faces" and "Keep the stream ready".
 // Members of the household read it (the camera's details); household admins change it, the whole
 // document at once (the area editor saves every area together).
 
@@ -23,6 +24,9 @@ type porchConfig struct {
 	// Faces is "Recognise faces" for this camera (docs/cc/faces.md). Omitted in a PUT, it stays
 	// as it was: a client that doesn't know it never turns it off.
 	Faces *bool `json:"faces,omitempty"`
+	// Ready is "Keep the stream ready" (docs/decisions/2026-12-07-camera-stream-ready.md); like
+	// Faces, omitted in a PUT it stays as it was.
+	Ready *bool `json:"ready,omitempty"`
 }
 
 const porchConfigMax = 64 << 10
@@ -89,10 +93,10 @@ func (m *Module) handlePutPorch(w http.ResponseWriter, r *http.Request, hh strin
 	}
 	areas, _ := json.Marshal(cfg.Areas)
 	if _, err := m.deps.DB.Write.ExecContext(r.Context(), `INSERT INTO cc_porch_cameras
-		(device_id, household_id, enabled, areas, faces, updated_at) VALUES (?, ?, ?, ?, COALESCE(?, 0), ?)
+		(device_id, household_id, enabled, areas, faces, ready, updated_at) VALUES (?, ?, ?, ?, COALESCE(?, 0), COALESCE(?, 0), ?)
 		ON CONFLICT (device_id) DO UPDATE SET enabled = excluded.enabled, areas = excluded.areas,
-		faces = COALESCE(?, cc_porch_cameras.faces), updated_at = excluded.updated_at`,
-		dev, hh, cfg.Enabled, string(areas), cfg.Faces, time.Now().UTC().Format(time.RFC3339), cfg.Faces); err != nil {
+		faces = COALESCE(?, cc_porch_cameras.faces), ready = COALESCE(?, cc_porch_cameras.ready), updated_at = excluded.updated_at`,
+		dev, hh, cfg.Enabled, string(areas), cfg.Faces, cfg.Ready, time.Now().UTC().Format(time.RFC3339), cfg.Faces, cfg.Ready); err != nil {
 		m.internalError(w, err)
 		return
 	}
@@ -101,16 +105,17 @@ func (m *Module) handlePutPorch(w http.ResponseWriter, r *http.Request, hh strin
 		m.internalError(w, err)
 		return
 	}
+	m.setReady(hh, dev, *stored.Ready)
 	httpx.WriteJSON(w, http.StatusOK, stored)
 }
 
 // porchConfig is a camera's stored porch feed; off with no areas when it has none.
 func (m *Module) porchConfig(r *http.Request, dev string) (porchConfig, error) {
-	faces := false
-	cfg := porchConfig{Areas: []porch.Area{}, Faces: &faces}
+	faces, ready := false, false
+	cfg := porchConfig{Areas: []porch.Area{}, Faces: &faces, Ready: &ready}
 	var areas string
-	err := m.deps.DB.Read.QueryRowContext(r.Context(), `SELECT enabled, areas, faces FROM cc_porch_cameras
-		WHERE device_id = ?`, dev).Scan(&cfg.Enabled, &areas, &faces)
+	err := m.deps.DB.Read.QueryRowContext(r.Context(), `SELECT enabled, areas, faces, ready FROM cc_porch_cameras
+		WHERE device_id = ?`, dev).Scan(&cfg.Enabled, &areas, &faces, &ready)
 	if errors.Is(err, sql.ErrNoRows) {
 		return cfg, nil
 	}
