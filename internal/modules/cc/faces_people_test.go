@@ -77,7 +77,7 @@ func TestSavedStrangerIsNamedNextTime(t *testing.T) {
 	e := newStrangerEnv(t)
 	ctx := context.Background()
 	list, err := e.m.listStrangers(ctx, "hh1")
-	if err != nil || len(list) != 1 || list[0].ID != e.group || list[0].Visits != 2 || list[0].Faces != 2 || list[0].Crop == "" {
+	if err != nil || len(list) != 1 || list[0].ID != e.group || list[0].Visits != 2 || list[0].Faces != 2 || list[0].FaceID == 0 {
 		t.Fatalf("list %+v %v", list, err)
 	}
 	if _, err := e.m.saveStranger(ctx, "hh1", e.group, "  ", 1); err == nil {

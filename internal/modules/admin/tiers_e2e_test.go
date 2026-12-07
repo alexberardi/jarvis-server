@@ -474,6 +474,23 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 	if code, out := call(t, "GET", base+"/api/cc/api/v0/households/"+h2+"/cameras", nil, bearer(m1)...); code != 403 {
 		t.Errorf("foreign cameras: %d %v", code, out)
 	}
+	// Facial recognition: members read, household admins turn it on (with the D4 warning).
+	faces := "/api/cc/api/v0/households/" + h1 + "/faces"
+	if code, out := call(t, "GET", base+faces, nil, bearer(m1)...); code != 200 {
+		t.Errorf("own faces: %d %v", code, out)
+	}
+	if code, out := call(t, "GET", base+"/api/cc/api/v0/households/"+h2+"/faces", nil, bearer(m1)...); code != 403 {
+		t.Errorf("foreign faces: %d %v", code, out)
+	}
+	if code, out := call(t, "PUT", base+faces, map[string]any{"enabled": false, "strangers": true, "unreviewed_days": 30}, bearer(m1)...); code != 403 {
+		t.Errorf("member turning faces off: %d %v", code, out)
+	}
+	if code, out := call(t, "DELETE", base+faces+"/strangers/g", nil, bearer(m1)...); code != 403 {
+		t.Errorf("member ignoring a stranger: %d %v", code, out)
+	}
+	if code, out := call(t, "PUT", base+faces, map[string]any{"enabled": true, "strangers": true, "unreviewed_days": 30}, bearer(a1)...); code != 409 {
+		t.Errorf("admin turning faces on without the warning: %d %v", code, out)
+	}
 	if code, out := call(t, "POST", base+"/api/cc/api/v0/households/"+h2+"/cameras/cam/webrtc", "v=0",
 		append(bearer(m1), "Content-Type", "application/sdp")...); code != 403 {
 		t.Errorf("WebRTC offer to a foreign camera: %d %v", code, out)

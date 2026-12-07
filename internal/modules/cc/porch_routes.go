@@ -20,6 +20,9 @@ import (
 type porchConfig struct {
 	Enabled bool         `json:"enabled"`
 	Areas   []porch.Area `json:"areas"`
+	// Faces is "Recognise faces" for this camera (docs/cc/faces.md). Omitted in a PUT, it stays
+	// as it was: a client that doesn't know it never turns it off.
+	Faces *bool `json:"faces,omitempty"`
 }
 
 const porchConfigMax = 64 << 10
@@ -86,22 +89,28 @@ func (m *Module) handlePutPorch(w http.ResponseWriter, r *http.Request, hh strin
 	}
 	areas, _ := json.Marshal(cfg.Areas)
 	if _, err := m.deps.DB.Write.ExecContext(r.Context(), `INSERT INTO cc_porch_cameras
-		(device_id, household_id, enabled, areas, updated_at) VALUES (?, ?, ?, ?, ?)
+		(device_id, household_id, enabled, areas, faces, updated_at) VALUES (?, ?, ?, ?, COALESCE(?, 0), ?)
 		ON CONFLICT (device_id) DO UPDATE SET enabled = excluded.enabled, areas = excluded.areas,
-		updated_at = excluded.updated_at`,
-		dev, hh, cfg.Enabled, string(areas), time.Now().UTC().Format(time.RFC3339)); err != nil {
+		faces = COALESCE(?, cc_porch_cameras.faces), updated_at = excluded.updated_at`,
+		dev, hh, cfg.Enabled, string(areas), cfg.Faces, time.Now().UTC().Format(time.RFC3339), cfg.Faces); err != nil {
 		m.internalError(w, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, cfg)
+	stored, err := m.porchConfig(r, dev)
+	if err != nil {
+		m.internalError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, stored)
 }
 
 // porchConfig is a camera's stored porch feed; off with no areas when it has none.
 func (m *Module) porchConfig(r *http.Request, dev string) (porchConfig, error) {
-	cfg := porchConfig{Areas: []porch.Area{}}
+	faces := false
+	cfg := porchConfig{Areas: []porch.Area{}, Faces: &faces}
 	var areas string
-	err := m.deps.DB.Read.QueryRowContext(r.Context(), `SELECT enabled, areas FROM cc_porch_cameras
-		WHERE device_id = ?`, dev).Scan(&cfg.Enabled, &areas)
+	err := m.deps.DB.Read.QueryRowContext(r.Context(), `SELECT enabled, areas, faces FROM cc_porch_cameras
+		WHERE device_id = ?`, dev).Scan(&cfg.Enabled, &areas, &faces)
 	if errors.Is(err, sql.ErrNoRows) {
 		return cfg, nil
 	}

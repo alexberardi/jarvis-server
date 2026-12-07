@@ -479,6 +479,7 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	m.registerHouseholdPrompt(mux)
 	m.registerPorchRoutes(mux)
 	m.registerPorchLog(mux)
+	m.registerFacesRoutes(mux)
 	m.registerAdapterJobs(mux)
 	// Chat-service channels: the app's routes (docs/CHANNELS.md).
 	m.channelsSetup()
