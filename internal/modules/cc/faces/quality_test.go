@@ -15,20 +15,30 @@ func face(gap, turn float32) Face {
 	}}
 }
 
-// A face too small or turned away is refused before anything is measured (no models needed).
+// A face too small or turned away is refused before anything is measured (no models needed);
+// enrolment allows more turn than matching.
 func TestQualityRefusesSmallAndTurnedFaces(t *testing.T) {
 	f := porch.Frame{W: 400, H: 400, RGB: make([]byte, 400*400*3)}
 	for _, c := range []struct {
-		fc   Face
-		want string
+		fc      Face
+		maxTurn float32
+		want    string
 	}{
-		{face(MinEyeGap-1, 0), TooSmall},
-		{face(40, 0.5), Profile},
-		{face(40, -0.5), Profile},
-		{face(40, 0.1), TooBlurred}, // frontal and big enough, but the frame is flat grey
+		{face(MinEyeGap-1, 0), MaxTurn, TooSmall},
+		{face(40, 0.5), MaxTurn, Profile},
+		{face(40, -0.5), MaxTurn, Profile},
+		{face(40, 0.1), MaxTurn, TooBlurred}, // frontal and big enough, but the frame is flat grey
+		// A guided enrolment shot turned a little: refused at the door, past the turn check
+		// (to sharpness) when enrolled.
+		{face(40, 0.45), MaxTurn, Profile},
+		{face(40, -0.45), MaxTurn, Profile},
+		{face(40, 0.45), MaxEnrolTurn, TooBlurred},
+		{face(40, -0.45), MaxEnrolTurn, TooBlurred},
+		{face(40, 0.6), MaxEnrolTurn, Profile},
+		{face(40, -0.6), MaxEnrolTurn, Profile},
 	} {
-		if got := Quality(f, c.fc); got != c.want {
-			t.Errorf("%+v: %q, want %q", c.fc.Marks, got, c.want)
+		if got := Quality(f, c.fc, c.maxTurn); got != c.want {
+			t.Errorf("%+v max %v: %q, want %q", c.fc.Marks, c.maxTurn, got, c.want)
 		}
 	}
 }
@@ -71,7 +81,7 @@ func TestQualityRefusesABlurredFace(t *testing.T) {
 			if err != nil || len(found) == 0 { // blurred, a second, weaker find can appear: the best is the face
 				t.Fatalf("%s r=%d: %v %d faces", name, c.r, err, len(found))
 			}
-			if got := Quality(g, found[0]); got != c.want {
+			if got := Quality(g, found[0], MaxTurn); got != c.want {
 				t.Errorf("%s r=%d: %q (sharpness %.1f), want %q", name, c.r, got, Sharpness(g, found[0]), c.want)
 			}
 		}

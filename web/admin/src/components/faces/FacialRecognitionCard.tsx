@@ -11,11 +11,20 @@ import PeopleYouMayKnow from './PeopleYouMayKnow'
 
 const DAYS = [7, 14, 30, 90, 365].map((d) => ({ value: String(d), label: d === 365 ? 'A year' : `${d} days` }))
 
-/** problemsText says which photos couldn't be used and why ("Photo 2: too blurred"). */
+/** The server's reasons a photo couldn't be used (porch_faces.go, faces/quality.go), said plainly. */
+const PROBLEMS: Record<string, string> = {
+  'no face': 'No face found',
+  'more than one face': 'More than one face: use a photo of just this person',
+  'too small': 'Face too small: move closer or crop the photo',
+  'turned away': 'Turned too far: face the camera a bit more',
+  'too blurred': 'Too blurry: hold still in good light',
+}
+
+/** problemsText says which photos couldn't be used and why ("Photo 2: Too blurry: …"). */
 function problemsText(r: Pick<EnrolResult, 'problems'>): string[] {
   return Object.entries(r.problems ?? {})
     .sort(([a], [b]) => Number(a) - Number(b))
-    .map(([n, why]) => `Photo ${n}: ${why}`)
+    .map(([n, why]) => `Photo ${n}: ${PROBLEMS[why] ?? why}`)
 }
 
 /** The 422's per-photo problems, when enrolment found no usable face. */
@@ -207,7 +216,7 @@ function MyFace({ hh, count, onChanged }: { hh: string; count: number; onChanged
       </h3>
       <p className="text-small text-text-muted">
         {count === 0
-          ? 'Add three clear photos of yourself: facing the camera, turned slightly left and slightly right. Jarvis keeps only a description of your face, not the photos.'
+          ? 'Add three clear photos of yourself: facing the camera, then with your head turned just a little to the left and just a little to the right. Jarvis keeps only a description of your face, not the photos.'
           : `${count === 1 ? '1 photo' : `${count} photos`} of you. Add more if Jarvis doesn't recognise you.`}
       </p>
       <div className="flex flex-wrap gap-2">

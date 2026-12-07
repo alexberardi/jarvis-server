@@ -78,7 +78,8 @@ func match(e Embedding, known []Enrolled, threshold float32) (Enrolled, float32,
 ## Testing strategy
 
 - Unit: match/threshold, grouping (same face across visits; a wrong merge can be split), quality
-  gate (too small, too blurred, profile), retention sweep, delete-on-ignore and delete-on-guest-removal.
+  gate (too small, too blurred, profile; enrolment photos may turn further than faces matched at
+  the door, `MaxEnrolTurn` vs `MaxTurn`), retention sweep, delete-on-ignore and delete-on-guest-removal.
 - Models: golden embeddings on fixture faces (same person close, different people far), skipped
   without the models.
 - Access: guest routes admin-only (D5) and cross-household refused, in the tier tests (held PR).

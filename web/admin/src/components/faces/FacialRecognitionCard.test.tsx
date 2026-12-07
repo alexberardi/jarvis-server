@@ -69,7 +69,7 @@ describe('facial recognition card', () => {
 
   it('a member sees no switches, but can add their own face and sees per-photo problems', async () => {
     api.getFaces.mockResolvedValue(ON)
-    api.enrolMe.mockRejectedValue({ isAxiosError: true, response: { status: 422, data: { detail: 'No usable face', problems: { '2': 'too blurred', '1': 'no face found' } } } })
+    api.enrolMe.mockRejectedValue({ isAxiosError: true, response: { status: 422, data: { detail: 'No usable face', problems: { '2': 'turned away', '1': 'no face found' } } } })
     renderCard(false)
     expect(await screen.findByText('On for this household.')).toBeInTheDocument()
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
@@ -78,7 +78,7 @@ describe('facial recognition card', () => {
     fireEvent.change(input, { target: { files: [new File(['a'], 'a.jpg', { type: 'image/jpeg' }), new File(['b'], 'b.jpg', { type: 'image/jpeg' })] } })
     const alert = await screen.findByText("Some photos couldn't be used")
     const items = within(alert.closest('[role]') ?? alert.parentElement!).getAllByRole('listitem').map((li) => li.textContent)
-    expect(items).toEqual(['Photo 1: no face found', 'Photo 2: too blurred'])
+    expect(items).toEqual(['Photo 1: no face found', 'Photo 2: Turned too far: face the camera a bit more'])
   })
 
   it('People you may know: a member says that’s me; only admins save or forget', async () => {
