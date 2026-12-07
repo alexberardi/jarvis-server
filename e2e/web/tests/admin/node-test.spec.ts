@@ -15,7 +15,9 @@ test('a node card opens its Forge test page, which asks cc for the test install'
   await page.goto('/admin/nodes')
   const pending = page.locator('section', { has: page.getByRole('heading', { name: 'Pending pairings' }) })
   await pending.getByLabel('Code shown on the computer').fill(code)
-  await pending.getByLabel('Room').fill('desk')
+  // The Room field lists the household's rooms (#753).
+  const roomField = pending.getByLabel('Room')
+  await roomField.selectOption((await roomField.locator('option').last().textContent())!.trim())
   await pending.getByRole('button', { name: 'Approve' }).click()
   await expect(page.getByText(/Approved\. The computer asks to confirm/)).toBeVisible()
 

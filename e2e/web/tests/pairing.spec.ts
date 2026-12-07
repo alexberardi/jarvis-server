@@ -9,14 +9,16 @@ test.use({ storageState: stateFile('superuser') })
 
 test('a node pairs with a code approved on the Nodes page and comes online', async ({ page }) => {
   const name = `sim-${Date.now().toString(36)}`
-  const room = `room-${Date.now().toString(36)}`
   const code = await startSimNode(name)
 
   await page.goto('/admin/nodes')
   const pending = page.locator('section', { has: page.getByRole('heading', { name: 'Pending pairings' }) })
   await expect(pending.getByTestId('pairings-waiting')).toBeVisible()
   await pending.getByLabel('Code shown on the computer').fill(code)
-  await pending.getByLabel('Room').fill(room)
+  // The Room field lists the household's rooms (#753): pick one rather than type a new one.
+  const roomField = pending.getByLabel('Room')
+  const room = (await roomField.locator('option').last().textContent())!.trim()
+  await roomField.selectOption(room)
   await pending.getByRole('button', { name: 'Approve' }).click()
   await expect(page.getByText(/Approved\. The computer asks to confirm/)).toBeVisible()
 
