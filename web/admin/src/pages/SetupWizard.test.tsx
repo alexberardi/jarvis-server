@@ -29,6 +29,7 @@ vi.mock('@/api/llm', async (orig) => ({
   getCatalog: vi.fn(),
   listInstalls: vi.fn(),
   startInstall: vi.fn(),
+  fetchEngine: vi.fn(),
   getPromptProvider: vi.fn(),
   hfTokenIsSet: vi.fn(),
 }))
@@ -91,7 +92,7 @@ const catalog: CatalogResponse = {
 }
 
 type Job = authApi.SetupJob
-const JOB_LABEL: Record<string, Job['label']> = { llm: 'live', stt: 'stt', voice: 'tts', speaker: 'speaker', memory: 'embeddings' }
+const JOB_LABEL: Record<string, llm.Label> = { llm: 'live', stt: 'stt', voice: 'tts', speaker: 'speaker', memory: 'embeddings' }
 
 /** jobs is the server's per-job checklist; every job missing unless given. */
 function jobs(states: Record<string, string> = {}, over: Record<string, Partial<Job>> = {}): Job[] {
@@ -257,7 +258,7 @@ beforeEach(() => {
 })
 
 describe('setup wizard (AD3, AD3a, AD3b)', () => {
-  it('walks Check → Account → Hardware → the five model jobs → Privacy → This computer → Done', async () => {
+  it('walks Check → Account → Hardware → the five model jobs → Privacy → This computer → Cameras → Done', async () => {
     setSetupToken('tok')
     renderWizard()
 
@@ -324,6 +325,12 @@ describe('setup wizard (AD3, AD3a, AD3b)', () => {
     expect(await screen.findByRole('heading', { name: /Also use Jarvis Automation on this computer/ })).toBeInTheDocument()
     expect(settings.updateSetting).toHaveBeenCalledWith('admin', 'setup.step', 'computer')
     fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }))
+
+    // Cameras (porch-feed D5): optional, skipped here; nothing is installed.
+    expect(await screen.findByRole('heading', { name: /^Cameras/ })).toBeInTheDocument()
+    expect(settings.updateSetting).toHaveBeenCalledWith('admin', 'setup.step', 'cameras')
+    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }))
+    expect(api.fetchEngine).not.toHaveBeenCalled()
 
     // Done: recorded on the server, so no tab or browser resumes the wizard again (A10 F9).
     expect(await screen.findByText('Jarvis is set up')).toBeInTheDocument()
@@ -572,21 +579,21 @@ describe('setup wizard (AD3, AD3a, AD3b)', () => {
     renderWizard(false)
     await screen.findByRole('heading', { name: /^Voice Required/ })
     const steps = within(screen.getByRole('list', { name: 'Setup steps' })).getAllByRole('button')
-    const names = ['Check', 'Account', 'Hardware', 'Language model', 'Speech-to-text', 'Voice', 'Voice recognition', 'Memory & search', 'Privacy', 'This computer', 'Done']
+    const names = ['Check', 'Account', 'Hardware', 'Language model', 'Speech-to-text', 'Voice', 'Voice recognition', 'Memory & search', 'Privacy', 'This computer', 'Cameras', 'Done']
     expect(steps).toHaveLength(names.length)
     steps.forEach((b, i) => expect(b).toHaveAccessibleName(names[i]))
     expect(steps[5]).toHaveAttribute('aria-current', 'step')
-    expect(screen.getByTestId('setup-step-position')).toHaveTextContent('Step 6 of 11: Voice')
+    expect(screen.getByTestId('setup-step-position')).toHaveTextContent('Step 6 of 12: Voice')
   })
 
-  // On a phone the "Step N of 11" line is the only way back to an earlier step: it opens the
+  // On a phone the "Step N of 12" line is the only way back to an earlier step: it opens the
   // list, and picking a step closes it again.
   it('opens the step list from the progress line and closes it after a pick', async () => {
     signIn()
     auth.getSetupState.mockResolvedValue({ ...superState, models_configured: true, setup_completed: false, setup_step: 'voice' })
     renderWizard(false)
     await screen.findByRole('heading', { name: /^Voice Required/ })
-    const toggle = screen.getByRole('button', { name: /^Step 6 of 11: Voice/ })
+    const toggle = screen.getByRole('button', { name: /^Step 6 of 12: Voice/ })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     expect(toggle).toHaveAttribute('aria-controls', 'setup-steps')
     expect(screen.getByRole('list', { name: 'Setup steps' })).toHaveClass('max-sm:hidden')
@@ -596,7 +603,7 @@ describe('setup wizard (AD3, AD3a, AD3b)', () => {
 
     fireEvent.click(within(screen.getByRole('list', { name: 'Setup steps' })).getByRole('button', { name: 'Hardware' }))
     expect(await screen.findByRole('heading', { name: /^Hardware/ })).toBeInTheDocument()
-    const after = screen.getByRole('button', { name: /^Step 3 of 11: Hardware/ })
+    const after = screen.getByRole('button', { name: /^Step 3 of 12: Hardware/ })
     expect(after).toHaveAttribute('aria-expanded', 'false')
     expect(screen.getByRole('list', { name: 'Setup steps' })).toHaveClass('max-sm:hidden')
   })

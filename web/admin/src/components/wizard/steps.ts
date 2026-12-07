@@ -3,9 +3,9 @@
 /**
  * AD3 + AD3a + AD3b: Check → Account → Hardware → one step per model job (Language model,
  * Speech-to-text, Voice, Voice recognition, Memory & search) → Privacy → This computer (optional,
- * install plan §3.1) → Done.
+ * install plan §3.1) → Cameras (optional, porch-feed D5) → Done.
  */
-export const STEPS = ['check', 'account', 'hardware', 'llm', 'stt', 'voice', 'speaker', 'memory', 'privacy', 'computer', 'done'] as const
+export const STEPS = ['check', 'account', 'hardware', 'llm', 'stt', 'voice', 'speaker', 'memory', 'privacy', 'computer', 'cameras', 'done'] as const
 export type Step = (typeof STEPS)[number]
 
 export const TITLES: Record<Step, string> = {
@@ -19,6 +19,7 @@ export const TITLES: Record<Step, string> = {
   memory: 'Memory & search',
   privacy: 'Privacy',
   computer: 'This computer',
+  cameras: 'Cameras',
   done: 'Done',
 }
 

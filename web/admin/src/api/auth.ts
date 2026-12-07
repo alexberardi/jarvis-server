@@ -129,7 +129,7 @@ export interface SetupJob {
   /** llm, stt, voice, speaker, memory: also the wizard's step names. */
   job: string
   /** The label that decides the state; labels adds any installed with it (live + background). */
-  label: Label
+  label: Label | 'ffmpeg'
   labels: Label[]
   required: boolean
   state: JobState | string
