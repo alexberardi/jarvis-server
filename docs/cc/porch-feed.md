@@ -11,7 +11,7 @@ household's areas it was in, from when to when, and its best snapshot. Features 
 screener, "who's been by today?", packages, loitering) read the log; none of them decodes video.
 
 **Who it is for:** a household admin turns it on per camera and draws the camera's **areas**
-(porch, path, driveway, curb, street) on a still in the camera's device details in the app.
+(porch, path, driveway, curb, street, bin) on a still in the camera's device details in the app.
 Members see the results through features, not through this module.
 
 **Done means:** with the user's Reolink doorbell, someone walking up the path to the porch becomes
@@ -77,7 +77,7 @@ are owned by one goroutine; everything else talks to them through channels.
 // An area the household drew on a camera's picture: a polygon in 0..1 coordinates.
 type Area struct {
 	ID     string
-	Kind   string      // porch, path, driveway, curb, street
+	Kind   string      // porch, path, driveway, curb, street, bin
 	Points [][2]float64
 }
 ```

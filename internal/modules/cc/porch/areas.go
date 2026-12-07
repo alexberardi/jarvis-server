@@ -17,7 +17,7 @@ type Area struct {
 }
 
 // Kinds are the area kinds the app offers.
-var Kinds = []string{"porch", "path", "driveway", "curb", "street"}
+var Kinds = []string{"porch", "path", "driveway", "curb", "street", "bin"}
 
 const (
 	MaxAreas  = 16

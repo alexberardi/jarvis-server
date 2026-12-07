@@ -12,7 +12,7 @@ func rect(id, kind string, x0, y0, x1, y1 float64) Area {
 }
 
 func TestValidateAreas(t *testing.T) {
-	ok := []Area{rect("a", "porch", 0, 0.5, 1, 1), rect("b", "street", 0, 0, 1, 0.5)}
+	ok := []Area{rect("a", "porch", 0, 0.5, 1, 1), rect("b", "street", 0, 0, 1, 0.5), rect("c", "bin", 0.4, 0.4, 0.5, 0.5)}
 	if err := ValidateAreas(ok); err != nil {
 		t.Fatal(err)
 	}
