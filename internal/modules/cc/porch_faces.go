@@ -216,24 +216,25 @@ func (m *Module) knownFaces(ctx context.Context, hh, model string, strangers boo
 	return out, rows.Err()
 }
 
-// addFace stores one embedding, with its crop in the blob store (none for members).
-func (m *Module) addFace(ctx context.Context, hh, kind, person, model string, s faceSample) error {
+// addFace stores one embedding, with its crop in the blob store (none for members), and
+// returns its id.
+func (m *Module) addFace(ctx context.Context, hh, kind, person, model string, s faceSample) (int64, error) {
 	res, err := m.deps.DB.Write.ExecContext(ctx, `INSERT INTO cc_face_embeddings
 		(household_id, kind, person_id, model, embedding, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
 		hh, kind, person, model, embeddingBytes(s.emb), dbTime(m.now()))
-	if err != nil || kind == "member" || len(s.crop) == 0 || m.deps.Blobs == nil {
-		return err
+	if err != nil {
+		return 0, err
 	}
 	id, err := res.LastInsertId()
-	if err != nil {
-		return err
+	if err != nil || kind == "member" || len(s.crop) == 0 || m.deps.Blobs == nil {
+		return id, err
 	}
 	key := fmt.Sprintf("faces/%s/%d.jpg", hh, id)
 	if _, err := m.deps.Blobs.Put(ctx, key, bytes.NewReader(s.crop), "image/jpeg"); err != nil {
-		return err
+		return id, err
 	}
 	_, err = m.deps.DB.Write.ExecContext(ctx, `UPDATE cc_face_embeddings SET crop = ? WHERE id = ?`, key, id)
-	return err
+	return id, err
 }
 
 // faceSighting is who a visit's face was.
@@ -266,18 +267,19 @@ func (m *Module) recordFaces(ctx context.Context, hh string, event int64, model 
 		}
 	}
 	top := samples[0]
+	var added int64 // a stranger's face this visit adds to their group
 	switch {
 	case found && best.Kind != "unknown":
 		// A member or guest: no new embedding (enrolment decides what they look like).
 	case !set.Strangers:
 		return faceSighting{}, false, nil // strangers aren't kept
 	case found: // a stranger seen before: this visit's face joins their group
-		if err := m.addFace(ctx, hh, "unknown", best.PersonID, model, top); err != nil {
+		if added, err = m.addFace(ctx, hh, "unknown", best.PersonID, model, top); err != nil {
 			return faceSighting{}, false, err
 		}
 	default: // a new stranger
 		best, bestSim = faces.Enrolled{Kind: "unknown", PersonID: uuid4()}, 1
-		if err := m.addFace(ctx, hh, "unknown", best.PersonID, model, top); err != nil {
+		if added, err = m.addFace(ctx, hh, "unknown", best.PersonID, model, top); err != nil {
 			return faceSighting{}, false, err
 		}
 	}
@@ -290,8 +292,8 @@ func (m *Module) recordFaces(ctx context.Context, hh string, event int64, model 
 		crop = key
 	}
 	if _, err := m.deps.DB.Write.ExecContext(ctx, `INSERT INTO cc_face_sightings
-		(household_id, event_id, kind, person_id, similarity, crop, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		hh, event, best.Kind, best.PersonID, bestSim, crop, dbTime(m.now())); err != nil {
+		(household_id, event_id, kind, person_id, similarity, crop, seen_at, embedding_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		hh, event, best.Kind, best.PersonID, bestSim, crop, dbTime(m.now()), added); err != nil {
 		return faceSighting{}, false, err
 	}
 	return faceSighting{Kind: best.Kind, PersonID: best.PersonID, Similarity: bestSim}, true, nil
@@ -327,7 +329,7 @@ func (m *Module) enrolFaces(ctx context.Context, p *facePipeline, hh, kind, pers
 		if kind != "member" {
 			s.crop = faceCrop(f, fc.Box)
 		}
-		if err := m.addFace(ctx, hh, kind, person, p.model, s); err != nil {
+		if _, err := m.addFace(ctx, hh, kind, person, p.model, s); err != nil {
 			return added, problems, err
 		}
 		added++
