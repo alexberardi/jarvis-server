@@ -47,6 +47,8 @@ func (m *Module) registerFacesRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+base+"/me", m.facesMember(m.handleEnrolMe))
 	mux.HandleFunc("DELETE "+base+"/me", m.facesMember(m.handleForgetMe))
 	mux.HandleFunc("DELETE "+base+"/me/added/{group}", m.facesMember(m.handleRemoveAddedFaces))
+	mux.HandleFunc("PUT "+base+"/me", m.facesMember(m.handlePutMyFaces))
+	mux.HandleFunc("DELETE "+base+"/me/learned", m.facesMember(m.handleForgetLearned))
 }
 
 // facesHandler gets the household and the caller once their role is checked.
@@ -76,8 +78,10 @@ type facesState struct {
 	Accepted        *facesAccepted `json:"accepted"` // the D4 warning's acceptance; null before
 	ModelsInstalled bool           `json:"models_installed"`
 	Guests          []faceGuest    `json:"guests"`
-	MyFaces         int            `json:"my_faces"`    // the caller's enrolled faces
-	AddedFaces      []addedFaces   `json:"added_faces"` // of those, the ones others saved to the caller
+	MyFaces         int            `json:"my_faces"`      // the caller's enrolled faces, learned ones apart
+	AddedFaces      []addedFaces   `json:"added_faces"`   // of those, the ones others saved to the caller
+	LearnedFaces    int            `json:"learned_faces"` // the caller's faces learned at the door
+	Learn           bool           `json:"learn"`         // the caller's learning switch
 }
 
 type facesAccepted struct {
@@ -132,8 +136,16 @@ func (m *Module) facesState(ctx context.Context, hh string, u authn.User) (faces
 		return st, err
 	}
 	err = m.deps.DB.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM cc_face_embeddings
-		WHERE household_id = ? AND kind = 'member' AND person_id = ?`, hh, memberFaceID(u.ID)).Scan(&st.MyFaces)
+		WHERE household_id = ? AND kind = 'member' AND person_id = ? AND learned = 0`, hh, memberFaceID(u.ID)).Scan(&st.MyFaces)
 	if err != nil {
+		return st, err
+	}
+	err = m.deps.DB.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM cc_face_embeddings
+		WHERE household_id = ? AND kind = 'member' AND person_id = ? AND learned = 1`, hh, memberFaceID(u.ID)).Scan(&st.LearnedFaces)
+	if err != nil {
+		return st, err
+	}
+	if st.Learn, err = m.faceLearning(ctx, hh, u.ID); err != nil {
 		return st, err
 	}
 	st.AddedFaces, err = m.listAddedFaces(ctx, hh, u.ID)
@@ -347,6 +359,33 @@ func (m *Module) handleClaimStranger(w http.ResponseWriter, r *http.Request, hh 
 func (m *Module) handleRemoveAddedFaces(w http.ResponseWriter, r *http.Request, hh string, u authn.User) {
 	if err := m.removeAddedFaces(r.Context(), hh, u.ID, r.PathValue("group")); err != nil {
 		m.faceErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handlePutMyFaces sets the caller's own learning switch; turning it off keeps what was learned.
+func (m *Module) handlePutMyFaces(w http.ResponseWriter, r *http.Request, hh string, u authn.User) {
+	var in struct {
+		Learn *bool `json:"learn"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil || in.Learn == nil {
+		detail(w, http.StatusBadRequest, `The body must be {"learn": bool}`)
+		return
+	}
+	if err := m.setFaceLearning(r.Context(), hh, u.ID, *in.Learn); err != nil {
+		m.internalError(w, err)
+		return
+	}
+	m.handleGetFaces(w, r, hh, u)
+}
+
+// handleForgetLearned deletes the caller's faces learned at the door, and nothing else of theirs.
+func (m *Module) handleForgetLearned(w http.ResponseWriter, r *http.Request, hh string, u authn.User) {
+	if err := m.forgetLearnedFaces(r.Context(), hh, u.ID); err != nil {
+		m.internalError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

@@ -146,6 +146,16 @@ stranger listed; who may view it widened by D3 below), D8 (ignore deletes; group
   member than the caller needs a household admin (403), and the target must be a member of that
   household (404).
 
+- **Learning members' faces at the door (2026-12-07, the user; [decision](../decisions/2026-12-07-learn-faces-at-door.md)).**
+  A member matched at a porch camera with similarity ≥ 0.45 (`learnFaceFrom`) adds that visit's
+  best-matching face to their faces as an embedding only (`learned = 1` on
+  `cc_face_embeddings`, cc migration 20261207221635; no crop), at most 12 per member and model,
+  the oldest learned one replaced. Guests and strangers are never learned; nothing is learned
+  with the household's switch off. Each member's switch, per household, lives in
+  `cc_faces_members` (no row: on). `GET /faces` gives the caller's `learned_faces` (apart from
+  `my_faces`) and `learn`; `PUT /faces/me` `{"learn": bool}` sets the switch and keeps learned
+  faces; `DELETE /faces/me/learned` (member tier, the caller's own) deletes only learned faces.
+
 ## Open questions (asked one at a time, with a recommendation)
 
 - ~~Q1 — How members enrol~~ → D1.

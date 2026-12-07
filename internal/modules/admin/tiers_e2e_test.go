@@ -494,6 +494,18 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 	if code, out := call(t, "DELETE", base+"/api/cc/api/v0/households/"+h2+"/faces/me/added/g", nil, bearer(m1)...); code != 403 {
 		t.Errorf("foreign added faces: %d %v", code, out)
 	}
+	if code, out := call(t, "PUT", base+faces+"/me", map[string]any{"learn": false}, bearer(m1)...); code != 200 {
+		t.Errorf("own learning switch: %d %v", code, out)
+	}
+	if code, out := call(t, "PUT", base+"/api/cc/api/v0/households/"+h2+"/faces/me", map[string]any{"learn": false}, bearer(m1)...); code != 403 {
+		t.Errorf("foreign learning switch: %d %v", code, out)
+	}
+	if code, out := call(t, "DELETE", base+faces+"/me/learned", nil, bearer(m1)...); code != 204 {
+		t.Errorf("own learned faces: %d %v", code, out)
+	}
+	if code, out := call(t, "DELETE", base+"/api/cc/api/v0/households/"+h2+"/faces/me/learned", nil, bearer(m1)...); code != 403 {
+		t.Errorf("foreign learned faces: %d %v", code, out)
+	}
 	if code, out := call(t, "PUT", base+faces, map[string]any{"enabled": true, "strangers": true, "unreviewed_days": 30}, bearer(a1)...); code != 409 {
 		t.Errorf("admin turning faces on without the warning: %d %v", code, out)
 	}

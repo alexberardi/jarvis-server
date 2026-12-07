@@ -263,7 +263,13 @@ func (m *Module) recordFaces(ctx context.Context, hh string, event int64, model 
 	var added int64 // a stranger's face this visit adds to their group
 	switch {
 	case found && best.Kind != "unknown":
-		// A member or guest: no new embedding (enrolment decides what they look like).
+		// A member or guest: no new embedding (enrolment decides what they look like), except
+		// that a member matched well clear of the cutoff teaches Jarvis this visit's face.
+		if best.Kind == "member" && bestSim >= learnFaceFrom {
+			if err := m.learnVisit(ctx, hh, best, model, known, samples); err != nil {
+				m.deps.Log.Warn("porch: a member's face wasn't learned", "household", hh, "err", err)
+			}
+		}
 	case !set.Strangers:
 		return faceSighting{}, false, nil // strangers aren't kept
 	case found: // a stranger seen before: this visit's face joins their group
@@ -290,6 +296,78 @@ func (m *Module) recordFaces(ctx context.Context, hh string, event int64, model 
 		return faceSighting{}, false, err
 	}
 	return faceSighting{Kind: best.Kind, PersonID: best.PersonID, Similarity: bestSim}, true, nil
+}
+
+// Faces learned at the door (decision 2026-12-07-learn-faces-at-door): phone photos don't cover
+// the doorbell's angle and light, so a member's good matches there join their faces, as
+// embeddings only (members' faces are never kept as pictures).
+const (
+	learnFaceFrom   = 0.45 // well clear of faces.SameFace, so a near-miss stranger isn't learned
+	learnedFacesMax = 12   // per member and model; the oldest learned face makes room
+)
+
+// learnVisit adds the visit's face that matched the member best to their learned faces, unless
+// they turned learning off.
+func (m *Module) learnVisit(ctx context.Context, hh string, who faces.Enrolled, model string, known []faces.Enrolled, samples []faceSample) error {
+	uid, err := strconv.ParseInt(who.PersonID, 10, 64)
+	if err != nil {
+		return err
+	}
+	if on, err := m.faceLearning(ctx, hh, uid); err != nil || !on {
+		return err
+	}
+	best, bestSim := samples[0].emb, float32(-2)
+	for _, s := range samples {
+		for _, k := range known {
+			if k.Kind == who.Kind && k.PersonID == who.PersonID {
+				if sim := faces.Similarity(s.emb, k.Embedding); sim > bestSim {
+					best, bestSim = s.emb, sim
+				}
+			}
+		}
+	}
+	return m.learnFace(ctx, hh, who.PersonID, model, best)
+}
+
+// learnFace stores a member's learned face, replacing their oldest learned ones beyond the cap.
+// Enrolled, claimed and admin-added faces (learned = 0) are never replaced.
+func (m *Module) learnFace(ctx context.Context, hh, person, model string, emb faces.Embedding) error {
+	return m.deps.DB.Tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO cc_face_embeddings
+			(household_id, kind, person_id, model, embedding, created_at, learned) VALUES (?, 'member', ?, ?, ?, ?, 1)`,
+			hh, person, model, embeddingBytes(emb), dbTime(m.now())); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `DELETE FROM cc_face_embeddings WHERE id IN (SELECT id FROM cc_face_embeddings
+			WHERE household_id = ? AND kind = 'member' AND person_id = ? AND model = ? AND learned = 1
+			ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?)`, hh, person, model, learnedFacesMax)
+		return err
+	})
+}
+
+// faceLearning is a member's learning switch in a household: on unless they turned it off.
+func (m *Module) faceLearning(ctx context.Context, hh string, userID int64) (bool, error) {
+	on := true
+	err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT learn FROM cc_faces_members WHERE household_id = ? AND user_id = ?`,
+		hh, userID).Scan(&on)
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, nil
+	}
+	return on, err
+}
+
+func (m *Module) setFaceLearning(ctx context.Context, hh string, userID int64, on bool) error {
+	_, err := m.deps.DB.Write.ExecContext(ctx, `INSERT INTO cc_faces_members (household_id, user_id, learn, updated_at)
+		VALUES (?, ?, ?, ?) ON CONFLICT (household_id, user_id) DO UPDATE SET learn = excluded.learn, updated_at = excluded.updated_at`,
+		hh, userID, on, dbTime(m.now()))
+	return err
+}
+
+// forgetLearnedFaces hard-deletes a member's learned faces; everything else of theirs stays.
+func (m *Module) forgetLearnedFaces(ctx context.Context, hh string, userID int64) error {
+	_, err := m.deps.DB.Write.ExecContext(ctx, `DELETE FROM cc_face_embeddings WHERE household_id = ? AND kind = 'member'
+		AND person_id = ? AND learned = 1`, hh, memberFaceID(userID))
+	return err
 }
 
 // enrolFaces describes a member's or guest's photos and stores their embeddings; the photos

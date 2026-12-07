@@ -133,10 +133,13 @@ var wantTiers = map[string]tier{
 	"DELETE /api/cc/api/v0/households/{household_id}/faces/me":                     tierUser,
 	// Faces an admin saved to the caller ("This is [member]"); the caller's own only.
 	"DELETE /api/cc/api/v0/households/{household_id}/faces/me/added/{group}": tierUser,
-	"POST /api/cc/api/v0/nodes/{node_id}/device-scan/request":                tierUser,
-	"GET /api/cc/api/v0/nodes/{node_id}/device-scan/{request_id}":            tierUser,
-	"POST /api/cc/api/v0/nodes/{node_id}/device-list/request":                tierUser,
-	"GET /api/cc/api/v0/nodes/{node_id}/device-list/{request_id}":            tierUser,
+	// Faces learned at the door: the caller's own switch and forgetting only their learned faces.
+	"PUT /api/cc/api/v0/households/{household_id}/faces/me":            tierUser,
+	"DELETE /api/cc/api/v0/households/{household_id}/faces/me/learned": tierUser,
+	"POST /api/cc/api/v0/nodes/{node_id}/device-scan/request":          tierUser,
+	"GET /api/cc/api/v0/nodes/{node_id}/device-scan/{request_id}":      tierUser,
+	"POST /api/cc/api/v0/nodes/{node_id}/device-list/request":          tierUser,
+	"GET /api/cc/api/v0/nodes/{node_id}/device-list/{request_id}":      tierUser,
 	// The household prompt: cc enforces the household admin role.
 	"GET /api/cc/api/v0/households/{household_id}/prompt":                                          tierUser,
 	"PUT /api/cc/api/v0/households/{household_id}/prompt":                                          tierUser,
