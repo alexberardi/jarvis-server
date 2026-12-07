@@ -141,12 +141,13 @@ func TestDoorGreetingPlaysOnTheCameraSpeaker(t *testing.T) {
 	member := faces.Enrolled{Kind: "member", PersonID: "5"}
 
 	se.m.doorFace(ctx, "hh1", dev, lv, member, 0.5)
-	waitFor(t, func() bool { return len(received()) >= 4000 }) // 0.5 s at 8 kHz, one byte a sample
+	want := 4000 + int(greetLeadIn/time.Millisecond)*8 + int(greetTail/time.Millisecond)*8 // 0.5 s of speech at 8 kHz, plus the lead-in and tail
+	waitFor(t, func() bool { return len(received()) >= want })
 	if s := tone.texts(); len(s) != 1 || !strings.HasPrefix(s[0], "Hello, ") {
 		t.Fatalf("spoken %q", s)
 	}
-	if a := received(); len(a) != 4000 || len(bytes.Trim(a, "\xff\x7f")) == 0 {
-		t.Fatalf("%d bytes heard (want 4000, not silence)", len(a))
+	if a := received(); len(a) != want || len(bytes.Trim(a, "\xff\x7f\xfe\x7e")) == 0 {
+		t.Fatalf("%d bytes heard (want %d, not silence)", len(a), want)
 	}
 
 	se.m.doorFace(ctx, "hh1", dev, lv, member, 0.5) // within the backoff
