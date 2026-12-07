@@ -7,8 +7,10 @@ import {
   enrolMe,
   facesKey,
   strangersKey,
+  forgetLearnedFaces,
   forgetMe,
   getFaces,
+  setFaceLearning,
   putFaces,
   removeAddedFaces,
   removeGuest,
@@ -136,7 +138,14 @@ export default function FacialRecognitionCard({ hh, isAdmin }: { hh: string; isA
             </p>
           )}
 
-          <MyFace hh={hh} count={state.data.my_faces} added={state.data.added_faces ?? []} onChanged={refresh} />
+          <MyFace
+            hh={hh}
+            count={state.data.my_faces}
+            added={state.data.added_faces ?? []}
+            learned={state.data.learned_faces ?? 0}
+            learn={state.data.learn ?? true}
+            onChanged={refresh}
+          />
           <Guests hh={hh} guests={state.data.guests} isAdmin={isAdmin} onChanged={refresh} />
 
           {state.data.enabled && state.data.strangers && (
@@ -190,10 +199,51 @@ function PhotoButton({ label, busy, onPick, variant = 'secondary' }: { label: st
 
 /**
  * MyFace is the member's own enrolment (D1): a few clear photos, which aren't kept. Faces an admin
- * saved to them from People you may know are listed apart, each removable on its own.
+ * saved to them from People you may know are listed apart, each removable on its own. Faces learned
+ * at the door (descriptions only) have their own switch and can be forgotten without the rest.
  */
-function MyFace({ hh, count, added, onChanged }: { hh: string; count: number; added: AddedFaces[]; onChanged: () => void }) {
-  const [busy, setBusy] = useState<string | null>(null) // 'add', 'delete' or the added faces' id being removed
+function MyFace({
+  hh,
+  count,
+  added,
+  learned,
+  learn,
+  onChanged,
+}: {
+  hh: string
+  count: number
+  added: AddedFaces[]
+  learned: number
+  learn: boolean
+  onChanged: () => void
+}) {
+  const [busy, setBusy] = useState<string | null>(null) // 'add', 'delete', 'learn', 'forget-learned' or the added faces' id being removed
+
+  async function switchLearning(on: boolean) {
+    setBusy('learn')
+    try {
+      await setFaceLearning(hh, on)
+      toast.success(on ? 'Jarvis will learn your face at the door' : 'Jarvis won’t learn your face at the door')
+      onChanged()
+    } catch (err) {
+      toast.error(errorMessage(err, "Couldn't save"))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function forgetLearned() {
+    setBusy('forget-learned')
+    try {
+      await forgetLearnedFaces(hh)
+      toast.success('Learned faces forgotten')
+      onChanged()
+    } catch (err) {
+      toast.error(errorMessage(err, "Couldn't forget the learned faces"))
+    } finally {
+      setBusy(null)
+    }
+  }
 
   async function removeAdded(a: AddedFaces) {
     setBusy(a.id)
@@ -259,6 +309,27 @@ function MyFace({ hh, count, added, onChanged }: { hh: string; count: number; ad
           </Button>
         )}
       </div>
+      {(count > 0 || learned > 0) && (
+        <div className="space-y-2 pt-2">
+          <Switch
+            label="Learn my face at the door"
+            description="When a camera recognises you clearly, Jarvis keeps a description of how you looked, never the picture, so it knows you in other light. It keeps the 12 newest."
+            checked={learn}
+            disabled={busy !== null}
+            onCheckedChange={(on) => void switchLearning(on)}
+          />
+          {learned > 0 && (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="min-w-0 grow basis-60 text-small text-text-muted">
+                {learned === 1 ? '1 face' : `${learned} faces`} learned at the door. Forgetting removes only these, not what you added yourself.
+              </p>
+              <Button size="sm" variant="ghost" loading={busy === 'forget-learned'} disabled={busy !== null && busy !== 'forget-learned'} onClick={() => void forgetLearned()}>
+                Forget learned faces
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
       {added.length > 0 && (
         <ul className="divide-y divide-border" aria-label="Faces added by others">
           {added.map((a) => (

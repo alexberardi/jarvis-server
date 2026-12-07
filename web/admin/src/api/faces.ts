@@ -20,6 +20,10 @@ export interface FacesState {
   my_faces: number
   /** Of those, the faces an admin saved to the signed-in member, one entry per save. */
   added_faces: AddedFaces[]
+  /** The signed-in member's faces learned at the door (embeddings only), apart from my_faces. */
+  learned_faces: number
+  /** Whether Jarvis learns the signed-in member's face at the door. */
+  learn: boolean
 }
 
 /** Faces an admin saved to a member from People you may know ("This is [member]"). */
@@ -95,6 +99,16 @@ export async function claimStranger(hh: string, group: string, userId?: number):
 /** removeAddedFaces deletes faces an admin saved to the caller; their own enrolment stays. */
 export async function removeAddedFaces(hh: string, group: string): Promise<void> {
   await apiClient.delete(`${base(hh)}/me/added/${encodeURIComponent(group)}`)
+}
+
+/** setFaceLearning turns learning the caller's face at the door on or off; learned faces stay. */
+export async function setFaceLearning(hh: string, learn: boolean): Promise<FacesState> {
+  return (await apiClient.put(`${base(hh)}/me`, { learn })).data
+}
+
+/** forgetLearnedFaces deletes the caller's faces learned at the door, and nothing else. */
+export async function forgetLearnedFaces(hh: string): Promise<void> {
+  await apiClient.delete(`${base(hh)}/me/learned`)
 }
 
 export async function splitFace(hh: string, faceId: number): Promise<string> {

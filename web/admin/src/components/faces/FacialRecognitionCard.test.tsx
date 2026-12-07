@@ -19,12 +19,14 @@ const api = vi.hoisted(() => ({
   enrolMe: vi.fn(),
   forgetMe: vi.fn(),
   removeAddedFaces: vi.fn(),
+  forgetLearnedFaces: vi.fn(),
+  setFaceLearning: vi.fn(),
 }))
 vi.mock('@/api/faces', async (orig) => ({ ...(await orig<typeof import('@/api/faces')>()), ...api }))
 const household = vi.hoisted(() => ({ listMembers: vi.fn() }))
 vi.mock('@/api/household', async (orig) => ({ ...(await orig<typeof import('@/api/household')>()), ...household }))
 
-const OFF = { enabled: false, strangers: true, unreviewed_days: 30, accepted: null, models_installed: true, guests: [], my_faces: 0, added_faces: [] }
+const OFF = { enabled: false, strangers: true, unreviewed_days: 30, accepted: null, models_installed: true, guests: [], my_faces: 0, added_faces: [], learned_faces: 0, learn: true }
 const ON = { ...OFF, enabled: true, accepted: { by: 12, at: '2026-12-06T10:00:00Z', region: 'New Jersey, US' } }
 
 function renderCard(isAdmin: boolean) {
@@ -135,5 +137,29 @@ describe('facial recognition card', () => {
     expect(within(list).getByText(/Alex added 2 faces from the door/)).toBeInTheDocument()
     fireEvent.click(within(list).getByRole('button', { name: 'Remove' }))
     await vi.waitFor(() => expect(api.removeAddedFaces).toHaveBeenCalledWith('h1', 'g9'))
+  })
+
+  it('a member sees the faces learned at the door, forgets them and turns learning off', async () => {
+    api.getFaces.mockResolvedValue({ ...ON, my_faces: 3, learned_faces: 5, learn: true })
+    api.forgetLearnedFaces.mockResolvedValue(undefined)
+    api.setFaceLearning.mockResolvedValue({ ...ON, my_faces: 3, learned_faces: 5, learn: false })
+    renderCard(false)
+    expect(await screen.findByText(/5 faces learned at the door/)).toBeInTheDocument()
+    expect(screen.getByText(/never the picture/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Forget learned faces' }))
+    await vi.waitFor(() => expect(api.forgetLearnedFaces).toHaveBeenCalledWith('h1'))
+    expect(api.forgetMe).not.toHaveBeenCalled()
+    const sw = screen.getByRole('switch', { name: /Learn my face at the door/ })
+    expect(sw).toBeChecked()
+    await vi.waitFor(() => expect(sw).toBeEnabled()) // the forget has finished
+    fireEvent.click(sw)
+    await vi.waitFor(() => expect(api.setFaceLearning).toHaveBeenCalledWith('h1', false))
+  })
+
+  it('with nothing learned there is no Forget button', async () => {
+    api.getFaces.mockResolvedValue({ ...ON, my_faces: 3, learned_faces: 0, learn: true })
+    renderCard(false)
+    expect(await screen.findByRole('switch', { name: /Learn my face at the door/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Forget learned faces' })).not.toBeInTheDocument()
   })
 })

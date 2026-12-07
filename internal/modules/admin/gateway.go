@@ -224,6 +224,8 @@ var passRoutes = []passRoute{
 	ccUserRoute("POST /api/cc/api/v0/households/{household_id}/faces/me"),
 	ccUserRoute("DELETE /api/cc/api/v0/households/{household_id}/faces/me"),
 	ccUserRoute("DELETE /api/cc/api/v0/households/{household_id}/faces/me/added/{group}"),
+	ccUserRoute("PUT /api/cc/api/v0/households/{household_id}/faces/me"),
+	ccUserRoute("DELETE /api/cc/api/v0/households/{household_id}/faces/me/learned"),
 	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/device-scan/request"),
 	ccUserRoute("GET /api/cc/api/v0/nodes/{node_id}/device-scan/{request_id}"),
 	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/device-list/request"),
