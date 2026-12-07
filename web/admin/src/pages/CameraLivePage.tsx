@@ -5,6 +5,7 @@ import { ArrowLeft, Mic, VideoOff, Volume2, VolumeX } from 'lucide-react'
 import { listCameras } from '@/api/cameras'
 import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, Skeleton, Spinner, buttonStyles } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
+import CameraWatchCard from '@/components/faces/CameraWatchCard'
 import { errorMessage } from '@/lib/errors'
 import { openLiveView, type LiveView as Session } from '@/lib/liveView'
 
@@ -17,7 +18,9 @@ type Status = { kind: 'connecting' } | { kind: 'live' } | { kind: 'error'; messa
  */
 export default function CameraLivePage() {
   const { id = '' } = useParams()
-  const { activeHouseholdId: hh } = useAuth()
+  const { activeHouseholdId: hh, households } = useAuth()
+  const role = households.find((h) => h.id === hh)?.role
+  const isAdmin = role === 'admin' || role === 'owner'
   const cameras = useQuery({ queryKey: ['cameras', hh], queryFn: ({ signal }) => listCameras(hh!, signal), enabled: !!hh, retry: false })
   const camera = cameras.data?.find((c) => c.device_id === id)
 
@@ -30,7 +33,10 @@ export default function CameraLivePage() {
         : cameras.isError ? <Card flush><ErrorState title="Couldn't load the camera" message={errorMessage(cameras.error)} onRetry={() => cameras.refetch()} /></Card>
         : !camera ? cameras.isPending ? <Skeleton className="aspect-video h-auto w-full rounded-card" /> : <Card flush><EmptyState icon={<VideoOff size={20} />} title="Camera not found" description="It may have been removed from this household."
             action={<Link to="/devices" className={buttonStyles({})}>Back to devices</Link>} /></Card>
-        : <LiveView key={`${hh}:${id}`} household={hh} device={id} name={camera.name} room={camera.room_name} />}
+        : <>
+          <LiveView key={`${hh}:${id}`} household={hh} device={id} name={camera.name} room={camera.room_name} />
+          {isAdmin && <CameraWatchCard hh={hh} device={id} />}
+        </>}
     </div>
   )
 }

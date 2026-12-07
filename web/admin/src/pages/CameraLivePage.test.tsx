@@ -8,7 +8,7 @@ const api = vi.hoisted(() => ({ listCameras: vi.fn() }))
 const live = vi.hoisted(() => ({ openLiveView: vi.fn() }))
 vi.mock('@/api/cameras', () => api)
 vi.mock('@/lib/liveView', () => live)
-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ activeHouseholdId: 'h1' }) }))
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ activeHouseholdId: 'h1', households: [{ id: 'h1', role: 'member' }] }) }))
 
 const porch = { device_id: 'c1', name: 'Porch', room_name: 'Front', is_streaming: false }
 beforeEach(() => { vi.clearAllMocks(); api.listCameras.mockResolvedValue([porch]) })
