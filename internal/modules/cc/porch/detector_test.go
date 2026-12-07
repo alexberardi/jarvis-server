@@ -132,7 +132,7 @@ func TestDetectorOnAClip(t *testing.T) {
 			logTrack("confirmed", k)
 		}
 		for _, k := range e {
-			logTrack("ended", k)
+			logTrack(fmt.Sprintf("ended (into %d)", k.Into), k)
 		}
 	}
 	for _, k := range tr.Flush() {

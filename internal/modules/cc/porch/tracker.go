@@ -7,7 +7,9 @@ package porch
 // half-hidden person don't split the visit in two. Something that hasn't moved (a parked car)
 // waits longer, since someone standing in front of it hides it for a while; and a box that
 // overlaps a missed track closely joins it as a person or animal (YOLOX-tiny calls a person bent
-// over a box a dog for a frame or two). A vehicle and a person never share a track.
+// over a box a dog for a frame or two). A vehicle and a person never share a track. A parked
+// vehicle someone walked in front of can be found as two halves, one track each; once the whole
+// of it is found again, the half is folded into the track that has the whole (Track.Into).
 
 const (
 	minHits        = 2
@@ -26,6 +28,7 @@ type Track struct {
 	First, Last int    // the frames it was first and last seen in
 	Hits        int
 	Areas       []string // the areas it was in, in order (an area again after another is listed again)
+	Into        int      // set when it ended because it was part of track Into all along
 	reported    bool     // returned as confirmed, so its end is reported too
 	first       Box
 	counts      map[string]int
@@ -90,11 +93,12 @@ func (t *Tracker) Update(n int, boxes []Box) (confirmed, ended []Track) {
 	for j, tr := range t.live {
 		if !matched[j] {
 			tr.missed++
+			tr.Into = t.whole(tr, matched)
 		}
 	}
 	keep := t.live[:0]
 	for _, tr := range t.live {
-		if tr.missed > tr.patience() {
+		if tr.Into != 0 || tr.missed > tr.patience() {
 			if tr.reported {
 				ended = append(ended, *tr)
 			}
@@ -125,6 +129,24 @@ func (t *Tracker) Flush() []Track {
 	t.live = nil
 	return ended
 }
+
+// whole is the track, seen this frame, of the parked vehicle tr turned out to be part of: both
+// still, and tr's box inside its box. 0 if none. Only vehicles: two people standing still one
+// behind the other are two people.
+func (t *Tracker) whole(tr *Track, matched []bool) int {
+	if group(tr.Class) != "vehicle" || tr.patience() != maxMissedStill {
+		return 0
+	}
+	for j, o := range t.live {
+		if matched[j] && o != tr && group(o.Class) == "vehicle" && o.patience() == maxMissedStill &&
+			area(o.Box) > area(tr.Box) && cover(o.Box, tr.Box) > stillCover {
+			return o.ID
+		}
+	}
+	return 0
+}
+
+func area(b Box) float32 { return (b.X1 - b.X0) * (b.Y1 - b.Y0) }
 
 // see adds frame n's box to the track and reports whether that newly confirms it.
 func (t *Tracker) see(tr *Track, n int, b Box) bool {

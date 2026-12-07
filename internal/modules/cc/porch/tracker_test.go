@@ -146,3 +146,27 @@ func TestTrackerJoinsAMisnamedBox(t *testing.T) {
 		t.Fatalf("far dog: flushed %+v", f)
 	}
 }
+
+// The doorbell, 2026-12-06 19:17: someone standing at a parked car's right end hides it, so the
+// detector finds its left half, then (as they walk across) its right half, a second track; once
+// they are past it, the whole car. The half is folded into the car's track, not reported gone.
+func TestFoldsAHalfFoundParkedCar(t *testing.T) {
+	var tr Tracker
+	car := func(x0, x1 float32) Box { return Box{X0: x0, Y0: 245, X1: x1, Y1: 308, Class: "car"} }
+	frames := [][]Box{
+		{car(516, 594)}, {car(516, 589)}, {car(516, 573)}, {},
+		{car(554, 637)}, {car(545, 637)}, {car(538, 636)}, {car(536, 635)}, {car(519, 630)},
+		{car(516, 631)}, {car(516, 631)}, {car(516, 632)},
+	}
+	var confirmed, ended []Track
+	for n, boxes := range frames {
+		c, e := tr.Update(n, boxes)
+		confirmed, ended = append(confirmed, c...), append(ended, e...)
+	}
+	if len(confirmed) != 2 || len(ended) != 1 || ended[0].ID != confirmed[1].ID || ended[0].Into != confirmed[0].ID {
+		t.Fatalf("confirmed %+v\nended %+v", confirmed, ended)
+	}
+	if f := tr.Flush(); len(f) != 1 || f[0].ID != confirmed[0].ID || f[0].Last != len(frames)-1 {
+		t.Fatalf("flushed %+v", f)
+	}
+}

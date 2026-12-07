@@ -238,6 +238,10 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 				logTrack("seen", k)
 			}
 			for _, k := range ended {
+				if k.Into != 0 { // half of a parked vehicle: not a visit of its own
+					m.deps.Log.Info("porch: part of another track", "device", s.device, "track", k.ID, "into", k.Into)
+					continue
+				}
 				logTrack("gone", k)
 				sum.Tracks = append(sum.Tracks, k)
 			}
