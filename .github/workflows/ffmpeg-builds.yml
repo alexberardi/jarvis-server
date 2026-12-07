@@ -1,0 +1,162 @@
+name: ffmpeg-builds
+
+# Builds the cut-down LGPL ffmpeg porch-feed decodes camera video with (scripts/ffmpeg-build.sh;
+# docs/cc/porch-feed.md D1, D5) for each platform jarvisd ships on, and publishes the archives,
+# plus a SHA256SUMS file, as the prerelease `engines-ffmpeg-<version>` of this repo. jarvisd's
+# engine manager (internal/modules/llm/engine/ffmpeg.go) pins every asset by name, size and
+# sha256, so a published release must never be rebuilt in place: bump the version instead (or
+# pass overwrite=true for a release nothing pins yet). Same shape as whisper-builds.yml.
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the release (off = build and smoke-test only)
+        type: boolean
+        default: true
+      overwrite:
+        description: Replace assets of an existing release (only if nothing pins it yet)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      ffmpeg: ${{ steps.v.outputs.ffmpeg }}
+      release: ${{ steps.v.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          v=$(sed -n 's/^VERSION=//p' scripts/ffmpeg-build.sh)
+          [ -n "$v" ] || { echo "no VERSION in scripts/ffmpeg-build.sh"; exit 1; }
+          echo "ffmpeg=$v" >> "$GITHUB_OUTPUT"
+          echo "release=engines-ffmpeg-$v" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    name: build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Ubuntu 22.04 for an older glibc than the newest runner's.
+          - { name: linux-amd64, os: ubuntu-22.04 }
+          - { name: linux-arm64, os: ubuntu-22.04-arm }
+          - { name: darwin-arm64, os: macos-15 }
+          - { name: windows-amd64, os: windows-2022 }
+    runs-on: ${{ matrix.os }}
+    env:
+      ASSET: ffmpeg-${{ needs.version.outputs.ffmpeg }}-${{ matrix.name }}
+      MACOSX_DEPLOYMENT_TARGET: '13.3'
+    defaults:
+      run:
+        shell: ${{ startsWith(matrix.os, 'windows') && 'msys2 {0}' || 'bash' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencies (linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -y && sudo apt-get install -y build-essential nasm
+
+      - name: Dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: brew install nasm
+
+      - name: Dependencies (Windows, MSYS2 MinGW-w64)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            make diffutils tar xz curl
+            mingw-w64-x86_64-gcc mingw-w64-x86_64-nasm
+
+      - name: Build
+        run: scripts/ffmpeg-build.sh out
+
+      - name: Smoke test (decode H.264 to raw frames, as porch-feed's decoder does)
+        run: |
+          set -euo pipefail
+          rm -rf smoke && mkdir smoke && tar -xzf "out/$ASSET.tar.gz" -C smoke
+          exe="smoke/$ASSET/ffmpeg"; [ "$RUNNER_OS" = Windows ] && exe="$exe.exe"
+          # The decoder's own flags (internal/modules/cc/porch/decoder.go), on the test fixture.
+          "$exe" -hide_banner -loglevel error -nostdin -fflags nobuffer -flags low_delay \
+            -probesize 32 -analyzeduration 0 -thread_type slice \
+            -f h264 -i pipe:0 -an -vf scale=320:240 -pix_fmt rgb24 -f rawvideo pipe:1 \
+            < internal/modules/cc/porch/testdata/testsrc-320x240-30f.h264 > frames.rgb
+          got=$(wc -c < frames.rgb | tr -d ' ')
+          want=$((320 * 240 * 3 * 30))
+          [ "$got" = "$want" ] || { echo "decoded $got bytes, want $want (30 frames)"; exit 1; }
+          # Runs on a machine without a compiler: only system libraries.
+          case "$RUNNER_OS" in
+            Linux) ldd "$exe" | tee deps.txt; ! grep -q 'not found' deps.txt ;;
+            macOS) otool -L "$exe" | tee deps.txt; ! grep -vE '^\S|/usr/lib/|/System/Library/' deps.txt | grep -q . ;;
+            Windows) ldd "$exe" | tee deps.txt; ! grep -viE '/c/windows/|not a dynamic' deps.txt | grep -q . ;;
+          esac
+          cat "smoke/$ASSET/BUILD.txt"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ASSET }}
+          path: out/${{ env.ASSET }}.tar.gz
+          if-no-files-found: error
+
+  release:
+    needs: [version, build]
+    if: ${{ inputs.publish }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FFMPEG: ${{ needs.version.outputs.ffmpeg }}
+      RELEASE: ${{ needs.version.outputs.release }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Checksums
+        working-directory: assets
+        run: |
+          sha256sum -- *.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+          ls -l
+      - name: Publish
+        working-directory: assets
+        run: |
+          if gh release view "$RELEASE" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            if [ "${{ inputs.overwrite }}" != "true" ]; then
+              echo "release $RELEASE exists; its assets are pinned by sha256. Re-run with overwrite=true only if nothing pins it."
+              exit 1
+            fi
+            gh release upload "$RELEASE" -R "$GITHUB_REPOSITORY" --clobber ./*
+            gh release edit "$RELEASE" -R "$GITHUB_REPOSITORY" --prerelease --latest=false
+          else
+            # A prerelease is never the repository's "latest" (jarvisd's installer is
+            # releases/latest/download/install.sh); see whisper-builds.yml.
+            gh release create "$RELEASE" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "ffmpeg for porch feed ($FFMPEG)" \
+              --notes "FFmpeg \`$FFMPEG\`, cut down to H.264 decoding to raw frames for jarvisd's porch feed (LGPL-2.1-or-later; never --enable-gpl or --enable-nonfree). Built by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID with scripts/ffmpeg-build.sh; each archive's BUILD.txt names the source and configure line. Source: https://ffmpeg.org/releases/ffmpeg-$FFMPEG.tar.xz. Verify with SHA256SUMS." \
+              ./*
+          fi
+      - name: Not the latest release
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)
+          if [ "$latest" = "$RELEASE" ]; then
+            echo "$RELEASE is the repository's latest release: releases/latest/download/install.sh would 404"
+            exit 1
+          fi
+      - name: Verify downloads
+        run: |
+          mkdir verify && cd verify
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE"
+          curl -fsSL -o SHA256SUMS "$base/SHA256SUMS"
+          awk '{print $2}' SHA256SUMS | while read -r f; do curl -fsSL -o "$f" "$base/$f"; done
+          sha256sum -c SHA256SUMS
