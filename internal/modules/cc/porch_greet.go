@@ -106,8 +106,8 @@ func (g *doorGreets) due(key string, now time.Time) bool {
 
 // Naming at the door (decision 2026-12-07-light-aware-faces).
 const (
-	// faceMargin is how far ahead of every other member and guest who clears faces.SameFace the
-	// best one must be to be named: two people this close is a guess, not a match.
+	// faceMargin is how far ahead of every other member and guest the best one must be to be
+	// named: two people this close is a guess, not a match.
 	faceMargin = 0.08
 	// faceGuessesMax is how many guesses "Who was this?" offers.
 	faceGuessesMax = 3
@@ -169,7 +169,8 @@ func (v faceMatch) best() (faceGuess, bool) {
 }
 
 // named reports whether the best is a member or guest Jarvis may name: they have a face in the
-// visit's light, and no other member or guest clearing faces.SameFace is within faceMargin.
+// visit's light, and no other member or guest is within faceMargin, whether or not they clear
+// faces.SameFace.
 func (v faceMatch) named() bool {
 	b, ok := v.best()
 	if !ok || b.Kind == "unknown" || !b.SameLight {
@@ -185,12 +186,17 @@ func (v faceMatch) unsure() bool {
 	return ok && b.Kind != "unknown" && !v.named()
 }
 
-// guesses is the members and guests clearing faces.SameFace, closest first, at most
-// faceGuessesMax.
+// guesses is the members and guests clearing faces.SameFace, or within faceMargin of the best
+// even below it (a member whose night face scores under the threshold still competes: 21:01),
+// closest first, at most faceGuessesMax.
 func (v faceMatch) guesses() []faceGuess {
+	floor := float32(faces.SameFace)
+	if b, ok := v.best(); ok {
+		floor = min(floor, b.Sim-faceMargin)
+	}
 	var out []faceGuess
 	for _, p := range v.People {
-		if p.Sim >= faces.SameFace && p.Kind != "unknown" && len(out) < faceGuessesMax {
+		if p.Sim >= floor && p.Kind != "unknown" && len(out) < faceGuessesMax {
 			out = append(out, p)
 		}
 	}

@@ -181,9 +181,14 @@ func TestFaceMarginMakesUnsure(t *testing.T) {
 	if b, _ := v.best(); !v.named() || b.PersonID != "5" {
 		t.Fatalf("0.55 and 0.46: %+v; want member 5 named", v)
 	}
-	// A runner-up under faces.SameFace doesn't count, however close.
-	if v := matchFaces(e.known(t), []faceSample{{emb: faceLike(map[int]float32{0: 0.40, 1: 0.35})}}); !v.named() {
-		t.Fatalf("0.40 and 0.35 (under the cutoff): %+v; want named", v)
+	// A runner-up under faces.SameFace still counts when it's this close (21:01 with the
+	// member's night score under the cutoff), and is offered as a guess.
+	if v := matchFaces(e.known(t), []faceSample{{emb: faceLike(map[int]float32{0: 0.40, 1: 0.35})}}); v.named() || !v.unsure() || len(v.guesses()) != 2 {
+		t.Fatalf("0.40 and 0.35 (runner-up under the cutoff): %+v; want unsure with both guesses", v)
+	}
+	// Far behind, it doesn't.
+	if v := matchFaces(e.known(t), []faceSample{{emb: faceLike(map[int]float32{0: 0.50, 1: 0.30})}}); !v.named() {
+		t.Fatalf("0.50 and 0.30: %+v; want named", v)
 	}
 	// Nor does a stranger's group: a member or guest still beats it (faces.Better).
 	if who := e.visit(t, faceLike(map[int]float32{0: 0.60, 30: 0.58}), faces.Day); who.Kind != "member" {
