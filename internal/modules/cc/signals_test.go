@@ -342,7 +342,7 @@ func TestSignalAutomationsRoutes(t *testing.T) {
 	base := "/api/v0/mobile/household/" + sigHH + "/signal-automations"
 	r := se.do("GET", base, nil, bearer(member)).want(200).json()
 	autos := r["automations"].([]any)
-	if len(autos) != 5 || autos[0].(map[string]any)["kind"] != "presence.left" || autos[0].(map[string]any)["observed"] != false ||
+	if len(autos) != 6 || autos[0].(map[string]any)["kind"] != "presence.left" || autos[0].(map[string]any)["observed"] != false ||
 		autos[0].(map[string]any)["delivery"] != "notification" || autos[0].(map[string]any)["instruction"] != "" {
 		t.Fatal(autos)
 	}
@@ -365,6 +365,53 @@ func TestSignalAutomationsRoutes(t *testing.T) {
 	r = se.do("PUT", base+"/presence.left", map[string]any{"instruction": "  "}, bearer(admin)).want(200).json()
 	if r["cleared"] != true || r["enabled"] != false || se.m.enabledRule(context.Background(), sigHH, "presence.left") != nil {
 		t.Fatal(r)
+	}
+	// A push alone is a rule: no instruction needed.
+	r = se.do("PUT", base+"/doorbell.stranger", map[string]any{"push": true}, bearer(admin)).want(200).json()
+	if r["push"] != true || r["enabled"] != true || r["cleared"] != false {
+		t.Fatal(r)
+	}
+	if rule := se.m.enabledRule(context.Background(), sigHH, "doorbell.stranger"); rule == nil || !rule.Push || rule.Instruction != "" {
+		t.Fatal(rule)
+	}
+	for _, a := range se.do("GET", base, nil, bearer(member)).want(200).json()["automations"].([]any) {
+		a := a.(map[string]any)
+		if (a["kind"] == "doorbell.stranger") != (a["push"] == true) {
+			t.Fatalf("push in the list: %v", a)
+		}
+	}
+	r = se.do("PUT", base+"/doorbell.stranger", map[string]any{"push": false}, bearer(admin)).want(200).json()
+	if r["cleared"] != true || se.m.enabledRule(context.Background(), sigHH, "doorbell.stranger") != nil {
+		t.Fatal(r)
+	}
+}
+
+// A push-only rule pushes the signal without a node or the model: to the person it is about
+// (presence), once per change; to the household for a household signal (an appliance).
+func TestAutomationPushOnly(t *testing.T) {
+	se := newSigEnv(t)
+	tok := se.auth.addUser(5, sigHH, authn.RoleMember)
+	admin := se.auth.addUser(6, sigHH, authn.RoleAdmin)
+	base := "/api/v0/mobile/household/" + sigHH + "/signal-automations/"
+	se.do("PUT", base+"presence.left", map[string]any{"push": true}, bearer(admin)).want(200)
+	se.do("PUT", base+"appliance.finished", map[string]any{"push": true}, bearer(admin)).want(200)
+
+	se.do("POST", "/api/v0/mobile/presence", map[string]any{"household_id": sigHH, "state": "away"}, bearer(tok)).want(200)
+	se.wait()
+	se.do("POST", "/api/v0/mobile/presence", map[string]any{"household_id": sigHH, "state": "away"}, bearer(tok)).want(200) // re-assert
+	se.wait()
+	if len(se.notify.pushes) != 1 || se.notify.pushes[0].TargetType != "user" || se.notify.pushes[0].TargetID != "5" ||
+		se.notify.pushes[0].Title != "I leave home" {
+		t.Fatalf("pushes %+v", se.notify.pushes)
+	}
+
+	n := se.createNode("n1", sigHH)
+	b := signal("appliance.finished", "whirlpool:dryer", nil)
+	b["data"] = map[string]any{"appliance": "Dryer", "domain": "dryer", "entity_id": "sensor.dryer", "finished_at": "2026-12-08T12:00:00Z"}
+	se.do("POST", "/api/v0/signals", b, n.h()).want(200)
+	se.wait()
+	if len(se.notify.pushes) != 2 || se.notify.pushes[1].TargetType != "household" || se.notify.pushes[1].TargetID != sigHH {
+		t.Fatalf("pushes %+v", se.notify.pushes)
 	}
 }
 

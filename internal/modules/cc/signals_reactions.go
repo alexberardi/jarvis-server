@@ -1,6 +1,7 @@
 package cc
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -22,6 +23,7 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/modules/llm"
 	lldates "github.com/alexberardi/jarvis-server/internal/modules/llm/dates"
 	"github.com/alexberardi/jarvis-server/internal/modules/llm/pyjson"
+	"github.com/alexberardi/jarvis-server/internal/modules/notifications"
 	"github.com/alexberardi/jarvis-server/internal/platform/queue"
 )
 
@@ -54,6 +56,10 @@ type reactionCtx struct {
 	UserID      *int64 `json:"user_id,omitempty"`
 	Kind        string `json:"kind"`
 	Facts       string `json:"facts"`
+	// Summary is the signal's one line ("Someone is at Front door"), the push's text; Picture is
+	// an inbox attachment (camera owner) for the push, "" without one.
+	Summary string `json:"summary,omitempty"`
+	Picture string `json:"picture,omitempty"`
 }
 
 func (rc reactionCtx) facts() *pyjson.Object {
@@ -748,6 +754,17 @@ func (m *Module) reactAutomation(ctx context.Context, rc reactionCtx) string {
 	if v, ok := m.claimValue(ctx, rc.HouseholdID, claimKey); ok && v == sig {
 		return "unchanged"
 	}
+	if rule.Push {
+		m.pushSignal(ctx, rc)
+	}
+	if rule.Instruction == "" { // a push-only rule
+		ttl := eventDedupTTL
+		if strings.HasSuffix(key, ":presence") {
+			ttl = presenceDedupTTL
+		}
+		m.setClaimValue(ctx, rc.HouseholdID, claimKey, sig, ttl)
+		return "pushed"
+	}
 	nodeID, tools, rep := m.resolveNodeAndTools(ctx, rc.HouseholdID, rc.NodeID)
 	if nodeID == "" || len(tools) == 0 {
 		return "no_tools"
@@ -958,4 +975,24 @@ func pySorted(v any) any {
 		return out
 	}
 	return v
+}
+
+// pushSignal is a rule's "Send me a push notification": an inbox card and a high-priority push
+// with the signal's summary (and picture), to the person the signal is about, or to every member
+// for a household signal (a camera, an appliance).
+func (m *Module) pushSignal(ctx context.Context, rc reactionCtx) {
+	k, _ := catalogKind(rc.Kind)
+	label := cmp.Or(k.label, rc.Kind)
+	in := notifications.NewInboxItem{HouseholdID: rc.HouseholdID, Title: label, Summary: cmp.Or(rc.Summary, label),
+		Body: cmp.Or(rc.Summary, label), Category: "signal", Metadata: map[string]any{"signal_kind": rc.Kind}}
+	target := "household"
+	if !k.household && rc.UserID != nil {
+		in.UserID, target = rc.UserID, "user"
+	}
+	if rc.Picture != "" {
+		in.AttachmentIDs, in.AttachmentOwner = []string{rc.Picture}, cameraAttachmentOwner
+	}
+	if _, err := m.postInboxItemWith(ctx, in, true, target); err != nil {
+		m.deps.Log.Warn("cc: signal push not sent", "kind", rc.Kind, "err", err)
+	}
 }

@@ -309,3 +309,41 @@ func TestARingStartsAConversationOnTheSessionStream(t *testing.T) {
 		return false
 	})
 }
+
+// An unknown face raises doorbell.stranger once per person, in every door mode (it is a signal,
+// not a conversation); a "Send me a push notification" rule pushes it to the household with the
+// picture. A recognised member raises none.
+func TestAStrangerRaisesDoorbellStranger(t *testing.T) {
+	dt := newDoorTest(t, doorModeOff)
+	ctx := context.Background()
+	dt.set(settingSignalAutomations, `{"doorbell.stranger": {"instruction": "", "enabled": true, "delivery": "notification", "push": true}}`, "hh1")
+	confirmed := map[int]bool{1: true, 2: true}
+	dt.w.check(ctx, map[int][]faceSample{1: faceSamplesOf(7, 1)}, confirmed, doorFrame) // one face: not sure yet
+	dt.wait()
+	dt.w.check(ctx, map[int][]faceSample{1: faceSamplesOf(7, faceSamples)}, confirmed, doorFrame)
+	dt.w.check(ctx, map[int][]faceSample{1: faceSamplesOf(7, faceSamples)}, confirmed, doorFrame) // the same person again
+	dt.wait()
+	var n int
+	if err := dt.d.Read.QueryRow(`SELECT COUNT(*) FROM cc_signals WHERE household_id = 'hh1' AND kind = ?`, doorStrangerKind).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("%d doorbell.stranger signals (err %v), want 1", n, err)
+	}
+	var pushed []notifications.NewInboxItem
+	for _, it := range dt.items() {
+		if it.Category == "signal" {
+			pushed = append(pushed, it)
+		}
+	}
+	if len(pushed) != 1 || pushed[0].Title != "Someone I don't know is at the front door" || pushed[0].UserID != nil ||
+		!strings.HasPrefix(pushed[0].Summary, "Someone you don't know is at ") || len(pushed[0].AttachmentIDs) != 1 {
+		t.Fatalf("pushed %+v", pushed)
+	}
+	if p := dt.notify.pushes[len(dt.notify.pushes)-1]; p.TargetType != "household" || p.TargetID != "hh1" {
+		t.Fatalf("push %+v", p)
+	}
+
+	dt.w.check(ctx, map[int][]faceSample{2: faceSamplesOf(0, faceSamples)}, confirmed, doorFrame) // the member
+	dt.wait()
+	if err := dt.d.Read.QueryRow(`SELECT COUNT(*) FROM cc_signals WHERE household_id = 'hh1' AND kind = ?`, doorStrangerKind).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("a member raised doorbell.stranger: %d", n)
+	}
+}

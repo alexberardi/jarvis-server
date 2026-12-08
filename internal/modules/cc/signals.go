@@ -683,7 +683,11 @@ func (m *Module) handlePostSignal(w http.ResponseWriter, r *http.Request) {
 	if in.command != "" {
 		proposed = m.emitDirectedProposal(ctx, hh, nodeID, in.command, in.data, in.sourceKey, userID)
 	}
-	m.dispatchSignal(reactionCtx{HouseholdID: hh, NodeID: nodeID, UserID: userID, Kind: in.kind, Facts: factsText(in.data)})
+	rc := reactionCtx{HouseholdID: hh, NodeID: nodeID, UserID: userID, Kind: in.kind, Facts: factsText(in.data)}
+	if in.summary != nil {
+		rc.Summary = *in.summary
+	}
+	m.dispatchSignal(rc)
 	m.porchEvent(hh, in.kind, in.data)
 
 	mode := "open"
@@ -796,6 +800,7 @@ type signalKind struct {
 	kind, label, description string
 	facts                    [][2]string // ordered (key, meaning)
 	example, source          string
+	household                bool // about the home, not one member: its push goes to every member
 }
 
 var signalCatalog = []signalKind{
@@ -814,14 +819,19 @@ var signalCatalog = []signalKind{
 		description: "A washer, dryer or other appliance completes its cycle.",
 		facts: [][2]string{{"appliance", "Its name, e.g. Dryer"}, {"domain", "Its type: washer, dryer, …"},
 			{"entity_id", "Device entity id"}, {"finished_at", "When it finished (ISO-8601)"}},
-		example: "Announce it on the kitchen speaker", source: "appliance packages (e.g. Whirlpool)"},
+		example: "Announce it on the kitchen speaker", source: "appliance packages (e.g. Whirlpool)", household: true},
 	{kind: doorFaceKind, label: "Someone I know is at the front door",
 		description: "A household member or guest is recognised by face at a porch camera. Once per visit. " +
 			"A camera can be fooled by a photo of the person: think twice before unlocking on it.",
 		facts: [][2]string{{"name", "Who it is"}, {"person_kind", "member or guest"}, {"user_id", "The member's user id"},
 			{"guest_id", "The guest's id"}, {"camera", "Which camera saw them"}, {"device_id", "The camera's device id"},
 			{"similarity", "How close the face matched (0-1)"}},
-		example: "Turn on the entryway lights", source: "porch cameras (facial recognition)"},
+		example: "Turn on the entryway lights", source: "porch cameras (facial recognition)", household: true},
+	{kind: doorStrangerKind, label: "Someone I don't know is at the front door",
+		description: "A person at a porch camera whose face matches no member or guest (after a few good looks). " +
+			"Once per visit. Not raised for an unsure match (most often someone you know in poor light).",
+		facts:   [][2]string{{"camera", "Which camera saw them"}, {"device_id", "The camera's device id"}},
+		example: "Turn on the porch light", source: "porch cameras (facial recognition)", household: true},
 }
 
 func catalogKind(kind string) (signalKind, bool) {
@@ -833,11 +843,12 @@ func catalogKind(kind string) (signalKind, bool) {
 	return signalKind{}, false
 }
 
-// automationRule is one stored rule.
+// automationRule is one stored rule: an instruction for the model, a push, or both.
 type automationRule struct {
 	Instruction string
 	Enabled     bool
 	Delivery    string
+	Push        bool // "Send me a push notification"
 }
 
 func normalizeDelivery(v any) string {
@@ -873,11 +884,13 @@ func (m *Module) enabledRule(ctx context.Context, hh, kind string) *automationRu
 	s, _ := ins.(string)
 	s = strings.TrimSpace(s)
 	en, _ := o.Get("enabled")
-	if s == "" || !pyTruthyValue(en) {
+	p, _ := o.Get("push")
+	push := p == true
+	if (s == "" && !push) || !pyTruthyValue(en) {
 		return nil
 	}
 	d, _ := o.Get("delivery")
-	return &automationRule{Instruction: s, Enabled: true, Delivery: normalizeDelivery(d)}
+	return &automationRule{Instruction: s, Enabled: true, Delivery: normalizeDelivery(d), Push: push}
 }
 
 // pyTruthyValue is Python truthiness for a decoded JSON value.
@@ -931,8 +944,10 @@ func (m *Module) handleListSignalAutomations(w http.ResponseWriter, r *http.Requ
 		}
 		rv, _ := rules.Get(k.kind)
 		rule, _ := rv.(*pyjson.Object)
-		instruction, enabled, delivery := any(""), false, "notification"
+		instruction, enabled, delivery, push := any(""), false, "notification", false
 		if rule != nil {
+			p, _ := rule.Get("push")
+			push = p == true
 			if v, ok := rule.Get("instruction"); ok {
 				instruction = v
 			}
@@ -944,7 +959,7 @@ func (m *Module) handleListSignalAutomations(w http.ResponseWriter, r *http.Requ
 		items = append(items, map[string]any{
 			"kind": k.kind, "label": k.label, "description": k.description, "facts": facts, "example": k.example,
 			"source": k.source, "observed": observed[k.kind], "instruction": pyjson.ToJSON(instruction),
-			"enabled": enabled, "delivery": delivery,
+			"enabled": enabled, "delivery": delivery, "push": push,
 		})
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"household_id": hh, "automations": items})
@@ -963,6 +978,10 @@ func (m *Module) handlePutSignalAutomation(w http.ResponseWriter, r *http.Reques
 	enabled := true
 	if v, ok := b.boolean("enabled"); ok {
 		enabled = v
+	}
+	push := false
+	if v, ok := b.boolean("push"); ok {
+		push = v
 	}
 	delivery := "notification"
 	if s, ok := b.str("delivery", false); ok {
@@ -988,17 +1007,18 @@ func (m *Module) handlePutSignalAutomation(w http.ResponseWriter, r *http.Reques
 	rules := m.loadRules(ctx, hh)
 	next := pyjson.NewObject()
 	for _, k := range rules.Keys() {
-		if k == kind && instruction == "" {
-			continue // an empty instruction clears the rule
+		if k == kind && instruction == "" && !push {
+			continue // an empty instruction and no push clear the rule
 		}
 		v, _ := rules.Get(k)
 		next.Set(k, v)
 	}
-	if instruction != "" {
+	if instruction != "" || push {
 		rule := pyjson.NewObject()
 		rule.Set("instruction", instruction)
 		rule.Set("enabled", enabled)
 		rule.Set("delivery", delivery)
+		rule.Set("push", push)
 		next.Set(kind, rule)
 	}
 	if err := m.settings.Set(ctx, settingSignalAutomations, pyjson.Dumps(next, true), settings.Scope{HouseholdID: hh}); err != nil {
@@ -1007,10 +1027,10 @@ func (m *Module) handlePutSignalAutomation(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	m.deps.Log.Info("cc: household set automation", "household", hh, "kind", kind, "enabled", enabled,
-		"delivery", delivery, "chars", len([]rune(instruction)))
+		"delivery", delivery, "push", push, "chars", len([]rune(instruction)))
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
-		"success": true, "kind": kind, "instruction": instruction, "enabled": enabled && instruction != "",
-		"delivery": delivery, "cleared": instruction == "",
+		"success": true, "kind": kind, "instruction": instruction, "enabled": enabled && (instruction != "" || push),
+		"delivery": delivery, "push": push, "cleared": instruction == "" && !push,
 	})
 }
 
