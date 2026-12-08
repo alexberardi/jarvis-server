@@ -156,6 +156,17 @@ stranger listed; who may view it widened by D3 below), D8 (ignore deletes; group
   `my_faces`) and `learn`; `PUT /faces/me` `{"learn": bool}` sets the switch and keeps learned
   faces; `DELETE /faces/me/learned` (member tier, the caller's own) deletes only learned faces.
 
+- **Light-aware matching (2026-12-07, the user; [decision](../decisions/2026-12-07-light-aware-faces.md)).**
+  Every face carries its light, `day` or `night` (infrared: a grey crop, `faces.Light`), in
+  `cc_face_embeddings.light` (cc migration 20261208021443; NULL until jarvisd tags it at start,
+  read as day). A member or guest is named only with a face in the visit's light and no other
+  member or guest clearing the cutoff within 0.08 (`faceMargin`). Otherwise the visit is unsure:
+  a greeting without a name, no `doorbell.face`, no learning, and the face joins People you may
+  know with its guesses (`cc_face_sightings.candidates`, `kind:id` best first); `GET
+  /faces/strangers` gives each entry `guesses` (`[{kind, id, name}]`, empty unless unsure), shown
+  as "Who was this?". Resolving it keeps the face's light. Each match logs `porch: face match`
+  with the verdict, light, winner and runner-up.
+
 ## Open questions (asked one at a time, with a recommendation)
 
 - ~~Q1 — How members enrol~~ → D1.

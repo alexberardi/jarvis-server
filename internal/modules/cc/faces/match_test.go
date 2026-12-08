@@ -12,7 +12,7 @@ func unit(i int) Embedding {
 func TestMatch(t *testing.T) {
 	near := unit(0)
 	near[1] = 0.5 // closer to 0 than to 1
-	known := []Enrolled{{"member", "ann", unit(0)}, {"guest", "bo", unit(1)}, {"member", "ann", unit(2)}}
+	known := []Enrolled{{"member", "ann", unit(0), Day}, {"guest", "bo", unit(1), Day}, {"member", "ann", unit(2), Day}}
 	if k, s, ok := Match(unit(0), known, SameFace); !ok || k.PersonID != "ann" || s != 1 {
 		t.Fatalf("%+v %v %v", k, s, ok)
 	}
@@ -33,15 +33,15 @@ func TestMatch(t *testing.T) {
 func TestKnownPeopleBeatStrangerGroups(t *testing.T) {
 	face := unit(0)
 	face[1], face[2] = 0.9, 0.7 // most like the hedge (1), less like the member (2)
-	hedge := Enrolled{"unknown", "hedge", unit(1)}
-	member := Enrolled{"member", "alex", unit(2)}
+	hedge := Enrolled{"unknown", "hedge", unit(1), Day}
+	member := Enrolled{"member", "alex", unit(2), Day}
 	if k, _, ok := Match(face, []Enrolled{hedge, member}, 0.3); !ok || k.PersonID != "alex" {
 		t.Fatalf("known person above the threshold: %+v %v", k, ok)
 	}
 	if k, _, ok := Match(face, []Enrolled{hedge, member}, 0.8); !ok || k.PersonID != "hedge" { // member 0.7, hedge 0.9 (embeddings are unit length)
 		t.Fatalf("member below the threshold: %+v %v", k, ok)
 	}
-	other := Enrolled{"unknown", "other", unit(2)}
+	other := Enrolled{"unknown", "other", unit(2), Day}
 	if k, _, _ := Match(face, []Enrolled{other, hedge}, 0.3); k.PersonID != "hedge" {
 		t.Fatalf("two strangers: %+v", k)
 	}

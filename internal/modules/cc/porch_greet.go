@@ -1,10 +1,12 @@
 package cc
 
 import (
+	"cmp"
 	"context"
 	"encoding/binary"
 	"fmt"
 	"math/big"
+	"sort"
 	"strconv"
 	"sync"
 	"time"
@@ -21,7 +23,9 @@ import (
 
 // A member or guest recognised at a porch camera (docs/decisions/2026-12-07-door-face-signal.md):
 // a doorbell.face signal once per visit, for routines, and a greeting on the camera's speaker
-// with a per-person backoff. Unknown faces get neither.
+// with a per-person backoff. Unknown faces get neither; an unsure match (a member or guest not
+// clearly the one, or without a face in the visit's light: 2026-12-07-light-aware-faces) gets a
+// greeting without a name and no signal.
 
 const (
 	doorFaceKind = "doorbell.face"
@@ -101,17 +105,134 @@ func (g *doorGreets) due(key string, now time.Time) bool {
 	return true
 }
 
-// matchFaces is the best known face among a visit's samples.
-func matchFaces(known []faces.Enrolled, samples []faceSample) (faces.Enrolled, float32, bool) {
-	var best faces.Enrolled
-	var bestSim float32
-	found := false
-	for _, s := range samples {
-		if k, sim, ok := faces.Match(s.emb, known, faces.SameFace); ok && (!found || faces.Better(k, sim, best, bestSim)) {
-			best, bestSim, found = k, sim, true
+// Naming at the door (decision 2026-12-07-light-aware-faces).
+const (
+	// faceMargin is how far ahead of every other member and guest who clears faces.SameFace the
+	// best one must be to be named: two people this close is a guess, not a match.
+	faceMargin = 0.08
+	// faceGuessesMax is how many guesses "Who was this?" offers.
+	faceGuessesMax = 3
+)
+
+// faceGuess is one known person's best similarity to a visit's faces.
+type faceGuess struct {
+	faces.Enrolled // Kind and PersonID
+	Sim            float32
+	SameLight      bool // they have a face in the visit's light
+}
+
+// faceMatch is everyone a visit's faces are like, in the visit's light.
+type faceMatch struct {
+	Light string
+	// People is each known person, closest first: those clearing faces.SameFace before the rest,
+	// and a member or guest before a stranger's group (faces.Better).
+	People []faceGuess
+}
+
+// matchFaces is each known person's best similarity to any of a visit's samples. The visit's
+// light is its best sample's.
+func matchFaces(known []faces.Enrolled, samples []faceSample) faceMatch {
+	v := faceMatch{Light: faces.Day}
+	if len(samples) > 0 {
+		v.Light = cmp.Or(samples[0].light, faces.Day)
+	}
+	at := map[string]int{}
+	for _, k := range known {
+		key := k.Kind + ":" + k.PersonID
+		i, ok := at[key]
+		if !ok {
+			i = len(v.People)
+			at[key] = i
+			v.People = append(v.People, faceGuess{Enrolled: faces.Enrolled{Kind: k.Kind, PersonID: k.PersonID}, Sim: -2})
+		}
+		p := &v.People[i]
+		p.SameLight = p.SameLight || k.Light == v.Light
+		for _, s := range samples {
+			p.Sim = max(p.Sim, faces.Similarity(s.emb, k.Embedding))
 		}
 	}
-	return best, bestSim, found
+	sort.SliceStable(v.People, func(i, j int) bool {
+		a, b := v.People[i], v.People[j]
+		if ca, cb := a.Sim >= faces.SameFace, b.Sim >= faces.SameFace; ca != cb {
+			return ca
+		}
+		return faces.Better(a.Enrolled, a.Sim, b.Enrolled, b.Sim)
+	})
+	return v
+}
+
+// best is the closest person clearing faces.SameFace.
+func (v faceMatch) best() (faceGuess, bool) {
+	if len(v.People) == 0 || v.People[0].Sim < faces.SameFace {
+		return faceGuess{}, false
+	}
+	return v.People[0], true
+}
+
+// named reports whether the best is a member or guest Jarvis may name: they have a face in the
+// visit's light, and no other member or guest clearing faces.SameFace is within faceMargin.
+func (v faceMatch) named() bool {
+	b, ok := v.best()
+	if !ok || b.Kind == "unknown" || !b.SameLight {
+		return false
+	}
+	g := v.guesses()
+	return len(g) < 2 || b.Sim-g[1].Sim >= faceMargin
+}
+
+// unsure reports whether the best is a member or guest who isn't named.
+func (v faceMatch) unsure() bool {
+	b, ok := v.best()
+	return ok && b.Kind != "unknown" && !v.named()
+}
+
+// guesses is the members and guests clearing faces.SameFace, closest first, at most
+// faceGuessesMax.
+func (v faceMatch) guesses() []faceGuess {
+	var out []faceGuess
+	for _, p := range v.People {
+		if p.Sim >= faces.SameFace && p.Kind != "unknown" && len(out) < faceGuessesMax {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// stranger is the closest stranger's group clearing faces.SameFace.
+func (v faceMatch) stranger() (faceGuess, bool) {
+	for _, p := range v.People {
+		if p.Sim >= faces.SameFace && p.Kind == "unknown" {
+			return p, true
+		}
+	}
+	return faceGuess{}, false
+}
+
+// verdict is named, unsure, stranger (a stranger's group) or none.
+func (v faceMatch) verdict() string {
+	switch b, ok := v.best(); {
+	case v.named():
+		return "named"
+	case v.unsure():
+		return "unsure"
+	case ok && b.Kind == "unknown":
+		return "stranger"
+	}
+	return "none"
+}
+
+// logFaceMatch logs a match's verdict, light, winner and runner-up, so a wrong or a nameless
+// greeting can be explained from the log. at is where (the live watch or the logged visit), of
+// what (a device or an event).
+func (m *Module) logFaceMatch(at, of string, v faceMatch) {
+	args := []any{"at", at, "of", of, "verdict", v.verdict(), "light", v.Light}
+	for i, role := range []string{"winner", "runner_up"} {
+		if i < len(v.People) {
+			p := v.People[i]
+			args = append(args, role, fmt.Sprintf("%s %.2f", p.Kind, p.Sim), role+"_same_light", p.SameLight)
+		}
+	}
+	m.deps.Log.Info("porch: face match", args...)
 }
 
 // doorWatch recognises people while a session runs, so the greeting comes as they arrive, not
@@ -185,8 +306,9 @@ func (w *doorWatch) check(ctx context.Context, faceOf map[int][]faceSample, conf
 			}
 			w.known = known
 		}
-		who, sim, ok := matchFaces(w.known, samples)
-		if !ok || who.Kind == "unknown" {
+		match := matchFaces(w.known, samples)
+		named, unsure := match.named(), match.unsure()
+		if !named && !unsure {
 			continue
 		}
 		if w.greeted == nil {
@@ -194,7 +316,19 @@ func (w *doorWatch) check(ctx context.Context, faceOf map[int][]faceSample, conf
 		}
 		w.greeted[id] = true
 		m, hh, dev, lv := w.m, w.hh, w.dev, w.live
-		m.background("door face", func() { m.doorFace(context.Background(), hh, dev, lv, who, sim) })
+		m.logFaceMatch("door", dev, match)
+		if !named {
+			// Unsure (decision 2026-12-07-light-aware-faces): a greeting without a name, and no
+			// doorbell.face, so no routine (an unlock) fires on a guess.
+			key := "unsure"
+			for _, g := range match.guesses() {
+				key += ":" + faceSubject(g.Enrolled)
+			}
+			m.background("door greeting", func() { m.greetAtDoor(context.Background(), hh, dev, lv, key, "", false) })
+			continue
+		}
+		b, _ := match.best()
+		m.background("door face", func() { m.doorFace(context.Background(), hh, dev, lv, b.Enrolled, b.Sim) })
 	}
 }
 
@@ -234,9 +368,14 @@ func (m *Module) doorFace(ctx context.Context, hh, dev string, lv *camera.Live, 
 		m.dispatchSignal(reactionCtx{HouseholdID: hh, UserID: userID, Kind: doorFaceKind, Facts: factsText(facts)})
 	}
 	m.deps.Log.Info("porch: recognised", "device", dev, "kind", who.Kind, "similarity", fmt.Sprintf("%.2f", sim))
+	m.greetAtDoor(ctx, hh, dev, lv, subject, name, who.Kind == "member")
+}
 
+// greetAtDoor greets subject (a person's faceSubject, or an unsure match's key) on the camera's
+// speaker by name, or without one when name is "", unless they were greeted within greetBackoff.
+func (m *Module) greetAtDoor(ctx context.Context, hh, dev string, lv *camera.Live, subject, name string, member bool) {
 	if !m.greets.due(hh+":"+subject, m.now()) {
-		m.deps.Log.Info("porch: greeted recently; not again", "device", dev, "kind", who.Kind)
+		m.deps.Log.Info("porch: greeted recently; not again", "device", dev, "subject", subject)
 		return
 	}
 	if lv == nil || !lv.HasSpeaker() || m.TTS == nil {
@@ -251,13 +390,13 @@ func (m *Module) doorFace(ctx context.Context, hh, dev string, lv *camera.Live, 
 		}
 	}
 	if text == "" {
-		text = m.doorGreeting(ctx, hh, name, who.Kind == "member")
+		text = m.doorGreeting(ctx, hh, name, member)
 	}
 	if sent := m.speakAtDoor(ctx, lv, text); !sent {
 		m.deps.Log.Warn("porch: greeting not played (speaker busy or no audio)", "device", dev)
 		return
 	}
-	m.deps.Log.Info("porch: greeted", "device", dev, "kind", who.Kind)
+	m.deps.Log.Info("porch: greeted", "device", dev, "subject", subject)
 }
 
 // faceSubject is who a recognised face is, as the signal's subject: user:<id> for a member,
@@ -272,6 +411,11 @@ func faceSubject(who faces.Enrolled) string {
 }
 
 func (m *Module) doorFaceName(ctx context.Context, hh string, who faces.Enrolled) string {
+	return cmp.Or(m.faceName(ctx, hh, who), "there")
+}
+
+// faceName is a member's or guest's name, or "" when unknown.
+func (m *Module) faceName(ctx context.Context, hh string, who faces.Enrolled) string {
 	var name string
 	if who.Kind == "member" {
 		if uid, err := strconv.ParseInt(who.PersonID, 10, 64); err == nil {
@@ -281,19 +425,13 @@ func (m *Module) doorFaceName(ctx context.Context, hh string, who faces.Enrolled
 		_ = m.deps.DB.Read.QueryRowContext(ctx, `SELECT name FROM cc_faces_people WHERE household_id = ? AND id = ?`,
 			hh, who.PersonID).Scan(&name)
 	}
-	if name == "" {
-		name = "there"
-	}
 	return name
 }
 
 // doorGreeting is a short, varied greeting by name (like the wake response); "Hello, <name>."
-// when the model is unavailable.
+// when the model is unavailable. Without a name (an unsure match) it is a fixed "Good evening,
+// welcome." for the time of day: the model isn't asked, so it can't guess a name either.
 func (m *Module) doorGreeting(ctx context.Context, hh, name string, member bool) string {
-	fallback := "Hello, " + name + "."
-	if m.LLM == nil {
-		return fallback
-	}
 	part := "evening"
 	switch h := m.now().Local().Hour(); {
 	case h >= 5 && h < 12:
@@ -302,6 +440,16 @@ func (m *Module) doorGreeting(ctx context.Context, hh, name string, member bool)
 		part = "afternoon"
 	case h < 5:
 		part = "night"
+	}
+	if name == "" {
+		if part == "night" { // "good night" is a goodbye
+			return "Hello, welcome."
+		}
+		return "Good " + part + ", welcome."
+	}
+	fallback := "Hello, " + name + "."
+	if m.LLM == nil {
+		return fallback
 	}
 	who := "a guest of the household, arriving"
 	if member {

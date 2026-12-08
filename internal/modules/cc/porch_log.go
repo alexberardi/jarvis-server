@@ -266,6 +266,11 @@ func (m *Module) registerPorchLog(_ *http.ServeMux) {
 
 // startPorchLog schedules the daily sweep (a trigger, not a loop, like recordings').
 func (m *Module) startPorchLog(ctx context.Context) error {
+	m.background("face light backfill", func() {
+		if err := m.backfillFaceLight(ctx); err != nil && ctx.Err() == nil {
+			m.deps.Log.Warn("porch: faces not tagged with their light", "err", err)
+		}
+	})
 	if m.deps.Scheduler == nil {
 		return nil
 	}
