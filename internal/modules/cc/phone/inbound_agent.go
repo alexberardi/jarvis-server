@@ -36,6 +36,9 @@ type inboundAgent struct {
 	refused  []string          // commands it wrote that it does not have
 	targets  []TransferTarget  // the household's transfer targets (phone.inbound.transfer_targets)
 	transfer *transferAttempt  // the call's one transfer, once tried
+
+	door     bool   // a visitor at the front door (door.go): the door's prompt, tokens and lines
+	category string // the door's [CATEGORY: …], "" until named
 }
 
 // transferAttempt is what became of a call's transfer (cc_phone_inbound_calls.transfer_*).
@@ -104,11 +107,11 @@ func (a *inboundAgent) turn(ctx context.Context, utt []int16, ms callLine) []int
 	if a.stuckInLoop(heard) {
 		// A robocall repeating itself.
 		s.log().Warn("phone: inbound loop-break — the caller repeated the same line", "inbound_call", a.rt.sessionID)
-		pcm, _ := s.synthesize(ctx, live.InboundGoodbyeLine)
-		a.messages = append(a.messages, chatMsg{"assistant", live.InboundGoodbyeLine})
+		pcm, _ := s.synthesize(ctx, a.goodbyeLine())
+		a.messages = append(a.messages, chatMsg{"assistant", a.goodbyeLine()})
 		a.hungUp = true
 		ms.requestHangup()
-		a.record(heard, live.InboundGoodbyeLine, []string{"loop_break", "hang_up"})
+		a.record(heard, a.goodbyeLine(), []string{"loop_break", "hang_up"})
 		return pcm
 	}
 
@@ -147,6 +150,9 @@ func (a *inboundAgent) turn(ctx context.Context, utt []int16, ms callLine) []int
 			m := e
 			a.message = &m
 			names = append(names, "take_message")
+		case live.DoorClassified:
+			a.category = e.Category
+			names = append(names, "category:"+e.Category)
 		case live.Hangup:
 			hangup = true
 			names = append(names, "hang_up")
@@ -179,7 +185,7 @@ func (a *inboundAgent) turn(ctx context.Context, utt []int16, ms callLine) []int
 		case transfer != nil:
 			line = live.InboundTransferLine
 		case hangup:
-			line = live.InboundGoodbyeLine
+			line = a.goodbyeLine()
 		}
 		pcm, _ = s.synthesize(ctx, line)
 		said = line
@@ -192,6 +198,14 @@ func (a *inboundAgent) turn(ctx context.Context, utt []int16, ms callLine) []int
 	}
 	a.record(heard, said, names)
 	return pcm
+}
+
+// goodbyeLine closes a conversation whose last reply said nothing.
+func (a *inboundAgent) goodbyeLine() string {
+	if a.door {
+		return live.DoorGoodbyeLine
+	}
+	return live.InboundGoodbyeLine
 }
 
 // labels are the transfer targets' names, the only ones [TRANSFER: name] acts on.
@@ -289,6 +303,9 @@ func (a *inboundAgent) reply(ctx context.Context) (pcm []int16, said string, eve
 	}
 	var stripper live.ThinkStripper
 	parser := live.NewInboundParser(a.labels()...)
+	if a.door {
+		parser = live.NewDoorParser()
+	}
 	var splitter live.SentenceSplitter
 	var spoken []string
 	speak := func(text string) {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/camera"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/camera/cameratest"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/door"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/faces"
 	"github.com/alexberardi/jarvis-server/internal/modules/llm"
 	"github.com/alexberardi/jarvis-server/internal/modules/tts"
@@ -222,7 +223,7 @@ func TestDoorGreetingPlaysOnTheCameraSpeaker(t *testing.T) {
 	member := faces.Enrolled{Kind: "member", PersonID: "5"}
 
 	se.m.doorFace(ctx, "hh1", dev, lv, member, 0.5)
-	want := 4000 + int(greetLeadIn/time.Millisecond)*8 + int(greetTail/time.Millisecond)*8 // 0.5 s of speech at 8 kHz, plus the lead-in and tail
+	want := 4000 + int(door.LeadIn/time.Millisecond)*8 + int(door.Trail/time.Millisecond)*8 // 0.5 s of speech at 8 kHz, plus the lead-in and tail
 	waitFor(t, func() bool { return len(received()) >= want })
 	if s := tone.texts(); len(s) != 1 || !strings.HasPrefix(s[0], "Hello, ") {
 		t.Fatalf("spoken %q", s)
