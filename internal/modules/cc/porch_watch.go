@@ -1,6 +1,7 @@
 package cc
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -26,6 +27,10 @@ const porchWatchFPS = 4
 
 // porchWatchBackoff caps the wait before reconnecting a watch the camera dropped.
 const porchWatchBackoff = time.Minute
+
+// porchWatchNoSubRetry is how long a watch whose node gave no sub stream waits to ask again: the
+// node may have been mid-start (its packages not loaded yet) or its package updated since.
+const porchWatchNoSubRetry = 10 * time.Minute
 
 // boxFinder is the detector the watch uses (porch.Detector; a fake in tests).
 type boxFinder interface {
@@ -293,7 +298,8 @@ func (m *Module) syncPorchWatch(ctx context.Context, hh, dev string) {
 	}
 }
 
-// runPorchWatch watches until ctx ends, or for good when the camera has no sub stream.
+// runPorchWatch watches until ctx ends. While the node gives no sub stream it asks again every
+// porchWatchNoSubRetry.
 func (m *Module) runPorchWatch(ctx context.Context, w *porchWatch, ffmpeg, model string) {
 	p := &m.porch
 	g := m.cams.gate(w.dev)
@@ -340,8 +346,17 @@ func (m *Module) runPorchWatch(ctx context.Context, w *porchWatch, ffmpeg, model
 				return
 			}
 			if err == nil && src.sub == "" {
-				m.deps.Log.Info("porch: the camera's node gives no sub stream; not watching (events work as before)", "device", w.dev)
-				return
+				retry := cmp.Or(p.noSubRetry, porchWatchNoSubRetry)
+				m.deps.Log.Info("porch: the camera's node gives no sub stream; asking again later (events work as before)",
+					"device", w.dev, "in", retry)
+				t := time.NewTimer(retry)
+				select {
+				case <-t.C:
+				case <-ctx.Done():
+					t.Stop()
+					return
+				}
+				continue
 			}
 			if err != nil {
 				m.deps.Log.Info("porch: watch could not get the camera's stream; retrying", "device", w.dev, "err", err)
