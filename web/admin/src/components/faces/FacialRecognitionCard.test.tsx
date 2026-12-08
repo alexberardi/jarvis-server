@@ -88,7 +88,7 @@ describe('facial recognition card', () => {
 
   it('People you may know: a member says that’s me; only admins save or forget', async () => {
     api.getFaces.mockResolvedValue(ON)
-    api.listStrangers.mockResolvedValue([{ id: 'g1', faces: 3, visits: 2, first_seen: '2026-12-01T10:00:00Z', last_seen: '2026-12-05T10:00:00Z', face_id: 7 }])
+    api.listStrangers.mockResolvedValue([{ id: 'g1', faces: 3, visits: 2, first_seen: '2026-12-01T10:00:00Z', last_seen: '2026-12-05T10:00:00Z', face_id: 7, guesses: [] }])
     api.claimStranger.mockResolvedValue(undefined)
     renderCard(false)
     const list = await screen.findByRole('list', { name: 'People you may know' })
@@ -98,9 +98,26 @@ describe('facial recognition card', () => {
     await vi.waitFor(() => expect(api.claimStranger).toHaveBeenCalledWith('h1', 'g1'))
   })
 
+  it('an unsure face asks “Who was this?” with its guesses, and That’s me resolves it', async () => {
+    api.getFaces.mockResolvedValue(ON)
+    const guesses = [
+      { kind: 'guest', id: 'nana', name: 'Nana' },
+      { kind: 'member', id: '5', name: 'Alex' },
+    ]
+    api.listStrangers.mockResolvedValue([{ id: 'g1', faces: 1, visits: 1, first_seen: '2026-12-07T21:01:00Z', last_seen: '2026-12-07T21:01:00Z', face_id: 7, guesses }])
+    api.claimStranger.mockResolvedValue(undefined)
+    renderCard(false)
+    const list = await screen.findByRole('list', { name: 'People you may know' })
+    expect(within(list).getByText('Who was this?')).toBeInTheDocument()
+    expect(within(list).getByText('Nana or Alex?')).toBeInTheDocument()
+    expect(within(list).queryByText('Seen once')).not.toBeInTheDocument()
+    fireEvent.click(within(list).getByRole('button', { name: 'That’s me' }))
+    await vi.waitFor(() => expect(api.claimStranger).toHaveBeenCalledWith('h1', 'g1'))
+  })
+
   it('an admin saves a stranger as a guest by name', async () => {
     api.getFaces.mockResolvedValue(ON)
-    api.listStrangers.mockResolvedValue([{ id: 'g1', faces: 1, visits: 1, first_seen: '2026-12-05T10:00:00Z', last_seen: '2026-12-05T10:00:00Z', face_id: 7 }])
+    api.listStrangers.mockResolvedValue([{ id: 'g1', faces: 1, visits: 1, first_seen: '2026-12-05T10:00:00Z', last_seen: '2026-12-05T10:00:00Z', face_id: 7, guesses: [] }])
     api.saveStranger.mockResolvedValue('guest-1')
     renderCard(true)
     fireEvent.click(await screen.findByRole('button', { name: 'Save as guest' }))
@@ -112,7 +129,7 @@ describe('facial recognition card', () => {
 
   it('an admin saves a stranger to a member with "This is…"; members don’t see it', async () => {
     api.getFaces.mockResolvedValue(ON)
-    api.listStrangers.mockResolvedValue([{ id: 'g1', faces: 1, visits: 1, first_seen: '2026-12-05T10:00:00Z', last_seen: '2026-12-05T10:00:00Z', face_id: 7 }])
+    api.listStrangers.mockResolvedValue([{ id: 'g1', faces: 1, visits: 1, first_seen: '2026-12-05T10:00:00Z', last_seen: '2026-12-05T10:00:00Z', face_id: 7, guesses: [] }])
     api.claimStranger.mockResolvedValue(undefined)
     household.listMembers.mockResolvedValue([
       { user_id: 11, username: 'sam', display_name: 'Sam', email: 's@example.com', role: 'member', created_at: '' },

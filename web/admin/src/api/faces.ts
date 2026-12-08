@@ -51,6 +51,15 @@ export interface Stranger {
   first_seen: string
   last_seen: string
   face_id: number
+  /** An unsure match's closest members and guests, best first ("Who was this?"); empty otherwise. */
+  guesses: FaceGuess[]
+}
+
+export interface FaceGuess {
+  kind: 'member' | 'guest'
+  /** The member's user id, or the guest's id. */
+  id: string
+  name: string
 }
 
 export interface FacesUpdate {

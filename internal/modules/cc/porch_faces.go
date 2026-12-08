@@ -2,6 +2,7 @@ package cc
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/binary"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 
 	"golang.org/x/image/draw"
 
@@ -72,9 +74,10 @@ func (m *Module) loadFaces(ctx context.Context) *facePipeline {
 
 // faceSample is one good face of a track.
 type faceSample struct {
-	emb  faces.Embedding
-	q    float32 // score × eye gap: bigger and surer is better
-	crop []byte  // JPEG
+	emb   faces.Embedding
+	q     float32 // score × eye gap: bigger and surer is better
+	crop  []byte  // JPEG
+	light string  // faces.Day or faces.Night; "" is day
 }
 
 // keepFaces finds the face of each confirmed person track seen in f and keeps the track's best.
@@ -97,6 +100,7 @@ func (p *facePipeline) keepFaces(samples map[int][]faceSample, seen []porch.Trac
 			continue
 		}
 		s.crop = faceCrop(f, fc.Box)
+		s.light = faces.Light(f, fc.Box)
 		have = append(have, s)
 		sort.Slice(have, func(i, j int) bool { return have[i].q > have[j].q })
 		samples[k.ID] = have[:min(len(have), faceSamples)]
@@ -193,7 +197,7 @@ func embeddingOf(b []byte) (faces.Embedding, bool) {
 
 // knownFaces is every embedding of the household from model; strangers' groups only when asked.
 func (m *Module) knownFaces(ctx context.Context, hh, model string, strangers bool) ([]faces.Enrolled, error) {
-	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT kind, person_id, embedding FROM cc_face_embeddings
+	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT kind, person_id, embedding, COALESCE(light, 'day') FROM cc_face_embeddings
 		WHERE household_id = ? AND model = ? AND (kind != 'unknown' OR ?)`, hh, model, strangers)
 	if err != nil {
 		return nil, err
@@ -203,7 +207,7 @@ func (m *Module) knownFaces(ctx context.Context, hh, model string, strangers boo
 	for rows.Next() {
 		var k faces.Enrolled
 		var raw []byte
-		if err := rows.Scan(&k.Kind, &k.PersonID, &raw); err != nil {
+		if err := rows.Scan(&k.Kind, &k.PersonID, &raw, &k.Light); err != nil {
 			return nil, err
 		}
 		if k.Embedding, _ = embeddingOf(raw); k.Embedding != (faces.Embedding{}) {
@@ -217,8 +221,8 @@ func (m *Module) knownFaces(ctx context.Context, hh, model string, strangers boo
 // returns its id.
 func (m *Module) addFace(ctx context.Context, hh, kind, person, model string, s faceSample) (int64, error) {
 	res, err := m.deps.DB.Write.ExecContext(ctx, `INSERT INTO cc_face_embeddings
-		(household_id, kind, person_id, model, embedding, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		hh, kind, person, model, embeddingBytes(s.emb), dbTime(m.now()))
+		(household_id, kind, person_id, model, embedding, created_at, light) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		hh, kind, person, model, embeddingBytes(s.emb), dbTime(m.now()), cmp.Or(s.light, faces.Day))
 	if err != nil {
 		return 0, err
 	}
@@ -240,9 +244,10 @@ type faceSighting struct {
 	Similarity     float32
 }
 
-// recordFaces matches a person visit's faces and writes its sighting: a member or guest by
-// name; otherwise, with People you may know on, a stranger's group (an existing one the face
-// matches, or a new one). It returns the sighting, or ok=false when nothing was recorded.
+// recordFaces matches a person visit's faces and writes its sighting: a member or guest when
+// they are named (faceMatch.named); otherwise, with People you may know on, a stranger's group
+// (an existing one the face matches, or a new one), with the guesses of an unsure match. It
+// returns the sighting, or ok=false when nothing was recorded.
 func (m *Module) recordFaces(ctx context.Context, hh string, event int64, model string, samples []faceSample) (faceSighting, bool, error) {
 	if len(samples) == 0 {
 		return faceSighting{}, false, nil
@@ -255,11 +260,15 @@ func (m *Module) recordFaces(ctx context.Context, hh string, event int64, model 
 	if err != nil {
 		return faceSighting{}, false, err
 	}
-	best, bestSim, found := matchFaces(known, samples)
+	match := matchFaces(known, samples)
+	m.logFaceMatch("visit", strconv.FormatInt(event, 10), match)
+	b, _ := match.best()
+	best, bestSim := b.Enrolled, b.Sim
 	top := samples[0]
-	var added int64 // a stranger's face this visit adds to their group
+	var added int64      // a stranger's face this visit adds to their group
+	var guesses []string // an unsure visit's closest members and guests, for "Who was this?"
 	switch {
-	case found && best.Kind != "unknown":
+	case match.named():
 		// A member or guest: no new embedding (enrolment decides what they look like), except
 		// that a member matched well clear of the cutoff teaches Jarvis this visit's face.
 		if best.Kind == "member" && bestSim >= learnFaceFrom {
@@ -268,13 +277,19 @@ func (m *Module) recordFaces(ctx context.Context, hh string, event int64, model 
 			}
 		}
 	case !set.Strangers:
-		return faceSighting{}, false, nil // strangers aren't kept
-	case found: // a stranger seen before: this visit's face joins their group
-		if added, err = m.addFace(ctx, hh, "unknown", best.PersonID, model, top); err != nil {
-			return faceSighting{}, false, err
+		return faceSighting{}, false, nil // strangers (and unsure faces) aren't kept
+	default:
+		// A stranger, or an unsure face (decision 2026-12-07-light-aware-faces): it joins the
+		// stranger's group it matches, or a new one, and an unsure one is offered as "Who was
+		// this?" with its guesses. Its tag of light goes with it when someone resolves it.
+		for _, g := range match.guesses() {
+			guesses = append(guesses, g.Kind+":"+g.PersonID)
 		}
-	default: // a new stranger
-		best, bestSim = faces.Enrolled{Kind: "unknown", PersonID: uuid4()}, 1
+		if g, ok := match.stranger(); ok {
+			best, bestSim = g.Enrolled, g.Sim
+		} else {
+			best, bestSim = faces.Enrolled{Kind: "unknown", PersonID: uuid4()}, 1
+		}
 		if added, err = m.addFace(ctx, hh, "unknown", best.PersonID, model, top); err != nil {
 			return faceSighting{}, false, err
 		}
@@ -288,8 +303,8 @@ func (m *Module) recordFaces(ctx context.Context, hh string, event int64, model 
 		crop = key
 	}
 	if _, err := m.deps.DB.Write.ExecContext(ctx, `INSERT INTO cc_face_sightings
-		(household_id, event_id, kind, person_id, similarity, crop, seen_at, embedding_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		hh, event, best.Kind, best.PersonID, bestSim, crop, dbTime(m.now()), added); err != nil {
+		(household_id, event_id, kind, person_id, similarity, crop, seen_at, embedding_id, candidates) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		hh, event, best.Kind, best.PersonID, bestSim, crop, dbTime(m.now()), added, strings.Join(guesses, ",")); err != nil {
 		return faceSighting{}, false, err
 	}
 	return faceSighting{Kind: best.Kind, PersonID: best.PersonID, Similarity: bestSim}, true, nil
@@ -313,26 +328,26 @@ func (m *Module) learnVisit(ctx context.Context, hh string, who faces.Enrolled, 
 	if on, err := m.faceLearning(ctx, hh, uid); err != nil || !on {
 		return err
 	}
-	best, bestSim := samples[0].emb, float32(-2)
+	best, bestSim := samples[0], float32(-2)
 	for _, s := range samples {
 		for _, k := range known {
 			if k.Kind == who.Kind && k.PersonID == who.PersonID {
 				if sim := faces.Similarity(s.emb, k.Embedding); sim > bestSim {
-					best, bestSim = s.emb, sim
+					best, bestSim = s, sim
 				}
 			}
 		}
 	}
-	return m.learnFace(ctx, hh, who.PersonID, model, best)
+	return m.learnFace(ctx, hh, who.PersonID, model, best.emb, cmp.Or(best.light, faces.Day))
 }
 
-// learnFace stores a member's learned face, replacing their oldest learned ones beyond the cap.
-// Enrolled, claimed and admin-added faces (learned = 0) are never replaced.
-func (m *Module) learnFace(ctx context.Context, hh, person, model string, emb faces.Embedding) error {
+// learnFace stores a member's learned face, seen in light, replacing their oldest learned ones
+// beyond the cap. Enrolled, claimed and admin-added faces (learned = 0) are never replaced.
+func (m *Module) learnFace(ctx context.Context, hh, person, model string, emb faces.Embedding, light string) error {
 	return m.deps.DB.Tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO cc_face_embeddings
-			(household_id, kind, person_id, model, embedding, created_at, learned) VALUES (?, 'member', ?, ?, ?, ?, 1)`,
-			hh, person, model, embeddingBytes(emb), dbTime(m.now())); err != nil {
+			(household_id, kind, person_id, model, embedding, created_at, learned, light) VALUES (?, 'member', ?, ?, ?, ?, 1, ?)`,
+			hh, person, model, embeddingBytes(emb), dbTime(m.now()), light); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM cc_face_embeddings WHERE id IN (SELECT id FROM cc_face_embeddings
@@ -406,3 +421,60 @@ func (m *Module) enrolFaces(ctx context.Context, p *facePipeline, hh, kind, pers
 }
 
 func memberFaceID(userID int64) string { return strconv.FormatInt(userID, 10) }
+
+// backfillFaceLight tags the faces the light migration (20261208021443) left untagged: guests'
+// and strangers' faces with a crop get the crop's light; a crop that is gone or unreadable is day.
+func (m *Module) backfillFaceLight(ctx context.Context) error {
+	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT id, crop FROM cc_face_embeddings WHERE light IS NULL`)
+	if err != nil {
+		return err
+	}
+	type face struct {
+		id   int64
+		crop string
+	}
+	var todo []face
+	for rows.Next() {
+		var f face
+		if err := rows.Scan(&f.id, &f.crop); err != nil {
+			rows.Close()
+			return err
+		}
+		todo = append(todo, f)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, f := range todo {
+		light := faces.Day
+		if img, ok := m.faceCropFrame(ctx, f.crop); ok {
+			light = faces.Light(img, porch.Box{X1: float32(img.W), Y1: float32(img.H)})
+		}
+		if _, err := m.deps.DB.Write.ExecContext(ctx, `UPDATE cc_face_embeddings SET light = ? WHERE id = ? AND light IS NULL`,
+			light, f.id); err != nil {
+			return err
+		}
+	}
+	if len(todo) > 0 {
+		m.deps.Log.Info("porch: faces tagged with their light", "faces", len(todo))
+	}
+	return nil
+}
+
+// faceCropFrame reads a stored face crop as a frame.
+func (m *Module) faceCropFrame(ctx context.Context, key string) (porch.Frame, bool) {
+	if key == "" || m.deps.Blobs == nil {
+		return porch.Frame{}, false
+	}
+	r, _, err := m.deps.Blobs.Get(ctx, key)
+	if err != nil {
+		return porch.Frame{}, false
+	}
+	defer r.Close()
+	img, err := jpeg.Decode(r)
+	if err != nil {
+		return porch.Frame{}, false
+	}
+	return framePhoto(img), true
+}

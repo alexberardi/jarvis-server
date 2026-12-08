@@ -105,10 +105,10 @@ func TestLearnedFacesAreCapped(t *testing.T) {
 	if _, err := e.m.addFace(ctx, "hh1", "member", "6", testFaceModel, faceSample{emb: faceUnit(1)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.m.learnFace(ctx, "hh1", "6", testFaceModel, faceAt(1, 0.5, 100)); err != nil {
+	if err := e.m.learnFace(ctx, "hh1", "6", testFaceModel, faceAt(1, 0.5, 100), faces.Day); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.m.learnFace(ctx, "hh1", "5", "other-model.onnx", faceAt(0, 0.5, 101)); err != nil {
+	if err := e.m.learnFace(ctx, "hh1", "5", "other-model.onnx", faceAt(0, 0.5, 101), faces.Day); err != nil {
 		t.Fatal(err)
 	}
 	var seen []faces.Embedding

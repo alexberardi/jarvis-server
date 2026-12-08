@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/faces"
 )
 
 // People you may know and the known people (docs/cc/faces.md step 3; door D7–D9, faces D1, D3).
@@ -24,6 +26,16 @@ type strangerGroup struct {
 	FirstSeen string `json:"first_seen"`
 	LastSeen  string `json:"last_seen"`
 	FaceID    int64  `json:"face_id"` // the newest face, for its picture
+	// Guesses is set when the face was an unsure match (decision 2026-12-07-light-aware-faces):
+	// the members and guests it was closest to, best first, for "Who was this?".
+	Guesses []faceGuessName `json:"guesses"`
+}
+
+// faceGuessName is one of an unsure face's guesses: kind member (id: the user's id) or guest.
+type faceGuessName struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // listStrangers is the household's stranger groups, most recently seen first.
@@ -32,7 +44,9 @@ func (m *Module) listStrangers(ctx context.Context, hh string) ([]strangerGroup,
 		(SELECT COUNT(*) FROM cc_face_sightings s WHERE s.household_id = e.household_id AND s.kind = 'unknown' AND s.person_id = e.person_id),
 		MIN(e.created_at), MAX(e.created_at),
 		(SELECT id FROM cc_face_embeddings c WHERE c.household_id = e.household_id AND c.kind = 'unknown'
-			AND c.person_id = e.person_id ORDER BY c.created_at DESC, c.id DESC LIMIT 1)
+			AND c.person_id = e.person_id ORDER BY c.created_at DESC, c.id DESC LIMIT 1),
+		COALESCE((SELECT s.candidates FROM cc_face_sightings s WHERE s.household_id = e.household_id AND s.kind = 'unknown'
+			AND s.person_id = e.person_id AND s.candidates != '' ORDER BY s.seen_at DESC, s.id DESC LIMIT 1), '')
 		FROM cc_face_embeddings e WHERE e.household_id = ? AND e.kind = 'unknown'
 		GROUP BY e.person_id ORDER BY MAX(e.created_at) DESC`, hh)
 	if err != nil {
@@ -40,14 +54,30 @@ func (m *Module) listStrangers(ctx context.Context, hh string) ([]strangerGroup,
 	}
 	defer rows.Close()
 	var out []strangerGroup
+	var guesses []string
 	for rows.Next() {
 		var g strangerGroup
-		if err := rows.Scan(&g.ID, &g.Faces, &g.Visits, &g.FirstSeen, &g.LastSeen, &g.FaceID); err != nil {
+		var c string
+		if err := rows.Scan(&g.ID, &g.Faces, &g.Visits, &g.FirstSeen, &g.LastSeen, &g.FaceID, &c); err != nil {
 			return nil, err
 		}
-		out = append(out, g)
+		out, guesses = append(out, g), append(guesses, c)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	for i, c := range guesses {
+		out[i].Guesses = []faceGuessName{}
+		for _, kp := range strings.Split(c, ",") {
+			kind, id, _ := strings.Cut(kp, ":")
+			// A guess since forgotten or no longer in the household has no name: it's left out.
+			if name := m.faceName(ctx, hh, faces.Enrolled{Kind: kind, PersonID: id}); name != "" && kind != "unknown" {
+				out[i].Guesses = append(out[i].Guesses, faceGuessName{Kind: kind, ID: id, Name: name})
+			}
+		}
+	}
+	return out, nil
 }
 
 // saveStranger names a stranger's group as a guest: their faces and sightings become the

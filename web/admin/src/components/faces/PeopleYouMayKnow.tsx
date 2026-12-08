@@ -10,11 +10,17 @@ import FacePicture from './FacePicture'
 
 const visits = (n: number) => (n === 1 ? 'Seen once' : `Seen ${n} times`)
 
+const orList = new Intl.ListFormat('en', { type: 'disjunction' })
+/** guessList is an unsure face's guesses as a question: "Nana or Alex?". */
+const guessList = (s: Stranger) => orList.format(s.guesses.map((g) => g.name)) + '?'
+
 /**
  * PeopleYouMayKnow lists the faces the cameras saw that aren't a member or guest, one entry per
  * person however many visits (docs/cc/faces.md; door D7, D8). Every member sees it (D3) and may
  * say "That's me" (D1); household admins save someone as a guest or to a member ("This is…"),
- * forget them, or split off a face that isn't the same person.
+ * forget them, or split off a face that isn't the same person. A face Jarvis wasn't sure of at the
+ * door (decision 2026-12-07-light-aware-faces) asks "Who was this?" with its closest guesses;
+ * the same actions resolve it.
  */
 export default function PeopleYouMayKnow({ hh, isAdmin, onChanged }: { hh: string; isAdmin: boolean; onChanged: () => void }) {
   const qc = useQueryClient()
@@ -63,7 +69,14 @@ export default function PeopleYouMayKnow({ hh, isAdmin, onChanged }: { hh: strin
                 <FacePicture hh={hh} faceId={s.face_id} label={label} size={56} />
               </button>
               <div className="min-w-0 flex-1">
-                <p className="text-body font-medium text-text">{visits(s.visits)}</p>
+                {s.guesses.length > 0 ? (
+                  <>
+                    <p className="text-body font-medium text-text">Who was this?</p>
+                    <p className="text-body text-text">{guessList(s)}</p>
+                  </>
+                ) : (
+                  <p className="text-body font-medium text-text">{visits(s.visits)}</p>
+                )}
                 <p className="text-caption text-text-muted">Last {timeAgo(s.last_seen)}</p>
               </div>
               <div className="flex flex-wrap gap-2">

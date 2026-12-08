@@ -6,6 +6,7 @@ type Enrolled struct {
 	Kind      string // member, guest or unknown
 	PersonID  string
 	Embedding Embedding
+	Light     string // Day or Night: the light the face was seen in
 }
 
 // Match is the known person most like e at or above threshold, with that similarity, or
