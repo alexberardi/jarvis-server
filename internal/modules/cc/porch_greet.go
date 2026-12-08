@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/camera"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/door"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/faces"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/parse"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/phone/live"
@@ -359,7 +360,7 @@ func (m *Module) speakAtDoor(ctx context.Context, lv *camera.Live, text string) 
 	speech := live.MulawEncode(live.Resample(pcm, format.SampleRate, 8000))
 	// A doorbell's speaker can take a moment to wake and cut the start of a short clip: lead in
 	// with near-silence that isn't digital silence (Speak drops that), and trail a little.
-	ulaw := append(append(hush(greetLeadIn), speech...), hush(greetTail)...)
+	ulaw := append(append(door.Hush(door.LeadIn), speech...), door.Hush(door.Trail)...)
 	talker := new(int) // this greeting is one talker: a member holding Talk keeps the speaker
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
@@ -379,18 +380,4 @@ func (m *Module) speakAtDoor(ctx context.Context, lv *camera.Live, text string) 
 	m.deps.Log.Info("porch: greeting audio", "text", text, "speech_ms", len(speech)/8, "packets", packets, "refused", refused,
 		"pcm_samples", len(pcm), "rate", format.SampleRate)
 	return packets > 0
-}
-
-const (
-	greetLeadIn = 600 * time.Millisecond // heard at 600 ms on the real doorbell; silent with none and with 400 ms
-	greetTail   = 300 * time.Millisecond
-)
-
-// hush is d of the quietest mu-law that isn't silence (+1 and -1 alternating).
-func hush(d time.Duration) []byte {
-	b := make([]byte, int(d/time.Millisecond)*8)
-	for i := range b {
-		b[i] = 0xFE ^ byte(i&1)<<7 // 0xFE, 0x7E
-	}
-	return b
 }

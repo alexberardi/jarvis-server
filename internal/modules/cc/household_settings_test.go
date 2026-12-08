@@ -13,7 +13,7 @@ import (
 )
 
 func TestHouseholdSettingsAllowlistDeclared(t *testing.T) {
-	// Inbound setup and the Pantry stores (several pantries, slice 3) are editable by superusers
+	// Inbound setup, the Pantry stores (several pantries, slice 3) and the door screener's mode are editable by superusers
 	// in the admin, but remain outside the mobile household-admin API. No other definition may
 	// opt into this scope.
 	adminOnly := map[string]bool{
@@ -24,6 +24,7 @@ func TestHouseholdSettingsAllowlistDeclared(t *testing.T) {
 		phone.SettingInboundCallsPerDay:   true,
 		phone.SettingInboundMaxConcurrent: true,
 		phone.SettingInboundTransfers:     true,
+		settingDoorMode:                   true, // door screener D29, D30: beta, set per household in the admin
 	}
 	defs := map[string]settings.Type{}
 	for _, d := range Definitions() {
