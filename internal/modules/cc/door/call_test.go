@@ -248,3 +248,19 @@ func TestCloseEndsFrames(t *testing.T) {
 		t.Fatal("Play after Close succeeded")
 	}
 }
+
+// The stream ending (a member stopped it, the camera dropped it, the session closed it) ends the
+// visit: the loop sees Done, as on a hung-up phone call.
+func TestTheStreamEndingClosesTheCall(t *testing.T) {
+	d := newDoorbell(t)
+	c := NewCall(d.lv, "visit-1", quiet)
+	d.lv.Close()
+	select {
+	case <-c.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("the call is open after its stream ended")
+	}
+	if c.EndReason() != "closed" {
+		t.Fatalf("end reason %q", c.EndReason())
+	}
+}

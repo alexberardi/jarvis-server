@@ -62,6 +62,7 @@ type porchSession struct {
 	areas  []porch.Area  // as when the session opened
 	faces  bool          // "Recognise faces" on for the camera and the household, as when it opened
 	poke   chan struct{} // a new event: start the quiet period again
+	ring   chan struct{} // the doorbell was pressed: a door visit (porch_door.go)
 }
 
 // porchSummary is what a session did, for the log and tests.
@@ -90,11 +91,12 @@ func (m *Module) porchEvent(hh, kind string, data any) {
 	if kind != cameraRingKind && m.porch.watchingEntity(hh, entity) {
 		return // the watch looks for people itself: only a ring or its own confirmed person hands over (porch-watch D3)
 	}
-	m.background("porch", func() { m.porchWake(hh, entity) })
+	m.background("porch", func() { m.porchWake(hh, entity, kind == cameraRingKind) })
 }
 
-// porchWake extends the camera's session, or opens one when porch feed is on for it.
-func (m *Module) porchWake(hh, entity string) {
+// porchWake extends the camera's session, or opens one when porch feed is on for it; rang is a
+// press of the doorbell, which the session hears too.
+func (m *Module) porchWake(hh, entity string, rang bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), cameraStreamWait+10*time.Second)
 	defer cancel()
 	var dev, areasJSON string
@@ -127,6 +129,12 @@ func (m *Module) porchWake(hh, entity string) {
 		case s.poke <- struct{}{}:
 		default: // a poke is already pending
 		}
+		if rang {
+			select {
+			case s.ring <- struct{}{}:
+			default:
+			}
+		}
 		return
 	}
 	var path, model string
@@ -150,7 +158,10 @@ func (m *Module) porchWake(hh, entity string) {
 		p.mu.Unlock()
 		return
 	}
-	s := &porchSession{device: dev, areas: areas, faces: faces, poke: make(chan struct{}, 1)}
+	s := &porchSession{device: dev, areas: areas, faces: faces, poke: make(chan struct{}, 1), ring: make(chan struct{}, 1)}
+	if rang {
+		s.ring <- struct{}{}
+	}
 	if p.byDev == nil {
 		p.byDev = map[string]*porchSession{}
 	}
@@ -203,6 +214,7 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 		}
 	}
 	door := &doorWatch{m: m, hh: hh, dev: s.device, live: e.live}
+	defer door.end() // before release: the visit's call closes with the session
 	if fp != nil {
 		door.model = fp.model
 		m.background("door greetings", func() { door.prepare(run) })
@@ -304,6 +316,7 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 			if dump != "" {
 				dumpPorchFrame(dump, s.device, f)
 			}
+			door.frame(f)
 			if onFrame != nil {
 				onFrame(f)
 			}
@@ -313,7 +326,7 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 			if f.N%2 == 1 { // a frame between detections: faces of the people tracked, nothing else
 				if fp != nil && len(lastSeen) > 0 {
 					fp.keepFaces(faceOf, lastSeen, f)
-					door.check(run, faceOf, confirmedPerson)
+					door.check(run, faceOf, confirmedPerson, f)
 				}
 				continue
 			}
@@ -338,7 +351,7 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 			keepBest(best, seen, f)
 			if fp != nil {
 				fp.keepFaces(faceOf, seen, f)
-				door.check(run, faceOf, confirmedPerson)
+				door.check(run, faceOf, confirmedPerson, f)
 			}
 			for _, k := range ended {
 				if k.Into != 0 { // half of a parked vehicle: not a visit of its own
@@ -348,6 +361,7 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 					continue
 				}
 				logTrack("gone", k)
+				door.gone(k.ID)
 				sum.Tracks = append(sum.Tracks, k)
 				record(k, false)
 			}
@@ -356,7 +370,13 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 				<-quiet.C
 			}
 			quiet.Reset(porchQuiet)
+		case <-s.ring:
+			door.ring(run, lastSeen)
 		case <-quiet.C:
+			if door.talking() { // events stop while the watch steps aside: a visit keeps the session
+				quiet.Reset(porchQuiet)
+				continue
+			}
 			sum.Duration = time.Since(start)
 			return sum
 		case <-run.Done():
