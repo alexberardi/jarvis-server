@@ -22,7 +22,7 @@ import (
 // way (startLive), and it reopens when that stream ends. The node's URLs carry the camera's
 // password: they are held in memory while the watch runs and forgotten when it stops.
 
-const porchWatchFPS = 2
+const porchWatchFPS = 4
 
 // porchWatchBackoff caps the wait before reconnecting a watch the camera dropped.
 const porchWatchBackoff = time.Minute
