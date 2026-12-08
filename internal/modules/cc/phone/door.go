@@ -58,11 +58,8 @@ func (s *Service) RunDoor(ctx context.Context, hh string, call Call) (*DoorVisit
 	s.log().Info("phone: door visit started", "visit", rt.sessionID, "household", hh)
 	s.runMedia(rt, call)
 
-	v := &DoorVisit{Category: a.category, Refused: a.refused, Ended: a.hungUp, TimeUp: rt.timedOut(),
+	v := &DoorVisit{Refused: a.refused, Ended: a.hungUp, TimeUp: rt.timedOut(),
 		Transcript: []DoorLine{{"jarvis", live.DoorOpeningLine}}}
-	if v.Category == "" {
-		v.Category = live.DoorCategoryOther
-	}
 	if a.message != nil {
 		v.Message = a.message.Message
 	}
@@ -74,10 +71,25 @@ func (s *Service) RunDoor(ctx context.Context, hh string, call Call) (*DoorVisit
 	}
 	sctx, scancel := context.WithTimeout(context.WithoutCancel(ctx), 90*time.Second)
 	defer scancel()
-	v.Summary = s.summarizeInbound(sctx, a)
+	var second string
+	v.Summary, second = s.summarizeInbound(sctx, a)
+	v.Category = doorCategory(a.category, second)
 	s.log().Info("phone: door visit ended", "visit", rt.sessionID, "category", v.Category, "message", v.Message != "",
 		"turns", len(a.records), "ended", v.Ended, "time_up", v.TimeUp, "refused_commands", strings.Join(a.refused, ","))
 	return v, nil
+}
+
+// doorCategory is the visit's category: the one the conversation's model named, else the summary
+// model's (second), else other (D13). An emergency from either wins: a 9B model has said the 911
+// line without naming the visit.
+func doorCategory(named, second string) string {
+	switch {
+	case second == "emergency", named == "" && second != "":
+		return second
+	case named == "":
+		return live.DoorCategoryOther
+	}
+	return named
 }
 
 // Card is the visit's inbox card text: the category, the message, the summary and the
