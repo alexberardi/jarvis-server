@@ -180,3 +180,21 @@ func TestPorchRoutes(t *testing.T) {
 		t.Fatalf("after turning off %v", got)
 	}
 }
+
+// The tally counts person detections, and those outside every area with where the first stood.
+func TestPersonTally(t *testing.T) {
+	porchArea := porch.Area{ID: "p", Kind: "porch", Points: [][2]float64{{0.3, 0.5}, {1, 0.5}, {1, 1}, {0.3, 1}}}
+	var p personTally
+	p.add([]porch.Box{
+		{X0: 700, X1: 900, Y0: 300, Y1: 900, Class: "person", Score: 0.9}, // feet at (0.8, 0.94): on the porch
+		{X0: 100, X1: 300, Y0: 100, Y1: 400, Class: "person", Score: 0.9}, // feet at (0.2, 0.42): outside
+		{X0: 100, X1: 300, Y0: 100, Y1: 400, Class: "car", Score: 0.9},    // not a person
+	}, []porch.Area{porchArea}, 1000, 960)
+	if p.frames != 1 || p.detections != 2 || p.outside != 1 || p.firstOutside != "x=0.20 y=0.42 height=0.31" {
+		t.Fatalf("%+v", p)
+	}
+	p.add(nil, nil, 1000, 960)
+	if p.frames != 2 || p.detections != 2 {
+		t.Fatalf("%+v", p)
+	}
+}
