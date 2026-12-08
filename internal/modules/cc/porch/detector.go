@@ -52,9 +52,11 @@ func InputSize(path string) int {
 	return 640
 }
 
-// NewDetector loads the model at path, whose input is size×size.
-func NewDetector(rt *ort.Runtime, path string, size int) (*Detector, error) {
-	s, err := rt.NewSession(path, []string{"images"}, []string{"output"}, ort.Options{Threads: 2})
+// NewDetector loads the model at path, whose input is size×size, running on threads threads.
+// More than one makes onnxruntime spin its pool between runs: 2 threads at 2 fps cost ~0.75 of a
+// core, 1 thread ~0.1 (measured for porch watch, docs/cc/porch-watch.md).
+func NewDetector(rt *ort.Runtime, path string, size, threads int) (*Detector, error) {
+	s, err := rt.NewSession(path, []string{"images"}, []string{"output"}, ort.Options{Threads: threads})
 	if err != nil {
 		return nil, err
 	}

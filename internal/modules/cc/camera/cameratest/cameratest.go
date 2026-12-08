@@ -68,24 +68,34 @@ func accessUnits() (sps, pps []byte, aus [][][]byte, err error) {
 
 type handler struct {
 	stream *gortsplib.ServerStream
+	sub    *gortsplib.ServerStream // the video-only sub stream at /sub, with options.sub
 	opts   options
+}
+
+// streamFor is the stream a request's path names.
+func (h *handler) streamFor(path string) *gortsplib.ServerStream {
+	if h.sub != nil && strings.HasPrefix(strings.TrimPrefix(path, "/"), "sub") {
+		return h.sub
+	}
+	return h.stream
 }
 
 // options are the test camera's variants.
 type options struct {
 	speaker chan []byte // an ONVIF backchannel (PCMU, 8 kHz) whose payloads go here
 	refuse  bool        // refuse a DESCRIBE that requires the backchannel (an older camera: 551)
+	sub     bool        // also serve a video-only sub stream at /sub (a Reolink's low-resolution one)
 }
 
 func (h *handler) OnDescribe(ctx *gortsplib.ServerHandlerOnDescribeCtx) (*base.Response, *gortsplib.ServerStream, error) {
 	if h.opts.refuse && len(ctx.Request.Header["Require"]) > 0 {
 		return &base.Response{StatusCode: base.StatusOptionNotSupported}, nil, nil
 	}
-	return &base.Response{StatusCode: base.StatusOK}, h.stream, nil
+	return &base.Response{StatusCode: base.StatusOK}, h.streamFor(ctx.Path), nil
 }
 
-func (h *handler) OnSetup(*gortsplib.ServerHandlerOnSetupCtx) (*base.Response, *gortsplib.ServerStream, error) {
-	return &base.Response{StatusCode: base.StatusOK}, h.stream, nil
+func (h *handler) OnSetup(ctx *gortsplib.ServerHandlerOnSetupCtx) (*base.Response, *gortsplib.ServerStream, error) {
+	return &base.Response{StatusCode: base.StatusOK}, h.streamFor(ctx.Path), nil
 }
 
 func (h *handler) OnPlay(ctx *gortsplib.ServerHandlerOnPlayCtx) (*base.Response, error) {
@@ -116,6 +126,16 @@ func ServeSpeaker(t testing.TB) (url string, heard <-chan []byte) {
 	t.Helper()
 	ch := make(chan []byte, 1024)
 	return serveTest(t, options{speaker: ch}), ch
+}
+
+// ServeDoorbell is ServeSpeaker with a sub stream, as a Reolink doorbell: main is the stream
+// with sound and the speaker, sub the same video alone at /sub (the test clip is already small).
+// Both are one camera (one host:port), so camera.Conns counts every connection to it.
+func ServeDoorbell(t testing.TB) (main, sub string, heard <-chan []byte) {
+	t.Helper()
+	ch := make(chan []byte, 1024)
+	main = serveTest(t, options{speaker: ch, sub: true})
+	return main, strings.TrimSuffix(main, "/cam") + "/sub", ch
 }
 
 // ServeRefusingBackChannel is Serve as an older camera that answers a DESCRIBE requiring the
@@ -178,6 +198,15 @@ func serve(addr string, pace time.Duration, o options) (string, func(), error) {
 		srv.Close()
 		return "", nil, err
 	}
+	subMedia := &description.Media{Type: description.MediaTypeVideo, Formats: []format.Format{forma}}
+	if o.sub {
+		h.sub = &gortsplib.ServerStream{Server: srv, Desc: &description.Session{Medias: []*description.Media{subMedia}}}
+		if err := h.sub.Initialize(); err != nil {
+			h.stream.Close()
+			srv.Close()
+			return "", nil, err
+		}
+	}
 	enc, err := forma.CreateEncoder()
 	if err == nil {
 		var aenc *rtpmpeg4audio.Encoder
@@ -209,6 +238,10 @@ func serve(addr string, pace time.Duration, o options) (string, func(), error) {
 			}
 			for _, p := range pkts {
 				p.Timestamp = pts
+				if h.sub != nil {
+					c := *p
+					_ = h.sub.WritePacketRTP(subMedia, &c)
+				}
 				_ = h.stream.WritePacketRTP(media, p)
 			}
 			pts += 90000 / 10
@@ -231,6 +264,9 @@ func serve(addr string, pace time.Duration, o options) (string, func(), error) {
 		once.Do(func() {
 			close(stop)
 			<-done
+			if h.sub != nil {
+				h.sub.Close()
+			}
 			h.stream.Close()
 			srv.Close()
 		})

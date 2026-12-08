@@ -52,7 +52,9 @@ type Live struct {
 	aac        *aacDecoder // the camera's AAC, decoded for the audio sinks; nil: no sound
 	speaker    *speaker    // the camera's ONVIF backchannel; nil: no talk-back
 	now        func() time.Time
-	clockRate  int // the video's RTP clock, for sample durations
+	clockRate  int           // the video's RTP clock, for sample durations
+	done       chan struct{} // closed by Close (Done); nil until asked for
+	lastHLS    time.Time     // the latest HLS request (CloseIfUnwatched)
 
 	// gop is the video since the latest keyframe, for a sink that wants to start at once
 	// (AddVideoSinkFromKeyframe); empty until a keyframe, and after outgrowing MaxGOP.
@@ -144,23 +146,33 @@ func (l *Live) idleClose() {
 // request has arrived for that long (the app was killed without stopping it); onEnd runs once
 // when the stream ends for any reason.
 func StartLive(rtspURL string, idleAfter time.Duration, log *slog.Logger, onEnd func()) (*Live, error) {
+	return startLive(rtspURL, idleAfter, log, onEnd, false)
+}
+
+// StartVideo is StartLive with the video only: no sound and no speaker (no ONVIF backchannel
+// asked for). Porch watch's connection to a camera's sub stream (docs/cc/porch-watch.md).
+func StartVideo(rtspURL string, idleAfter time.Duration, log *slog.Logger, onEnd func()) (*Live, error) {
+	return startLive(rtspURL, idleAfter, log, onEnd, true)
+}
+
+func startLive(rtspURL string, idleAfter time.Duration, log *slog.Logger, onEnd func(), videoOnly bool) (*Live, error) {
 	u, err := base.ParseURL(rtspURL)
 	if err != nil {
 		return nil, fmt.Errorf("camera: bad stream URL: %w", err)
 	}
-	c, desc, err := dial(u, true)
+	c, hangUp, desc, err := dial(u, !videoOnly)
 	if unreachable(err) { // no camera answered: dialling again would only double the wait
 		return nil, fmt.Errorf("%w: %w", ErrUnreachable, err)
 	}
-	if err != nil { // a camera that refuses ONVIF's backchannel Require (551) still plays
-		c, desc, err = dial(u, false)
+	if err != nil && !videoOnly { // a camera that refuses ONVIF's backchannel Require (551) still plays
+		c, hangUp, desc, err = dial(u, false)
 	}
 	if err != nil {
 		return nil, err
 	}
-	l := &Live{client: c, closeSrc: c.Close, onEnd: onEnd, touchAfter: idleAfter, now: time.Now}
-	if err := l.setup(desc, log); err != nil {
-		c.Close()
+	l := &Live{client: c, closeSrc: hangUp, onEnd: onEnd, touchAfter: idleAfter, now: time.Now}
+	if err := l.setup(desc, log, videoOnly); err != nil {
+		hangUp()
 		if l.mux != nil {
 			l.mux.Close()
 		}
@@ -187,21 +199,59 @@ func unreachable(err error) bool {
 	return errors.As(err, &op)
 }
 
-// dial connects and describes the stream, asking for the ONVIF backchannel when backChannel.
-func dial(u *base.URL, backChannel bool) (*gortsplib.Client, *description.Session, error) {
-	c := &gortsplib.Client{Scheme: u.Scheme, Host: u.Host, RequestBackChannels: backChannel}
+// dial connects and describes the stream, asking for the ONVIF backchannel when backChannel;
+// hangUp closes the connection (and counts it closed, Conns).
+func dial(u *base.URL, backChannel bool) (c *gortsplib.Client, hangUp func(), desc *description.Session, err error) {
+	c = &gortsplib.Client{Scheme: u.Scheme, Host: u.Host, RequestBackChannels: backChannel}
 	if err := c.Start(); err != nil {
-		return nil, nil, fmt.Errorf("camera: connect: %w", err)
+		return nil, nil, nil, fmt.Errorf("camera: connect: %w", err)
 	}
-	desc, _, err := c.Describe(u)
+	hangUp = conns.opened(u.Host, c.Close)
+	desc, _, err = c.Describe(u)
 	if err != nil {
-		c.Close()
-		return nil, nil, fmt.Errorf("camera: describe: %w", err)
+		hangUp()
+		return nil, nil, nil, fmt.Errorf("camera: describe: %w", err)
 	}
-	return c, desc, nil
+	return c, hangUp, desc, nil
 }
 
-func (l *Live) setup(desc *description.Session, log *slog.Logger) error {
+// conns counts jarvisd's RTSP connections by camera (host:port). The Reolink doorbell plays
+// talk audio only on a connection that is the only one open to it
+// (docs/decisions/2026-12-07-doorbell-talk-rule.md), so tests check the peak (Conns).
+var conns = connCount{open: map[string]int{}, peak: map[string]int{}}
+
+type connCount struct {
+	mu         sync.Mutex
+	open, peak map[string]int
+}
+
+// opened counts a connection to host; the returned func closes it with closeFn and uncounts it
+// once closeFn has returned.
+func (cc *connCount) opened(host string, closeFn func()) func() {
+	cc.mu.Lock()
+	cc.open[host]++
+	cc.peak[host] = max(cc.peak[host], cc.open[host])
+	cc.mu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			closeFn()
+			cc.mu.Lock()
+			cc.open[host]--
+			cc.mu.Unlock()
+		})
+	}
+}
+
+// Conns is how many RTSP connections jarvisd has open to host (host:port) now, and the most it
+// has had open at once.
+func Conns(host string) (open, peak int) {
+	conns.mu.Lock()
+	defer conns.mu.Unlock()
+	return conns.open[host], conns.peak[host]
+}
+
+func (l *Live) setup(desc *description.Session, log *slog.Logger, videoOnly bool) error {
 	var h264 *format.H264
 	videoMedia := desc.FindFormat(&h264)
 	if videoMedia == nil {
@@ -212,7 +262,10 @@ func (l *Live) setup(desc *description.Session, log *slog.Logger) error {
 	tracks := []*gohlslib.Track{videoTrack}
 
 	var aac *format.MPEG4Audio
-	audioMedia := desc.FindFormat(&aac)
+	var audioMedia *description.Media
+	if !videoOnly {
+		audioMedia = desc.FindFormat(&aac)
+	}
 	var audioTrack *gohlslib.Track
 	if audioMedia != nil && aac.Config != nil {
 		audioTrack = &gohlslib.Track{Codec: &codecs.MPEG4Audio{Config: *aac.Config}, ClockRate: aac.ClockRate()}
@@ -229,7 +282,7 @@ func (l *Live) setup(desc *description.Session, log *slog.Logger) error {
 	if audioTrack != nil {
 		medias = append(medias, audioMedia)
 	}
-	if m, g := findSpeaker(desc); m != nil {
+	if m, g := findSpeaker(desc); m != nil && !videoOnly {
 		enc, err := g.CreateEncoder()
 		if err != nil {
 			return err
@@ -313,6 +366,7 @@ func (l *Live) Handle(w http.ResponseWriter, r *http.Request, file string) {
 		return
 	}
 	l.idle.Reset(l.touchAfter)
+	l.lastHLS = time.Now()
 	l.mu.Unlock()
 	if file == PlaylistName {
 		file = "index.m3u8"
@@ -333,6 +387,9 @@ func (l *Live) Close() {
 	if l.idle != nil {
 		l.idle.Stop()
 	}
+	if l.done != nil {
+		close(l.done)
+	}
 	l.mu.Unlock()
 	l.closeSrc()
 	l.muxMu.Lock()
@@ -342,6 +399,37 @@ func (l *Live) Close() {
 	if l.onEnd != nil {
 		l.onEnd()
 	}
+}
+
+// Done is closed when the stream ends.
+func (l *Live) Done() <-chan struct{} {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.done == nil {
+		l.done = make(chan struct{})
+		if l.closed {
+			close(l.done)
+		}
+	}
+	return l.done
+}
+
+// hlsRecent is how recently an HLS request keeps the stream watched (CloseIfUnwatched); players
+// ask every segment (about a second).
+const hlsRecent = 10 * time.Second
+
+// CloseIfUnwatched closes the stream unless a WebRTC peer holds it or an HLS player asked for it
+// within hlsRecent: a porch session's end on a watched camera, which takes the camera back
+// (docs/cc/porch-watch.md). It reports whether it closed the stream.
+func (l *Live) CloseIfUnwatched() bool {
+	l.mu.Lock()
+	watched := l.viewers > 0 || (!l.lastHLS.IsZero() && time.Since(l.lastHLS) < hlsRecent)
+	l.mu.Unlock()
+	if watched {
+		return false
+	}
+	l.Close()
+	return true
 }
 
 func (l *Live) isClosed() bool {

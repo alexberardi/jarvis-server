@@ -145,7 +145,7 @@ func TestPorchRoutes(t *testing.T) {
 	path := "/api/v0/households/hh1/cameras/" + dev + "/porch"
 
 	got := se.do("GET", path, nil, member).want(200).json()
-	if got["enabled"] != false || len(got["areas"].([]any)) != 0 {
+	if got["enabled"] != false || len(got["areas"].([]any)) != 0 || got["watch"] != false {
 		t.Fatalf("default %v", got)
 	}
 	cfg := map[string]any{"enabled": true, "areas": []any{
@@ -168,9 +168,15 @@ func TestPorchRoutes(t *testing.T) {
 	if err := se.d.Read.QueryRow(`SELECT areas FROM cc_porch_cameras WHERE device_id = ? AND enabled = 1`, dev).Scan(&areas); err != nil || areas == "[]" {
 		t.Fatalf("stored %q, %v", areas, err)
 	}
-	se.do("PUT", path, map[string]any{"enabled": false}, admin).want(200)
+	// "Watch continuously" (docs/cc/porch-watch.md): set, then kept by a PUT that omits it.
+	se.do("PUT", path, map[string]any{"enabled": true, "areas": cfg["areas"], "watch": true}, admin).want(200)
+	se.do("PUT", path, cfg, admin).want(200)
+	if got = se.do("GET", path, nil, member).want(200).json(); got["watch"] != true {
+		t.Fatalf("a PUT without watch changed it: %v", got)
+	}
+	se.do("PUT", path, map[string]any{"enabled": false, "watch": false}, admin).want(200)
 	got = se.do("GET", path, nil, member).want(200).json()
-	if got["enabled"] != false || len(got["areas"].([]any)) != 0 {
+	if got["enabled"] != false || len(got["areas"].([]any)) != 0 || got["watch"] != false {
 		t.Fatalf("after turning off %v", got)
 	}
 }

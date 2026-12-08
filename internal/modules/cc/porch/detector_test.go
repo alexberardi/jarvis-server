@@ -32,7 +32,7 @@ func detectorForTest(t *testing.T) *Detector {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := NewDetector(rt, path, InputSize(path))
+	d, err := NewDetector(rt, path, InputSize(path), 2)
 	if err != nil {
 		t.Fatal(err)
 	}
