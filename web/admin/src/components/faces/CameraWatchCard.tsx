@@ -8,30 +8,27 @@ import { Card, CardHeader, ErrorState, SkeletonList, Switch } from '@/components
 import { errorMessage } from '@/lib/errors'
 
 /**
- * CameraWatchCard is what Jarvis does with one camera's video: the porch feed
- * (docs/cc/porch-feed.md: people, vehicles and animals, on the camera's events), "Recognise
- * faces" (docs/cc/faces.md), which needs the porch feed and the household's facial recognition,
- * and "Keep the stream ready" (docs/decisions/2026-12-07-camera-stream-ready.md). Household admins
- * change them; members see them read-only. The camera's areas are sent back as read; they are
- * drawn on the Areas page (CameraAreasPage).
+ * CameraWatchCard is what Jarvis does with one camera's video (household admins): the porch feed
+ * (docs/cc/porch-feed.md: people, vehicles and animals, on the camera's events) and "Recognise
+ * faces" (docs/cc/faces.md), which needs the porch feed and the household's facial recognition.
+ * The camera's areas are sent back as read; they are drawn on the Areas page (CameraAreasPage).
  */
-export default function CameraWatchCard({ hh, device, canEdit }: { hh: string; device: string; canEdit: boolean }) {
+export default function CameraWatchCard({ hh, device }: { hh: string; device: string }) {
   const qc = useQueryClient()
   const key = ['porch', hh, device]
   const porch = useQuery({ queryKey: key, queryFn: () => getPorch(hh, device), retry: false })
   const faces = useQuery({ queryKey: facesKey(hh), queryFn: () => getFaces(hh), retry: false })
-  const [saving, setSaving] = useState(false)
-  const busy = saving || !canEdit
+  const [busy, setBusy] = useState(false)
 
   async function save(cfg: PorchConfig, change: Partial<PorchConfig>, done: string) {
-    setSaving(true)
+    setBusy(true)
     try {
       qc.setQueryData(key, await putPorch(hh, device, { ...cfg, ...change }))
       toast.success(done)
     } catch (err) {
       toast.error(errorMessage(err, "Couldn't save the camera"))
     } finally {
-      setSaving(false)
+      setBusy(false)
     }
   }
 
@@ -69,14 +66,6 @@ export default function CameraWatchCard({ hh, device, canEdit }: { hh: string; d
             disabled={busy || ((!householdFaces || !porch.data.enabled) && !porch.data.faces)}
             onCheckedChange={(on) => void save(porch.data, { faces: on }, on ? 'Recognising faces on this camera' : 'Not recognising faces on this camera')}
           />
-          <Switch
-            label="Keep the stream ready"
-            description="Alerts and greetings start a few seconds sooner. In exchange, the camera's video crosses your network all the time (a few Mbit/s, which matters on Wi-Fi). Nothing is recorded."
-            checked={porch.data.ready ?? false}
-            disabled={busy}
-            onCheckedChange={(on) => void save(porch.data, { ready: on }, on ? 'Keeping the stream ready' : 'No longer keeping the stream ready')}
-          />
-          {!canEdit && <p className="text-small text-text-muted">Only household admins can change these.</p>}
         </>
       )}
     </Card>

@@ -171,9 +171,9 @@ func (w *doorWatch) prepare(ctx context.Context) {
 	}
 }
 
-func (w *doorWatch) check(ctx context.Context, faceOf map[int][]faceSample) {
+func (w *doorWatch) check(ctx context.Context, faceOf map[int][]faceSample, confirmed map[int]bool) {
 	for id, samples := range faceOf {
-		if len(samples) == 0 || w.greeted[id] {
+		if len(samples) == 0 || w.greeted[id] || !confirmed[id] {
 			continue
 		}
 		if !w.loaded {
@@ -382,7 +382,7 @@ func (m *Module) speakAtDoor(ctx context.Context, lv *camera.Live, text string) 
 }
 
 const (
-	greetLeadIn = 400 * time.Millisecond // the floor: with none the real doorbell played nothing
+	greetLeadIn = 600 * time.Millisecond // heard at 600 ms on the real doorbell; silent with none and with 400 ms
 	greetTail   = 300 * time.Millisecond
 )
 

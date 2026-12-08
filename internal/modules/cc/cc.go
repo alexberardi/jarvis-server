@@ -248,13 +248,10 @@ type Module struct {
 	cmdData *schemaCache // command-data schema cache (doc 12, packages.go)
 	// pantryHTTP is the Forge share-code check's client (testinstall.go; legacy 10 s timeout).
 	pantryHTTP *http.Client
-	smart      *smartHome    // 5c smart home (smarthome.go)
-	cams       camLives      // live camera view (camera_live.go)
-	porch      porchSessions // porch-feed's watching sessions (porch_session.go)
-	greets     doorGreets    // when each person was last greeted at a porch camera (porch_greet.go)
-	ready      readyStreams  // cameras' streams kept ready (camera_ready.go)
-	// readyAfter is the ready streams' reconnect timer (tests replace it).
-	readyAfter func(time.Duration) <-chan time.Time
+	smart      *smartHome       // 5c smart home (smarthome.go)
+	cams       camLives         // live camera view (camera_live.go)
+	porch      porchSessions    // porch-feed's watching sessions (porch_session.go)
+	greets     doorGreets       // when each person was last greeted at a porch camera (porch_greet.go)
 	rt         *routineState    // 5c routines and errand schedules (routines.go)
 	sig        *signalState     // 5c signals, proposals and attention (signals.go)
 	phone      *phone.Service   // 5c phone calls (phone_wire.go)
@@ -530,9 +527,8 @@ func (m *Module) Start(ctx context.Context) error {
 	}
 	go m.convs.runSweeper(ctx, convSweep)
 	m.porch.mu.Lock()
-	m.porch.ctx = ctx // porch-feed sessions and ready streams end with the module
+	m.porch.ctx = ctx // porch-feed sessions end with the module
 	m.porch.mu.Unlock()
-	m.startReadyStreams(ctx)
 	go m.signals.runSweeper(ctx, convSweep)
 	if err := m.startMemory(ctx); err != nil {
 		return err

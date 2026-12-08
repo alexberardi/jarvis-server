@@ -116,11 +116,13 @@ func TestDoorWatchRaisesDoorbellFaceForKnownPeopleOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := &doorWatch{m: se.m, hh: "hh1", dev: dev, model: testFaceModel}
-	faceOf := map[int][]faceSample{1: {{emb: faceUnit(0), q: 1}}, 2: {{emb: faceUnit(1), q: 1}}, 3: {{emb: faceUnit(7), q: 1}}, 4: nil}
-	w.check(ctx, faceOf)
-	w.check(ctx, faceOf) // the same visits again: nothing new
+	faceOf := map[int][]faceSample{1: {{emb: faceUnit(0), q: 1}}, 2: {{emb: faceUnit(1), q: 1}}, 3: {{emb: faceUnit(7), q: 1}}, 4: nil,
+		5: {{emb: faceUnit(0), q: 1}}} // 5: the member's face on a track not yet confirmed (not in an area)
+	confirmed := map[int]bool{1: true, 2: true, 3: true, 4: true}
+	w.check(ctx, faceOf, confirmed)
+	w.check(ctx, faceOf, confirmed) // the same visits again: nothing new
 	waitFor(t, func() bool { return countSignals(t, se, doorFaceKind) == 2 })
-	if len(w.greeted) != 2 || !w.greeted[1] || !w.greeted[2] { // the stranger (3) and the faceless track (4) aren't
+	if len(w.greeted) != 2 || !w.greeted[1] || !w.greeted[2] { // the stranger (3), the faceless track (4) and the unconfirmed one (5) aren't
 		t.Fatalf("recognised visits %v", w.greeted)
 	}
 	var memberFacts string

@@ -11,11 +11,11 @@ vi.mock('@/api/faces', async (orig) => ({ ...(await orig<typeof import('@/api/fa
 
 const AREAS = [{ name: 'Path', points: [[0, 0], [1, 0], [1, 1]] }]
 
-function renderCard(canEdit = true) {
+function renderCard() {
   render(
     <MemoryRouter>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <CameraWatchCard hh="h1" device="cam1" canEdit={canEdit} />
+        <CameraWatchCard hh="h1" device="cam1" />
       </QueryClientProvider>
     </MemoryRouter>,
   )
@@ -24,7 +24,7 @@ function renderCard(canEdit = true) {
 describe('camera watch card', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    cams.getPorch.mockResolvedValue({ enabled: true, areas: AREAS, faces: false, ready: false })
+    cams.getPorch.mockResolvedValue({ enabled: true, areas: AREAS, faces: false })
     cams.putPorch.mockImplementation(async (_h, _d, c) => c)
   })
 
@@ -34,27 +34,7 @@ describe('camera watch card', () => {
     const sw = await screen.findByRole('switch', { name: /Recognise faces/ })
     await vi.waitFor(() => expect(sw).toBeEnabled())
     fireEvent.click(sw)
-    await vi.waitFor(() => expect(cams.putPorch).toHaveBeenCalledWith('h1', 'cam1', { enabled: true, areas: AREAS, faces: true, ready: false }))
-  })
-
-  it('keeps the stream ready, explaining what it costs', async () => {
-    faces.getFaces.mockResolvedValue({ enabled: true })
-    renderCard()
-    const sw = await screen.findByRole('switch', { name: /Keep the stream ready/ })
-    expect(screen.getByText(/crosses your network all the time/)).toBeInTheDocument()
-    await vi.waitFor(() => expect(sw).toBeEnabled())
-    fireEvent.click(sw)
-    await vi.waitFor(() => expect(cams.putPorch).toHaveBeenCalledWith('h1', 'cam1', { enabled: true, areas: AREAS, faces: false, ready: true }))
-  })
-
-  it('members see the settings but can’t change them', async () => {
-    faces.getFaces.mockResolvedValue({ enabled: true })
-    cams.getPorch.mockResolvedValue({ enabled: true, areas: AREAS, faces: true, ready: true })
-    renderCard(false)
-    const ready = await screen.findByRole('switch', { name: /Keep the stream ready/ })
-    expect(ready).toBeChecked()
-    for (const sw of screen.getAllByRole('switch')) expect(sw).toBeDisabled()
-    expect(screen.getByText('Only household admins can change these.')).toBeInTheDocument()
+    await vi.waitFor(() => expect(cams.putPorch).toHaveBeenCalledWith('h1', 'cam1', { enabled: true, areas: AREAS, faces: true }))
   })
 
   it('faces can’t be turned on while the household has it off', async () => {
