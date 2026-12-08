@@ -1,6 +1,7 @@
 package cc
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/binary"
@@ -30,8 +31,10 @@ import (
 
 const (
 	doorFaceKind = "doorbell.face"
-	greetBackoff = 15 * time.Minute
-	doorFaceTTL  = 15 * time.Minute
+	// doorStrangerKind is a person whose face matches no member or guest, once per visit.
+	doorStrangerKind = "doorbell.stranger"
+	greetBackoff     = 15 * time.Minute
+	doorFaceTTL      = 15 * time.Minute
 )
 
 // doorGreets remembers when each person was last greeted, and greetings written ahead (while a
@@ -269,11 +272,12 @@ type doorWatch struct {
 
 	// The door's one speaker (porch_door.go); check, ring and gone run on the session's goroutine,
 	// greetings and visits on their own.
-	mu       sync.Mutex
-	visit    *doorVisit   // the conversation running, if any
-	greeting int          // greetings being written or played
-	welcomed bool         // someone was recognised this session: no visit from faces now
-	visited  map[int]bool // tracks a visit was started for (or would have been, by mode)
+	mu        sync.Mutex
+	visit     *doorVisit   // the conversation running, if any
+	greeting  int          // greetings being written or played
+	welcomed  bool         // someone was recognised this session: no visit from faces now
+	visited   map[int]bool // tracks a visit was started for (or would have been, by mode)
+	strangers map[int]bool // tracks doorbell.stranger was raised for
 }
 
 // prepare starts writing a greeting for each member and guest who may be recognised (not
@@ -382,13 +386,56 @@ func (w *doorWatch) unknown(ctx context.Context, id, n int, match faceMatch, f p
 		}
 	}
 	skip := w.visited[id] || w.welcomed || w.noFaces
+	raise := !skip && n >= faceSamples && !w.strangers[id]
+	if raise {
+		if w.strangers == nil {
+			w.strangers = map[int]bool{}
+		}
+		w.strangers[id] = true
+	}
 	w.mu.Unlock()
 	if skip || n < faceSamples {
 		return
 	}
+	if raise {
+		m, hh, dev, pic := w.m, w.hh, w.dev, copyFrame(f)
+		m.background("doorbell.stranger", func() { m.doorStranger(context.Background(), hh, dev, pic) })
+	}
 	if w.startVisit(ctx, "unknown face", []int{id}, &f) {
 		w.m.logFaceMatch("door", w.dev, match)
 	}
+}
+
+// doorStranger raises doorbell.stranger for one visit: someone whose face matched no member or
+// guest. The picture is stored only when a rule will push it.
+func (m *Module) doorStranger(ctx context.Context, hh, dev string, f *porch.Frame) {
+	var camName, entity string
+	_ = m.deps.DB.Read.QueryRowContext(ctx, `SELECT name, entity_id FROM cc_devices WHERE id = ? AND household_id = ?`,
+		dev, hh).Scan(&camName, &entity)
+	camName = cmp.Or(camName, "the door")
+	facts := pyjson.NewObject()
+	facts.Set("camera", camName)
+	facts.Set("device_id", dev)
+	facts.Set("entity_id", entity)
+	facts.Set("event_id", uuid4()) // once per visit: the automation dedup keys on it
+	summary := "Someone you don't know is at " + camName
+	if _, err := m.saveSignal(ctx, newSignal{HouseholdID: hh, SourceKey: doorStrangerKind + ":" + dev, Kind: doorStrangerKind,
+		Summary: &summary, Facts: facts, TTL: doorFaceTTL, SourceAgent: "porch"}); err != nil {
+		m.deps.Log.Warn("porch: doorbell.stranger not saved", "device", dev, "err", err)
+		return
+	}
+	rc := reactionCtx{HouseholdID: hh, Kind: doorStrangerKind, Facts: factsText(facts), Summary: summary}
+	if r := m.enabledRule(ctx, hh, doorStrangerKind); r != nil && r.Push && f != nil {
+		if up, ok := m.Notify.(inboxAttacher); ok {
+			if a, err := up.UploadInboxAttachment(ctx, cameraAttachmentOwner, hh, "image/jpeg", bytes.NewReader(frameJPEG(*f))); err == nil {
+				rc.Picture = a.ID
+			} else {
+				m.deps.Log.Warn("porch: stranger picture not stored", "device", dev, "err", err)
+			}
+		}
+	}
+	m.dispatchSignal(rc)
+	m.deps.Log.Info("porch: someone unknown at the door", "device", dev)
 }
 
 // doorFace raises doorbell.face for one visit and greets the person unless they were greeted
@@ -424,7 +471,7 @@ func (m *Module) doorFace(ctx context.Context, hh, dev string, lv *camera.Live, 
 		Subject: &subject, Summary: &summary, Facts: facts, UserID: userID, TTL: doorFaceTTL, SourceAgent: "porch"}); err != nil {
 		m.deps.Log.Warn("porch: doorbell.face not saved", "device", dev, "err", err)
 	} else {
-		m.dispatchSignal(reactionCtx{HouseholdID: hh, UserID: userID, Kind: doorFaceKind, Facts: factsText(facts)})
+		m.dispatchSignal(reactionCtx{HouseholdID: hh, UserID: userID, Kind: doorFaceKind, Facts: factsText(facts), Summary: summary})
 	}
 	m.deps.Log.Info("porch: recognised", "device", dev, "kind", who.Kind, "similarity", fmt.Sprintf("%.2f", sim))
 	m.greetAtDoor(ctx, hh, dev, lv, subject, name, who.Kind == "member")

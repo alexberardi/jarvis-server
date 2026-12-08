@@ -19,8 +19,9 @@ const HINT: Record<Delivery, string> = {
 
 /**
  * SignalAutomations is what Jarvis does when something happens (mobile's Automations): an
- * instruction per signal kind, how it is delivered, and on or off. Any member reads them; an
- * admin edits and saves each one. Saving a blank instruction clears the rule.
+ * instruction per signal kind, how it is delivered, a push notification, and on or off. Any
+ * member reads them; an admin edits and saves each one. Saving with no instruction and no push
+ * clears the rule.
  */
 export default function SignalAutomations({ hh, canEdit }: { hh: string; canEdit: boolean }) {
   const { data, isLoading, error } = useQuery({ queryKey: ['signal-automations', hh], queryFn: () => listSignalAutomations(hh) })
@@ -32,7 +33,7 @@ export default function SignalAutomations({ hh, canEdit }: { hh: string; canEdit
         title="When something happens"
         description={
           canEdit
-            ? 'Tell Jarvis in your own words what to do, and whether to check with you first.'
+            ? 'Tell Jarvis in your own words what to do, whether to check with you first, and whether to send you a push notification.'
             : 'What Jarvis does when something happens. Only a household admin can change these.'
         }
       />
@@ -71,7 +72,7 @@ function Heading({ a, id }: { a: SignalAutomation; id: string }) {
 
 function Summary({ a }: { a: SignalAutomation }) {
   const id = `automation-${a.kind}`
-  const live = a.enabled && a.instruction !== ''
+  const live = a.enabled && (a.instruction !== '' || a.push)
   return (
     <div className="space-y-2" aria-labelledby={id} role="group">
       <Heading a={a} id={id} />
@@ -81,28 +82,31 @@ function Summary({ a }: { a: SignalAutomation }) {
           <span className="text-small text-text-muted">· {live ? (a.delivery === 'automatic' ? 'runs by itself' : 'asks first') : 'off'}</span>
         </p>
       ) : (
-        <p className="text-small text-text-muted">Nothing set.</p>
+        !a.push && <p className="text-small text-text-muted">Nothing set.</p>
       )}
+      {a.push && <p className="text-small text-text-muted">{live ? 'Sends a push notification.' : 'Push notification (off).'}</p>}
     </div>
   )
 }
 
 function Editor({ hh, a }: { hh: string; a: SignalAutomation }) {
   const qc = useQueryClient()
-  const [draft, setDraft] = useState({ instruction: a.instruction, enabled: a.enabled, delivery: a.delivery })
+  const [draft, setDraft] = useState({ instruction: a.instruction, enabled: a.enabled, delivery: a.delivery, push: a.push })
   const [saving, setSaving] = useState(false)
   const id = `automation-${a.kind}`
   const hasText = draft.instruction.trim() !== ''
-  const dirty = draft.instruction.trim() !== a.instruction || draft.enabled !== a.enabled || draft.delivery !== a.delivery
+  const hasRule = hasText || draft.push
+  const dirty =
+    draft.instruction.trim() !== a.instruction || draft.enabled !== a.enabled || draft.delivery !== a.delivery || draft.push !== a.push
 
   async function save() {
     setSaving(true)
     try {
       const res = await putSignalAutomation(hh, a.kind, { ...draft, instruction: draft.instruction.trim() })
-      const next = { instruction: res.instruction, enabled: res.enabled, delivery: res.delivery }
+      const next = { instruction: res.instruction, enabled: res.enabled, delivery: res.delivery, push: res.push }
       qc.setQueryData<SignalAutomation[]>(['signal-automations', hh], (old) => old?.map((x) => (x.kind === a.kind ? { ...x, ...next } : x)))
       setDraft(next)
-      toast.success(res.instruction ? 'Saved' : 'Cleared')
+      toast.success(res.instruction || res.push ? 'Saved' : 'Cleared')
     } catch (err) {
       toast.error(errorMessage(err, 'Could not save it'))
     } finally {
@@ -131,22 +135,40 @@ function Editor({ hh, a }: { hh: string; a: SignalAutomation }) {
         // The saved reply replaces the draft, so no typing while it's in flight.
         readOnly={saving}
         placeholder={`e.g. ${a.example}`}
-        // A rule with no words can't be on: typing switches a new one on, clearing switches it off.
+        // A rule with nothing in it (no words, no push) can't be on: adding the first switches it
+        // on, removing the last switches it off.
         onChange={(e) => {
           const t = e.target.value
-          setDraft((d) => ({ ...d, instruction: t, enabled: t.trim() === '' ? false : d.instruction.trim() === '' ? true : d.enabled }))
+          setDraft((d) => ({ ...d, instruction: t, enabled: switchedOn(d, { ...d, instruction: t }) }))
         }}
       />
-      <div className="space-y-1">
-        <ChoiceGroup legend="When it happens" value={draft.delivery} onChange={(v) => setDraft((d) => ({ ...d, delivery: v }))} options={DELIVERY} />
-        <p className="text-small text-text-muted">{HINT[draft.delivery]}</p>
-      </div>
+      {hasText && (
+        <div className="space-y-1">
+          <ChoiceGroup legend="When it happens" value={draft.delivery} onChange={(v) => setDraft((d) => ({ ...d, delivery: v }))} options={DELIVERY} />
+          <p className="text-small text-text-muted">{HINT[draft.delivery]}</p>
+        </div>
+      )}
+      <Switch
+        label="Send me a push notification"
+        checked={draft.push}
+        disabled={saving}
+        onCheckedChange={(v) => setDraft((d) => ({ ...d, push: v, enabled: switchedOn(d, { ...d, push: v }) }))}
+      />
       <div className="flex items-center justify-between gap-4">
-        <Switch label="On" checked={draft.enabled && hasText} disabled={!hasText} onCheckedChange={(v) => setDraft((d) => ({ ...d, enabled: v }))} />
+        <Switch label="On" checked={draft.enabled && hasRule} disabled={!hasRule} onCheckedChange={(v) => setDraft((d) => ({ ...d, enabled: v }))} />
         <Button type="submit" loading={saving} disabled={!dirty}>
-          {hasText || !a.instruction ? 'Save' : 'Clear'}
+          {hasRule || (!a.instruction && !a.push) ? 'Save' : 'Clear'}
         </Button>
       </div>
     </form>
   )
+}
+
+type Draft = { instruction: string; enabled: boolean; push: boolean }
+
+/** switchedOn is the rule's On after an edit: a new rule (nothing in it before) comes on, an emptied one goes off. */
+function switchedOn(before: Draft, after: Draft): boolean {
+  const had = before.instruction.trim() !== '' || before.push
+  const has = after.instruction.trim() !== '' || after.push
+  return !has ? false : !had ? true : before.enabled
 }

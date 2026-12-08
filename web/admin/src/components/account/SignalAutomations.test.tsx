@@ -27,8 +27,8 @@ describe('signal automations', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     api.listSignalAutomations.mockResolvedValue([
-      { ...LEFT, instruction: '', enabled: false, delivery: 'notification' },
-      { ...ARRIVE, instruction: 'Turn on the porch light', enabled: true, delivery: 'automatic' },
+      { ...LEFT, instruction: '', enabled: false, delivery: 'notification', push: false },
+      { ...ARRIVE, instruction: 'Turn on the porch light', enabled: true, delivery: 'automatic', push: false },
     ])
     api.putSignalAutomation.mockImplementation(async (_h, _k, r) => r)
   })
@@ -44,7 +44,7 @@ describe('signal automations', () => {
     fireEvent.click(within(form).getByLabelText('Just do it'))
     fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
     await vi.waitFor(() =>
-      expect(api.putSignalAutomation).toHaveBeenCalledWith('h1', 'presence.left', { instruction: 'Lock the front door', enabled: true, delivery: 'automatic' }),
+      expect(api.putSignalAutomation).toHaveBeenCalledWith('h1', 'presence.left', { instruction: 'Lock the front door', enabled: true, delivery: 'automatic', push: false }),
     )
     expect(await within(form).findByRole('button', { name: 'Save' })).toBeDisabled()
   })
@@ -57,7 +57,19 @@ describe('signal automations', () => {
     expect(within(form).getByRole('switch', { name: 'On' })).toHaveAttribute('aria-checked', 'false')
     fireEvent.click(within(form).getByRole('button', { name: 'Clear' }))
     await vi.waitFor(() =>
-      expect(api.putSignalAutomation).toHaveBeenCalledWith('h1', 'presence.seen', { instruction: '', enabled: false, delivery: 'automatic' }),
+      expect(api.putSignalAutomation).toHaveBeenCalledWith('h1', 'presence.seen', { instruction: '', enabled: false, delivery: 'automatic', push: false }),
+    )
+  })
+
+  it('a push alone is a rule: the toggle switches it on and saves without an instruction', async () => {
+    renderCard(true)
+    const form = await screen.findByRole('form', { name: 'I leave home' })
+    expect(within(form).queryByText('Ask first')).toBeNull() // how to act only matters with an instruction
+    fireEvent.click(within(form).getByRole('switch', { name: 'Send me a push notification' }))
+    expect(within(form).getByRole('switch', { name: 'On' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
+    await vi.waitFor(() =>
+      expect(api.putSignalAutomation).toHaveBeenCalledWith('h1', 'presence.left', { instruction: '', enabled: true, delivery: 'notification', push: true }),
     )
   })
 

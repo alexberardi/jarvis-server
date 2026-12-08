@@ -127,6 +127,8 @@ export interface SignalAutomation {
   instruction: string
   enabled: boolean
   delivery: Delivery
+  /** "Send me a push notification" when it happens, with or without an instruction. */
+  push: boolean
 }
 
 export async function listSignalAutomations(id: string): Promise<SignalAutomation[]> {
@@ -136,7 +138,7 @@ export async function listSignalAutomations(id: string): Promise<SignalAutomatio
 export async function putSignalAutomation(
   id: string,
   kind: string,
-  rule: { instruction: string; enabled: boolean; delivery: Delivery },
-): Promise<{ instruction: string; enabled: boolean; delivery: Delivery }> {
+  rule: { instruction: string; enabled: boolean; delivery: Delivery; push: boolean },
+): Promise<{ instruction: string; enabled: boolean; delivery: Delivery; push: boolean }> {
   return (await apiClient.put(`${root(id)}/signal-automations/${encodeURIComponent(kind)}`, rule)).data
 }
