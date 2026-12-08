@@ -313,3 +313,25 @@ func TestNamelessDoorGreeting(t *testing.T) {
 		}
 	}
 }
+
+// A person with fewer than thinFaces faces in the visit's light is named only at thinFloor or
+// more: 21:01 with the member's own score far below (0.30) still doesn't name Nana (one night
+// face, 0.46); with three night faces, she is.
+func TestThinEvidenceIsUnsure(t *testing.T) {
+	e := newLightEnv(t)
+	e.face(t, "member", "5", faceUnit(0), faces.Day)
+	e.face(t, "guest", "nana", faceUnit(2), faces.Night)
+	walkUp := faceLike(map[int]float32{0: 0.30, 2: 0.46})
+	v := matchFaces(e.known(t), []faceSample{{emb: walkUp, light: faces.Night}})
+	if v.named() || !v.unsure() {
+		t.Fatalf("one night face at 0.46: %+v; want unsure", v)
+	}
+	if v := matchFaces(e.known(t), []faceSample{{emb: faceLike(map[int]float32{2: 0.52}), light: faces.Night}}); !v.named() {
+		t.Fatalf("one night face at 0.52: %+v; want named", v)
+	}
+	e.face(t, "guest", "nana", faceUnit(2), faces.Night)
+	e.face(t, "guest", "nana", faceUnit(2), faces.Night)
+	if v := matchFaces(e.known(t), []faceSample{{emb: walkUp, light: faces.Night}}); !v.named() {
+		t.Fatalf("three night faces at 0.46: %+v; want named", v)
+	}
+}
