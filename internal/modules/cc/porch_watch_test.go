@@ -263,11 +263,24 @@ func TestPorchWatchHandsOverToALoneMainConnection(t *testing.T) {
 		t.Fatalf("back to watching: %d open, at most %d at once", open, peak)
 	}
 
-	// A camera event while watching hands over the same way.
-	b := signal("camera.motion", "camera:camera.door:motion", nil)
-	delete(b["signal"].(map[string]any), "summary")
-	b["data"] = map[string]any{"entity_id": we.entity, "protocol": "reolink", "at": "2026-12-07T18:00:00+00:00", "detail": map[string]any{}}
-	we.do("POST", "/api/v0/signals", b, we.n.h()).want(200)
+	// While watching, the camera's motion/vehicle/person events open nothing (the watch looks for
+	// people itself; passing cars set the doorbell's vehicle events off every few minutes); a ring
+	// hands over the same way as a confirmed person.
+	event := func(kind string) {
+		b := signal(kind, "camera:camera.door:"+kind, nil)
+		delete(b["signal"].(map[string]any), "summary")
+		b["data"] = map[string]any{"entity_id": we.entity, "protocol": "reolink", "at": "2026-12-07T18:00:00+00:00", "detail": map[string]any{}}
+		we.do("POST", "/api/v0/signals", b, we.n.h()).want(200)
+	}
+	event("camera.vehicle")
+	event("camera.motion")
+	we.m.porch.mu.Lock()
+	sessions := len(we.m.porch.byDev)
+	we.m.porch.mu.Unlock()
+	if open, _ := we.conns(); sessions != 0 || open != 1 {
+		t.Fatalf("a vehicle/motion event while watching: %d sessions, %d connections", sessions, open)
+	}
+	event("camera.ring")
 	we.sessionStarted()
 	if open, peak := we.conns(); open != 1 || peak != 1 {
 		t.Fatalf("event handover: %d open, at most %d at once", open, peak)

@@ -133,6 +133,19 @@ type porchWatch struct {
 	handover time.Time  // when the watch confirmed a person, until the session's first frame
 }
 
+// watchingEntity reports whether the household's camera entity has a watch running on its
+// stream (not one that gave up for want of a sub stream).
+func (p *porchSessions) watchingEntity(hh, entity string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, w := range p.watch {
+		if w.hh == hh && w.entity == entity && w.held() {
+			return true
+		}
+	}
+	return false
+}
+
 // watcher is dev's running watch, or nil.
 func (p *porchSessions) watcher(dev string) *porchWatch {
 	p.mu.Lock()

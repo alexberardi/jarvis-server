@@ -87,6 +87,9 @@ func (m *Module) porchEvent(hh, kind string, data any) {
 	if entity == "" {
 		return
 	}
+	if kind != cameraRingKind && m.porch.watchingEntity(hh, entity) {
+		return // the watch looks for people itself: only a ring or its own confirmed person hands over (porch-watch D3)
+	}
 	m.background("porch", func() { m.porchWake(hh, entity) })
 }
 

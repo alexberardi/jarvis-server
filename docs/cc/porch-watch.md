@@ -31,8 +31,10 @@ removes them:
    3. the session starts its decoder from the first keyframe of the main stream.
 3. **Back to watching** when the session ends (porch quiet, as today): close the main stream,
    reopen the sub stream.
-4. **Events still count.** A camera event while watching (a ring, a vehicle) opens a session the
-   same way (handover). If the watch connection is down, events work as today (fallback).
+4. **Only a ring still counts** (D3, 2026-12-07, the user): while the watch runs, the camera's
+   motion, vehicle and person events open nothing (the watch looks for people itself; passing cars
+   set the doorbell's vehicle events off every few minutes in the 10-minute check). A ring hands
+   over like a confirmed person. If the watch connection is down, events work as today.
 5. **One connection at a time** to the camera from jarvisd, always. Live view by a member while
    watching: the watch steps aside the same way (the viewer's stream is the only connection).
 
@@ -71,6 +73,8 @@ removes them:
 ## Decisions
 
 - **Q1 (2026-12-07, the user): per camera, off by default.** The user turns it on for the doorbell.
+- **D3 (2026-12-07, the user): while watching, only a ring or the watch's own confirmed person
+  hands over;** the camera's other events are ignored.
 - **Q2 (2026-12-07, the user): a confirmed person in an area hands over** (option a): passers-by on
   the sidewalk or street never open a full session.
 
