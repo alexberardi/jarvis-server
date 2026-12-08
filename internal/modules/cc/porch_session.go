@@ -228,6 +228,21 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 	faceOf := map[int][]faceSample{}
 	confirmedPerson := map[int]bool{} // matched and greeted only once confirmed (no one-frame false people)
 	var lastSeen []porch.Track        // the tracks found by the last detection, for the frames between
+	// Why a person at the door isn't confirmed (2026-12-07 22:51: a watch handover, 21 s, none):
+	// every person detection, inside an area or not, summed up when the session ends.
+	var handedOver, confirmedPerson1 bool
+	var people personTally
+	defer func() {
+		if people.detections > 0 || handedOver {
+			m.deps.Log.Info("porch: people detected", "device", s.device, "detections", people.detections,
+				"outside_areas", people.outside, "first_outside", people.firstOutside, "handed_over", handedOver,
+				"confirmed", confirmedPerson1)
+		}
+		if handedOver && people.frames > 0 && !confirmedPerson1 {
+			m.deps.Log.Warn("porch: the watch handed over but no person was confirmed", "device", s.device,
+				"detections", people.detections, "outside_areas", people.outside)
+		}
+	}()
 	logTrack := func(what string, k porch.Track) {
 		m.deps.Log.Info("porch: "+what, "device", s.device, "track", k.ID, "class", k.Class,
 			"frames", fmt.Sprintf("%d-%d", k.First, k.Last), "seen", k.Hits, "areas", k.Areas)
@@ -297,6 +312,7 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 			sum.W, sum.H = f.W, f.H
 			if sum.Frames == 1 {
 				if t := m.porch.takeHandover(s.device); !t.IsZero() {
+					handedOver = true
 					m.deps.Log.Info("porch: handover", "device", s.device, "ms", time.Since(t).Milliseconds())
 				}
 			}
@@ -324,10 +340,14 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 				det = nil
 				continue
 			}
+			people.add(boxes, s.areas, f.W, f.H)
 			tracks.W, tracks.H = f.W, f.H
 			confirmed, ended := tracks.Update(f.N, boxes)
 			for _, k := range confirmed {
 				logTrack("seen", k)
+				if porch.Family(k.Class) == "person" {
+					confirmedPerson1 = true
+				}
 				best[k.ID] = &porchBest{}
 				if fp != nil && porch.Family(k.Class) == "person" {
 					confirmedPerson[k.ID] = true
@@ -415,4 +435,28 @@ func (m *Module) porchDetector(path string, threads int) *porch.Detector {
 // it keeps pictures of the street, with no retention.
 func dumpPorchFrame(dir, device string, f porch.Frame) {
 	_ = os.WriteFile(filepath.Join(dir, fmt.Sprintf("%s-%05d.jpg", device, f.N)), frameJPEG(f), 0o600)
+}
+
+// personTally counts a session's person detections and those outside every area, with where the
+// first such one stood: a person at the door who is never confirmed shows up here.
+type personTally struct {
+	frames, detections, outside int
+	firstOutside                string
+}
+
+func (t *personTally) add(boxes []porch.Box, areas []porch.Area, w, h int) {
+	t.frames++
+	for _, b := range boxes {
+		if porch.Family(b.Class) != "person" {
+			continue
+		}
+		t.detections++
+		if len(areas) > 0 && porch.AreaOf(areas, b, w, h) == "" {
+			t.outside++
+			if t.firstOutside == "" { // its feet, and its height, as parts of the picture
+				t.firstOutside = fmt.Sprintf("x=%.2f y=%.2f height=%.2f", float64(b.X0+b.X1)/2/float64(w),
+					float64(b.Y1)/float64(h), float64(b.Y1-b.Y0)/float64(h))
+			}
+		}
+	}
 }
