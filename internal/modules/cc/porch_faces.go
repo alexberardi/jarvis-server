@@ -83,9 +83,6 @@ func (p *facePipeline) keepFaces(samples map[int][]faceSample, seen []porch.Trac
 		if porch.Family(k.Class) != "person" {
 			continue
 		}
-		if _, ok := samples[k.ID]; !ok {
-			continue // not confirmed
-		}
 		fc, ok := p.faceIn(f, k.Box)
 		if !ok || faces.Quality(f, fc, faces.MaxTurn) != "" {
 			continue

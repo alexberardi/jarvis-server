@@ -35,7 +35,7 @@ export default function CameraLivePage() {
             action={<Link to="/devices" className={buttonStyles({})}>Back to devices</Link>} /></Card>
         : <>
           <LiveView key={`${hh}:${id}`} household={hh} device={id} name={camera.name} room={camera.room_name} />
-          <CameraWatchCard hh={hh} device={id} canEdit={isAdmin} />
+          {isAdmin && <CameraWatchCard hh={hh} device={id} />}
         </>}
     </div>
   )

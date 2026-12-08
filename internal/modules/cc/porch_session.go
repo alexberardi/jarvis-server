@@ -31,6 +31,11 @@ var porchTriggers = map[string]bool{
 
 const porchFPS = 4
 
+// porchDecodeFPS is twice porchFPS: detection and tracking run on every other frame, as before;
+// the frames between only look again for the faces of people already tracked, so a face is
+// matched sooner when the light makes good frames rare (the user's dusk walk-up: 8.5 s).
+const porchDecodeFPS = 2 * porchFPS
+
 // porchQuiet ends a session with no new event; a variable so tests can shorten it.
 var porchQuiet = 20 * time.Second
 
@@ -104,6 +109,10 @@ func (m *Module) porchWake(hh, entity string) {
 
 	p := &m.porch
 	p.mu.Lock()
+	if p.ctx != nil && p.ctx.Err() != nil { // the module is stopping: an event still in flight starts nothing
+		p.mu.Unlock()
+		return
+	}
 	if s, ok := p.byDev[dev]; ok {
 		p.mu.Unlock()
 		select {
@@ -185,7 +194,7 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 		door.model = fp.model
 		m.background("door greetings", func() { door.prepare(run) })
 	}
-	dec := porch.NewDecoder(ffmpeg, porchFPS, m.deps.Log)
+	dec := porch.NewDecoder(ffmpeg, porchDecodeFPS, m.deps.Log)
 	dec.Native = fp != nil // a face at the door is too small at 640 px (eyes ~13 px apart)
 	defer dec.Close()
 	// From the latest keyframe: on a ready stream the decoder starts now, not at the next one.
@@ -197,9 +206,15 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 		defer det.Close()
 	}
 	tracks := porch.Tracker{Areas: s.areas}
-	var times []time.Time            // when each frame (Frame.N) arrived
-	best := map[int]*porchBest{}     // the best frame so far of each confirmed track
-	faceOf := map[int][]faceSample{} // the best faces so far of each confirmed person track
+	var times []time.Time        // when each frame (Frame.N) arrived
+	best := map[int]*porchBest{} // the best frame so far of each confirmed track
+	// The best faces so far of each person track, from its first frame: a person is confirmed
+	// only once in an area, often seconds after the camera can see their face (the user's walk-ups).
+	// shortcut: a track that ends unconfirmed keeps its few samples until the session ends; prune
+	// if sessions grow long.
+	faceOf := map[int][]faceSample{}
+	confirmedPerson := map[int]bool{} // matched and greeted only once confirmed (no one-frame false people)
+	var lastSeen []porch.Track        // the tracks found by the last detection, for the frames between
 	logTrack := func(what string, k porch.Track) {
 		m.deps.Log.Info("porch: "+what, "device", s.device, "track", k.ID, "class", k.Class,
 			"frames", fmt.Sprintf("%d-%d", k.First, k.Last), "seen", k.Hits, "areas", k.Areas)
@@ -218,6 +233,7 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 		delete(best, k.ID)
 		samples := faceOf[k.ID]
 		delete(faceOf, k.ID)
+		delete(confirmedPerson, k.ID)
 		// The session's own context may be ending (shutdown): the visit is still written.
 		lctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
@@ -276,6 +292,13 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 			if det == nil {
 				continue
 			}
+			if f.N%2 == 1 { // a frame between detections: faces of the people tracked, nothing else
+				if fp != nil && len(lastSeen) > 0 {
+					fp.keepFaces(faceOf, lastSeen, f)
+					door.check(run, faceOf, confirmedPerson)
+				}
+				continue
+			}
 			boxes, err := det.Detect(f)
 			if err != nil {
 				m.deps.Log.Warn("porch: detection failed; decoding only", "device", s.device, "err", err)
@@ -289,14 +312,15 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 				logTrack("seen", k)
 				best[k.ID] = &porchBest{}
 				if fp != nil && porch.Family(k.Class) == "person" {
-					faceOf[k.ID] = nil
+					confirmedPerson[k.ID] = true
 				}
 			}
 			seen := tracks.Seen(f.N)
+			lastSeen = seen
 			keepBest(best, seen, f)
 			if fp != nil {
 				fp.keepFaces(faceOf, seen, f)
-				door.check(run, faceOf)
+				door.check(run, faceOf, confirmedPerson)
 			}
 			for _, k := range ended {
 				if k.Into != 0 { // half of a parked vehicle: not a visit of its own

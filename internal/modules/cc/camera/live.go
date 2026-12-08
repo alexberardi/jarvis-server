@@ -1,6 +1,5 @@
 // Package camera connects jarvisd to a household's cameras (docs/cc/camera-link.md). Nothing here
-// runs until someone asks for it: a Live exists while a member watches, porch feed watches, or
-// the camera's stream is kept ready (docs/decisions/2026-12-07-camera-stream-ready.md).
+// runs until someone asks for it: a Live exists while a member watches or porch feed watches.
 package camera
 
 import (
