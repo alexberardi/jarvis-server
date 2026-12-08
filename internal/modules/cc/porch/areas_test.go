@@ -59,6 +59,31 @@ func TestAreaOf(t *testing.T) {
 	}
 }
 
+// Close to a doorbell, a person's box runs off the bottom of the picture (their feet are below
+// it), so an area that stops short of the edge never held their bottom middle: they are in the
+// area their lower half stands in (the lowest), never one only their upper half reaches.
+func TestAreaOfCutOffAtTheBottom(t *testing.T) {
+	porchArea := Area{ID: "porch", Kind: "porch", Points: [][2]float64{{0.3, 0.5}, {1, 0.5}, {1, 0.9}, {0.3, 0.9}}}
+	street := Area{ID: "street", Kind: "street", Points: [][2]float64{{0, 0}, {1, 0}, {1, 0.2}, {0, 0.2}}}
+	areas := []Area{street, porchArea}
+	for _, c := range []struct {
+		name string
+		box  Box
+		want string
+	}{
+		// The 10:17 walk-up: x=0.73, bottom 0.99, 78% of the height.
+		{"at the door", Box{X0: 1600, X1: 2140, Y0: 404, Y1: 1900}, "porch"},
+		{"bottom-middle in the area", Box{X0: 1600, X1: 2140, Y0: 800, Y1: 1700}, "porch"},
+		{"a head in the street", Box{X0: 1600, X1: 2140, Y0: 100, Y1: 1920}, "porch"}, // its lower half is on the porch
+		{"cut off below the area", Box{X0: 1600, X1: 2140, Y0: 1760, Y1: 1920}, ""},
+		{"beside every area", Box{X0: 100, X1: 400, Y0: 900, Y1: 1920}, ""},
+	} {
+		if got := AreaOf(areas, c.box, 2560, 1920); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
 // With areas, a car passing on the street outside every area never reaches the log, and someone
 // walking up from the street is reported once in the path, with the areas in the order visited.
 func TestTrackerReportsOnlyTracksInAnArea(t *testing.T) {

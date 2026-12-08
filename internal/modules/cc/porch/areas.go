@@ -72,14 +72,26 @@ func (a Area) Contains(x, y float64) bool {
 	return in
 }
 
-// AreaOf is the first of areas holding box b's bottom middle in a w×h frame, or "".
+// AreaOf is the first of areas holding box b's bottom middle in a w×h frame, or "". A box cut
+// off at the bottom (someone close to a doorbell: their feet are below the picture) is in the
+// lowest area along its middle line within its lower half, so an area that stops short of the
+// picture's edge still holds them.
 func AreaOf(areas []Area, b Box, w, h int) string {
 	x, y := float64(b.X0+b.X1)/2/float64(w), float64(b.Y1)/float64(h)
-	y = min(y, 0.999) // cut off at the bottom: an area drawn to the picture's edge holds it
-	for _, a := range areas {
-		if a.Contains(x, y) {
-			return a.ID
+	y = min(y, 0.999) // an area drawn to the picture's edge holds it
+	mid := y
+	if y >= cutOffAtBottom {
+		mid = float64(b.Y0+b.Y1) / 2 / float64(h)
+	}
+	for ; y >= mid; y -= 0.01 {
+		for _, a := range areas {
+			if a.Contains(x, y) {
+				return a.ID
+			}
 		}
 	}
 	return ""
 }
+
+// cutOffAtBottom is where a box's bottom counts as the picture's edge (detectors stop a little short).
+const cutOffAtBottom = 0.98
