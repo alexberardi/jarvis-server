@@ -49,11 +49,13 @@ const greetFresh = 10 * time.Minute
 // first guests; rank guests by recent visits if households enrol many.
 const greetPrepMax = 8
 
-// greetPrep is one greeting written ahead: text is set before done closes ("" for none).
+// greetPrep is one greeting written and spoken ahead: text and speech (doorSpeech's mu-law, nil
+// when TTS failed) are set before done closes ("" for none).
 type greetPrep struct {
-	done chan struct{}
-	text string
-	at   time.Time
+	done   chan struct{}
+	text   string
+	speech []byte
+	at     time.Time
 }
 
 // recent reports whether key was greeted within the backoff, without recording anything.
@@ -314,6 +316,7 @@ func (w *doorWatch) prepare(ctx context.Context) {
 		if !m.background("door greeting", func() {
 			defer close(p.done)
 			p.text = m.doorGreeting(context.Background(), hh, name, member)
+			p.speech = m.doorSpeech(context.Background(), p.text) // TTS's ~0.5 s off the clock too
 		}) {
 			close(p.done) // shutting down: doorFace writes its own
 		}
@@ -437,18 +440,22 @@ func (m *Module) greetAtDoor(ctx context.Context, hh, dev string, lv *camera.Liv
 	if lv == nil || !lv.HasSpeaker() || m.TTS == nil {
 		return
 	}
-	text := ""
+	text, ahead := "", false
+	var speech []byte
 	if p := m.greets.take(hh+":"+subject, m.now()); p != nil {
 		select {
-		case <-p.done: // written ahead (doorWatch.prepare)
-			text = p.text
+		case <-p.done: // written and spoken ahead (doorWatch.prepare)
+			text, speech, ahead = p.text, p.speech, p.speech != nil
 		case <-ctx.Done():
 		}
 	}
 	if text == "" {
 		text = m.doorGreeting(ctx, hh, name, member)
 	}
-	if sent := m.speakAtDoor(ctx, lv, text); !sent {
+	if speech == nil {
+		speech = m.doorSpeech(ctx, text)
+	}
+	if sent := m.playAtDoor(ctx, lv, text, speech, ahead); !sent {
 		m.deps.Log.Warn("porch: greeting not played (speaker busy or no audio)", "device", dev)
 		return
 	}
@@ -544,10 +551,15 @@ const doorGreetPrompt = "You are Jarvis, the home's voice assistant, speaking th
 // speakAtDoor plays text on the camera's speaker as 8 kHz mu-law, paced in 20 ms packets like a
 // member holding Talk. It reports whether any audio was sent.
 func (m *Module) speakAtDoor(ctx context.Context, lv *camera.Live, text string) bool {
+	return m.playAtDoor(ctx, lv, text, m.doorSpeech(ctx, text), false)
+}
+
+// doorSpeech is text spoken by TTS as 8 kHz mu-law for the doorbell, or nil when TTS failed.
+func (m *Module) doorSpeech(ctx context.Context, text string) []byte {
 	st, err := m.TTS.Speak(ctx, text)
 	if err != nil {
 		m.deps.Log.Warn("porch: greeting not synthesised", "err", err)
-		return false
+		return nil
 	}
 	defer st.Close()
 	format := m.TTS.AudioFormat()
@@ -561,7 +573,18 @@ func (m *Module) speakAtDoor(ctx context.Context, lv *camera.Live, text string) 
 			break
 		}
 	}
-	speech := live.MulawEncode(live.Resample(pcm, format.SampleRate, 8000))
+	if len(pcm) == 0 {
+		return nil
+	}
+	return live.MulawEncode(live.Resample(pcm, format.SampleRate, 8000))
+}
+
+// playAtDoor plays speech (doorSpeech's) on the camera's speaker, paced in 20 ms packets like a
+// member holding Talk. It reports whether any audio was sent.
+func (m *Module) playAtDoor(ctx context.Context, lv *camera.Live, text string, speech []byte, ahead bool) bool {
+	if len(speech) == 0 {
+		return false
+	}
 	// A doorbell's speaker can take a moment to wake and cut the start of a short clip: lead in
 	// with near-silence that isn't digital silence (Speak drops that), and trail a little.
 	ulaw := append(append(door.Hush(door.LeadIn), speech...), door.Hush(door.Trail)...)
@@ -582,6 +605,6 @@ func (m *Module) speakAtDoor(ctx context.Context, lv *camera.Live, text string) 
 		}
 	}
 	m.deps.Log.Info("porch: greeting audio", "text", text, "speech_ms", len(speech)/8, "packets", packets, "refused", refused,
-		"pcm_samples", len(pcm), "rate", format.SampleRate)
+		"spoken_ahead", ahead)
 	return packets > 0
 }

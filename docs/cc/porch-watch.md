@@ -20,7 +20,7 @@ removes them:
 
 1. **Watch.** With the camera's new setting "Watch continuously" on, jarvisd keeps one
    connection to the camera's **sub stream** (the D340W: 640×480, 10 fps), *video only* (no
-   backchannel), and runs the person/vehicle detector on it at **2 fps**. Nothing is recorded;
+   backchannel), and runs the person/vehicle detector on it at **4 fps** (2 until 2026-12-08: two sightings took up to a second). Nothing is recorded;
    frames pass through memory. Areas apply as today (they are 0..1 coordinates, so the same
    polygons fit both streams).
 2. **Hand over** when the watch confirms a **person** in an area:
@@ -41,7 +41,7 @@ removes them:
 ## Costs (to be measured before any walk-up)
 
 - **Network:** the sub stream all day (expected well under 1 Mbit/s; measured and reported).
-- **CPU:** the detector on 640×480 at 2 fps all day (estimate: a fraction of a core; measured).
+- **CPU:** the detector on 640×480 at 4 fps all day (estimate: a fraction of a core; measured).
 - **Camera:** one stream slot all day.
 
 ## Success criteria
@@ -91,12 +91,13 @@ removes them:
   it to close; the watch reopens only when no stream holds the camera. Two starts for one camera
   are serialised, so they can't open two connections either. `camera.Conns` counts open RTSP
   connections per camera; the tests check that the peak stays 1.
-- **Handover:** the watch (2 fps, the camera's areas, the tracker's confirmation) closes its
+- **Handover:** the watch (4 fps, the camera's areas, the tracker's confirmation) closes its
   connection and starts a porch session, which opens the main stream with the URL the watch holds
   (no node lookup). A session on a watched camera ends with its stream (closed unless a member is
   viewing it), and the watch comes back. `porch: handover … ms` logs confirmation → first frame.
 - **Detector threads:** the watch's detector runs on 1 onnxruntime thread. With 2 (as sessions
   use), onnxruntime spins its pool between runs: at 2 fps on 640×480 that measured ~0.77 of a core
   on an i7-13700KF; with 1, ~0.15 (≈0.04 RTSP + decoding, ≈0.11 detection at ~60 ms a frame).
+  At 4 fps (since 2026-12-08) detection doubles: expect ~0.25–0.3 of a core.
 - **URLs:** held in memory by the running watch only; dropped when it stops (setting off, porch
   feed off, shutdown) or after a failed connection (asked again).

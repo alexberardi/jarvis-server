@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -45,14 +46,14 @@ func (l *greetLLM) Embed(context.Context, []string) (llm.Embeddings, error) {
 
 func (l *greetLLM) n() int { l.mu.Lock(); defer l.mu.Unlock(); return l.calls }
 
-// When a session opens, greetings for the household's members and guests are written ahead, so
-// a recognised person hears one without waiting for the model; each is used once, kept for
+// When a session opens, greetings for the household's members and guests are written and spoken
+// (TTS) ahead, so a recognised person hears one without waiting for either; each is used once, kept for
 // greetFresh, and not written for someone greeted within the backoff.
 func TestDoorGreetingsAreWrittenAhead(t *testing.T) {
 	tone, model := &toneTTS{}, &greetLLM{}
 	se := newSigEnv(t, func(m *Module) { m.TTS = tone; m.LLM = model })
 	ctx := context.Background()
-	url, _ := cameratest.ServeSpeaker(t)
+	url, heard := cameratest.ServeSpeaker(t)
 	lv, err := camera.StartLive(url, time.Minute, se.m.deps.Log, func() {})
 	if err != nil {
 		t.Fatal(err)
@@ -78,6 +79,9 @@ func TestDoorGreetingsAreWrittenAhead(t *testing.T) {
 	if n := model.n(); n != 2 {
 		t.Fatalf("%d greetings written, want one per person (2)", n)
 	}
+	if s := tone.texts(); len(s) != 2 {
+		t.Fatalf("spoken ahead %q, want both greetings", s)
+	}
 	w.prepare(ctx) // another session soon after: the ones written are still fresh
 	se.wait()
 	if n := model.n(); n != 2 {
@@ -85,8 +89,13 @@ func TestDoorGreetingsAreWrittenAhead(t *testing.T) {
 	}
 
 	se.m.doorFace(ctx, "hh1", dev, lv, faces.Enrolled{Kind: "guest", PersonID: "g1"}, 0.5)
-	if s := tone.texts(); len(s) != 1 || s[0] != "Welcome, Dana." || model.n() != 2 {
-		t.Fatalf("spoke %q after %d model calls; want the greeting written ahead", s, model.n())
+	if s := tone.texts(); len(s) != 2 || !slices.Contains(s, "Welcome, Dana.") || model.n() != 2 {
+		t.Fatalf("spoke %q after %d model calls; want the greeting written and spoken ahead", s, model.n())
+	}
+	select {
+	case <-heard: // the speech made ahead reached the speaker
+	case <-time.After(5 * time.Second):
+		t.Fatal("the greeting made ahead was not played")
 	}
 
 	se.advance(greetFresh)
