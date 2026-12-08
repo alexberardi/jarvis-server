@@ -41,18 +41,18 @@ func (sceneDetector) Close() {}
 // stream) on node n1, with porch feed on and the watch's detector faked.
 type porchWatchEnv struct {
 	*sigEnv
-	admin           hdr
-	n               testNode
-	dev, entity     string
-	main, host      string
-	heard           <-chan []byte
-	asks            atomic.Int32 // camera-stream requests the node answered
-	scene           atomic.Pointer[[]porch.Box]
-	watched         chan porch.Frame // frames the watch looked at
-	sessionFrames   chan porch.Frame
-	ended           chan porchSummary
-	stopRun         context.CancelFunc
-	answerWithSubOK bool
+	admin         hdr
+	n             testNode
+	dev, entity   string
+	main, host    string
+	heard         <-chan []byte
+	asks          atomic.Int32 // camera-stream requests the node answered
+	scene         atomic.Pointer[[]porch.Box]
+	watched       chan porch.Frame // frames the watch looked at
+	sessionFrames chan porch.Frame
+	ended         chan porchSummary
+	stopRun       context.CancelFunc
+	withSub       atomic.Bool // the node gives the sub stream
 }
 
 var (
@@ -65,7 +65,8 @@ func newPorchWatchEnv(t *testing.T, withSub bool) *porchWatchEnv {
 	ffmpeg := porchFFmpeg(t)
 	se := newSigEnv(t, func(m *Module) { m.TTS = &toneTTS{}; m.LLM = nil })
 	we := &porchWatchEnv{sigEnv: se, watched: make(chan porch.Frame, 64), sessionFrames: make(chan porch.Frame, 64),
-		ended: make(chan porchSummary, 8), answerWithSubOK: withSub}
+		ended: make(chan porchSummary, 8)}
+	we.withSub.Store(withSub)
 	empty := []porch.Box{}
 	we.scene.Store(&empty)
 	tok := se.auth.addUser(5, "hh1", authn.RoleAdmin)
@@ -107,7 +108,7 @@ func newPorchWatchEnv(t *testing.T, withSub bool) *porchWatchEnv {
 					continue
 				}
 				stream := map[string]any{"url": we.main}
-				if withSub {
+				if we.withSub.Load() {
 					stream["sub_url"] = sub
 				}
 				we.asks.Add(1)
@@ -314,14 +315,21 @@ func TestPorchWatchHandsOverToALoneMainConnection(t *testing.T) {
 	}
 }
 
-// A node that gives no sub stream (an SDK before 0.23, or a camera without one): no watch, no
-// URLs held, no connection; events open sessions as before.
-func TestPorchWatchWithoutASubStreamDoesNotWatch(t *testing.T) {
+// A node that gives no sub stream (an SDK before 0.23, a camera without one, or a node still
+// starting): no URLs held, no connection, events open sessions as before, and the watch asks
+// again (porchWatchNoSubRetry) until the node gives one.
+func TestPorchWatchWithoutASubStreamAsksAgain(t *testing.T) {
 	we := newPorchWatchEnv(t, false)
+	we.m.porch.mu.Lock()
+	we.m.porch.noSubRetry = 20 * time.Millisecond
+	we.m.porch.mu.Unlock()
 	we.put(map[string]any{"enabled": true, "areas": watchAreas, "watch": true})
-	waitFor(t, func() bool { return we.m.porch.watcher(we.dev) == nil })
-	if open, peak := we.conns(); open != 0 || peak != 0 || we.asks.Load() != 1 {
-		t.Fatalf("%d open, %d at most, node asked %d times; want 0, 0, 1", open, peak, we.asks.Load())
+	waitFor(t, func() bool { return we.asks.Load() >= 3 })
+	if w := we.m.porch.watcher(we.dev); w == nil || w.held() {
+		t.Fatal("the watch stopped, or holds URLs without a sub stream")
+	}
+	if open, peak := we.conns(); open != 0 || peak != 0 {
+		t.Fatalf("%d open, %d at most; want none", open, peak)
 	}
 	b := signal("camera.motion", "camera:camera.door:motion", nil)
 	delete(b["signal"].(map[string]any), "summary")
@@ -332,6 +340,13 @@ func TestPorchWatchWithoutASubStreamDoesNotWatch(t *testing.T) {
 		t.Fatalf("event session: %d open, %d at most", open, peak)
 	}
 	we.endSession()
+
+	// The node's package now gives the sub stream: the watch connects to it.
+	we.withSub.Store(true)
+	waitFor(t, func() bool { open, _ := we.conns(); return open == 1 && we.m.porch.watcher(we.dev).held() })
+	if _, peak := we.conns(); peak != 1 {
+		t.Fatalf("%d connections at once", peak)
+	}
 }
 
 // The watch stays aside until every stream that held the camera has ended, even when it is

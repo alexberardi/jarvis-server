@@ -85,7 +85,9 @@ removes them:
   (migration `20261208004857_porch_watch`), not the withdrawn `ready`: a dev install may still have
   `ready = 1`, which would have turned the watch on by itself. The watch runs only with porch feed
   on, for a package camera whose node gives `sub_url` (SDK 0.23, jarvis-command-sdk 86178f2e), with
-  ffmpeg and the detector installed; otherwise it logs why and events work as before.
+  ffmpeg and the detector installed; otherwise it logs why and events work as before. A node that
+  answers without `sub_url` (still starting, or its package not yet updated) is asked again every
+  10 minutes (`porchWatchNoSubRetry`), so the watch starts without toggling the setting.
 - **One connection:** `camGate` (porch_watch.go) is each camera's slot. Every stream jarvisd opens
   (`startLive`: a porch session, live view) first closes the watch's sub connection and waits for
   it to close; the watch reopens only when no stream holds the camera. Two starts for one camera

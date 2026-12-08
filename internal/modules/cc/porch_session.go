@@ -55,6 +55,8 @@ type porchSessions struct {
 	watch  map[string]*porchWatch
 	syncMu sync.Mutex // syncPorchWatch
 	detect func() boxFinder
+	// noSubRetry, if set (tests), replaces porchWatchNoSubRetry.
+	noSubRetry time.Duration
 }
 
 type porchSession struct {
