@@ -1,6 +1,6 @@
 # Door screener: build plan
 
-Status: **draft for the user's approval** (2026-12-07). Decisions D1–D32 are in
+Status: **approved by the user 2026-12-07.** Decisions D1–D32 are in
 [door-screener.md](door-screener.md); this file only orders the work. Hardware is now known: the
 user's Reolink D340W (Wi-Fi), with porch feed, faces, greetings and `doorbell.face` already on
 main.
@@ -38,19 +38,13 @@ Code picks the action from the category (D11, D12), not the model.
 Watch mode (D29: classify and log what it would have done, never speak) falls out of slice 1–2
 with `door.mode = watch`.
 
-## Risks to settle in slice 1
+## Risks, settled 2026-12-07 (2-minute test at the doorbell)
 
-- **The talk rule** (2026-12-07-doorbell-talk-rule): the doorbell plays talk audio only on a lone,
-  recently opened connection. A conversation may last minutes. Unknown: does the speaker die at
-  ~1 min *age*, or only after the channel sits *idle*? Slice 1 starts with a measured test: a
-  2-minute conversation with replies every ~15 s, heard by the user, with the user's go-ahead for
-  sound. If age kills it, the fix is a mid-conversation handover (reconnect between turns while
-  the visitor talks) — decided then, not guessed now.
-- **The doorbell's mic:** its level drops sharply a second or two into every connection (noise
-  suppression, seen 2026-12-07). Real STT on recorded doorstep speech in slice 1, before any
-  walk-up conversation.
-- **Echo/half-duplex:** the doorbell may mute its mic while its speaker plays; barge-in may then
-  not work at the door. Measured in slice 1.
+- **Long conversations:** the speaker kept playing for 2+ minutes, a phrase every 20 s, with a
+  second connection open (the revised talk rule, 2026-12-07-doorbell-talk-rule-revised).
+- **The mic:** the user's answers transcribed well through the installed STT.
+- **Echo:** the doorbell's mic hears its own speaker, so `doorCall` is half-duplex: input ignored
+  while Jarvis speaks plus a short tail; no barge-in at the door in slice 1.
 
 ## Testing (D32: judged by the user, by feel; the memory "realistic call tests")
 
