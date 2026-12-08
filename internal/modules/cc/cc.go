@@ -542,6 +542,9 @@ func (m *Module) Start(ctx context.Context) error {
 	if err := m.startPorchLog(ctx); err != nil {
 		return err
 	}
+	if err := m.startPorchWatches(ctx); err != nil {
+		return err
+	}
 	if err := m.startRecordings(ctx); err != nil {
 		return err
 	}

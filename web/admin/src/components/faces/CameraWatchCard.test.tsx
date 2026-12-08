@@ -37,6 +37,24 @@ describe('camera watch card', () => {
     await vi.waitFor(() => expect(cams.putPorch).toHaveBeenCalledWith('h1', 'cam1', { enabled: true, areas: AREAS, faces: true }))
   })
 
+  it('turns the continuous watch on, keeping the rest as read', async () => {
+    faces.getFaces.mockResolvedValue({ enabled: false })
+    renderCard()
+    const sw = await screen.findByRole('switch', { name: /Watch continuously/ })
+    expect(screen.getByText(/nothing is recorded/)).toBeInTheDocument()
+    fireEvent.click(sw)
+    await vi.waitFor(() =>
+      expect(cams.putPorch).toHaveBeenCalledWith('h1', 'cam1', { enabled: true, areas: AREAS, faces: false, watch: true }),
+    )
+  })
+
+  it('the watch can’t be turned on without the porch feed', async () => {
+    faces.getFaces.mockResolvedValue({ enabled: true })
+    cams.getPorch.mockResolvedValue({ enabled: false, areas: [], faces: false, watch: false })
+    renderCard()
+    expect(await screen.findByRole('switch', { name: /Watch continuously/ })).toBeDisabled()
+  })
+
   it('faces can’t be turned on while the household has it off', async () => {
     faces.getFaces.mockResolvedValue({ enabled: false })
     renderCard()

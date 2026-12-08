@@ -30,6 +30,7 @@ Source: `jarvis-command-center` (about 62k LOC, `app/`).
 | — | [porch-map.md](porch-map.md) | Capability map of the front-of-house camera features: modules, dependencies, build order (approved) |
 | — | [camera-link.md](camera-link.md) | camera-link spec: the camera connection; vendor code in packages via the SDK's `IJarvisCamera` (D5–D12), events, media, health; live view and talk-back merged |
 | — | [porch-feed.md](porch-feed.md) | porch-feed spec (draft): event-gated detection and tracking on a camera, household-drawn areas, the porch event log |
+| — | [porch-watch.md](porch-watch.md) | continuous porch watch: the sub stream watched all day (per camera, off by default), handing over to a lone main-stream session for the greeting |
 | — | [faces.md](faces.md) | faces spec (draft): members and guests recognised at the cameras, People you may know; Facial Recognition in household settings |
 | — | [camera-webrtc.md](camera-webrtc.md) | WebRTC live view and talk-back: WHEP, Nest, TURN, AAC, mobile player (W1–W10) |
 | 12 | [12-packages-and-command-data.md](12-packages-and-command-data.md) | Package install/uninstall/revert, test install, mobile command-data browser, node tools view |

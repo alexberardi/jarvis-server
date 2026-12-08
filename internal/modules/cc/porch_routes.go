@@ -23,6 +23,9 @@ type porchConfig struct {
 	// Faces is "Recognise faces" for this camera (docs/cc/faces.md). Omitted in a PUT, it stays
 	// as it was: a client that doesn't know it never turns it off.
 	Faces *bool `json:"faces,omitempty"`
+	// Watch is "Watch continuously" (docs/cc/porch-watch.md): the camera's sub stream watched
+	// all day, off by default. Omitted in a PUT, it stays as it was.
+	Watch *bool `json:"watch,omitempty"`
 }
 
 const porchConfigMax = 64 << 10
@@ -89,13 +92,15 @@ func (m *Module) handlePutPorch(w http.ResponseWriter, r *http.Request, hh strin
 	}
 	areas, _ := json.Marshal(cfg.Areas)
 	if _, err := m.deps.DB.Write.ExecContext(r.Context(), `INSERT INTO cc_porch_cameras
-		(device_id, household_id, enabled, areas, faces, updated_at) VALUES (?, ?, ?, ?, COALESCE(?, 0), ?)
+		(device_id, household_id, enabled, areas, faces, watch, updated_at) VALUES (?, ?, ?, ?, COALESCE(?, 0), COALESCE(?, 0), ?)
 		ON CONFLICT (device_id) DO UPDATE SET enabled = excluded.enabled, areas = excluded.areas,
-		faces = COALESCE(?, cc_porch_cameras.faces), updated_at = excluded.updated_at`,
-		dev, hh, cfg.Enabled, string(areas), cfg.Faces, time.Now().UTC().Format(time.RFC3339), cfg.Faces); err != nil {
+		faces = COALESCE(?, cc_porch_cameras.faces), watch = COALESCE(?, cc_porch_cameras.watch),
+		updated_at = excluded.updated_at`,
+		dev, hh, cfg.Enabled, string(areas), cfg.Faces, cfg.Watch, time.Now().UTC().Format(time.RFC3339), cfg.Faces, cfg.Watch); err != nil {
 		m.internalError(w, err)
 		return
 	}
+	m.syncPorchWatch(r.Context(), hh, dev) // on, off, or new areas
 	stored, err := m.porchConfig(r, dev)
 	if err != nil {
 		m.internalError(w, err)
@@ -106,11 +111,11 @@ func (m *Module) handlePutPorch(w http.ResponseWriter, r *http.Request, hh strin
 
 // porchConfig is a camera's stored porch feed; off with no areas when it has none.
 func (m *Module) porchConfig(r *http.Request, dev string) (porchConfig, error) {
-	faces := false
-	cfg := porchConfig{Areas: []porch.Area{}, Faces: &faces}
+	faces, watch := false, false
+	cfg := porchConfig{Areas: []porch.Area{}, Faces: &faces, Watch: &watch}
 	var areas string
-	err := m.deps.DB.Read.QueryRowContext(r.Context(), `SELECT enabled, areas, faces FROM cc_porch_cameras
-		WHERE device_id = ?`, dev).Scan(&cfg.Enabled, &areas, &faces)
+	err := m.deps.DB.Read.QueryRowContext(r.Context(), `SELECT enabled, areas, faces, watch FROM cc_porch_cameras
+		WHERE device_id = ?`, dev).Scan(&cfg.Enabled, &areas, &faces, &watch)
 	if errors.Is(err, sql.ErrNoRows) {
 		return cfg, nil
 	}

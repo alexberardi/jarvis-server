@@ -50,6 +50,11 @@ type porchSessions struct {
 	// decoded frame.
 	ended func(porchSummary)
 	frame func(porch.Frame)
+	// watch is each watched camera's porch watch (porch_watch.go), by device id; detect, if set
+	// (tests), is the watch's detector.
+	watch  map[string]*porchWatch
+	syncMu sync.Mutex // syncPorchWatch
+	detect func() boxFinder
 }
 
 type porchSession struct {
@@ -181,6 +186,11 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 		sum.Err = errors.New("the stream ended")
 		return sum
 	}
+	if m.porch.watcher(s.device) != nil {
+		// After release (defers run last first): the watch takes the camera back at once, unless
+		// a member is watching it (docs/cc/porch-watch.md).
+		defer e.live.CloseIfUnwatched()
+	}
 	release := e.live.Hold()
 	defer release()
 	var fp *facePipeline
@@ -201,7 +211,7 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 	remove := e.live.AddVideoSinkFromKeyframe(func(au [][]byte, _ int64) { dec.Write(au) })
 	defer remove()
 	m.deps.Log.Info("porch: session started", "device", s.device)
-	det := m.porchDetector(model)
+	det := m.porchDetector(model, 2)
 	if det != nil {
 		defer det.Close()
 	}
@@ -282,6 +292,11 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 			}
 			sum.Frames++
 			sum.W, sum.H = f.W, f.H
+			if sum.Frames == 1 {
+				if t := m.porch.takeHandover(s.device); !t.IsZero() {
+					m.deps.Log.Info("porch: handover", "device", s.device, "ms", time.Since(t).Milliseconds())
+				}
+			}
 			times = append(times, m.now())
 			if dump != "" {
 				dumpPorchFrame(dump, s.device, f)
@@ -344,6 +359,9 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 		case <-run.Done():
 			sum.Duration = time.Since(start)
 			return sum
+		case <-e.live.Done(): // the stream ended (stopped by a member, or the camera dropped it)
+			sum.Duration = time.Since(start)
+			return sum
 		}
 	}
 }
@@ -372,7 +390,7 @@ func keepBest(best map[int]*porchBest, seen []porch.Track, f porch.Frame) {
 // porchDetector loads a session's detector, or returns nil (decoding only) when it can't.
 // shortcut: each session loads its own copy (~0.1 s, 20 MB); share one when several cameras
 // watch at once.
-func (m *Module) porchDetector(path string) *porch.Detector {
+func (m *Module) porchDetector(path string, threads int) *porch.Detector {
 	if m.deps.Config.Home == "" { // never extract the native libraries into the working directory
 		m.deps.Log.Warn("porch: no home directory for the native libraries; decoding only")
 		return nil
@@ -380,7 +398,7 @@ func (m *Module) porchDetector(path string) *porch.Detector {
 	rt, err := ort.LoadEmbedded(filepath.Join(m.deps.Config.Home, "lib"))
 	if err == nil {
 		var d *porch.Detector
-		if d, err = porch.NewDetector(rt, path, porch.InputSize(path)); err == nil {
+		if d, err = porch.NewDetector(rt, path, porch.InputSize(path), threads); err == nil {
 			return d
 		}
 	}

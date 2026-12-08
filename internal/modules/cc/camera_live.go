@@ -51,6 +51,20 @@ type camLives struct {
 	byDevice map[string]string
 	peers    map[string]*peerEntry // WebRTC sessions, by WHEP session id
 	webrtc   map[string]bool       // devices found to stream only over WebRTC
+	gates    map[string]*camGate
+}
+
+// gate is the device's camGate.
+func (c *camLives) gate(dev string) *camGate {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.gates == nil {
+		c.gates = map[string]*camGate{}
+	}
+	if c.gates[dev] == nil {
+		c.gates[dev] = &camGate{kick: make(chan struct{}, 1)}
+	}
+	return c.gates[dev]
 }
 
 func (c *camLives) isWebRTCOnly(dev string) bool {
@@ -109,6 +123,7 @@ var (
 // liveSource is where a stream comes from: its URL and, for a package camera, how to keep it.
 type liveSource struct {
 	url       string // RTSP; empty for a WebRTC-only camera
+	sub       string // the camera's low-resolution RTSP stream, when the family gives one (porch watch)
 	webrtc    bool   // the camera streams only over WebRTC (camera-webrtc W5): jarvisd offers, the node answers
 	expires   time.Time
 	extension map[string]any
@@ -162,6 +177,9 @@ func (m *Module) startLive(ctx context.Context, hh, dev string) (string, error) 
 	}
 
 	c := &m.cams
+	g := c.gate(dev)
+	g.opening.Lock()
+	defer g.opening.Unlock()
 	c.mu.Lock()
 	if name, ok := c.byDevice[dev]; ok { // a second viewer shares the stream
 		c.mu.Unlock()
@@ -169,18 +187,31 @@ func (m *Module) startLive(ctx context.Context, hh, dev string) (string, error) 
 	}
 	c.mu.Unlock()
 
+	// A watched camera (porch watch): its sub-stream connection closes before this one opens,
+	// and may reopen when this stream ends.
+	resume := g.stepAside() // once only: onEnd's call and this one are the same
+	started := false
+	defer func() {
+		if !started {
+			resume()
+		}
+	}()
+	w := m.porch.watcher(dev)
+
 	var src liveSource
 	if enc.Valid {
 		if src.url, err = m.smart.cipher.decrypt(enc.String); err != nil {
 			return "", err
 		}
+	} else if held, ok := w.mainURL(); ok { // the watch holds it: no node lookup (~2.6 s)
+		src = held
 	} else if src, err = m.packageStream(ctx, hh, dev); err != nil {
 		return "", err
 	}
 
 	name := randomStreamName()
 	e := &liveEntry{household: hh, device: dev}
-	onEnd := func() { e.end(); c.remove(name) }
+	onEnd := func() { e.end(); c.remove(name); resume() }
 	var live *camera.Live
 	if src.webrtc {
 		live, err = camera.StartLiveWebRTC(func(offer string) (string, error) {
@@ -216,17 +247,13 @@ func (m *Module) startLive(ctx context.Context, hh, dev string) (string, error) 
 	}
 	e.live = live
 	c.mu.Lock()
-	if other, ok := c.byDevice[dev]; ok { // lost a race with another viewer: keep theirs
-		c.mu.Unlock()
-		live.Close()
-		return other, nil
-	}
 	if c.byName == nil {
 		c.byName, c.byDevice = map[string]*liveEntry{}, map[string]string{}
 	}
 	c.byName[name] = e
 	c.byDevice[dev] = name
 	c.mu.Unlock()
+	started = true
 	if !src.expires.IsZero() {
 		m.keepAlive(e, src)
 	}
@@ -311,6 +338,9 @@ func parseLiveStream(res map[string]any) (liveSource, bool) {
 		return liveSource{}, false
 	}
 	src := liveSource{url: url}
+	if sub, _ := st["sub_url"].(string); strings.HasPrefix(sub, "rtsp://") || strings.HasPrefix(sub, "rtsps://") {
+		src.sub = sub // SDK 0.23 (LiveStream.sub_url)
+	}
 	if s, _ := st["expires_at"].(string); s != "" {
 		if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
 			src.expires = t

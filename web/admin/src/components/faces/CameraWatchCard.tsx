@@ -10,7 +10,8 @@ import { errorMessage } from '@/lib/errors'
 /**
  * CameraWatchCard is what Jarvis does with one camera's video (household admins): the porch feed
  * (docs/cc/porch-feed.md: people, vehicles and animals, on the camera's events) and "Recognise
- * faces" (docs/cc/faces.md), which needs the porch feed and the household's facial recognition.
+ * faces" (docs/cc/faces.md), which needs the porch feed and the household's facial recognition,
+ * and "Watch continuously" (docs/cc/porch-watch.md), the sub stream watched all day.
  * The camera's areas are sent back as read; they are drawn on the Areas page (CameraAreasPage).
  */
 export default function CameraWatchCard({ hh, device }: { hh: string; device: string }) {
@@ -65,6 +66,17 @@ export default function CameraWatchCard({ hh, device }: { hh: string; device: st
             checked={porch.data.faces ?? false}
             disabled={busy || ((!householdFaces || !porch.data.enabled) && !porch.data.faces)}
             onCheckedChange={(on) => void save(porch.data, { faces: on }, on ? 'Recognising faces on this camera' : 'Not recognising faces on this camera')}
+          />
+          <Switch
+            label="Watch continuously"
+            description={
+              !porch.data.enabled
+                ? 'Needs People and vehicles on.'
+                : "Jarvis watches the camera's low-resolution video all the time, so it can greet people as they walk up instead of after the camera's own alert. That video crosses your home network all day; nothing is recorded."
+            }
+            checked={porch.data.watch ?? false}
+            disabled={busy || (!porch.data.enabled && !porch.data.watch)}
+            onCheckedChange={(on) => void save(porch.data, { watch: on }, on ? 'Watching this camera continuously' : 'Watching this camera only on its alerts')}
           />
         </>
       )}
