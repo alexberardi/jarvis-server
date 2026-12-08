@@ -30,6 +30,14 @@ type DoorVisit struct {
 	TimeUp     bool     // the visit reached doorTimeLimit
 }
 
+// DoorEmergencyCall is a door call that tells the household of an emergency the moment the
+// conversation names one ([CATEGORY: emergency]), with the visitor's message so far ("" without
+// one). Emergency must not block: the visit goes on.
+type DoorEmergencyCall interface {
+	Call
+	Emergency(message string)
+}
+
 // DoorLine is one thing said at the door: Speaker is "visitor" or "jarvis".
 type DoorLine struct{ Speaker, Text string }
 

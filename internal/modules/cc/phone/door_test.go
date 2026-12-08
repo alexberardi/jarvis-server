@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/phone/live"
@@ -184,5 +185,55 @@ func TestDoorCategory(t *testing.T) {
 		if got := doorCategory(c.named, c.second); got != c.want {
 			t.Errorf("doorCategory(%q, %q) = %q, want %q", c.named, c.second, got, c.want)
 		}
+	}
+}
+
+// emergencyCall is a door call that records the emergencies it was told of.
+type emergencyCall struct {
+	*fakeCall
+	mu   sync.Mutex
+	told []string
+}
+
+func (c *emergencyCall) Emergency(msg string) {
+	c.mu.Lock()
+	c.told = append(c.told, msg)
+	c.mu.Unlock()
+}
+
+// The moment the conversation names an emergency, the door call hears of it, with the message,
+// once; a call that can't (a phone call) is unaffected.
+func TestDoorVisitTellsTheCallOfAnEmergencyAtOnce(t *testing.T) {
+	e := newEnv(t)
+	e.llm.replies = []string{
+		"[CATEGORY: emergency] [MESSAGE: a car accident outside, someone is hurt] I'm letting the household know right now. If anyone is hurt or in danger, please call 911.",
+		"[CATEGORY: emergency] I'm letting the household know right now. [END]",
+	}
+	e.llm.assess = `{"summary": "The visitor said there was an accident.", "category": "emergency"}`
+	e.s.Names = householdNames{names{1: "Alex"}}
+	e.stt.heard = []string{"There's been an accident!", "Please hurry."}
+	c := &emergencyCall{fakeCall: newFakeCall(DialRequest{SessionID: "door-visit-e"})}
+	c.answer()
+	defer playing(c.fakeCall)()
+	out := make(chan *DoorVisit, 1)
+	go func() {
+		v, _ := e.s.RunDoor(context.Background(), hh, c)
+		out <- v
+	}()
+	waitFor(t, "the opening line", func() bool { return len(c.played()) == 1 })
+	c.say()
+	waitFor(t, "the reply", func() bool { return len(c.played()) == 2 })
+	c.mu.Lock()
+	told := append([]string(nil), c.told...)
+	c.mu.Unlock()
+	if len(told) != 1 || told[0] != "a car accident outside, someone is hurt" {
+		t.Fatalf("told %q before the visit ended, want the message once", told)
+	}
+	c.say()
+	if v := <-out; v.Category != "emergency" || !v.Ended {
+		t.Fatalf("visit %+v", v)
+	}
+	if len(c.told) != 1 {
+		t.Fatalf("told %d times", len(c.told))
 	}
 }

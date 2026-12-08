@@ -39,6 +39,7 @@ type inboundAgent struct {
 
 	door     bool   // a visitor at the front door (door.go): the door's prompt, tokens and lines
 	category string // the door's [CATEGORY: …], "" until named
+	alerted  bool   // the door call was told of an emergency (DoorEmergencyCall)
 }
 
 // transferAttempt is what became of a call's transfer (cc_phone_inbound_calls.transfer_*).
@@ -161,6 +162,16 @@ func (a *inboundAgent) turn(ctx context.Context, utt []int16, ms callLine) []int
 				"inbound_call", a.rt.sessionID, "command", e.Name)
 			a.refused = append(a.refused, e.Name)
 			names = append(names, "refused:"+e.Name)
+		}
+	}
+	if a.door && a.category == "emergency" && !a.alerted {
+		if ec, ok := a.rt.call.(DoorEmergencyCall); ok {
+			a.alerted = true
+			msg := ""
+			if a.message != nil {
+				msg = a.message.Message
+			}
+			ec.Emergency(msg) // the household hears now, not when the visit ends
 		}
 	}
 	if transfer != nil {

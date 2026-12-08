@@ -2,7 +2,9 @@ package cc
 
 import (
 	"bytes"
+	"cmp"
 	"context"
+	"sync/atomic"
 
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/camera"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/door"
@@ -30,6 +32,9 @@ type doorVisit struct {
 	call   *door.Call
 	tracks map[int]bool // the people it is for: it ends when one of them leaves
 	snap   *porch.Frame // a frame of them, for the card; nil until the session's next frame
+	// alerted: the household was told of an emergency during the visit (doorEmergency), so the
+	// visit's own card goes without a second push.
+	alerted atomic.Bool
 }
 
 // startVisit starts a visit for tracks (a ring may have none) because of why ("unknown face" or
@@ -88,6 +93,7 @@ func (w *doorWatch) runVisit(ctx context.Context, hh, dev string, lv *camera.Liv
 	if run == nil {
 		run = m.phone.RunDoor
 	}
+	v.call.OnEmergency(func(msg string) { w.doorEmergency(ctx, hh, dev, v, msg) })
 	dv, err := run(ctx, hh, v.call) // closes the call
 	v.call.Close()
 	w.mu.Lock()
@@ -119,9 +125,43 @@ func (w *doorWatch) runVisit(ctx context.Context, hh, dev string, lv *camera.Liv
 			m.deps.Log.Warn("door: visit picture not stored", "device", dev, "err", err)
 		}
 	}
-	if _, err := m.postInboxItemWith(pctx, in, true, "household"); err != nil {
+	if _, err := m.postInboxItemWith(pctx, in, !v.alerted.Load(), "household"); err != nil {
 		m.deps.Log.Warn("door: visit card not posted", "device", dev, "err", err)
 	}
+}
+
+// doorEmergency tells the household the moment a visitor's conversation names an emergency
+// (D17): a card with what they said so far and the visit's picture, and a high-priority push.
+// The visit goes on; its own card follows with the whole transcript.
+func (w *doorWatch) doorEmergency(ctx context.Context, hh, dev string, v *doorVisit, msg string) {
+	m := w.m
+	v.alerted.Store(true) // first: the visit's own card (an emergency ends it at once) pushes no second time
+	var camName, entity string
+	_ = m.deps.DB.Read.QueryRowContext(ctx, `SELECT name, entity_id FROM cc_devices WHERE id = ? AND household_id = ?`,
+		dev, hh).Scan(&camName, &entity)
+	summary := "A visitor at " + cmp.Or(camName, "the door") + " says someone is hurt or in danger."
+	if msg != "" {
+		summary = "A visitor at " + cmp.Or(camName, "the door") + " says: " + msg
+	}
+	in := notifications.NewInboxItem{HouseholdID: hh, Title: "🚨 Emergency at the door", Summary: summary,
+		Body:     summary + "\n\n_Jarvis is still talking to them. What the visitor said is their own claim: Jarvis cannot verify it._",
+		Category: doorbellCategory, Metadata: map[string]any{"entity_id": entity, "device_id": dev, "door_category": "emergency",
+			"visit_id": v.call.ID(), "during_visit": true}}
+	w.mu.Lock()
+	snap := v.snap
+	w.mu.Unlock()
+	pctx := context.WithoutCancel(ctx)
+	if up, ok := m.Notify.(inboxAttacher); ok && snap != nil {
+		if a, err := up.UploadInboxAttachment(pctx, cameraAttachmentOwner, hh, "image/jpeg", bytes.NewReader(frameJPEG(*snap))); err == nil {
+			in.AttachmentIDs, in.AttachmentOwner = []string{a.ID}, cameraAttachmentOwner
+		}
+	}
+	if _, err := m.postInboxItemWith(pctx, in, true, "household"); err != nil {
+		m.deps.Log.Warn("door: emergency card not posted", "device", dev, "err", err)
+		v.alerted.Store(false) // the visit's own card pushes instead
+		return
+	}
+	m.deps.Log.Info("door: emergency: household told during the visit", "device", dev, "visit", v.call.ID())
 }
 
 // ring starts a visit for whoever rang: the people in sight, unless one of them already had a
