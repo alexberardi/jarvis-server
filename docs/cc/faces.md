@@ -159,9 +159,10 @@ stranger listed; who may view it widened by D3 below), D8 (ignore deletes; group
 - **Light-aware matching (2026-12-07, the user; [decision](../decisions/2026-12-07-light-aware-faces.md)).**
   Every face carries its light, `day` or `night` (infrared: a grey crop, `faces.Light`), in
   `cc_face_embeddings.light` (cc migration 20261208021443; NULL until jarvisd tags it at start,
-  read as day). A member or guest is named only with a face in the visit's light and no other
-  member or guest clearing the cutoff within 0.08 (`faceMargin`). Otherwise the visit is unsure: A runner-up within the margin counts even under the threshold, and someone with fewer than 3 faces in the visit's light is named only at 0.50 or more.
-  a greeting without a name, no `doorbell.face`, no learning, and the face joins People you may
+  read as day). A member or guest is named only with a face in the visit's light, no other
+  member or guest within 0.08 (`faceMargin`; a runner-up counts even under the cutoff), and,
+  with fewer than 3 faces in the visit's light, a match of 0.50 or more (`thinFaces`,
+  `thinFloor`). Otherwise the visit is unsure: a greeting without a name, no `doorbell.face`, no learning, and the face joins People you may
   know with its guesses (`cc_face_sightings.candidates`, `kind:id` best first); `GET
   /faces/strangers` gives each entry `guesses` (`[{kind, id, name}]`, empty unless unsure), shown
   as "Who was this?". Resolving it keeps the face's light. Each match logs `porch: face match`
