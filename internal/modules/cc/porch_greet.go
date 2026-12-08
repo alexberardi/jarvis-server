@@ -112,6 +112,10 @@ const (
 	faceMargin = 0.08
 	// faceGuessesMax is how many guesses "Who was this?" offers.
 	faceGuessesMax = 3
+	// thinFaces and thinFloor: a person with fewer than thinFaces faces in the visit's light is
+	// named only at thinFloor or more (21:01: Nana's one night face matched the user at 0.46).
+	thinFaces = 3
+	thinFloor = 0.50
 )
 
 // faceGuess is one known person's best similarity to a visit's faces.
@@ -119,6 +123,7 @@ type faceGuess struct {
 	faces.Enrolled // Kind and PersonID
 	Sim            float32
 	SameLight      bool // they have a face in the visit's light
+	LightFaces     int  // how many
 }
 
 // faceMatch is everyone a visit's faces are like, in the visit's light.
@@ -146,7 +151,10 @@ func matchFaces(known []faces.Enrolled, samples []faceSample) faceMatch {
 			v.People = append(v.People, faceGuess{Enrolled: faces.Enrolled{Kind: k.Kind, PersonID: k.PersonID}, Sim: -2})
 		}
 		p := &v.People[i]
-		p.SameLight = p.SameLight || k.Light == v.Light
+		if k.Light == v.Light {
+			p.SameLight = true
+			p.LightFaces++
+		}
 		for _, s := range samples {
 			p.Sim = max(p.Sim, faces.Similarity(s.emb, k.Embedding))
 		}
@@ -170,11 +178,14 @@ func (v faceMatch) best() (faceGuess, bool) {
 }
 
 // named reports whether the best is a member or guest Jarvis may name: they have a face in the
-// visit's light, and no other member or guest is within faceMargin, whether or not they clear
-// faces.SameFace.
+// visit's light (at least thinFaces of them, or a match of thinFloor or more), and no other member
+// or guest is within faceMargin, whether or not they clear faces.SameFace.
 func (v faceMatch) named() bool {
 	b, ok := v.best()
 	if !ok || b.Kind == "unknown" || !b.SameLight {
+		return false
+	}
+	if b.LightFaces < thinFaces && b.Sim < thinFloor {
 		return false
 	}
 	g := v.guesses()

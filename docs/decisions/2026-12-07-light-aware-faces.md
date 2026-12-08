@@ -34,3 +34,8 @@ So ([faces](../cc/faces.md)):
 Rule 2 names the guest when the member scores more than 0.08 below them: the 21:01 visit is
 unsure only if the user's face cleared the cutoff within the margin of Nana's 0.46 against their
 own day faces. Getting night faces into members' enrolments (rule 3) is what closes that gap.
+
+**Added the same evening (the user):** any member or guest within the margin of the best makes a
+visit unsure, even under the match threshold; and a person with fewer than 3 faces in the visit's
+light is named only at 0.50 or more (thin evidence: Nana's one night face matched the user at
+0.46). Assigning an unsure entry adds the face; forgetting it deletes only that entry.

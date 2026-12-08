@@ -61,8 +61,14 @@ func TestLearnsMembersFacesAtTheDoor(t *testing.T) {
 		kind, person string
 		i            int
 	}{{"member", "5", 0}, {"guest", "g1", 1}} {
-		if _, err := e.m.addFace(ctx, "hh1", k.kind, k.person, testFaceModel, faceSample{emb: faceUnit(k.i)}); err != nil {
-			t.Fatal(err)
+		n := 1
+		if k.kind == "member" {
+			n = thinFaces // enrolled from several photos: not thin evidence
+		}
+		for ; n > 0; n-- {
+			if _, err := e.m.addFace(ctx, "hh1", k.kind, k.person, testFaceModel, faceSample{emb: faceUnit(k.i)}); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	if w := e.visit(t, faceAt(0, 0.44, 20)); w.Kind != "member" || w.PersonID != "5" {

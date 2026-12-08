@@ -267,8 +267,10 @@ func TestRecordFacesPrefersAMemberToAStrangerGroup(t *testing.T) {
 	ctx := context.Background()
 	dev := porchCamera(t, se.env, "hh1")
 	facesOn(t, se.env, "hh1", true)
-	if _, err := se.m.addFace(ctx, "hh1", "member", "1", testFaceModel, faceSample{emb: faceUnit(0)}); err != nil {
-		t.Fatal(err)
+	for n := 0; n < thinFaces; n++ { // enrolled from several photos: not thin evidence
+		if _, err := se.m.addFace(ctx, "hh1", "member", "1", testFaceModel, faceSample{emb: faceUnit(0)}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := se.m.addFace(ctx, "hh1", "unknown", "hedge", testFaceModel, faceSample{emb: faceUnit(1)}); err != nil {
 		t.Fatal(err)
