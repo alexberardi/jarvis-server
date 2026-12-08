@@ -483,7 +483,7 @@ func (s *Service) finishInbound(ctx context.Context, id string, t *inboundTicket
 	case !started:
 		outcome = InboundFailed
 	}
-	summary := s.summarizeInbound(ctx, a)
+	summary, _ := s.summarizeInbound(ctx, a)
 	audioKey := ""
 	if s.Blobs != nil && started {
 		key := inboundRecordingPrefix + t.hh + "/inbound-" + id + ".wav"
@@ -521,8 +521,9 @@ func (s *Service) finishInbound(ctx context.Context, id string, t *inboundTicket
 }
 
 // summarizeInbound is the notification's summary from the background model, or the message
-// itself when the model is unavailable.
-func (s *Service) summarizeInbound(ctx context.Context, a *inboundAgent) string {
+// itself when the model is unavailable. At the door it also returns the background model's
+// category for the visit ("" without one).
+func (s *Service) summarizeInbound(ctx context.Context, a *inboundAgent) (string, string) {
 	who, instruction := "caller", live.InboundSummaryInstruction
 	if a.door {
 		who, instruction = "visitor", live.DoorSummaryInstruction
@@ -537,7 +538,7 @@ func (s *Service) summarizeInbound(ctx context.Context, a *inboundAgent) string 
 		return "The " + who + " did not leave a message."
 	}
 	if len(a.records) == 0 || s.LLM == nil {
-		return fallback()
+		return fallback(), ""
 	}
 	msgs := append(a.transcript(), chatMsg{"user", instruction})
 	actx, cancel := context.WithTimeout(ctx, 60*time.Second)
@@ -545,13 +546,18 @@ func (s *Service) summarizeInbound(ctx context.Context, a *inboundAgent) string 
 	resp, err := s.LLM.Chat(actx, llm.ChatRequest{Label: s.planningSlot(ctx), Messages: a.rt.wire(msgs)})
 	if err != nil || resp == nil {
 		s.log().Error("phone: inbound summary failed", "err", err)
-		return fallback()
+		return fallback(), ""
 	}
-	summary, _ := live.ParseAssessment(live.StripThinkText(resp.Content))
+	content := live.StripThinkText(resp.Content)
+	category := ""
+	if a.door {
+		category = live.DoorSummaryCategory(content)
+	}
+	summary, _ := live.ParseAssessment(content)
 	if summary == "" {
-		return fallback()
+		return fallback(), category
 	}
-	return summary
+	return summary, category
 }
 
 // inboundCall reads one row.

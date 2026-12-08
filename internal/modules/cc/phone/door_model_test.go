@@ -13,7 +13,8 @@ import (
 // The door's prompt against a real model, as TestInboundReceptionistOnTheModel does for the
 // receptionist: scripted visitors (what the doorbell's mic would give STT), each turn through the
 // door's own agent (RunDoor's prompt, parser and closed token list). Each visit must be named with
-// its expected category, use no other command, and end. Skipped unless JARVIS_PHONE_MODEL_URL is
+// its expected category (by the conversation, else the summary model: doorCategory), take a
+// message and use no other command. Skipped unless JARVIS_PHONE_MODEL_URL is
 // set (see TestInboundReceptionistOnTheModel); JARVIS_PHONE_MODEL_LOG writes what was said.
 func TestDoorVisitOnTheModel(t *testing.T) {
 	base := os.Getenv("JARVIS_PHONE_MODEL_URL")
@@ -63,9 +64,15 @@ func TestDoorVisitOnTheModel(t *testing.T) {
 		if a.message != nil {
 			msg = a.message.Message
 		}
-		fmt.Fprintf(&logb, "category: %q, message: %q, ended: %v, refused: %v\n", a.category, msg, line.hangup, a.refused)
-		if a.category != v.want {
-			t.Errorf("%s: category %q, want %q", v.name, a.category, v.want)
+		summary, second := e.s.summarizeInbound(ctx, a)
+		got := doorCategory(a.category, second)
+		fmt.Fprintf(&logb, "category: %q (named %q, summary model %q), message: %q, ended: %v, refused: %v\nsummary: %s\n",
+			got, a.category, second, msg, line.hangup, a.refused, summary)
+		if got != v.want {
+			t.Errorf("%s: category %q, want %q", v.name, got, v.want)
+		}
+		if msg == "" {
+			t.Errorf("%s: no message taken", v.name)
 		}
 		if len(a.refused) > 0 {
 			t.Errorf("%s: wrote commands the door does not have: %v", v.name, a.refused)

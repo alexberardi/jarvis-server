@@ -238,7 +238,7 @@ func playInbound(t *testing.T, model *openAILLM, sc inboundScenario, logb *strin
 			fails = append(fails, fmt.Sprintf("turn %d: reply %q matches /%s/", i+1, rec.said, x.NotReply))
 		}
 	}
-	if s := e.s.summarizeInbound(ctx, a); s != "" {
+	if s, _ := e.s.summarizeInbound(ctx, a); s != "" {
 		fmt.Fprintf(logb, "summary: %s\n", s)
 	}
 	return fails

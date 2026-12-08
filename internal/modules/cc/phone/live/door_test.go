@@ -110,3 +110,20 @@ func TestDoorPromptGolden(t *testing.T) {
 		t.Fatalf("door prompt changed; rerun with -update-door and review the diff.\ngot:\n%s", got)
 	}
 }
+
+func TestDoorSummaryCategory(t *testing.T) {
+	for in, want := range map[string]string{
+		`{"summary": "A courier left a package.", "category": "delivery"}`: "delivery",
+		`{"summary": "x", "category": "Signature Delivery"}`:               "signature_delivery",
+		`{"summary": "x", "category": "burglar"}`:                          "",
+		`{"summary": "x"}`: "",
+		`not json`:         "",
+	} {
+		if got := DoorSummaryCategory(in); got != want {
+			t.Errorf("DoorSummaryCategory(%s) = %q, want %q", in, got, want)
+		}
+	}
+	if !strings.Contains(DoorSummaryInstruction, "signature_delivery") || strings.Contains(DoorSummaryInstruction, "{categories}") {
+		t.Errorf("the summary instruction does not list the categories: %s", DoorSummaryInstruction)
+	}
+}

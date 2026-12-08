@@ -170,8 +170,9 @@ func (a *inboundAgent) turn(ctx context.Context, utt []int16, ms callLine) []int
 		t := *transfer
 		ms.requestTransfer(func() []int16 { return a.runTransfer(ctx, t) })
 	}
-	if hangup && strings.HasSuffix(strings.TrimSpace(said), "?") {
-		// It asked the caller something: hanging up now would cut the answer off.
+	if hangup && strings.Contains(said, "?") {
+		// It asked the caller something ("What should I tell them? Goodbye!" included): hanging up
+		// now would cut the answer off.
 		hangup = false
 		names = append(names, "hang_up_after_question_ignored")
 	}

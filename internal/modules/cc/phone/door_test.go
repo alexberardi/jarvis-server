@@ -133,11 +133,56 @@ func TestDoorVisitNeverNamedIsOther(t *testing.T) {
 	}
 }
 
+// The 9B model said the 911 line without [CATEGORY: emergency]: the summary model's category
+// stands in, and an emergency from it wins over the conversation's.
+func TestDoorVisitSummaryModelNamesTheVisit(t *testing.T) {
+	e := newEnv(t)
+	e.llm.replies = []string{"I'm letting the household know right now. If anyone is hurt or in danger, please call 911. [CATEGORY: other] [END]"}
+	e.llm.assess = `{"summary": "The visitor said there was an accident outside.", "category": "emergency"}`
+	v, _ := runDoor(t, e, "There's been an accident, someone's hurt!")
+	if v.Category != "emergency" || !v.Ended {
+		t.Fatalf("visit %+v", v)
+	}
+	if title, _, _ := v.Card(); title != "🚨 Emergency at the door" {
+		t.Fatalf("card title %q", title)
+	}
+}
+
+// A reply that asks something and ends ("What should I tell them? Goodbye!") would cut the
+// answer off: the visit stays open for it.
+func TestDoorVisitQuestionKeepsTheVisitOpen(t *testing.T) {
+	e := newEnv(t)
+	e.llm.replies = []string{
+		"Hello Dana. What would you like me to tell them? Goodbye! [CATEGORY: personal] [END]",
+		"Thanks, I'll let them know. Goodbye! [MESSAGE: Dana says the car's lights are on] [END]",
+	}
+	e.llm.assess = `{"summary": "Dana said the car's lights were on."}`
+	v, c := runDoor(t, e, "Hey, I'm Dana from two doors down.", "Your car's lights are on.")
+	if !c.ended() || v.Category != "personal" || v.Message != "Dana says the car's lights are on" || len(v.Transcript) != 5 {
+		t.Fatalf("visit %+v", v)
+	}
+}
+
 func TestDoorVisitWithoutTTSDoesNotStart(t *testing.T) {
 	e := newEnv(t)
 	e.tts.fail = true
 	c := newFakeCall(DialRequest{SessionID: "door-visit-3"})
 	if _, err := e.s.RunDoor(context.Background(), hh, c); err != ErrDoorNoVoice || !c.ended() {
 		t.Fatalf("err %v, closed %v", err, c.ended())
+	}
+}
+
+func TestDoorCategory(t *testing.T) {
+	for _, c := range []struct{ named, second, want string }{
+		{"delivery", "", "delivery"},
+		{"delivery", "sales", "delivery"},   // the conversation's model was there
+		{"", "delivery", "delivery"},        // it never named the visit
+		{"", "", live.DoorCategoryOther},    // nobody did (D13)
+		{"other", "emergency", "emergency"}, // an emergency from either wins
+		{"emergency", "personal", "emergency"},
+	} {
+		if got := doorCategory(c.named, c.second); got != c.want {
+			t.Errorf("doorCategory(%q, %q) = %q, want %q", c.named, c.second, got, c.want)
+		}
 	}
 }
