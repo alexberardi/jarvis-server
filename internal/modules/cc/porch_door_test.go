@@ -347,3 +347,51 @@ func TestAStrangerRaisesDoorbellStranger(t *testing.T) {
 		t.Fatalf("a member raised doorbell.stranger: %d", n)
 	}
 }
+
+// An emergency named during a visit reaches the household at once (a card with the picture and a
+// high-priority push), before the visit ends; the visit's own card then follows without a
+// second push.
+func TestAnEmergencyIsToldDuringTheVisit(t *testing.T) {
+	dt := newDoorTest(t, doorModeTalk)
+	dt.door.visit = phone.DoorVisit{Category: "emergency", Message: "a car accident outside", Summary: "The visitor said there was an accident."}
+	ctx := context.Background()
+	dt.w.check(ctx, map[int][]faceSample{1: faceSamplesOf(7, faceSamples)}, map[int]bool{1: true}, doorFrame)
+	waitFor(t, func() bool { return dt.door.n() == 1 })
+	ec, ok := dt.door.call(0).(phone.DoorEmergencyCall)
+	if !ok {
+		t.Fatal("the door call can't raise an emergency")
+	}
+	ec.Emergency("a car accident outside")
+	ec.Emergency("again") // once per visit
+	var now []notifications.NewInboxItem
+	waitFor(t, func() bool {
+		now = nil
+		for _, it := range dt.items() {
+			if it.Title == "🚨 Emergency at the door" {
+				now = append(now, it)
+			}
+		}
+		return len(now) == 1
+	})
+	if !dt.w.talking() || !strings.HasSuffix(now[0].Summary, "says: a car accident outside") || len(now[0].AttachmentIDs) != 1 {
+		t.Fatalf("emergency card %+v (visit still running: %v)", now[0], dt.w.talking())
+	}
+	pushes := len(dt.notify.pushes)
+
+	dt.w.gone(1)
+	select {
+	case <-dt.door.call(0).Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("the call is open after the visitor left")
+	}
+	dt.wait()
+	cards := 0
+	for _, it := range dt.items() {
+		if it.Title == "🚨 Emergency at the door" {
+			cards++
+		}
+	}
+	if cards != 2 || len(dt.notify.pushes) != pushes {
+		t.Fatalf("%d emergency cards, %d pushes after the visit (want 2 cards, no new push)", cards, len(dt.notify.pushes)-pushes)
+	}
+}

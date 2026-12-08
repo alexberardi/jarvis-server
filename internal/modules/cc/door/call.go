@@ -58,6 +58,8 @@ type Call struct {
 	pacerDone  chan struct{}
 	wake       chan struct{}
 	removeSink func()
+	emergency  func(message string) // OnEmergency's; called once, on its own goroutine
+	alertOnce  sync.Once
 	closeOnce  sync.Once
 
 	mu         sync.Mutex
@@ -95,6 +97,19 @@ func NewCall(lv *camera.Live, id string, log *slog.Logger) *Call {
 		}
 	}()
 	return c
+}
+
+var _ phone.DoorEmergencyCall = (*Call)(nil)
+
+// OnEmergency sets what an emergency named during the visit does (phone.DoorEmergencyCall). Set
+// it before the visit runs.
+func (c *Call) OnEmergency(f func(message string)) { c.emergency = f }
+
+// Emergency runs OnEmergency's function once, without blocking the conversation.
+func (c *Call) Emergency(message string) {
+	if c.emergency != nil {
+		c.alertOnce.Do(func() { go c.emergency(message) })
+	}
 }
 
 func (c *Call) ID() string                   { return c.id }
