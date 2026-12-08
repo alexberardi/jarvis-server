@@ -16,6 +16,7 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/faces"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/parse"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/phone/live"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/porch"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/prompts"
 	"github.com/alexberardi/jarvis-server/internal/modules/llm"
 	"github.com/alexberardi/jarvis-server/internal/modules/llm/pyjson"
@@ -261,7 +262,16 @@ type doorWatch struct {
 	live    *camera.Live
 	known   []faces.Enrolled
 	loaded  bool
+	noFaces bool // the known faces didn't load: no one counts as unknown
 	greeted map[int]bool
+
+	// The door's one speaker (porch_door.go); check, ring and gone run on the session's goroutine,
+	// greetings and visits on their own.
+	mu       sync.Mutex
+	visit    *doorVisit   // the conversation running, if any
+	greeting int          // greetings being written or played
+	welcomed bool         // someone was recognised this session: no visit from faces now
+	visited  map[int]bool // tracks a visit was started for (or would have been, by mode)
 }
 
 // prepare starts writing a greeting for each member and guest who may be recognised (not
@@ -310,7 +320,10 @@ func (w *doorWatch) prepare(ctx context.Context) {
 	}
 }
 
-func (w *doorWatch) check(ctx context.Context, faceOf map[int][]faceSample, confirmed map[int]bool) {
+// check matches the faces of confirmed people: a member or guest is greeted, and an unknown face
+// (a stranger, or no match at all, once faceSamples faces are in) starts a visit (porch_door.go).
+// f is the frame being looked at, the visit's picture.
+func (w *doorWatch) check(ctx context.Context, faceOf map[int][]faceSample, confirmed map[int]bool, f porch.Frame) {
 	for id, samples := range faceOf {
 		if len(samples) == 0 || w.greeted[id] || !confirmed[id] {
 			continue
@@ -319,6 +332,7 @@ func (w *doorWatch) check(ctx context.Context, faceOf map[int][]faceSample, conf
 			w.loaded = true
 			known, err := w.m.knownFaces(ctx, w.hh, w.model, false)
 			if err != nil {
+				w.noFaces = true
 				w.m.deps.Log.Warn("porch: known faces unavailable; no greeting", "device", w.dev, "err", err)
 			}
 			w.known = known
@@ -326,26 +340,51 @@ func (w *doorWatch) check(ctx context.Context, faceOf map[int][]faceSample, conf
 		match := matchFaces(w.known, samples)
 		named, unsure := match.named(), match.unsure()
 		if !named && !unsure {
+			w.unknown(ctx, id, len(samples), match, f)
 			continue
 		}
 		if w.greeted == nil {
 			w.greeted = map[int]bool{}
 		}
 		w.greeted[id] = true
-		m, hh, dev, lv := w.m, w.hh, w.dev, w.live
+		m, hh, dev := w.m, w.hh, w.dev
 		m.logFaceMatch("door", dev, match)
 		if !named {
 			// Unsure (decision 2026-12-07-light-aware-faces): a greeting without a name, and no
-			// doorbell.face, so no routine (an unlock) fires on a guess.
+			// doorbell.face, so no routine (an unlock) fires on a guess. Not a visit either: an
+			// unsure match is most often a member or guest in poor light, who should not be asked
+			// at their own door what brings them by; a stranger who rings still gets one.
 			key := "unsure"
 			for _, g := range match.guesses() {
 				key += ":" + faceSubject(g.Enrolled)
 			}
-			m.background("door greeting", func() { m.greetAtDoor(context.Background(), hh, dev, lv, key, "", false) })
+			w.greet("door greeting", func(lv *camera.Live) { m.greetAtDoor(context.Background(), hh, dev, lv, key, "", false) })
 			continue
 		}
 		b, _ := match.best()
-		m.background("door face", func() { m.doorFace(context.Background(), hh, dev, lv, b.Enrolled, b.Sim) })
+		w.greet("door face", func(lv *camera.Live) { m.doorFace(context.Background(), hh, dev, lv, b.Enrolled, b.Sim) })
+	}
+}
+
+// unknown starts a visit for track id, a face matching no member or guest, once it has a full set
+// of faces (one poor frame of a member must not start a conversation) and nobody was recognised
+// this session. An unknown face seen during a visit was there for it: no visit of its own after,
+// and it becomes the visitor of a visit that has none yet (a ring before anyone was tracked).
+func (w *doorWatch) unknown(ctx context.Context, id, n int, match faceMatch, f porch.Frame) {
+	w.mu.Lock()
+	if v := w.visit; v != nil && !w.visited[id] {
+		w.visited[id] = true
+		if len(v.tracks) == 0 {
+			v.tracks[id] = true
+		}
+	}
+	skip := w.visited[id] || w.welcomed || w.noFaces
+	w.mu.Unlock()
+	if skip || n < faceSamples {
+		return
+	}
+	if w.startVisit(ctx, "unknown face", []int{id}, &f) {
+		w.m.logFaceMatch("door", w.dev, match)
 	}
 }
 

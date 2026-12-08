@@ -260,6 +260,8 @@ type Module struct {
 	channelStore *channels.Store
 	channelCodes *channels.Codes
 	channelConvs channelConversations // channel_turns.go
+	// runDoor, if set (tests), holds a door visit in place of phone.RunDoor (porch_door.go).
+	runDoor func(ctx context.Context, hh string, call phone.Call) (*phone.DoorVisit, error)
 
 	// tasks tracks fire-and-forget goroutines so shutdown waits for them (tasks.go, Wait).
 	tasks taskGroup

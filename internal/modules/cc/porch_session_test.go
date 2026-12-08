@@ -83,7 +83,7 @@ func TestPorchSessionDecodesTheCameraAfterAnEvent(t *testing.T) {
 	if err := se.d.Read.QueryRow(`SELECT entity_id FROM cc_devices WHERE id = ?`, on).Scan(&entity); err != nil {
 		t.Fatal(err)
 	}
-	se.m.porchWake("hh1", entity) // what an event runs in the background, here to its end
+	se.m.porchWake("hh1", entity, false) // what an event runs in the background, here to its end
 	select {
 	case f := <-frames:
 		t.Fatalf("decoded without a detector: %dx%d", f.W, f.H)

@@ -14,6 +14,7 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/camera"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/camera/cameratest"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/faces"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/porch"
 )
 
 // faceLike is a synthetic face with similarity sims[i] to faceUnit(i) for each i, made unit
@@ -105,7 +106,7 @@ func TestNightVisitAmbiguousWithAGuestIsUnsure(t *testing.T) {
 	walkUp := faceLike(map[int]float32{0: 0.40, 2: 0.46})
 
 	w := &doorWatch{m: e.m, hh: "hh1", dev: e.dev, model: testFaceModel, live: lv}
-	w.check(ctx, map[int][]faceSample{1: {{emb: walkUp, q: 1, light: faces.Night}}}, map[int]bool{1: true})
+	w.check(ctx, map[int][]faceSample{1: {{emb: walkUp, q: 1, light: faces.Night}}}, map[int]bool{1: true}, porch.Frame{})
 	e.wait()
 	if !w.greeted[1] {
 		t.Fatal("the unsure visit wasn't greeted")
@@ -149,7 +150,7 @@ func TestNightVisitAmbiguousWithAGuestIsUnsure(t *testing.T) {
 	}
 
 	w = &doorWatch{m: e.m, hh: "hh1", dev: e.dev, model: testFaceModel}
-	w.check(ctx, map[int][]faceSample{1: {{emb: walkUp, q: 1, light: faces.Night}}}, map[int]bool{1: true})
+	w.check(ctx, map[int][]faceSample{1: {{emb: walkUp, q: 1, light: faces.Night}}}, map[int]bool{1: true}, porch.Frame{})
 	waitFor(t, func() bool { return countSignals(t, e.sigEnv, doorFaceKind) == 1 })
 	var subject string
 	if err := e.d.Read.QueryRow(`SELECT subject FROM cc_signals WHERE kind = ?`, doorFaceKind).Scan(&subject); err != nil || subject != "user:5" {

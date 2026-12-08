@@ -376,7 +376,7 @@ func (m *Module) runPorchWatch(ctx context.Context, w *porchWatch, ffmpeg, model
 		if person { // the session runs beside the watch, which stays aside until it ends
 			wait = time.Second
 			resume := g.stepAside()
-			if !m.background("porch handover", func() { defer resume(); m.porchWake(w.hh, w.entity) }) {
+			if !m.background("porch handover", func() { defer resume(); m.porchWake(w.hh, w.entity, false) }) {
 				resume()
 			}
 			continue

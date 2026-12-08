@@ -1,0 +1,311 @@
+package cc
+
+import (
+	"bytes"
+	"context"
+	"math"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/camera"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/camera/cameratest"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/phone"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/porch"
+	"github.com/alexberardi/jarvis-server/internal/modules/notifications"
+)
+
+// fakeDoor holds door visits in place of phone.RunDoor (whose loop has its own tests on a fake
+// call, phone/door_test.go): it says one line on the call, then waits for the call to close (the
+// visitor left, the stream or the session ended) and returns its visit.
+type fakeDoor struct {
+	mu    sync.Mutex
+	calls []phone.Call
+	visit phone.DoorVisit
+}
+
+func (d *fakeDoor) run(_ context.Context, _ string, call phone.Call) (*phone.DoorVisit, error) {
+	d.mu.Lock()
+	d.calls = append(d.calls, call)
+	d.mu.Unlock()
+	pcm := make([]int16, 4000) // half a second of 440 Hz at 8 kHz
+	for i := range pcm {
+		pcm[i] = int16(8000 * math.Sin(2*math.Pi*440*float64(i)/8000))
+	}
+	if _, err := call.Play(pcm, "opening"); err != nil {
+		return nil, err
+	}
+	<-call.Done()
+	v := d.visit
+	return &v, nil
+}
+
+func (d *fakeDoor) n() int { d.mu.Lock(); defer d.mu.Unlock(); return len(d.calls) }
+
+func (d *fakeDoor) call(i int) phone.Call { d.mu.Lock(); defer d.mu.Unlock(); return d.calls[i] }
+
+// spoke waits until the doorbell's speaker heard more than the lead-in's near-silence.
+func spoke(t *testing.T, heard <-chan []byte) {
+	t.Helper()
+	var got []byte
+	for len(bytes.Trim(got, "\xff\x7f\xfe\x7e")) == 0 {
+		select {
+		case p := <-heard:
+			got = append(got, p...)
+		case <-time.After(10 * time.Second):
+			t.Fatalf("the doorbell's speaker heard only %d bytes of silence", len(got))
+		}
+	}
+}
+
+// silent reports whether the speaker heard nothing for a moment.
+func silent(heard <-chan []byte) bool {
+	select {
+	case <-heard:
+		return false
+	case <-time.After(300 * time.Millisecond):
+		return true
+	}
+}
+
+// doorTest is a doorWatch on a doorbell's stream (one connection, with the speaker), in a
+// household with a member and a guest enrolled.
+type doorTest struct {
+	*sigEnv
+	w     *doorWatch
+	door  *fakeDoor
+	tone  *toneTTS
+	heard <-chan []byte
+	host  string
+}
+
+func newDoorTest(t *testing.T, mode string) *doorTest {
+	door, tone := &fakeDoor{visit: phone.DoorVisit{Category: "sales", Message: "selling solar panels",
+		Summary: "A visitor offered solar panels.", Transcript: []phone.DoorLine{{Speaker: "visitor", Text: "I sell solar panels."}}}}, &toneTTS{}
+	se := newSigEnv(t, func(m *Module) { m.TTS = tone; m.LLM = nil; m.runDoor = door.run })
+	main, _, heard := cameratest.ServeDoorbell(t)
+	u, err := url.Parse(main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lv, err := camera.StartLive(main, time.Minute, se.m.deps.Log, func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(lv.Close)
+	dev := porchCamera(t, se.env, "hh1")
+	facesOn(t, se.env, "hh1", true)
+	ctx := context.Background()
+	for _, k := range []struct {
+		kind, person string
+		i            int
+	}{{"member", "5", 0}, {"guest", "g1", 1}} {
+		if _, err := se.m.addFace(ctx, "hh1", k.kind, k.person, testFaceModel, faceSample{emb: faceUnit(k.i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	se.set(settingDoorMode, mode, "hh1")
+	return &doorTest{sigEnv: se, door: door, tone: tone, heard: heard, host: u.Host,
+		w: &doorWatch{m: se.m, hh: "hh1", dev: dev, model: testFaceModel, live: lv}}
+}
+
+func faceSamplesOf(i, n int) []faceSample {
+	out := make([]faceSample, n)
+	for j := range out {
+		out[j] = faceSample{emb: faceUnit(i), q: 1}
+	}
+	return out
+}
+
+var doorFrame = porch.Frame{W: 4, H: 4, RGB: make([]byte, 4*4*3)}
+
+// visitCards is the door visits' cards posted (not the ring's own card).
+func (dt *doorTest) visitCards() []notifications.NewInboxItem {
+	var out []notifications.NewInboxItem
+	for _, it := range dt.items() {
+		if strings.HasPrefix(it.Title, "🚪") {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+// An unknown visitor in talk mode: once their face has a full set of samples and matches no
+// member or guest, Jarvis talks to them on the session's own stream (no second connection); the
+// visit ends when they leave, and the household gets the card with the category, the message and
+// the visit's picture.
+func TestAnUnknownVisitorGetsAConversation(t *testing.T) {
+	dt := newDoorTest(t, doorModeTalk)
+	ctx := context.Background()
+	confirmed := map[int]bool{1: true}
+
+	dt.w.check(ctx, map[int][]faceSample{1: faceSamplesOf(7, 1)}, confirmed, doorFrame) // one face: not sure yet
+	if dt.door.n() != 0 {
+		t.Fatal("a visit started on one face")
+	}
+	dt.w.check(ctx, map[int][]faceSample{1: faceSamplesOf(7, faceSamples)}, confirmed, doorFrame)
+	waitFor(t, func() bool { return dt.door.n() == 1 })
+	spoke(t, dt.heard)
+	if open, peak := camera.Conns(dt.host); open != 1 || peak != 1 {
+		t.Fatalf("%d connections open, %d at most; the visit must use the session's", open, peak)
+	}
+	dt.w.check(ctx, map[int][]faceSample{1: faceSamplesOf(7, faceSamples)}, confirmed, doorFrame) // the same person again
+	if !dt.w.talking() || dt.door.n() != 1 {
+		t.Fatal("one visit per person")
+	}
+
+	dt.w.gone(1) // they walked away
+	select {
+	case <-dt.door.call(0).Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("the call is open after the visitor left")
+	}
+	dt.wait()
+	cards := dt.visitCards()
+	if len(cards) != 1 {
+		t.Fatalf("cards %+v", dt.items())
+	}
+	c := cards[0]
+	if c.Category != doorbellCategory || c.HouseholdID != "hh1" || c.Title != "🚪 Visitor at the door: sales" ||
+		!strings.Contains(c.Body, "**Message:** selling solar panels") || c.Metadata["door_category"] != "sales" {
+		t.Fatalf("card %+v", c)
+	}
+	if len(c.AttachmentIDs) != 1 || c.AttachmentOwner != cameraAttachmentOwner {
+		t.Fatalf("no picture: %+v", c)
+	}
+	if dt.w.talking() {
+		t.Fatal("still talking after the visit")
+	}
+}
+
+// Watch mode logs what it would have done and says nothing; off does nothing at all.
+func TestDoorModesWatchAndOffNeverSpeak(t *testing.T) {
+	for _, mode := range []string{doorModeWatch, doorModeOff} {
+		t.Run(mode, func(t *testing.T) {
+			var log safeBuffer
+			withEnvExtra(t, envExtra{log: &log})
+			dt := newDoorTest(t, mode)
+			dt.w.check(context.Background(), map[int][]faceSample{1: faceSamplesOf(7, faceSamples)}, map[int]bool{1: true}, doorFrame)
+			dt.w.ring(context.Background(), nil)
+			dt.wait()
+			if dt.door.n() != 0 || dt.w.talking() || !silent(dt.heard) || len(dt.visitCards()) != 0 {
+				t.Fatalf("%s: %d visits", mode, dt.door.n())
+			}
+			would := strings.Count(log.String(), "door: watch mode: would have talked to the visitor")
+			if (mode == doorModeWatch) != (would == 2) {
+				t.Fatalf("%s: %d would-have lines, log:\n%s", mode, would, log.String())
+			}
+		})
+	}
+}
+
+// A recognised member is greeted, not questioned, and once someone was recognised the session
+// starts no visit from faces (whoever came with them); a ring is still answered.
+func TestAMemberIsGreetedNotQuestioned(t *testing.T) {
+	dt := newDoorTest(t, doorModeTalk)
+	ctx := context.Background()
+	dt.w.check(ctx, map[int][]faceSample{1: faceSamplesOf(0, faceSamples)}, map[int]bool{1: true}, doorFrame)
+	dt.wait()
+	if s := dt.tone.texts(); len(s) != 1 || dt.door.n() != 0 {
+		t.Fatalf("said %q, %d visits; want the greeting only", s, dt.door.n())
+	}
+	dt.w.check(ctx, map[int][]faceSample{1: faceSamplesOf(0, faceSamples), 2: faceSamplesOf(7, faceSamples)},
+		map[int]bool{1: true, 2: true}, doorFrame)
+	if dt.door.n() != 0 {
+		t.Fatal("the member's companion was questioned")
+	}
+	dt.w.ring(ctx, nil)
+	waitFor(t, func() bool { return dt.door.n() == 1 })
+	dt.w.end()
+}
+
+// A greeting and a visit never talk at once: no visit starts while a greeting plays, and no
+// greeting plays during a visit (the member's signal still goes out).
+func TestGreetingAndVisitNeverOverlap(t *testing.T) {
+	dt := newDoorTest(t, doorModeTalk)
+	ctx := context.Background()
+	dt.w.ring(ctx, []porch.Track{{ID: 3, Class: "person"}})
+	waitFor(t, func() bool { return dt.door.n() == 1 })
+	dt.w.check(ctx, map[int][]faceSample{1: faceSamplesOf(0, faceSamples)}, map[int]bool{1: true}, doorFrame)
+	waitFor(t, func() bool { return countSignals(t, dt.sigEnv, doorFaceKind) == 1 }) // the visit's task is still running
+	dt.w.ring(ctx, []porch.Track{{ID: 3, Class: "person"}})                          // the same person rings again
+	dt.w.gone(3)
+	dt.wait()
+	if s := dt.tone.texts(); len(s) != 0 {
+		t.Fatalf("greeted %q during a visit", s)
+	}
+	dt.w.ring(ctx, []porch.Track{{ID: 3, Class: "person"}}) // still in sight after their visit
+	if dt.door.n() != 1 {
+		t.Fatalf("%d visits; one per person", dt.door.n())
+	}
+
+	dt.w.mu.Lock()
+	dt.w.greeting = 1 // a greeting is playing
+	dt.w.mu.Unlock()
+	dt.w.ring(ctx, nil)
+	if dt.door.n() != 1 {
+		t.Fatal("a visit started over a greeting")
+	}
+}
+
+// A ring before anyone was tracked: the unknown face seen during the visit is its visitor, so
+// their leaving ends it and they get no second visit.
+func TestARingBeforeTrackingAdoptsTheVisitor(t *testing.T) {
+	dt := newDoorTest(t, doorModeTalk)
+	ctx := context.Background()
+	dt.w.ring(ctx, nil)
+	waitFor(t, func() bool { return dt.door.n() == 1 })
+	face := map[int][]faceSample{4: faceSamplesOf(7, faceSamples)}
+	dt.w.check(ctx, face, map[int]bool{4: true}, doorFrame)
+	dt.w.gone(4)
+	select {
+	case <-dt.door.call(0).Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("the visit didn't end when its visitor left")
+	}
+	dt.wait()
+	dt.w.check(ctx, face, map[int]bool{4: true}, doorFrame)
+	if dt.door.n() != 1 || dt.w.talking() {
+		t.Fatalf("%d visits; one per person", dt.door.n())
+	}
+}
+
+// A ring at a doorbell with porch feed and the watch on: the session the watch hands over to
+// holds the conversation on its own stream (one connection all along), and the stream ending
+// ends the visit, whose card is then posted.
+func TestARingStartsAConversationOnTheSessionStream(t *testing.T) {
+	door := &fakeDoor{visit: phone.DoorVisit{Category: "delivery", Summary: "A parcel."}}
+	we := newPorchWatchEnv(t, true)
+	we.m.runDoor = door.run
+	we.set(settingDoorMode, doorModeTalk, "hh1")
+	we.put(map[string]any{"enabled": true, "areas": watchAreas, "watch": true})
+	we.watching(2)
+
+	b := signal(cameraRingKind, "camera:camera.door:ring", nil)
+	delete(b["signal"].(map[string]any), "summary")
+	b["data"] = map[string]any{"entity_id": we.entity, "protocol": "reolink", "at": "2026-12-07T18:00:00+00:00", "detail": map[string]any{}}
+	we.do("POST", "/api/v0/signals", b, we.n.h()).want(200)
+	we.sessionStarted()
+	waitFor(t, func() bool { return door.n() == 1 })
+	spoke(t, we.heard)
+	if open, peak := we.conns(); open != 1 || peak != 1 {
+		t.Fatalf("%d connections open, %d at most; want the session's alone", open, peak)
+	}
+
+	we.endSession()
+	select {
+	case <-door.call(0).Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("the call is open after the stream ended")
+	}
+	waitFor(t, func() bool {
+		for _, it := range we.items() {
+			if it.Title == "🚪 Visitor at the door: delivery" && len(it.AttachmentIDs) == 1 {
+				return true
+			}
+		}
+		return false
+	})
+}

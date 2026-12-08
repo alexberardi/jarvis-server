@@ -87,6 +87,13 @@ func NewCall(lv *camera.Live, id string, log *slog.Logger) *Call {
 	close(c.started) // the visitor is already there
 	c.removeSink = lv.AddAudioSink(c.hear)
 	go c.pace()
+	go func() { // the stream ended (a member stopped it, the camera dropped it): so did the visit
+		select {
+		case <-lv.Done():
+			c.Close()
+		case <-c.done:
+		}
+	}()
 	return c
 }
 
