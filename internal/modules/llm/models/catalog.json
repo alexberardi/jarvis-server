@@ -37,11 +37,36 @@
     "thinking": true,
     "chat_template": "qwen3.jinja",
     "chat_template_sha256": "57f1fd00f0013a2be96aa79b857391f27e23df5b5f847072b524c897e24d0361",
+    "no_recommend": true,
     "tags": [
       "live",
       "background",
       "small"
-    ]
+    ],
+    "notes": "Not recommended next to the Jarvis-tuned build of the same model, which scored better on Jarvis's voice commands and computer tasks. Choose this one to train adapters for your nodes: training starts from the stock model for now."
+  },
+  {
+    "id": "jarvis-qwen3-4b",
+    "display": "Jarvis Qwen 3 4B (Q4_K_M)",
+    "kind": "llm",
+    "repo": "alexberardi/jarvis-qwen3-4b-GGUF",
+    "revision": "f73e18840492458772d17c8e468555e48ee1f6c8",
+    "file": "jarvis-qwen3-4b-v1-Q4_K_M.gguf",
+    "size": 2497280800,
+    "sha256": "b8df78210223ad7076c462a400a72ceff8fa8f502c7463ad622f9a56992c5513",
+    "context_default": 16384,
+    "context_max": 40960,
+    "kv_bytes_per_token": 147456,
+    "prompt_provider": "Qwen3_8B_Compressed",
+    "thinking": true,
+    "chat_template": "qwen3.jinja",
+    "chat_template_sha256": "57f1fd00f0013a2be96aa79b857391f27e23df5b5f847072b524c897e24d0361",
+    "tags": [
+      "live",
+      "background",
+      "small"
+    ],
+    "notes": "Qwen 3 4B tuned on Jarvis's own tools, same size and speed. Against stock: 198 of 286 voice commands right every time (stock 175), 6 of 15 easy computer tasks (stock 1)."
   },
   {
     "id": "qwen3-8b",
@@ -60,10 +85,35 @@
     "thinking": true,
     "chat_template": "qwen3.jinja",
     "chat_template_sha256": "57f1fd00f0013a2be96aa79b857391f27e23df5b5f847072b524c897e24d0361",
+    "no_recommend": true,
     "tags": [
       "live",
       "background"
-    ]
+    ],
+    "notes": "Not recommended next to the Jarvis-tuned build of the same model, which scored better on Jarvis's voice commands."
+  },
+  {
+    "id": "jarvis-qwen3-8b",
+    "display": "Jarvis Qwen 3 8B (Q4_K_M)",
+    "kind": "llm",
+    "repo": "alexberardi/jarvis-qwen3-8b-GGUF",
+    "revision": "309a20633b0979b23759975412dc3bf1a0bde884",
+    "file": "jarvis-qwen3-8b-v1-Q4_K_M.gguf",
+    "size": 5027784032,
+    "sha256": "13334042d676c8a758842de7fe4cd60478e4d30e236dec7ce372dff95f89f95b",
+    "context_default": 16384,
+    "context_max": 40960,
+    "kv_bytes_per_token": 147456,
+    "host_bytes": 350060544,
+    "prompt_provider": "Qwen3_8B_Compressed",
+    "thinking": true,
+    "chat_template": "qwen3.jinja",
+    "chat_template_sha256": "57f1fd00f0013a2be96aa79b857391f27e23df5b5f847072b524c897e24d0361",
+    "tags": [
+      "live",
+      "background"
+    ],
+    "notes": "Qwen 3 8B tuned on Jarvis's own tools, same size and speed. Against stock: 206 of 286 voice commands right every time (stock 188); computer tasks even."
   },
   {
     "id": "qwen3.5-9b",

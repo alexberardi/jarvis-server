@@ -490,7 +490,7 @@ func TestFitAndRecommend(t *testing.T) {
 	if r := Recommend(card(12288), nil, nil); r["live"] != "qwen3.5-9b" {
 		t.Errorf("12 GB: %v", r)
 	}
-	if r := Recommend(card(8192), nil, nil); r["live"] != "qwen3-4b" {
+	if r := Recommend(card(8192), nil, nil); r["live"] != "jarvis-qwen3-4b" {
 		t.Errorf("8 GB: %v", r)
 	}
 	// 6 GB: the 4B is only tight; the 1.7B fits, and a fitting model wins over a tight one.
@@ -498,7 +498,7 @@ func TestFitAndRecommend(t *testing.T) {
 		t.Errorf("6 GB: %v", r)
 	}
 	cpu := engine.Hardware{Flavour: engine.FlavourCPU}
-	if r := Recommend(cpu, nil, nil); r["live"] != "qwen3-4b" || r["stt"] != "whisper-small.en" {
+	if r := Recommend(cpu, nil, nil); r["live"] != "jarvis-qwen3-4b" || r["stt"] != "whisper-small.en" {
 		t.Errorf("cpu: %v", r)
 	}
 	if f := FitFor(cpu, "llm", 1<<30, 0, 0); f.Verdict != "cpu" || !f.KVEstimate {
@@ -531,7 +531,7 @@ func TestRecommendFollowsTheLabelsCPUChoice(t *testing.T) {
 		}
 	}
 	r = e.mgr.Recommend(e.ctx, cuda)
-	if r["live"] != "qwen3-4b" || r["background"] != "qwen3-4b" || r["stt"] != "whisper-small.en" || r["embeddings"] != "all-minilm-l6-v2" {
+	if r["live"] != "jarvis-qwen3-4b" || r["background"] != "jarvis-qwen3-4b" || r["stt"] != "whisper-small.en" || r["embeddings"] != "all-minilm-l6-v2" {
 		t.Errorf("CPU chosen on a CUDA box: %v", r)
 	}
 	q4, _ := CatalogEntry("qwen3-4b")
@@ -572,7 +572,7 @@ func TestRecommendFollowsTheLabelsCPUChoice(t *testing.T) {
 	e.set.Set(e.ctx, "stt.gpu_layers", int64(999), settings.Scope{})
 	none := engine.Hardware{Flavour: engine.FlavourCPU, RAMMB: 16384}
 	r = e.mgr.Recommend(e.ctx, none)
-	if r["live"] != "qwen3-4b" || r["stt"] != "whisper-small.en" {
+	if r["live"] != "jarvis-qwen3-4b" || r["stt"] != "whisper-small.en" {
 		t.Errorf("no GPU: %v", r)
 	}
 	if f := e.mgr.entryFit(e.ctx, none, q4, nil); f.Verdict != "cpu" || f.RAMMB != 16384 {
@@ -1688,11 +1688,13 @@ func TestFitQwen35On3080TiAsRun(t *testing.T) {
 func TestCatalogKVAndHostBytes(t *testing.T) {
 	type arch struct{ layers, fullEvery, kvHeads, headDim int64 }
 	for id, a := range map[string]arch{
-		"qwen3-4b":    {36, 1, 8, 128},
-		"qwen3-8b":    {36, 1, 8, 128},
-		"qwen3-14b":   {40, 1, 8, 128},
-		"qwen3.5-9b":  {32, 4, 4, 256}, // hybrid: 8 full-attention layers of 32
-		"qwen3.8-27b": {64, 4, 4, 256}, // hybrid: 16 of 64 (plus a next-token layer)
+		"qwen3-4b":        {36, 1, 8, 128},
+		"qwen3-8b":        {36, 1, 8, 128},
+		"jarvis-qwen3-4b": {36, 1, 8, 128}, // our tuned builds: the same architecture
+		"jarvis-qwen3-8b": {36, 1, 8, 128},
+		"qwen3-14b":       {40, 1, 8, 128},
+		"qwen3.5-9b":      {32, 4, 4, 256}, // hybrid: 8 full-attention layers of 32
+		"qwen3.8-27b":     {64, 4, 4, 256}, // hybrid: 16 of 64 (plus a next-token layer)
 		// Gemma 4: one global layer in six (2 / 4 KV heads of 512); the other five are sliding-
 		// window (1024 tokens), whose cache stays the same size whatever the context.
 		"gemma-4-26b-a4b": {30, 6, 2, 512},
@@ -1704,7 +1706,7 @@ func TestCatalogKVAndHostBytes(t *testing.T) {
 		}
 	}
 	// Qwen3-4B and Gemma 4 tie their output to the token embeddings, which must then be on the card.
-	for id, want := range map[string]int64{"qwen3-4b": 0, "qwen3-8b": 350060544, "qwen3.5-9b": 572129280, "qwen3-14b": 437575680, "qwen3.8-27b": 715161600,
+	for id, want := range map[string]int64{"qwen3-4b": 0, "qwen3-8b": 350060544, "jarvis-qwen3-4b": 0, "jarvis-qwen3-8b": 350060544, "qwen3.5-9b": 572129280, "qwen3-14b": 437575680, "qwen3.8-27b": 715161600,
 		"gemma-4-26b-a4b": 0, "gemma-4-31b": 0} {
 		if e, _ := CatalogEntry(id); e.HostBytes != want {
 			t.Errorf("%s host_bytes %d, want %d", id, e.HostBytes, want)
