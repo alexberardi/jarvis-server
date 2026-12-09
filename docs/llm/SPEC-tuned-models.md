@@ -32,7 +32,7 @@ ccsuite computer cases.
 | TM5 | 2026-11-29 | TQ5 spend control | **(b) Estimate, confirm, plus a hard cap.** Before starting, the job shows an estimated cost and time, and the superuser confirms. The cap defaults to 1.5× the estimate and is editable before start. On reaching it the job stops, the pod is terminated, nothing is installed, and the page says what step it was on. **Requirement (not a question):** a pod must not keep billing if jarvisd dies or the box goes offline, so a limit must hold on RunPod's side too. The in-pod self-terminate never worked in the 11-26 rounds, so this needs a real test. **Tested 2026-12-01:** the 11-26 timer was started over SSH, whose session lacks the container's env, so it ran `runpodctl remove pod ""` with no API key. With `RUNPOD_POD_ID` and the pod's own `RUNPOD_API_KEY` read from PID 1, a pod armed for 60 s removed itself within 70 s. The job image arms it from its own startup command. |
 | TM6 | 2026-11-29 | TQ6 who trains | **Household admins can train, one adapter per node, swapped in at runtime** (user: "each node should be able to be fine tuned against and generate an adapter for each and then hot swap them in"). A household admin trains for their own household's nodes, using a RunPod token stored as a household secret setting (the AD6 Twilio pattern). The job returns a LoRA adapter, not a merged model. The engine loads every node's adapter and applies the right one to each request by the node the request comes from. This brings back the per-node adapter concept that llm-proxy had and PLAN §7 cut, and it replaces §4's "nothing changes at runtime". The new job routes sit at the household-admin tier, so the PR holds for the user's review. Rules that follow (not separate questions): an adapter is bound to the exact base model file (sha) it was trained on, and on a mismatch it is not applied and the node shows "needs retraining"; the base must be a model already in a slot and on the proven list; in v1 adapters apply to that node's voice tool calls only (TM2). |
 | TM7 | 2026-11-29 | TQ7 publish bar, and TM3 revised | **No pass/fail bar: run the benchmark, show the results, let the user choose** (user: "just run the benchmark, show the results and ask the user if they want to use the new adapter"). Published builds ship with their benchmark scores against stock (blind D, routing, computer fixtures) on the model card and in the catalogue. A household job ends by showing its held-out results against the starting model, with any regressed scenarios listed, and asks whether to switch the node to the new adapter. **This replaces TM3's strict gate and its "Install anyway" step.** |
-| TM8 | 2026-11-29 | TQ8 wizard default | **(c) Recommend stock for now.** Tuned builds are listed beside their stock model with their scores. The wizard's recommendation switches to a tuned build only after the user has used that build day to day on their own install; the switch is a catalogue change. |
+| TM8 | 2026-11-29 | TQ8 wizard default | *Superseded 2026-12-08: the tuned 4B and 8B are recommended ([decision](../decisions/2026-12-08-tuned-builds-recommended.md)).* **(c) Recommend stock for now.** Tuned builds are listed beside their stock model with their scores. The wizard's recommendation switches to a tuned build only after the user has used that build day to day on their own install; the switch is a catalogue change. |
 | TM9 | 2026-11-29 | TQ9 pod code | **(b) Our own pinned pod image on GHCR**, as long as it doesn't drastically slow CI/CD (user). The image holds the pipeline scripts and every dependency at the versions that worked (torch 2.8, fla 0.4.0, llama.cpp b11457 converter), and each jarvisd release names the exact tag it expects. To keep CI fast, the image is built by a separate workflow, only when its inputs change (path filter on the image directory) or on release; PR CI never builds it. Its first push to GHCR waits for the user's OK. |
 | Qwen3 4B | 175 → 198 | 87 → 92 | not run |
 | Qwen3 8B | 188 → 206 | 98 → 98 | not run |
@@ -75,11 +75,13 @@ Lessons that shape B:
 
 Folded from TM1–TM9 and the TQ10 measurements (§6).
 
-**A. Published builds.** The 4B, 8B, 9B and 12B tuned builds are LoRA merged into GGUF Q4_K_M,
-published on Hugging Face with their scores against stock on the model card (TM7), and added to
-`catalog.json` beside their stock model, with the same template, prompt provider and fit. The wizard
-keeps recommending stock (TM8). Before publishing, the 4B and 8B get a computer-fixtures run so every
-card has the same columns.
+**A. Published builds.** The tuned builds are LoRA merged into GGUF Q4_K_M, published on Hugging
+Face with their scores against stock on the model card (TM7), and added to `catalog.json` beside
+their stock model, with the same template, prompt provider and fit. Only the 4B and 8B are published
+(`alexberardi/jarvis-qwen3-4b-GGUF`, `alexberardi/jarvis-qwen3-8b-GGUF`): the 12B gained nothing on
+voice and the 9B missed its gates. The wizard recommends the tuned 4B and 8B over stock, which stays
+installable ([decision 2026-12-08](../decisions/2026-12-08-tuned-builds-recommended.md), superseding
+TM8).
 
 **B. Household adapters.**
 

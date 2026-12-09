@@ -1401,7 +1401,7 @@ func Recommend(hw engine.Hardware, flavours map[string]engine.Flavour, others []
 			}
 		}
 		if best.ID == "" {
-			best, _ = CatalogEntry("qwen3-4b")
+			best, _ = CatalogEntry("jarvis-qwen3-4b")
 		}
 		llms[l], out[l] = best, best.ID
 	}
