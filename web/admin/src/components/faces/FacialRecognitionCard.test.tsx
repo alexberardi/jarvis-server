@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   listStrangers: vi.fn(),
   strangerFaces: vi.fn(),
   saveStranger: vi.fn(),
+  saveStrangerToGuest: vi.fn(),
   ignoreStranger: vi.fn(),
   claimStranger: vi.fn(),
   splitFace: vi.fn(),
@@ -125,6 +126,21 @@ describe('facial recognition card', () => {
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: ' Dana ' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
     await vi.waitFor(() => expect(api.saveStranger).toHaveBeenCalledWith('h1', 'g1', 'Dana'))
+  })
+
+  it('an admin saves a returning guest’s face to the guest who already exists', async () => {
+    api.getFaces.mockResolvedValue({ ...ON, guests: [{ id: 'nana', name: 'Nana', faces: 4, face_id: 3 }] })
+    api.listStrangers.mockResolvedValue([{ id: 'g1', faces: 1, visits: 1, first_seen: '2026-12-05T10:00:00Z', last_seen: '2026-12-05T10:00:00Z', face_id: 7, guesses: [] }])
+    api.saveStrangerToGuest.mockResolvedValue(undefined)
+    renderCard(true)
+    fireEvent.click(await screen.findByRole('button', { name: 'Save as guest' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Save as a guest' })
+    expect(within(dialog).getByLabelText('Name')).toBeInTheDocument() // a new guest by default
+    fireEvent.change(within(dialog).getByLabelText('Guest'), { target: { value: 'nana' } })
+    expect(within(dialog).queryByLabelText('Name')).not.toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await vi.waitFor(() => expect(api.saveStrangerToGuest).toHaveBeenCalledWith('h1', 'g1', 'nana'))
+    expect(api.saveStranger).not.toHaveBeenCalled()
   })
 
   it('an admin saves a stranger to a member with "This is…"; members don’t see it', async () => {
