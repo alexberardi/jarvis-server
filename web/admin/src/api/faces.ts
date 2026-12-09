@@ -96,6 +96,11 @@ export async function saveStranger(hh: string, group: string, name: string): Pro
   return (await apiClient.post(`${base(hh)}/strangers/${encodeURIComponent(group)}/guest`, { name })).data.guest_id
 }
 
+/** saveStrangerToGuest adds a stranger's faces to a guest who already exists (a returning guest). */
+export async function saveStrangerToGuest(hh: string, group: string, guestId: string): Promise<void> {
+  await apiClient.post(`${base(hh)}/strangers/${encodeURIComponent(group)}/guest`, { guest_id: guestId })
+}
+
 export async function ignoreStranger(hh: string, group: string): Promise<void> {
   await apiClient.delete(`${base(hh)}/strangers/${encodeURIComponent(group)}`)
 }

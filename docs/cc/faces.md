@@ -19,6 +19,9 @@ porch-ask answers "who's been by today?".
 **Done means:** with the user's doorbell, a household member walking up is named within a few
 seconds; an enrolled guest is named as a guest; a stranger appears once in People you may know
 (grouped across the day's visits), and saving them as a guest makes their next visit named.
+A returning guest whose new faces didn't match is saved to the guest who already exists, not as
+a second one: `POST /faces/strangers/{group}/guest` takes `{"name"}` for a new guest or
+`{"guest_id"}` for an existing guest of the household (404 otherwise), exactly one of the two.
 
 ## Assumptions (correct any of these)
 

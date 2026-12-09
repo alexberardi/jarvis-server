@@ -186,6 +186,48 @@ func TestAdminSavesAStrangerToAMember(t *testing.T) {
 	}
 }
 
+// A returning guest whose new faces didn't match is saved to the guest who already exists,
+// not as a second guest: the group's faces and sightings become theirs. Only a guest of the
+// same household (404 otherwise), and the body names a new guest or an existing one, not both.
+func TestStrangerSavedToAnExistingGuest(t *testing.T) {
+	e := newStrangerEnv(t)
+	member := bearer(e.auth.addUser(11, "hh1", authn.RoleMember))
+	admin := bearer(e.auth.addUser(12, "hh1", authn.RoleAdmin))
+	guest := e.do("POST", facesBase+"/strangers/"+e.group+"/guest", map[string]any{"name": "Dana"}, admin).want(201).json()["guest_id"].(string)
+	if _, err := e.d.Write.Exec(`INSERT INTO cc_faces_people (id, household_id, name, created_by, created_at)
+		VALUES ('elsewhere', 'hh2', 'Not ours', 13, '2026-12-09 00:00:00')`); err != nil {
+		t.Fatal(err)
+	}
+
+	group := e.see(t, 4).PersonID
+	path := facesBase + "/strangers/" + group + "/guest"
+	e.do("POST", path, map[string]any{"guest_id": guest}, member).want(403)
+	e.do("POST", path, map[string]any{"guest_id": guest, "name": "Dana"}, admin).want(400)
+	e.do("POST", path, map[string]any{"guest_id": " "}, admin).want(400)
+	e.do("POST", path, map[string]any{}, admin).want(400)
+	e.do("POST", path, map[string]any{"guest_id": "elsewhere"}, admin).detail(404, "Guest not found")
+	e.do("POST", path, map[string]any{"guest_id": "nope"}, admin).detail(404, "Guest not found")
+	e.do("POST", facesBase+"/strangers/nope/guest", map[string]any{"guest_id": guest}, admin).detail(404, "Face group not found")
+	if n := e.rows(t, "cc_face_embeddings", "unknown", group); n != 1 {
+		t.Fatalf("refused saves changed the group: %d left", n)
+	}
+
+	got := e.do("POST", path, map[string]any{"guest_id": guest}, admin).want(201).json()
+	if got["guest_id"] != guest {
+		t.Fatalf("saved to %v, want %s", got, guest)
+	}
+	st := e.do("GET", facesBase, nil, member).want(200).json()
+	if gs := st["guests"].([]any); len(gs) != 1 || gs[0].(map[string]any)["faces"] != float64(3) {
+		t.Fatalf("guests %v", gs)
+	}
+	if n := e.rows(t, "cc_face_sightings", "guest", guest); n != 3 {
+		t.Fatalf("guest sightings %d", n)
+	}
+	if w := e.see(t, 4); w.Kind != "guest" || w.PersonID != guest {
+		t.Fatalf("next visit %+v", w)
+	}
+}
+
 func photoBody(t *testing.T, name string, photos ...[]byte) (io.Reader, string) {
 	t.Helper()
 	var buf bytes.Buffer

@@ -16,7 +16,10 @@ import (
 // wrongly merged face can be split into a group of its own. Unreviewed strangers' faces are
 // deleted after the household's window by the daily porch sweep. The routes come in step 4.
 
-var errNoFaceGroup = errors.New("no such face group")
+var (
+	errNoFaceGroup = errors.New("no such face group")
+	errNoGuest     = errors.New("no such guest")
+)
 
 // strangerGroup is one entry of People you may know.
 type strangerGroup struct {
@@ -89,23 +92,45 @@ func (m *Module) saveStranger(ctx context.Context, hh, group, name string, by in
 	}
 	id := uuid4()
 	err := m.deps.DB.Tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE cc_face_embeddings SET kind = 'guest', person_id = ?
-			WHERE household_id = ? AND kind = 'unknown' AND person_id = ?`, id, hh, group)
-		if err != nil {
+		if err := moveStrangerToGuest(ctx, tx, hh, group, id); err != nil {
 			return err
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return errNoFaceGroup
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE cc_face_sightings SET kind = 'guest', person_id = ?, embedding_id = 0
-			WHERE household_id = ? AND kind = 'unknown' AND person_id = ?`, id, hh, group); err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO cc_faces_people (id, household_id, name, created_by, created_at)
+		_, err := tx.ExecContext(ctx, `INSERT INTO cc_faces_people (id, household_id, name, created_by, created_at)
 			VALUES (?, ?, ?, ?, ?)`, id, hh, name, by, dbTime(m.now()))
 		return err
 	})
 	return id, err
+}
+
+// addStrangerToGuest saves a stranger's group to a guest of the household who already exists:
+// a returning guest whose new faces didn't match, without making a second guest.
+func (m *Module) addStrangerToGuest(ctx context.Context, hh, group, guestID string) error {
+	return m.deps.DB.Tx(ctx, func(tx *sql.Tx) error {
+		var one int
+		err := tx.QueryRowContext(ctx, `SELECT 1 FROM cc_faces_people WHERE household_id = ? AND id = ?`, hh, guestID).Scan(&one)
+		if errors.Is(err, sql.ErrNoRows) {
+			return errNoGuest
+		}
+		if err != nil {
+			return err
+		}
+		return moveStrangerToGuest(ctx, tx, hh, group, guestID)
+	})
+}
+
+// moveStrangerToGuest makes a stranger's group's faces and sightings the guest's.
+func moveStrangerToGuest(ctx context.Context, tx *sql.Tx, hh, group, guestID string) error {
+	res, err := tx.ExecContext(ctx, `UPDATE cc_face_embeddings SET kind = 'guest', person_id = ?
+		WHERE household_id = ? AND kind = 'unknown' AND person_id = ?`, guestID, hh, group)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return errNoFaceGroup
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE cc_face_sightings SET kind = 'guest', person_id = ?, embedding_id = 0
+		WHERE household_id = ? AND kind = 'unknown' AND person_id = ?`, guestID, hh, group)
+	return err
 }
 
 // claimStranger saves a stranger's group to a member: "that's me" (D1, by == userID) or an

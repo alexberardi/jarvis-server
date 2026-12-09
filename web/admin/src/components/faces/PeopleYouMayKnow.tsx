@@ -1,7 +1,20 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { claimStranger, ignoreStranger, listStrangers, saveStranger, splitFace, strangerFaces, strangersKey, type Stranger } from '@/api/faces'
+import {
+  claimStranger,
+  facesKey,
+  getFaces,
+  ignoreStranger,
+  listStrangers,
+  saveStranger,
+  saveStrangerToGuest,
+  splitFace,
+  strangerFaces,
+  strangersKey,
+  type FaceGuest,
+  type Stranger,
+} from '@/api/faces'
 import { listMembers, type Member } from '@/api/household'
 import { Button, Dialog, EmptyState, ErrorState, Input, Select, SkeletonList } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
@@ -103,12 +116,18 @@ export default function PeopleYouMayKnow({ hh, isAdmin, onChanged }: { hh: strin
       </ul>
 
       <SaveGuestDialog
+        key={saving?.id} // a fresh name and pick for each entry
         stranger={saving}
         hh={hh}
         busy={busy}
         onClose={() => setSaving(null)}
-        onSave={async (name) => {
-          if (saving && (await act(() => saveStranger(hh, saving.id, name), `Saved ${name} as a guest`, "Couldn't save the guest"))) setSaving(null)
+        onSave={async (to) => {
+          if (!saving) return
+          const ok =
+            typeof to === 'string'
+              ? await act(() => saveStranger(hh, saving.id, to), `Saved ${to} as a guest`, "Couldn't save the guest")
+              : await act(() => saveStrangerToGuest(hh, saving.id, to.id), `Saved to ${to.name}`, "Couldn't save it to them")
+          if (ok) setSaving(null)
         }}
       />
       <SaveMemberDialog
@@ -157,6 +176,12 @@ export default function PeopleYouMayKnow({ hh, isAdmin, onChanged }: { hh: strin
   )
 }
 
+const NEW_GUEST = 'new'
+
+/**
+ * SaveGuestDialog saves a stranger as a new guest by name, or to a guest who already exists: a
+ * returning guest whose new faces didn't match, so they don't become a second guest.
+ */
 function SaveGuestDialog({
   stranger,
   hh,
@@ -168,10 +193,16 @@ function SaveGuestDialog({
   hh: string
   busy: boolean
   onClose: () => void
-  onSave: (name: string) => void
+  /** A new guest's name, or the existing guest. */
+  onSave: (to: string | FaceGuest) => void
 }) {
+  // The card above already loaded the guests; this reads the same cache.
+  const guests = useQuery({ queryKey: facesKey(hh), queryFn: () => getFaces(hh), enabled: stranger !== null, retry: false }).data?.guests ?? []
+  const [picked, setPicked] = useState(NEW_GUEST)
   const [name, setName] = useState('')
-  const valid = name.trim() !== ''
+  const guest = guests.find((g) => g.id === picked)
+  const to = guest ?? name.trim()
+  const valid = to !== ''
   return (
     <Dialog
       open={stranger !== null}
@@ -183,21 +214,31 @@ function SaveGuestDialog({
           <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button variant="primary" loading={busy} disabled={!valid} onClick={() => onSave(name.trim())}>
+          <Button variant="primary" loading={busy} disabled={!valid} onClick={() => onSave(to)}>
             Save
           </Button>
         </>
       }
     >
       <form
-        className="flex items-center gap-3"
+        className="flex items-start gap-3"
         onSubmit={(e) => {
           e.preventDefault()
-          if (valid) onSave(name.trim())
+          if (valid) onSave(to)
         }}
       >
         {stranger && <FacePicture hh={hh} faceId={stranger.face_id} label="Their face" size={56} />}
-        <Input label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} wrapperClassName="flex-1" autoComplete="off" />
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          {guests.length > 0 && (
+            <Select
+              label="Guest"
+              options={[{ value: NEW_GUEST, label: 'A new guest' }, ...guests.map((g) => ({ value: g.id, label: g.name }))]}
+              value={guest ? picked : NEW_GUEST}
+              onValueChange={setPicked}
+            />
+          )}
+          {!guest && <Input label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} autoComplete="off" />}
+        </div>
       </form>
     </Dialog>
   )

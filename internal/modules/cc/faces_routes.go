@@ -264,10 +264,14 @@ func (m *Module) handleStrangerFaces(w http.ResponseWriter, r *http.Request, hh 
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"faces": out})
 }
 
-// faceErr writes errNoFaceGroup as a 404 and anything else as a 500.
+// faceErr writes errNoFaceGroup and errNoGuest as a 404 and anything else as a 500.
 func (m *Module) faceErr(w http.ResponseWriter, err error) {
 	if errors.Is(err, errNoFaceGroup) {
 		detail(w, http.StatusNotFound, "Face group not found")
+		return
+	}
+	if errors.Is(err, errNoGuest) {
+		detail(w, http.StatusNotFound, "Guest not found")
 		return
 	}
 	m.internalError(w, err)
@@ -292,22 +296,32 @@ func (m *Module) handleIgnoreStranger(w http.ResponseWriter, r *http.Request, hh
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// handleSaveStranger saves a stranger's group as a new guest ({"name"}) or to a guest of the
+// household who already exists ({"guest_id"}): exactly one of the two.
 func (m *Module) handleSaveStranger(w http.ResponseWriter, r *http.Request, hh string, u authn.User) {
 	var in struct {
-		Name string `json:"name"`
+		Name    string `json:"name"`
+		GuestID string `json:"guest_id"`
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&in); err != nil || strings.TrimSpace(in.Name) == "" || len(in.Name) > 100 {
-		detail(w, http.StatusBadRequest, `The body must be {"name": string}, 1-100 characters`)
+	err := dec.Decode(&in)
+	name, guest := strings.TrimSpace(in.Name), strings.TrimSpace(in.GuestID)
+	if err != nil || (name == "") == (guest == "") || len(in.Name) > 100 {
+		detail(w, http.StatusBadRequest, `The body must be {"name": string} (1-100 characters) or {"guest_id": string}`)
 		return
 	}
-	id, err := m.saveStranger(r.Context(), hh, r.PathValue("group"), in.Name, u.ID)
+	group := r.PathValue("group")
+	if guest != "" {
+		err = m.addStrangerToGuest(r.Context(), hh, group, guest)
+	} else {
+		guest, err = m.saveStranger(r.Context(), hh, group, name, u.ID)
+	}
 	if err != nil {
 		m.faceErr(w, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusCreated, map[string]any{"guest_id": id})
+	httpx.WriteJSON(w, http.StatusCreated, map[string]any{"guest_id": guest})
 }
 
 // handleClaimStranger saves a stranger's group to a member: the caller ("that's me", D1), or
