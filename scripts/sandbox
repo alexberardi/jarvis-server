@@ -340,6 +340,9 @@ for e in json.load(open(sys.argv[1])):
     if e["id"] == sys.argv[2]:
         print(e.get("prompt_provider", ""))
         break' "$ROOT/internal/modules/llm/models/catalog.json" "$alias")
+  # SANDBOX_PROMPT_PROVIDER serves another model's prompt, e.g. a teacher answering in a student's
+  # prompt (and its mode, below) for fine-tuning data.
+  provider=${SANDBOX_PROMPT_PROVIDER:-$provider}
   if [ -n "$provider" ]; then
     set_setting "$cc" llm.prompt_provider "\"$provider\""
   else
@@ -359,7 +362,7 @@ for e in json.load(open(sys.argv[1])):
   tc=${SANDBOX_TOOL_CALLING:-$tc} th=${SANDBOX_THINKING_SWITCH:-$th}
   set_setting "$cc" llm.tool_calling "\"$tc\""
   set_setting "$cc" llm.thinking_switch "\"$th\""
-  say "llm: tap :$(port 7799) → installed jarvisd $INSTALLED_LLM_URL ($INSTALLED_LLM_LABEL = $alias); mode $tc/$th; calls logged to $DIR/llm.jsonl"
+  say "llm: tap :$(port 7799) → installed jarvisd $INSTALLED_LLM_URL ($INSTALLED_LLM_LABEL = $alias, prompt $provider); mode $tc/$th; calls logged to $DIR/llm.jsonl"
 }
 
 # point_scripted makes llm.live the scripted model (tools/scriptllm) through the tap, so model

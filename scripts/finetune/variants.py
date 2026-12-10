@@ -3,7 +3,7 @@
 app, none of them a tools/ccsuite/cases task (those stay the test). Run the student on them with
 `ccsuite run --cases <OUT relative to the checkout>` and keep the passing runs' calls.
 
-  variants.py OUT_DIR
+  variants.py OUT_DIR [batch3]
 """
 import json, os, sys
 
@@ -133,10 +133,41 @@ def batch2():
     return out
 
 
+def batch3():
+    """Budgets and write-ups, passable once the download note, port and computer-field fixes landed (2026-11-28)."""
+    out = []
+    budgets = [  # (slug, say, [(site, month)])
+        ("both_09", "Do my budget for 2026-09: download the statements from my bank ({{sites}}/bank/) and my card ({{sites}}/card/) and make a spreadsheet of spending by category in my Jarvis documents.", [("bank", "2026-09"), ("card", "2026-09")]),
+        ("both_08", "I need a budget for August 2026. Get my 2026-08 statements from my bank at {{sites}}/bank/ and my card at {{sites}}/card/, then put a spending-by-category spreadsheet in my Jarvis documents.", [("bank", "2026-08"), ("card", "2026-08")]),
+        ("both_07", "Download my bank ({{sites}}/bank/) and card ({{sites}}/card/) statements for 2026-07 and save a spreadsheet of what I spent in each category to my Jarvis documents.", [("bank", "2026-07"), ("card", "2026-07")]),
+        ("both_06", "Can you do my June budget? The 2026-06 statements are on {{sites}}/bank/ and {{sites}}/card/. Put the spending by category in a spreadsheet in my Jarvis documents.", [("bank", "2026-06"), ("card", "2026-06")]),
+        ("bank_05", "Download my bank statement for 2026-05 from {{sites}}/bank/ and make a spreadsheet of spending by category in my Jarvis documents.", [("bank", "2026-05")]),
+        ("card_08", "From my card site at {{sites}}/card/, get the 2026-08 statement and build a spreadsheet of my spending by category in my Jarvis documents.", [("card", "2026-08")]),
+        ("card_06", "Make me a spending-by-category spreadsheet in my Jarvis documents from my 2026-06 card statement at {{sites}}/card/.", [("card", "2026-06")]),
+        ("bank_04", "Grab my bank statement for 2026-04 from {{sites}}/bank/ and put a spreadsheet of spending by category in my Jarvis documents.", [("bank", "2026-04")]),
+    ]
+    for slug, say, dl in budgets:
+        ck = [{"kind": "download", "site": site, "month": month} for site, month in dl]
+        ck.append({"kind": "spreadsheet_has", "contains": ["Dining", "Groceries"]})
+        out.append(case(f"budget3_{slug}", "browser", say, "browser", ck, {"login": sorted({site for site, _ in dl})}, [], 20))
+    wiki = [("Drennick", ["Drennick", "Calder", "1402", "regatta"]), ("Ostrafell", ["Ostrafell", "Skarn", "1566", "cheese"]),
+            ("Pellmarsh", ["Pellmarsh", "Fenwold", "1189", "windmill"]), ("Callowsound", ["Callowsound", "Merrow", "1730", "puffin"])]
+    says = ["Put a summary of this page into a LibreOffice Writer document called {t} summary.",
+            "Can you summarize the article I'm reading into a document named {t} overview?"]
+    for title, facts in wiki:
+        for j, say in enumerate(says):
+            name = say.split("called ")[-1].split("named ")[-1].rstrip(".?").replace("{t}", title)
+            out.append(case(f"wiki3_{title.lower()}_{j}", "browser", say.format(t=title), "browser",
+                            [{"kind": "document_has", "file": f"{name.split()[0]}*" + (".odt" if "LibreOffice" in say else ".*"),
+                              "contains": facts, "max_words": 350}],  # no app named: .docx is as right
+                            {"login": [], "open": f"/wiki/{title}"}))
+    return out
+
+
 def main():
     d = sys.argv[1]
     os.makedirs(d, exist_ok=True)
-    cs = cases()
+    cs = batch3() if sys.argv[2:] == ["batch3"] else cases()
     assert len({c["name"] for c in cs}) == len(cs), "duplicate case names"
     for c in cs:
         json.dump(c, open(os.path.join(d, c["name"] + ".json"), "w"), indent=1)
