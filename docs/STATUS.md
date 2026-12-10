@@ -34,10 +34,16 @@ Done. Not ported, on purpose: audio cards and the callback-result page (see the 
 - [x] Rooms on the web: the Devices page's Rooms (#707)
 - [x] Now playing on the web (`/now-playing`) (#705)
 - [x] A node's stored data on the web (`/nodes/:id/data`); fixes interactive lists' "Find ID" save (#708)
-- [ ] Mobile: Recent Commands showed "tool"/"undefined", and the room delete warning was wrong (jarvis-node-mobile#170, held: a merge ships a build)
+- [x] Mobile: Recent Commands showed "tool"/"undefined", and the room delete warning was wrong (jarvis-node-mobile#170)
 
-Not ported, on purpose: voice profile enrollment (the phone records it well; the web would need the
-microphone for little gain).
+Not ported, on purpose:
+- **Voice profile enrollment.** The phone records it well; the web would need the microphone for
+  little gain.
+- **Anything that needs K2** (user, 2026-12-09: K2 never goes to the server):
+  - integration OAuth sign-in;
+  - the household credentials list;
+  - fast-path toggles.
+  These read or write node data encrypted with K2, which only the phone holds.
 
 Next: full alarms. Spec and question queue: [ALARMS.md](ALARMS.md).
 
