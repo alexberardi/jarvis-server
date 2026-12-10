@@ -1,6 +1,6 @@
 # Alarms: wake-up alarms that ring until you stop them
 
-Status: **spec decided, 2026-11-23** (D1-D11). Nothing is built yet; see **Build order**. The
+Status: **spec decided** (D1-D14, 2026-11-23 and 2026-12-09). Part 1, the ringer, is built (#712); see **Build order**. The
 questions below are kept for their context; Decided supersedes them where they differ.
 
 ## Goal (user, 2026-11-15)
@@ -192,6 +192,24 @@ that ring the same way, holiday or vacation skip, a gentle pre-alarm light (smar
   - **Not built:** the server safety net (the node reports its next alarm time and the server
     pushes if the node goes quiet). It stays an idea only.
 
+- **D12 (2026-11-23): a minimum loudness.** While an alarm rings, the node's volume is raised to
+  at least 40%, then set back to what it was.
+  - **Why:** on the lab Pi the ring was inaudible at 15% and clearly heard at 50%. A node turned
+    down for music must not ring silently.
+  - **Ramp:** the D2 ramp (15% to full of the tone) works within that volume.
+- **D13 (2026-12-09): the phone push is on by default.** It replaces D2's opt-in.
+  - **What it does:** when an alarm rings, a push with Snooze and Stop goes to `NOTIFICATION_USER`,
+    else the household (D4).
+  - **Opting out:** it can be turned off per node.
+  - **Why (user):** stopping an alarm should not depend on the voice controls working.
+- **D14 (2026-12-09): a ringing alarm shows in the Now Playing banner.**
+  - **How:** it is a source on the node's playback hub, so it reaches the app's banner and the web's
+    Now Playing page through the existing playback reports, and takes over the banner from music on
+    that node while it rings.
+  - **New generic actions:** the playback contract gets `stop` and `snooze`, which the banners show
+    as labelled buttons; any source may offer them. The user chose this over reusing pause and next.
+  - **Mobile:** this needs a mobile release.
+
 ## Build order (proposed)
 
 1. **Ringing engine (agent), shared by every node kind:**
@@ -210,7 +228,8 @@ that ring the same way, holiday or vacation skip, a gentle pre-alarm light (smar
    - Pi button: press snoozes, double press stops, no power-off;
    - voice in the gaps: fixed words, then the LLM;
    - Snooze and Stop in the app, the web, the touch display and a desktop window.
-4. **The push:** `NOTIFICATION_USER` (or the household), with Snooze and Stop buttons that act on
+4. **The push and the banner:** D13's push on by default, and D14's Now Playing source with the
+   `stop` and `snooze` actions (server, app, web). Then the push: `NOTIFICATION_USER` (or the household), with Snooze and Stop buttons that act on
    the node.
 5. **Next alarm** on the touch display and the app's node detail screen; the desktop "awake" note.
 6. **Follow-ups:** timers on every node, ringing like alarms (D9); an offline keyword spotter (D6).
