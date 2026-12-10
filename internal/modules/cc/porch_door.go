@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"sync/atomic"
+	"time"
 
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/camera"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/door"
@@ -14,7 +15,8 @@ import (
 
 // Door visits in a porch session (docs/cc/door-screener-plan.md slice 1b): an unknown face, or
 // a ring, starts a conversation (phone.RunDoor over a door.Call) on the session's own stream,
-// never a second connection (decision 2026-12-07-doorbell-talk-rule-revised). One speaker, so
+// whose speaker has a talk connection only while Jarvis speaks
+// (decision 2026-12-09-doorbell-talk-on-demand). One speaker, so
 // one talker at a time: a greeting and a visit never overlap, and a session holds one visit at
 // a time. A recognised member or guest, or an unsure match, is greeted (porch_greet.go); after
 // that the session starts no visit from faces, so whoever came with them is not questioned.
@@ -30,8 +32,10 @@ var screenActions = map[string]string{
 // doorVisit is one conversation at the door.
 type doorVisit struct {
 	call   *door.Call
-	tracks map[int]bool // the people it is for: it ends when one of them leaves
-	snap   *porch.Frame // a frame of them, for the card; nil until the session's next frame
+	tracks map[int]bool  // the people it is for: it ends when one of them leaves
+	snap   *porch.Frame  // a frame of them, for the card; nil until the session's next frame
+	settle time.Duration // how long the visit waits before its opening line (doorRingSettle after a ring)
+	why    string        // "unknown face" or "ring"
 	// alerted: the household was told of an emergency during the visit (doorEmergency), so the
 	// visit's own card goes without a second push.
 	alerted atomic.Bool
@@ -66,12 +70,15 @@ func (w *doorWatch) startVisit(ctx context.Context, why string, tracks []int, f 
 	case m.runDoor == nil && m.phone == nil:
 		return true
 	}
-	v := &doorVisit{tracks: map[int]bool{}}
+	v := &doorVisit{tracks: map[int]bool{}, why: why}
 	for _, id := range tracks {
 		v.tracks[id] = true
 	}
 	if f != nil {
 		v.snap = copyFrame(*f)
+	}
+	if why == "ring" {
+		v.settle = cmp.Or(m.porch.ringSettle, doorRingSettle)
 	}
 	id := uuid4()
 	v.call = door.NewCall(w.live, id, m.deps.Log)
@@ -94,6 +101,9 @@ func (w *doorWatch) runVisit(ctx context.Context, hh, dev string, lv *camera.Liv
 		run = m.phone.RunDoor
 	}
 	v.call.OnEmergency(func(msg string) { w.doorEmergency(ctx, hh, dev, v, msg) })
+	if v.settle > 0 {
+		v.call.HoldSpeaker(time.Now().Add(v.settle)) // the opening line is made meanwhile
+	}
 	dv, err := run(ctx, hh, v.call) // closes the call
 	v.call.Close()
 	w.mu.Lock()
@@ -130,6 +140,12 @@ func (w *doorWatch) runVisit(ctx context.Context, hh, dev string, lv *camera.Liv
 	}
 }
 
+// doorRingSettle is how long a visit started by the button waits before speaking. Right after
+// a press the Reolink D340W plays its own ring and silently drops talk audio (Jarvis's opening
+// line was accepted packet for packet and never heard, 2026-12-08); the length is measured at
+// the door, not documented.
+const doorRingSettle = 2 * time.Second
+
 // doorEmergency tells the household the moment a visitor's conversation names an emergency
 // (D17): a card with what they said so far and the visit's picture, and a high-priority push.
 // The visit goes on; its own card follows with the whole transcript.
@@ -165,8 +181,18 @@ func (w *doorWatch) doorEmergency(ctx context.Context, hh, dev string, v *doorVi
 }
 
 // ring starts a visit for whoever rang: the people in sight, unless one of them already had a
-// visit this session (one per person).
+// visit this session (one per person), or someone was recognised by name this session.
 func (w *doorWatch) ring(ctx context.Context, seen []porch.Track) {
+	if w.live != nil {
+		w.live.Rang() // the press broke any open talk connection; speak on a fresh one
+	}
+	w.mu.Lock()
+	named := w.named
+	w.mu.Unlock()
+	if named { // the user, 2026-12-09: someone Jarvis knows by name rings like a normal doorbell
+		w.m.deps.Log.Info("door: a ring from someone recognised; no visit", "device", w.dev)
+		return
+	}
 	var people []int
 	for _, k := range seen {
 		if porch.Family(k.Class) != "person" {
@@ -181,8 +207,56 @@ func (w *doorWatch) ring(ctx context.Context, seen []porch.Track) {
 		}
 		people = append(people, k.ID)
 	}
+	w.mu.Lock()
+	greeting := w.visit == nil && w.greeting > 0
+	if greeting { // the doorbell swallows the greeting anyway: stop it and talk once it has
+		w.rang = &pendingRing{ctx: ctx, people: people}
+		if w.stopHush != nil {
+			w.stopHush()
+		}
+	}
+	w.mu.Unlock()
+	if greeting {
+		w.m.deps.Log.Info("door: a ring during a greeting; stopping it for the visit", "device", w.dev)
+		return
+	}
 	if !w.startVisit(ctx, "ring", people, nil) {
 		w.m.deps.Log.Info("door: a ring while Jarvis is talking at the door; no visit", "device", w.dev)
+	}
+}
+
+// muteRing keeps the doorbell's outdoor chime quiet while the session runs, when Jarvis would
+// answer a press (talk or screen mode, a speaker): a stranger's press rings only indoors
+// (the user, 2026-12-09). Someone recognised by name lets it ring again (ringAgain).
+// shortcut: a person who presses before the session opens still rings outdoors.
+func (w *doorWatch) muteRing(ctx context.Context) {
+	if w.live == nil || !w.live.HasSpeaker() || (w.m.runDoor == nil && w.m.phone == nil) {
+		return
+	}
+	if mode := w.m.doorMode(ctx, w.hh); mode == doorModeOff || mode == doorModeWatch {
+		return
+	}
+	release, ok := w.live.MuteRing()
+	if !ok {
+		release()
+		w.m.deps.Log.Warn("door: the outdoor chime can't be muted (no talk connection)", "device", w.dev)
+		return
+	}
+	w.mu.Lock()
+	w.unmute = release
+	w.mu.Unlock()
+	w.m.deps.Log.Info("door: outdoor chime muted for the session", "device", w.dev)
+}
+
+// ringAgain lets the outdoor chime ring again: someone was recognised, or the session is over.
+func (w *doorWatch) ringAgain() {
+	w.mu.Lock()
+	release := w.unmute
+	w.unmute = nil
+	w.mu.Unlock()
+	if release != nil {
+		release()
+		w.m.deps.Log.Info("door: outdoor chime unmuted", "device", w.dev)
 	}
 }
 
@@ -207,6 +281,20 @@ func (w *doorWatch) gone(id int) {
 	}
 }
 
+// recognised ends a visit started by an unknown face: someone was recognised, so that face was
+// most likely theirs in poor frames (a member scored 0.30 before 0.60, 2026-12-09), or their
+// companion's, whom a greeted session does not question. A ring's visit goes on.
+func (w *doorWatch) recognised() {
+	w.mu.Lock()
+	v := w.visit
+	mine := v != nil && v.why == "unknown face"
+	w.mu.Unlock()
+	if mine {
+		w.m.deps.Log.Info("door: someone was recognised; ending the visit", "device", w.dev, "visit", v.call.ID())
+		v.call.Close()
+	}
+}
+
 // talking reports whether a visit is running: the session stays open for it.
 func (w *doorWatch) talking() bool {
 	w.mu.Lock()
@@ -218,15 +306,20 @@ func (w *doorWatch) talking() bool {
 func (w *doorWatch) end() {
 	w.mu.Lock()
 	v := w.visit
+	w.rang = nil // the session is over: no visit for a ring held during a greeting
+	if w.stopHush != nil {
+		w.stopHush()
+	}
 	w.mu.Unlock()
 	if v != nil {
 		v.call.Close()
 	}
+	w.ringAgain()
 }
 
 // greet runs fn (a greeting, or a recognised person's signal and greeting) on its own goroutine,
 // with the camera to speak on, or nil while a visit is talking. No visit starts meanwhile.
-func (w *doorWatch) greet(what string, fn func(lv *camera.Live)) {
+func (w *doorWatch) greet(what string, fn func(hush context.Context, lv *camera.Live)) {
 	w.mu.Lock()
 	lv := w.live
 	if w.visit != nil {
@@ -235,16 +328,30 @@ func (w *doorWatch) greet(what string, fn func(lv *camera.Live)) {
 	} else {
 		w.greeting++
 	}
+	if w.hush == nil || w.hush.Err() != nil {
+		w.hush, w.stopHush = context.WithCancel(context.Background())
+	}
+	hush := w.hush
 	w.welcomed = true
 	w.mu.Unlock()
 	done := func() {
-		if lv != nil {
-			w.mu.Lock()
-			w.greeting--
-			w.mu.Unlock()
+		if lv == nil {
+			return
+		}
+		w.mu.Lock()
+		w.greeting--
+		r := w.rang
+		if w.greeting > 0 {
+			r = nil
+		} else {
+			w.rang = nil
+		}
+		w.mu.Unlock()
+		if r != nil && !w.startVisit(r.ctx, "ring", r.people, nil) {
+			w.m.deps.Log.Info("door: a ring while Jarvis is talking at the door; no visit", "device", w.dev)
 		}
 	}
-	if !w.m.background(what, func() { defer done(); fn(lv) }) {
+	if !w.m.background(what, func() { defer done(); fn(hush, lv) }) {
 		done()
 	}
 }

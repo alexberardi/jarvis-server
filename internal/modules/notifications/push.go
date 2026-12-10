@@ -238,6 +238,7 @@ func (m *Module) runPush(ctx context.Context, job queue.Job) ([]byte, error) {
 
 	success, failure := 0, 0
 	var ok, dead []string
+	var why string // the first failure's reason, for the log
 	allSkipped := true
 	for _, res := range results {
 		if res.Status != "skipped" {
@@ -250,6 +251,9 @@ func (m *Module) runPush(ctx context.Context, job queue.Job) ([]byte, error) {
 		case "skipped":
 		default:
 			failure++
+			if why == "" {
+				why = res.Status + " " + res.Error
+			}
 			if res.Error == "DeviceNotRegistered" && res.Token != "" {
 				dead = append(dead, res.Token)
 			}
@@ -281,7 +285,7 @@ func (m *Module) runPush(ctx context.Context, job queue.Job) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	m.deps.Log.Info("notifications: push", "log_id", p.LogID, "status", status, "ok", success, "tokens", len(tokens), "attempt", job.Attempt)
+	m.deps.Log.Info("notifications: push", "log_id", p.LogID, "status", status, "ok", success, "tokens", len(tokens), "attempt", job.Attempt, "why", why)
 	if transient != nil {
 		return nil, transient
 	}

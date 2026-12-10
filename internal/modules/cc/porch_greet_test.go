@@ -79,8 +79,8 @@ func TestDoorGreetingsAreWrittenAhead(t *testing.T) {
 	if n := model.n(); n != 2 {
 		t.Fatalf("%d greetings written, want one per person (2)", n)
 	}
-	if s := tone.texts(); len(s) != 2 {
-		t.Fatalf("spoken ahead %q, want both greetings", s)
+	if s := tone.texts(); len(s) != 3 || !slices.Contains(s, "Good morning, welcome.") {
+		t.Fatalf("spoken ahead %q, want both greetings and the nameless one", s)
 	}
 	w.prepare(ctx) // another session soon after: the ones written are still fresh
 	se.wait()
@@ -89,7 +89,7 @@ func TestDoorGreetingsAreWrittenAhead(t *testing.T) {
 	}
 
 	se.m.doorFace(ctx, "hh1", dev, lv, faces.Enrolled{Kind: "guest", PersonID: "g1"}, 0.5)
-	if s := tone.texts(); len(s) != 2 || !slices.Contains(s, "Welcome, Dana.") || model.n() != 2 {
+	if s := tone.texts(); len(s) != 3 || !slices.Contains(s, "Welcome, Dana.") || model.n() != 2 {
 		t.Fatalf("spoke %q after %d model calls; want the greeting written and spoken ahead", s, model.n())
 	}
 	select {
@@ -179,6 +179,7 @@ func countSignals(t *testing.T, se *sigEnv, kind string) int {
 type toneTTS struct {
 	mu   sync.Mutex
 	said []string
+	lead time.Duration // digital silence before the tone, as a real TTS starts
 }
 
 func (f *toneTTS) AudioFormat() tts.Format {
@@ -189,10 +190,11 @@ func (f *toneTTS) Speak(_ context.Context, text string) (Speech, error) {
 	f.mu.Lock()
 	f.said = append(f.said, text)
 	f.mu.Unlock()
-	pcm := make([]byte, 24000) // 12000 samples: 0.5 s
-	for i := 0; i < len(pcm)/2; i++ {
+	quiet := int(f.lead.Seconds()*24000) * 2
+	pcm := make([]byte, quiet+24000) // then 12000 samples: 0.5 s
+	for i := 0; i < 12000; i++ {
 		v := int16(8000 * math.Sin(2*math.Pi*440*float64(i)/24000))
-		binary.LittleEndian.PutUint16(pcm[2*i:], uint16(v))
+		binary.LittleEndian.PutUint16(pcm[quiet+2*i:], uint16(v))
 	}
 	return &fakeSpeech{chunks: [][]byte{pcm[:10000], pcm[10000:]}}, nil
 }

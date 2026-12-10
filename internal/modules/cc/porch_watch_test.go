@@ -46,6 +46,7 @@ type porchWatchEnv struct {
 	dev, entity   string
 	main, host    string
 	heard         <-chan []byte
+	bell          *cameratest.Doorbell
 	asks          atomic.Int32 // camera-stream requests the node answered
 	scene         atomic.Pointer[[]porch.Box]
 	watched       chan porch.Frame // frames the watch looked at
@@ -79,13 +80,15 @@ func newPorchWatchEnv(t *testing.T, withSub bool) *porchWatchEnv {
 		"source": "direct", "protocol": "reolink", "cloud_id": "10.0.0.64#0"})
 	c.next() // invalidate
 	we.dev, we.entity = se.deviceByEntity(tok, "camera.door")["id"].(string), "camera.door"
-	var sub string
-	we.main, sub, we.heard = cameratest.ServeDoorbell(t)
+	we.bell = cameratest.ServeDoorbell(t)
+	sub := we.bell.Sub
+	we.main, we.heard = we.bell.Main, we.bell.Heard
 	u, err := url.Parse(we.main)
 	if err != nil {
 		t.Fatal(err)
 	}
 	we.host = u.Host
+	camera.ForgetConns(u.Host) // a port an earlier test's camera had
 
 	// The node: every camera-stream request gets the doorbell's URLs (as Reolink's family does
 	// with SDK 0.23), with the sub stream or without.
@@ -257,10 +260,11 @@ func TestPorchWatchHandsOverToALoneMainConnection(t *testing.T) {
 		}
 	}
 
-	// The session ends: the watch comes back, alone.
+	// The session ends: the watch comes back, alone. The greeting had a talk connection beside
+	// the session's (camera/speaker.go), so from here the peak is 2.
 	we.endSession()
 	we.watching(2)
-	if open, peak := we.conns(); open != 1 || peak != 1 {
+	if open, peak := we.conns(); open != 1 || peak != 2 {
 		t.Fatalf("back to watching: %d open, at most %d at once", open, peak)
 	}
 
@@ -283,7 +287,7 @@ func TestPorchWatchHandsOverToALoneMainConnection(t *testing.T) {
 	}
 	event("camera.ring")
 	we.sessionStarted()
-	if open, peak := we.conns(); open != 1 || peak != 1 {
+	if open, peak := we.conns(); open != 1 || peak != 2 {
 		t.Fatalf("event handover: %d open, at most %d at once", open, peak)
 	}
 	we.endSession()
@@ -292,12 +296,12 @@ func TestPorchWatchHandsOverToALoneMainConnection(t *testing.T) {
 	// Live view: the viewer's stream is the only connection; the watch resumes after.
 	start := "/api/v0/households/hh1/cameras/" + we.dev + "/stream"
 	we.do("POST", start, map[string]any{}, we.admin).want(200)
-	if open, peak := we.conns(); open != 1 || peak != 1 || !we.stream().HasSpeaker() {
+	if open, peak := we.conns(); open != 1 || peak != 2 || !we.stream().HasSpeaker() {
 		t.Fatalf("live view: %d open, at most %d at once", open, peak)
 	}
 	we.do("DELETE", start, nil, we.admin).want(200)
 	we.watching(2)
-	if open, peak := we.conns(); open != 1 || peak != 1 {
+	if open, peak := we.conns(); open != 1 || peak != 2 {
 		t.Fatalf("after live view: %d open, at most %d at once", open, peak)
 	}
 

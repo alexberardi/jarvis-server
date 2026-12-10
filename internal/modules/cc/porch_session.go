@@ -57,6 +57,8 @@ type porchSessions struct {
 	detect func() boxFinder
 	// noSubRetry, if set (tests), replaces porchWatchNoSubRetry.
 	noSubRetry time.Duration
+	// ringSettle, if set (tests), replaces doorRingSettle.
+	ringSettle time.Duration
 }
 
 type porchSession struct {
@@ -217,6 +219,7 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 	}
 	door := &doorWatch{m: m, hh: hh, dev: s.device, live: e.live}
 	defer door.end() // before release: the visit's call closes with the session
+	door.muteRing(ctx)
 	if fp != nil {
 		door.model = fp.model
 		m.background("door greetings", func() { door.prepare(run) })
