@@ -5,6 +5,10 @@
       {
         "command_name": "set_timer",
         "description": "Short relative-duration countdowns: 'set a timer for 5 minutes', 'timer for 30 seconds', 'countdown from 10', 'wake me up in 5 minutes'."
+      },
+      {
+        "command_name": "alarm",
+        "description": "Wake-up alarms that ring: 'wake me up at 6', 'set an alarm for 7 on weekdays'."
       }
     ],
     "examples": [
@@ -90,7 +94,7 @@
       }
     ],
     "function": {
-      "description": "Reminders and alarms at a clock time or date ('at 7am', 'wake me up at 6', 'tomorrow at noon'); also list, delete or snooze them. Not for a length of time: use set_timer.",
+      "description": "Reminders at a clock time or date ('remind me at 7am to take my pills', 'tomorrow at noon'); also list, delete or snooze them. Not for a length of time (set_timer) or a wake-up alarm that rings (alarm).",
       "name": "reminder",
       "parameters": {
         "properties": {
@@ -167,9 +171,7 @@
       "remind me",
       "don't forget",
       "remember to",
-      "snooze",
-      "alarm",
-      "wake me"
+      "snooze"
     ],
     "type": "function"
   },
@@ -179,6 +181,10 @@
       {
         "command_name": "set_timer",
         "description": "Short relative-duration countdowns: 'set a timer for 5 minutes', 'timer for 30 seconds', 'countdown from 10', 'wake me up in 5 minutes'."
+      },
+      {
+        "command_name": "alarm",
+        "description": "Wake-up alarms that ring: 'wake me up at 6', 'set an alarm for 7 on weekdays'."
       }
     ],
     "command_name": "reminder",
@@ -187,7 +193,7 @@
       "At least one time parameter (resolved_datetimes with a time-of-day key, time, or relative_minutes) is required for 'set'",
       "This is for reminders (absolute time), NOT timers (relative duration countdowns)"
     ],
-    "description": "Reminders and alarms at a clock time or date ('at 7am', 'wake me up at 6', 'tomorrow at noon'); also list, delete or snooze them. Not for a length of time: use set_timer.",
+    "description": "Reminders at a clock time or date ('remind me at 7am to take my pills', 'tomorrow at noon'); also list, delete or snooze them. Not for a length of time (set_timer) or a wake-up alarm that rings (alarm).",
     "examples": [
       {
         "expected_parameters": {
@@ -278,9 +284,7 @@
       "remind me",
       "don't forget",
       "remember to",
-      "snooze",
-      "alarm",
-      "wake me"
+      "snooze"
     ],
     "parameters": [
       {
@@ -313,7 +317,7 @@
         "name": "resolved_datetimes",
         "options_source": null,
         "required": false,
-        "type": "array\u003cdatetime\u003e"
+        "type": "array<datetime>"
       },
       {
         "default_value": null,

@@ -1,0 +1,50 @@
+[
+  {
+    "name": "alarm: wake me up at a time",
+    "tools": "../toolsets/node-go.json",
+    "timezone": "America/New_York",
+    "turns": [{"say": "wake me up at 6:30", "expect": {"tool": "alarm", "args": {"action": "set", "time": "06:30"}, "not_tool": ["reminder", "set_timer"]}}]
+  },
+  {
+    "name": "alarm: weekdays",
+    "tools": "../toolsets/node-go.json",
+    "timezone": "America/New_York",
+    "turns": [{"say": "set an alarm for 7 AM on weekdays", "expect": {"tool": "alarm", "args": {"action": "set", "time": "07:00"}, "args_match": {"days": "(?i)weekdays|monday"}}}]
+  },
+  {
+    "name": "alarm: an evening time is 24-hour",
+    "tools": "../toolsets/node-go.json",
+    "timezone": "America/New_York",
+    "turns": [{"say": "set an alarm for 7:45 PM", "expect": {"tool": "alarm", "args": {"action": "set", "time": "19:45"}}}]
+  },
+  {
+    "name": "alarm: cancel tomorrow's is a skip",
+    "tools": "../toolsets/node-go.json",
+    "timezone": "America/New_York",
+    "turns": [{"say": "cancel my 6:50 alarm tomorrow", "expect": {"tool": "alarm", "args": {"action": "skip", "time": "06:50"}}}]
+  },
+  {
+    "name": "alarm: what alarms do I have",
+    "tools": "../toolsets/node-go.json",
+    "timezone": "America/New_York",
+    "turns": [{"say": "what alarms do I have", "expect": {"tool": "alarm", "args": {"action": "list"}}}]
+  },
+  {
+    "name": "alarm: delete one",
+    "tools": "../toolsets/node-go.json",
+    "timezone": "America/New_York",
+    "turns": [{"say": "delete my 7 o'clock alarm", "expect": {"tool": "alarm", "args": {"action": "delete"}, "args_match": {"time": "^(07|19):00$"}}}]
+  },
+  {
+    "name": "alarm: a length of time stays a timer",
+    "tools": "../toolsets/node-go.json",
+    "timezone": "America/New_York",
+    "turns": [{"say": "set a timer for 10 minutes", "expect": {"tool": "set_timer", "args": {"duration_seconds": 600}, "not_tool": ["alarm"]}}]
+  },
+  {
+    "name": "alarm: a reminder stays a reminder",
+    "tools": "../toolsets/node-go.json",
+    "timezone": "America/New_York",
+    "turns": [{"say": "remind me to call mom at 3 PM", "expect": {"tool": "reminder", "not_tool": ["alarm"]}}]
+  }
+]

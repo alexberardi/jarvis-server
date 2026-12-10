@@ -1,0 +1,282 @@
+{
+  "client_tool": {
+    "allow_direct_answer": false,
+    "antipatterns": [
+      {
+        "command_name": "set_timer",
+        "description": "A length of time: 'set a timer for 10 minutes', 'wake me in 20 minutes'."
+      },
+      {
+        "command_name": "reminder",
+        "description": "Something to be told about: 'remind me to call mom at 3'."
+      }
+    ],
+    "examples": [
+      {
+        "expected_parameters": {
+          "action": "set",
+          "time": "06:30"
+        },
+        "is_primary": true,
+        "voice_command": "Wake me up at 6:30"
+      },
+      {
+        "expected_parameters": {
+          "action": "set",
+          "time": "07:00",
+          "days": [
+            "weekdays"
+          ]
+        },
+        "is_primary": false,
+        "voice_command": "Set an alarm for 7 AM on weekdays"
+      },
+      {
+        "expected_parameters": {
+          "action": "set",
+          "time": "08:15",
+          "days": [
+            "saturday",
+            "sunday"
+          ],
+          "label": "gym"
+        },
+        "is_primary": false,
+        "voice_command": "Set a gym alarm for 8:15 on Saturdays and Sundays"
+      },
+      {
+        "expected_parameters": {
+          "action": "list"
+        },
+        "is_primary": false,
+        "voice_command": "What alarms do I have?"
+      },
+      {
+        "expected_parameters": {
+          "action": "skip",
+          "time": "06:50"
+        },
+        "is_primary": false,
+        "voice_command": "Cancel my 6:50 alarm tomorrow"
+      },
+      {
+        "expected_parameters": {
+          "action": "delete",
+          "time": "06:50"
+        },
+        "is_primary": false,
+        "voice_command": "Delete my 6:50 alarm"
+      },
+      {
+        "expected_parameters": {
+          "action": "disable",
+          "time": "07:00"
+        },
+        "is_primary": false,
+        "voice_command": "Turn off my 7 o'clock alarm"
+      }
+    ],
+    "function": {
+      "description": "Wake-up alarms that ring on this device until stopped, at a clock time, once or on chosen weekdays ('wake me at 6:30', 'set an alarm for 7 on weekdays'); also list, delete, skip the next one ('cancel my 6:50 alarm tomorrow'), or turn one on or off. Not for a length of time (set_timer) or a note to be reminded of (reminder).",
+      "name": "alarm",
+      "parameters": {
+        "properties": {
+          "action": {
+            "description": "set: a new alarm. skip: the next ring only ('cancel tomorrow's'). delete: remove it for good",
+            "type": "string",
+            "enum": [
+              "set",
+              "list",
+              "delete",
+              "skip",
+              "enable",
+              "disable"
+            ]
+          },
+          "time": {
+            "description": "HH:MM, 24h. For set, when it rings; otherwise which alarm",
+            "type": "string"
+          },
+          "days": {
+            "description": "Days it repeats; none: once",
+            "items": {
+              "enum": [
+                "sunday",
+                "monday",
+                "tuesday",
+                "wednesday",
+                "thursday",
+                "friday",
+                "saturday",
+                "weekdays",
+                "weekends",
+                "daily"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "label": {
+            "description": "A name for it, e.g. 'gym'",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      }
+    },
+    "is_risky": false,
+    "keywords": [
+      "alarm",
+      "alarms",
+      "wake me",
+      "wake me up",
+      "wake up"
+    ],
+    "type": "function"
+  },
+  "command": {
+    "allow_direct_answer": false,
+    "antipatterns": [
+      {
+        "command_name": "set_timer",
+        "description": "A length of time: 'set a timer for 10 minutes', 'wake me in 20 minutes'."
+      },
+      {
+        "command_name": "reminder",
+        "description": "Something to be told about: 'remind me to call mom at 3'."
+      }
+    ],
+    "command_name": "alarm",
+    "critical_rules": [
+      "action='set' needs a time; if none was said, ask 'What time should the alarm be?'"
+    ],
+    "description": "Wake-up alarms that ring on this device until stopped, at a clock time, once or on chosen weekdays ('wake me at 6:30', 'set an alarm for 7 on weekdays'); also list, delete, skip the next one ('cancel my 6:50 alarm tomorrow'), or turn one on or off. Not for a length of time (set_timer) or a note to be reminded of (reminder).",
+    "examples": [
+      {
+        "expected_parameters": {
+          "action": "set",
+          "time": "06:30"
+        },
+        "is_primary": true,
+        "voice_command": "Wake me up at 6:30"
+      },
+      {
+        "expected_parameters": {
+          "action": "set",
+          "time": "07:00",
+          "days": [
+            "weekdays"
+          ]
+        },
+        "is_primary": false,
+        "voice_command": "Set an alarm for 7 AM on weekdays"
+      },
+      {
+        "expected_parameters": {
+          "action": "set",
+          "time": "08:15",
+          "days": [
+            "saturday",
+            "sunday"
+          ],
+          "label": "gym"
+        },
+        "is_primary": false,
+        "voice_command": "Set a gym alarm for 8:15 on Saturdays and Sundays"
+      },
+      {
+        "expected_parameters": {
+          "action": "list"
+        },
+        "is_primary": false,
+        "voice_command": "What alarms do I have?"
+      },
+      {
+        "expected_parameters": {
+          "action": "skip",
+          "time": "06:50"
+        },
+        "is_primary": false,
+        "voice_command": "Cancel my 6:50 alarm tomorrow"
+      },
+      {
+        "expected_parameters": {
+          "action": "delete",
+          "time": "06:50"
+        },
+        "is_primary": false,
+        "voice_command": "Delete my 6:50 alarm"
+      },
+      {
+        "expected_parameters": {
+          "action": "disable",
+          "time": "07:00"
+        },
+        "is_primary": false,
+        "voice_command": "Turn off my 7 o'clock alarm"
+      }
+    ],
+    "is_risky": false,
+    "keywords": [
+      "alarm",
+      "alarms",
+      "wake me",
+      "wake me up",
+      "wake up"
+    ],
+    "parameters": [
+      {
+        "default_value": null,
+        "description": "set: a new alarm. skip: the next ring only ('cancel tomorrow's'). delete: remove it for good",
+        "enum_values": [
+          "set",
+          "list",
+          "delete",
+          "skip",
+          "enable",
+          "disable"
+        ],
+        "name": "action",
+        "options_source": null,
+        "required": true,
+        "type": "string"
+      },
+      {
+        "default_value": null,
+        "description": "HH:MM, 24h. For set, when it rings; otherwise which alarm",
+        "enum_values": null,
+        "name": "time",
+        "options_source": null,
+        "required": false,
+        "type": "string"
+      },
+      {
+        "default_value": null,
+        "description": "Days it repeats: day names, or weekdays, weekends, daily; none: once",
+        "enum_values": null,
+        "name": "days",
+        "options_source": null,
+        "required": false,
+        "type": "array<string>"
+      },
+      {
+        "default_value": null,
+        "description": "A name for it, e.g. 'gym'",
+        "enum_values": null,
+        "name": "label",
+        "options_source": null,
+        "required": false,
+        "type": "string"
+      }
+    ],
+    "rules": [
+      "time is HH:MM in 24-hour time: 'six thirty' in the morning is 06:30, 'seven PM' is 19:00",
+      "Repeats only by weekday: days lists them, or weekdays/weekends/daily; no days means it rings once",
+      "'Cancel my alarm tomorrow' or 'skip tomorrow's alarm' is skip, which keeps the alarm; 'delete' removes it for good",
+      "Alarms belong to this device: anyone in the room may set, change or stop them"
+    ]
+  }
+}

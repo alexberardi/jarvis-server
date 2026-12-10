@@ -252,8 +252,6 @@
   "keywords": [
    "cancel timer",
    "stop timer",
-   "cancel alarm",
-   "stop alarm",
    "remove timer",
    "delete timer"
   ],
@@ -568,7 +566,7 @@
   "antipatterns": [
    {
     "command_name": "shopping_list",
-    "description": "Adding/reading/checking off items is the shopping_list command \u2014 this one only sends the list to the store."
+    "description": "Adding/reading/checking off items is the shopping_list command — this one only sends the list to the store."
    }
   ]
  },
@@ -619,7 +617,7 @@
   "antipatterns": [
    {
     "command_name": "todo_list",
-    "description": "Adding/reading/completing tasks is the todo_list command \u2014 this one only sends the list to your phone as a checklist."
+    "description": "Adding/reading/completing tasks is the todo_list command — this one only sends the list to your phone as a checklist."
    }
   ]
  },
@@ -727,7 +725,7 @@
   "type": "function",
   "function": {
    "name": "reminder",
-   "description": "Reminders and alarms at a clock time or date ('at 7am', 'wake me up at 6', 'tomorrow at noon'); also list, delete or snooze them. Not for a length of time: use set_timer.",
+   "description": "Reminders at a clock time or date ('remind me at 7am to take my pills', 'tomorrow at noon'); also list, delete or snooze them. Not for a length of time (set_timer) or a wake-up alarm that rings (alarm).",
    "parameters": {
     "type": "object",
     "properties": {
@@ -892,6 +890,10 @@
    {
     "command_name": "set_timer",
     "description": "Short relative-duration countdowns: 'set a timer for 5 minutes', 'timer for 30 seconds', 'countdown from 10', 'wake me up in 5 minutes'."
+   },
+   {
+    "command_name": "alarm",
+    "description": "Wake-up alarms that ring: 'wake me up at 6', 'set an alarm for 7 on weekdays'."
    }
   ]
  },
@@ -1038,7 +1040,7 @@
   "antipatterns": [
    {
     "command_name": "reminder",
-    "description": "Time-based 'remind me to buy milk tomorrow' / 'remind me to pick up eggs at 5' \u2014 those are reminders, not list edits."
+    "description": "Time-based 'remind me to buy milk tomorrow' / 'remind me to pick up eggs at 5' — those are reminders, not list edits."
    }
   ]
  },
@@ -1094,7 +1096,7 @@
   "type": "function",
   "function": {
    "name": "set_timer",
-   "description": "Countdown timer for a length of time ('5 minutes', 'an hour'). Not for a clock time, date or alarm: use reminder.",
+   "description": "Countdown timer for a length of time ('5 minutes', 'an hour'). Not for a clock time or date (reminder) or a wake-up alarm (alarm).",
    "parameters": {
     "type": "object",
     "properties": {
@@ -1117,9 +1119,7 @@
   "keywords": [
    "timer",
    "set timer",
-   "alarm",
    "countdown",
-   "wake me",
    "notify me"
   ],
   "examples": [
@@ -1371,7 +1371,7 @@
   "antipatterns": [
    {
     "command_name": "reminder",
-    "description": "Time-based 'remind me to call mom tomorrow' / 'remind me to take out the trash at 8' \u2014 those are reminders, not list edits."
+    "description": "Time-based 'remind me to call mom tomorrow' / 'remind me to take out the trash at 8' — those are reminders, not list edits."
    }
   ]
  },
@@ -1421,6 +1421,144 @@
      "dismiss": true
     },
     "is_primary": false
+   }
+  ]
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "alarm",
+   "description": "Wake-up alarms that ring on this device until stopped, at a clock time, once or on chosen weekdays ('wake me at 6:30', 'set an alarm for 7 on weekdays'); also list, delete, skip the next one ('cancel my 6:50 alarm tomorrow'), or turn one on or off. Not for a length of time (set_timer) or a note to be reminded of (reminder).",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "set",
+       "list",
+       "delete",
+       "skip",
+       "enable",
+       "disable"
+      ],
+      "description": "set: a new alarm. skip: the next ring only ('cancel tomorrow's'). delete: remove it for good"
+     },
+     "time": {
+      "type": "string",
+      "description": "HH:MM, 24h. For set, when it rings; otherwise which alarm"
+     },
+     "days": {
+      "description": "Days it repeats; none: once",
+      "items": {
+       "enum": [
+        "sunday",
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "weekdays",
+        "weekends",
+        "daily"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "label": {
+      "description": "A name for it, e.g. 'gym'",
+      "type": "string"
+     }
+    },
+    "required": [
+     "action"
+    ]
+   }
+  },
+  "allow_direct_answer": false,
+  "is_risky": false,
+  "keywords": [
+   "alarm",
+   "alarms",
+   "wake me",
+   "wake me up",
+   "wake up"
+  ],
+  "examples": [
+   {
+    "voice_command": "Wake me up at 6:30",
+    "expected_parameters": {
+     "action": "set",
+     "time": "06:30"
+    },
+    "is_primary": true
+   },
+   {
+    "voice_command": "Set an alarm for 7 AM on weekdays",
+    "expected_parameters": {
+     "action": "set",
+     "time": "07:00",
+     "days": [
+      "weekdays"
+     ]
+    },
+    "is_primary": false
+   },
+   {
+    "voice_command": "Set a gym alarm for 8:15 on Saturdays and Sundays",
+    "expected_parameters": {
+     "action": "set",
+     "time": "08:15",
+     "days": [
+      "saturday",
+      "sunday"
+     ],
+     "label": "gym"
+    },
+    "is_primary": false
+   },
+   {
+    "voice_command": "What alarms do I have?",
+    "expected_parameters": {
+     "action": "list"
+    },
+    "is_primary": false
+   },
+   {
+    "voice_command": "Cancel my 6:50 alarm tomorrow",
+    "expected_parameters": {
+     "action": "skip",
+     "time": "06:50"
+    },
+    "is_primary": false
+   },
+   {
+    "voice_command": "Delete my 6:50 alarm",
+    "expected_parameters": {
+     "action": "delete",
+     "time": "06:50"
+    },
+    "is_primary": false
+   },
+   {
+    "voice_command": "Turn off my 7 o'clock alarm",
+    "expected_parameters": {
+     "action": "disable",
+     "time": "07:00"
+    },
+    "is_primary": false
+   }
+  ],
+  "antipatterns": [
+   {
+    "command_name": "set_timer",
+    "description": "A length of time: 'set a timer for 10 minutes', 'wake me in 20 minutes'."
+   },
+   {
+    "command_name": "reminder",
+    "description": "Something to be told about: 'remind me to call mom at 3'."
    }
   ]
  }

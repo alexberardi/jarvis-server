@@ -1,0 +1,58 @@
+{
+  "command_name": "alarm",
+  "mode": "enabled",
+  "storage_name": "alarm",
+  "supports_create": true,
+  "fields": [
+    {
+      "name": "alarm_id",
+      "type": "id",
+      "label": "ID",
+      "editable": false
+    },
+    {
+      "name": "time",
+      "type": "string",
+      "label": "Time (HH:MM)",
+      "required": true
+    },
+    {
+      "name": "days",
+      "type": "string",
+      "label": "Repeat (e.g. mon,tue or weekdays; empty: once)"
+    },
+    {
+      "name": "label",
+      "type": "string",
+      "label": "Label"
+    },
+    {
+      "name": "enabled",
+      "type": "bool",
+      "label": "On"
+    },
+    {
+      "name": "skip_date",
+      "type": "string",
+      "label": "Skipping (date)"
+    },
+    {
+      "name": "snooze_until",
+      "type": "datetime",
+      "label": "Snoozed until",
+      "editable": false
+    },
+    {
+      "name": "last_rang",
+      "type": "datetime",
+      "label": "Last rang",
+      "editable": false
+    },
+    {
+      "name": "created_at",
+      "type": "datetime",
+      "label": "Created",
+      "editable": false
+    }
+  ]
+}
