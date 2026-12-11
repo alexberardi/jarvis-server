@@ -70,6 +70,9 @@ type handler struct {
 	stream *gortsplib.ServerStream
 	sub    *gortsplib.ServerStream // the video-only sub stream at /sub, with options.sub
 	opts   options
+
+	mu   sync.Mutex
+	talk map[*gortsplib.ServerSession]bool // sessions playing with the backchannel: true once deaf
 }
 
 // streamFor is the stream a request's path names.
@@ -100,8 +103,20 @@ func (h *handler) OnSetup(ctx *gortsplib.ServerHandlerOnSetupCtx) (*base.Respons
 
 func (h *handler) OnPlay(ctx *gortsplib.ServerHandlerOnPlayCtx) (*base.Response, error) {
 	if heard := h.opts.speaker; heard != nil {
-		ctx.Session.OnPacketRTPAny(func(m *description.Media, _ format.Format, pkt *rtp.Packet) {
+		ss := ctx.Session
+		if slices.ContainsFunc(ss.Medias(), func(m *description.Media) bool { return m.IsBackChannel }) {
+			h.mu.Lock()
+			h.talk[ss] = false
+			h.mu.Unlock()
+		}
+		ss.OnPacketRTPAny(func(m *description.Media, _ format.Format, pkt *rtp.Packet) {
 			if !m.IsBackChannel {
+				return
+			}
+			h.mu.Lock()
+			deaf := h.talk[ss]
+			h.mu.Unlock()
+			if deaf { // open through a press: the doorbell plays nothing more on it
 				return
 			}
 			select {
@@ -111,6 +126,22 @@ func (h *handler) OnPlay(ctx *gortsplib.ServerHandlerOnPlayCtx) (*base.Response,
 		})
 	}
 	return &base.Response{StatusCode: base.StatusOK}, nil
+}
+
+func (h *handler) OnSessionClose(ctx *gortsplib.ServerHandlerOnSessionCloseCtx) {
+	h.mu.Lock()
+	delete(h.talk, ctx.Session)
+	h.mu.Unlock()
+}
+
+// press is a press of the doorbell's button: whether the outdoor chime rang.
+func (h *handler) press() (outdoor bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for ss := range h.talk {
+		h.talk[ss] = true
+	}
+	return len(h.talk) == 0
 }
 
 // Serve starts the camera and returns its rtsp:// URL; it stops when the test ends. It sends
@@ -128,14 +159,35 @@ func ServeSpeaker(t testing.TB) (url string, heard <-chan []byte) {
 	return serveTest(t, options{speaker: ch}), ch
 }
 
-// ServeDoorbell is ServeSpeaker with a sub stream, as a Reolink doorbell: main is the stream
-// with sound and the speaker, sub the same video alone at /sub (the test clip is already small).
-// Both are one camera (one host:port), so camera.Conns counts every connection to it.
-func ServeDoorbell(t testing.TB) (main, sub string, heard <-chan []byte) {
+// Doorbell is a Reolink D340W as measured at the door (decision
+// 2026-12-09-doorbell-talk-on-demand): Main is the stream with sound and the speaker, Sub the
+// same video alone at /sub (the test clip is already small). Both are one camera (one
+// host:port), so camera.Conns counts every connection to it. Its button follows the doorbell:
+//   - a press rings the outdoor chime only when no talk connection (the ONVIF backchannel set
+//     up and playing) is open; video-only connections don't matter;
+//   - a talk connection open through a press plays nothing afterwards; one opened after works.
+//
+// Heard is what the speaker plays, one RTP payload at a time. Not modelled: the 1.6-2 s
+// playback lag and the unplayed audio a hang-up drops.
+type Doorbell struct {
+	Main, Sub string
+	Heard     <-chan []byte
+	h         *handler
+}
+
+// Press presses the doorbell's button and reports whether the outdoor chime rang.
+func (d *Doorbell) Press() (outdoor bool) { return d.h.press() }
+
+// ServeDoorbell starts a Doorbell; it stops when the test ends.
+func ServeDoorbell(t testing.TB) *Doorbell {
 	t.Helper()
 	ch := make(chan []byte, 1024)
-	main = serveTest(t, options{speaker: ch, sub: true})
-	return main, strings.TrimSuffix(main, "/cam") + "/sub", ch
+	url, h, stop, err := serveHandler(FreeAddr(t), 5*time.Millisecond, options{speaker: ch, sub: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(stop)
+	return &Doorbell{Main: url, Sub: strings.TrimSuffix(url, "/cam") + "/sub", Heard: ch, h: h}
 }
 
 // ServeRefusingBackChannel is Serve as an older camera that answers a DESCRIBE requiring the
@@ -169,14 +221,19 @@ func ServeSpeakerAddr(addr string) (url string, heard <-chan []byte, stop func()
 }
 
 func serve(addr string, pace time.Duration, o options) (string, func(), error) {
+	url, _, stop, err := serveHandler(addr, pace, o)
+	return url, stop, err
+}
+
+func serveHandler(addr string, pace time.Duration, o options) (string, *handler, func(), error) {
 	var audioEnc *rtpmpeg4audio.Encoder
 	sps, pps, aus, err := accessUnits()
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	sound, err := Tone()
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	forma := &format.H264{PayloadTyp: 96, PacketizationMode: 1, SPS: sps, PPS: pps}
 	media := &description.Media{Type: description.MediaTypeVideo, Formats: []format.Format{forma}}
@@ -188,15 +245,15 @@ func serve(addr string, pace time.Duration, o options) (string, func(), error) {
 		medias = append(medias, &description.Media{Type: description.MediaTypeAudio, IsBackChannel: true,
 			Formats: []format.Format{&format.G711{PayloadTyp: 0, MULaw: true, SampleRate: 8000, ChannelCount: 1}}})
 	}
-	h := &handler{opts: o}
+	h := &handler{opts: o, talk: map[*gortsplib.ServerSession]bool{}}
 	srv := &gortsplib.Server{Handler: h, RTSPAddress: addr}
 	h.stream = &gortsplib.ServerStream{Server: srv, Desc: &description.Session{Medias: medias}}
 	if err := srv.Start(); err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	if err := h.stream.Initialize(); err != nil {
 		srv.Close()
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	subMedia := &description.Media{Type: description.MediaTypeVideo, Formats: []format.Format{forma}}
 	if o.sub {
@@ -204,7 +261,7 @@ func serve(addr string, pace time.Duration, o options) (string, func(), error) {
 		if err := h.sub.Initialize(); err != nil {
 			h.stream.Close()
 			srv.Close()
-			return "", nil, err
+			return "", nil, nil, err
 		}
 	}
 	enc, err := forma.CreateEncoder()
@@ -217,7 +274,7 @@ func serve(addr string, pace time.Duration, o options) (string, func(), error) {
 	if err != nil {
 		h.stream.Close()
 		srv.Close()
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	stop, done := make(chan struct{}), make(chan struct{})
 	go func() {
@@ -260,7 +317,7 @@ func serve(addr string, pace time.Duration, o options) (string, func(), error) {
 		}
 	}()
 	var once sync.Once
-	return "rtsp://" + addr + "/cam", func() {
+	return "rtsp://" + addr + "/cam", h, func() {
 		once.Do(func() {
 			close(stop)
 			<-done

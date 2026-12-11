@@ -120,6 +120,9 @@ const (
 	faceGuessesMax = 3
 	// thinFaces and thinFloor: a person with fewer than thinFaces faces in the visit's light is
 	// named only at thinFloor or more (21:01: Nana's one night face matched the user at 0.46).
+	// At night everyone is: a wrong name unmutes the doorbell and skips screening, and another
+	// household member matched the user at 0.43 on three night faces (2026-12-09 17:16; the
+	// user scored 0.55, 0.56).
 	thinFaces = 3
 	thinFloor = 0.50
 )
@@ -191,7 +194,7 @@ func (v faceMatch) named() bool {
 	if !ok || b.Kind == "unknown" || !b.SameLight {
 		return false
 	}
-	if b.LightFaces < thinFaces && b.Sim < thinFloor {
+	if (b.LightFaces < thinFaces || v.Light == faces.Night) && b.Sim < thinFloor {
 		return false
 	}
 	g := v.guesses()
@@ -276,8 +279,21 @@ type doorWatch struct {
 	visit     *doorVisit   // the conversation running, if any
 	greeting  int          // greetings being written or played
 	welcomed  bool         // someone was recognised this session: no visit from faces now
+	named     bool         // a member or guest was recognised by name: their ring is not screened either
+	unmute    func()       // lets the outdoor chime ring again (muteRing); nil when not muted
 	visited   map[int]bool // tracks a visit was started for (or would have been, by mode)
 	strangers map[int]bool // tracks doorbell.stranger was raised for
+	// hush stops the greetings playing (a ring: the doorbell swallows them, and the visitor
+	// is waiting to talk); nil when none was started since the last one.
+	hush     context.Context
+	stopHush context.CancelFunc
+	rang     *pendingRing // a ring that came during a greeting: its visit starts when that ends
+}
+
+// pendingRing is a ring held until the greeting it interrupted has stopped.
+type pendingRing struct {
+	ctx    context.Context
+	people []int
 }
 
 // prepare starts writing a greeting for each member and guest who may be recognised (not
@@ -286,8 +302,22 @@ type doorWatch struct {
 // of the known faces), so it never holds the session up.
 func (w *doorWatch) prepare(ctx context.Context) {
 	m := w.m
-	if w.live == nil || !w.live.HasSpeaker() || m.TTS == nil || m.LLM == nil {
-		return // no greeting, or only the fallback, which needs no writing
+	if w.live == nil || !w.live.HasSpeaker() || m.TTS == nil {
+		return // no greeting
+	}
+	// The nameless greeting (an unsure match, decision 2026-12-07-light-aware-faces) needs no
+	// model, but its TTS is ~0.6 s at the door: speak it ahead too.
+	if key := w.hh + ":unsure:" + w.dev; !m.greets.recent(key, m.now()) {
+		if p := m.greets.claim(key, m.now()); p != nil && !m.background("door greeting", func() {
+			defer close(p.done)
+			p.text = m.doorGreeting(context.Background(), w.hh, "", false)
+			p.speech = m.doorSpeech(context.Background(), p.text)
+		}) {
+			close(p.done)
+		}
+	}
+	if m.LLM == nil {
+		return // only the fallback, which needs no writing
 	}
 	known, err := m.knownFaces(ctx, w.hh, w.model, false)
 	if err != nil {
@@ -361,15 +391,19 @@ func (w *doorWatch) check(ctx context.Context, faceOf map[int][]faceSample, conf
 			// doorbell.face, so no routine (an unlock) fires on a guess. Not a visit either: an
 			// unsure match is most often a member or guest in poor light, who should not be asked
 			// at their own door what brings them by; a stranger who rings still gets one.
-			key := "unsure"
-			for _, g := range match.guesses() {
-				key += ":" + faceSubject(g.Enrolled)
-			}
-			w.greet("door greeting", func(lv *camera.Live) { m.greetAtDoor(context.Background(), hh, dev, lv, key, "", false) })
+			// One nameless greeting per doorbell per greetBackoff: the guesses change from one
+			// session to the next, and a key made of them greeted the same person twice.
+			key := "unsure:" + dev
+			w.greet("door greeting", func(ctx context.Context, lv *camera.Live) { m.greetAtDoor(ctx, hh, dev, lv, key, "", false) })
 			continue
 		}
 		b, _ := match.best()
-		w.greet("door face", func(lv *camera.Live) { m.doorFace(context.Background(), hh, dev, lv, b.Enrolled, b.Sim) })
+		w.mu.Lock()
+		w.named = true
+		w.mu.Unlock()
+		w.ringAgain() // their press rings outdoors like at any doorbell
+		w.recognised()
+		w.greet("door face", func(ctx context.Context, lv *camera.Live) { m.doorFace(ctx, hh, dev, lv, b.Enrolled, b.Sim) })
 	}
 }
 
@@ -440,7 +474,8 @@ func (m *Module) doorStranger(ctx context.Context, hh, dev string, f *porch.Fram
 
 // doorFace raises doorbell.face for one visit and greets the person unless they were greeted
 // within greetBackoff.
-func (m *Module) doorFace(ctx context.Context, hh, dev string, lv *camera.Live, who faces.Enrolled, sim float32) {
+func (m *Module) doorFace(hush context.Context, hh, dev string, lv *camera.Live, who faces.Enrolled, sim float32) {
+	ctx := context.WithoutCancel(hush) // a ring stops the greeting, not the signal
 	name := m.doorFaceName(ctx, hh, who)
 	var camName, entity string
 	_ = m.deps.DB.Read.QueryRowContext(ctx, `SELECT name, entity_id FROM cc_devices WHERE id = ? AND household_id = ?`,
@@ -474,7 +509,7 @@ func (m *Module) doorFace(ctx context.Context, hh, dev string, lv *camera.Live, 
 		m.dispatchSignal(reactionCtx{HouseholdID: hh, UserID: userID, Kind: doorFaceKind, Facts: factsText(facts), Summary: summary})
 	}
 	m.deps.Log.Info("porch: recognised", "device", dev, "kind", who.Kind, "similarity", fmt.Sprintf("%.2f", sim))
-	m.greetAtDoor(ctx, hh, dev, lv, subject, name, who.Kind == "member")
+	m.greetAtDoor(hush, hh, dev, lv, subject, name, who.Kind == "member")
 }
 
 // greetAtDoor greets subject (a person's faceSubject, or an unsure match's key) on the camera's
@@ -501,6 +536,10 @@ func (m *Module) greetAtDoor(ctx context.Context, hh, dev string, lv *camera.Liv
 	}
 	if speech == nil {
 		speech = m.doorSpeech(ctx, text)
+	}
+	if ctx.Err() != nil {
+		m.deps.Log.Info("porch: greeting stopped: the doorbell rang", "device", dev)
+		return
 	}
 	if sent := m.playAtDoor(ctx, lv, text, speech, ahead); !sent {
 		m.deps.Log.Warn("porch: greeting not played (speaker busy or no audio)", "device", dev)
@@ -640,7 +679,11 @@ func (m *Module) playAtDoor(ctx context.Context, lv *camera.Live, text string, s
 	defer tick.Stop()
 	packets, refused := 0, 0
 	for i := 0; i < len(ulaw); i += 160 {
-		if lv.Speak(talker, ulaw[i:min(i+160, len(ulaw))]) {
+		p := ulaw[i:min(i+160, len(ulaw))]
+		if len(bytes.Trim(p, "\xff\x7f")) == 0 { // digital silence (a pause, the TTS's own lead): Speak drops it
+			p = door.Hush(time.Duration(len(p)) * time.Second / 8000)
+		}
+		if lv.Speak(talker, p) {
 			packets++
 		} else if refused++; i == 0 {
 			return false // someone is talking at the door: don't start

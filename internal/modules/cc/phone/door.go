@@ -30,6 +30,11 @@ type DoorVisit struct {
 	TimeUp     bool     // the visit reached doorTimeLimit
 }
 
+// doorNoiseRatio sets the door's speech threshold at 3x the street's background (live.VADConfig
+// NoiseRatio): measured at a Reolink D340W, the background is ~200-350 RMS and a passing car
+// 1000+; at 3x a quiet street ends a turn after the usual 0.8 s (2026-12-08).
+const doorNoiseRatio = 3
+
 // DoorEmergencyCall is a door call that tells the household of an emergency the moment the
 // conversation names one ([CATEGORY: emergency]), with the visitor's message so far ("" without
 // one). Emergency must not block: the visit goes on.

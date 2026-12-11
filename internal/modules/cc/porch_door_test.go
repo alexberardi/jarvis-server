@@ -78,18 +78,26 @@ type doorTest struct {
 	door  *fakeDoor
 	tone  *toneTTS
 	heard <-chan []byte
+	bell  *cameratest.Doorbell
 	host  string
 }
 
 func newDoorTest(t *testing.T, mode string) *doorTest {
 	door, tone := &fakeDoor{visit: phone.DoorVisit{Category: "sales", Message: "selling solar panels",
 		Summary: "A visitor offered solar panels.", Transcript: []phone.DoorLine{{Speaker: "visitor", Text: "I sell solar panels."}}}}, &toneTTS{}
-	se := newSigEnv(t, func(m *Module) { m.TTS = tone; m.LLM = nil; m.runDoor = door.run })
-	main, _, heard := cameratest.ServeDoorbell(t)
+	se := newSigEnv(t, func(m *Module) {
+		m.TTS = tone
+		m.LLM = nil
+		m.runDoor = door.run
+		m.porch.ringSettle = time.Millisecond
+	})
+	bell := cameratest.ServeDoorbell(t)
+	main, heard := bell.Main, bell.Heard
 	u, err := url.Parse(main)
 	if err != nil {
 		t.Fatal(err)
 	}
+	camera.ForgetConns(u.Host) // a port an earlier test's camera had
 	lv, err := camera.StartLive(main, time.Minute, se.m.deps.Log, func() {})
 	if err != nil {
 		t.Fatal(err)
@@ -107,7 +115,7 @@ func newDoorTest(t *testing.T, mode string) *doorTest {
 		}
 	}
 	se.set(settingDoorMode, mode, "hh1")
-	return &doorTest{sigEnv: se, door: door, tone: tone, heard: heard, host: u.Host,
+	return &doorTest{sigEnv: se, door: door, tone: tone, heard: heard, bell: bell, host: u.Host,
 		w: &doorWatch{m: se.m, hh: "hh1", dev: dev, model: testFaceModel, live: lv}}
 }
 
@@ -148,8 +156,9 @@ func TestAnUnknownVisitorGetsAConversation(t *testing.T) {
 	dt.w.check(ctx, map[int][]faceSample{1: faceSamplesOf(7, faceSamples)}, confirmed, doorFrame)
 	waitFor(t, func() bool { return dt.door.n() == 1 })
 	spoke(t, dt.heard)
-	if open, peak := camera.Conns(dt.host); open != 1 || peak != 1 {
-		t.Fatalf("%d connections open, %d at most; the visit must use the session's", open, peak)
+	// The session's stream, and a talk connection of its own while Jarvis speaks (camera/speaker.go).
+	if open, peak := camera.Conns(dt.host); open > 2 || peak > 2 {
+		t.Fatalf("%d connections open, %d at most; the visit must use the session's stream", open, peak)
 	}
 	dt.w.check(ctx, map[int][]faceSample{1: faceSamplesOf(7, faceSamples)}, confirmed, doorFrame) // the same person again
 	if !dt.w.talking() || dt.door.n() != 1 {
@@ -202,7 +211,8 @@ func TestDoorModesWatchAndOffNeverSpeak(t *testing.T) {
 }
 
 // A recognised member is greeted, not questioned, and once someone was recognised the session
-// starts no visit from faces (whoever came with them); a ring is still answered.
+// starts no visit at all: not from faces (whoever came with them), nor from a ring (the user,
+// 2026-12-09: a member who was recognised and pressed the button is not screened).
 func TestAMemberIsGreetedNotQuestioned(t *testing.T) {
 	dt := newDoorTest(t, doorModeTalk)
 	ctx := context.Background()
@@ -216,8 +226,11 @@ func TestAMemberIsGreetedNotQuestioned(t *testing.T) {
 	if dt.door.n() != 0 {
 		t.Fatal("the member's companion was questioned")
 	}
-	dt.w.ring(ctx, nil)
-	waitFor(t, func() bool { return dt.door.n() == 1 })
+	dt.w.ring(ctx, []porch.Track{{ID: 1, Class: "person"}})
+	dt.wait()
+	if dt.door.n() != 0 {
+		t.Fatal("a recognised member's ring was screened")
+	}
 	dt.w.end()
 }
 
@@ -279,6 +292,7 @@ func TestARingStartsAConversationOnTheSessionStream(t *testing.T) {
 	door := &fakeDoor{visit: phone.DoorVisit{Category: "delivery", Summary: "A parcel."}}
 	we := newPorchWatchEnv(t, true)
 	we.m.runDoor = door.run
+	we.m.porch.ringSettle = 400 * time.Millisecond
 	we.set(settingDoorMode, doorModeTalk, "hh1")
 	we.put(map[string]any{"enabled": true, "areas": watchAreas, "watch": true})
 	we.watching(2)
@@ -286,12 +300,17 @@ func TestARingStartsAConversationOnTheSessionStream(t *testing.T) {
 	b := signal(cameraRingKind, "camera:camera.door:ring", nil)
 	delete(b["signal"].(map[string]any), "summary")
 	b["data"] = map[string]any{"entity_id": we.entity, "protocol": "reolink", "at": "2026-12-07T18:00:00+00:00", "detail": map[string]any{}}
+	rang := time.Now()
 	we.do("POST", "/api/v0/signals", b, we.n.h()).want(200)
 	we.sessionStarted()
 	waitFor(t, func() bool { return door.n() == 1 })
 	spoke(t, we.heard)
-	if open, peak := we.conns(); open != 1 || peak != 1 {
-		t.Fatalf("%d connections open, %d at most; want the session's alone", open, peak)
+	// The doorbell plays its own ring first and drops talk audio meanwhile: Jarvis waits it out.
+	if d := time.Since(rang); d < we.m.porch.ringSettle {
+		t.Fatalf("the visit spoke %v after the ring, before the doorbell's own ring was over", d)
+	}
+	if open, peak := we.conns(); open > 2 || peak > 2 { // the session's stream and its talk connection
+		t.Fatalf("%d connections open, %d at most; want the session's and its talk connection", open, peak)
 	}
 
 	we.endSession()
@@ -394,4 +413,85 @@ func TestAnEmergencyIsToldDuringTheVisit(t *testing.T) {
 	if cards != 2 || len(dt.notify.pushes) != pushes {
 		t.Fatalf("%d emergency cards, %d pushes after the visit (want 2 cards, no new push)", cards, len(dt.notify.pushes)-pushes)
 	}
+}
+
+// A ring during a greeting stops it (the doorbell swallows it anyway, and the visitor wants to
+// talk) and starts the visit as soon as it has stopped (2026-12-08: the ring was dropped and
+// nobody spoke).
+func TestARingStopsTheGreetingForAVisit(t *testing.T) {
+	dt := newDoorTest(t, doorModeTalk)
+	ctx := context.Background()
+	stopped := make(chan struct{})
+	dt.w.greet("a greeting", func(hush context.Context, _ *camera.Live) {
+		<-hush.Done() // still playing until stopped
+		close(stopped)
+	})
+	dt.w.ring(ctx, nil)
+	select {
+	case <-stopped:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the ring did not stop the greeting")
+	}
+	waitFor(t, func() bool { return dt.door.n() == 1 })
+
+	// The next greeting isn't stopped by the last ring.
+	dt.w.end()
+	played := make(chan bool, 1)
+	dt.w.greet("another", func(hush context.Context, _ *camera.Live) { played <- hush.Err() == nil })
+	if !<-played {
+		t.Fatal("a later greeting started stopped")
+	}
+}
+
+// A member's first faces can match nobody (2026-12-09: 0.30, then 0.60 four seconds later): the
+// visit their unknown face started ends once they are recognised, and they are not questioned on.
+// A ring's visit is not ended: someone asked for it.
+func TestARecognisedMemberEndsTheirUnknownFaceVisit(t *testing.T) {
+	dt := newDoorTest(t, doorModeTalk)
+	ctx := context.Background()
+	dt.w.check(ctx, map[int][]faceSample{1: faceSamplesOf(7, faceSamples)}, map[int]bool{1: true}, doorFrame)
+	waitFor(t, func() bool { return dt.door.n() == 1 })
+	dt.w.check(ctx, map[int][]faceSample{2: faceSamplesOf(0, faceSamples)}, map[int]bool{2: true}, doorFrame)
+	select {
+	case <-dt.door.call(0).Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("still questioning a recognised member")
+	}
+	dt.wait()
+
+	dt2 := newDoorTest(t, doorModeTalk)
+	dt2.w.ring(ctx, []porch.Track{{ID: 3, Class: "person"}})
+	waitFor(t, func() bool { return dt2.door.n() == 1 })
+	dt2.w.check(ctx, map[int][]faceSample{1: faceSamplesOf(0, faceSamples)}, map[int]bool{1: true}, doorFrame)
+	if !dt2.w.talking() {
+		t.Fatal("a ring's visit ended when a member was recognised")
+	}
+	dt2.w.end()
+	dt2.wait()
+}
+
+// A session that would answer a press mutes the doorbell's outdoor chime (a talk connection
+// held open, camera.MuteRing): a stranger's press rings only indoors. Someone recognised by name
+// lets it ring again; watch mode never mutes it.
+func TestASessionMutesTheOutdoorChimeUntilSomeoneIsRecognised(t *testing.T) {
+	dt := newDoorTest(t, doorModeTalk)
+	ctx := context.Background()
+	base, _ := camera.Conns(dt.host) // the session's stream
+	dt.w.muteRing(ctx)
+	if open, _ := camera.Conns(dt.host); open != base+1 {
+		t.Fatalf("%d connections; want the stream's and the muting talk connection", open)
+	}
+	dt.w.check(ctx, map[int][]faceSample{1: faceSamplesOf(0, faceSamples)}, map[int]bool{1: true}, doorFrame)
+	dt.wait()
+	// The greeting spoke on it, then it hangs up (talkIdle, 2 s): the member's press rings outdoors.
+	waitFor(t, func() bool { open, _ := camera.Conns(dt.host); return open == base })
+	dt.w.end()
+
+	watch := newDoorTest(t, doorModeWatch)
+	base, _ = camera.Conns(watch.host)
+	watch.w.muteRing(ctx)
+	if open, _ := camera.Conns(watch.host); open != base {
+		t.Fatal("watch mode muted the outdoor chime; Jarvis won't answer the press")
+	}
+	watch.w.end()
 }

@@ -51,6 +51,7 @@ type Live struct {
 	nextSink   int
 	aac        *aacDecoder // the camera's AAC, decoded for the audio sinks; nil: no sound
 	speaker    *speaker    // the camera's ONVIF backchannel; nil: no talk-back
+	url        *base.URL   // the RTSP stream's (the speaker dials it); nil for WebRTC sources
 	now        func() time.Time
 	clockRate  int           // the video's RTP clock, for sample durations
 	done       chan struct{} // closed by Close (Done); nil until asked for
@@ -170,7 +171,7 @@ func startLive(rtspURL string, idleAfter time.Duration, log *slog.Logger, onEnd 
 	if err != nil {
 		return nil, err
 	}
-	l := &Live{client: c, closeSrc: hangUp, onEnd: onEnd, touchAfter: idleAfter, now: time.Now}
+	l := &Live{client: c, closeSrc: hangUp, onEnd: onEnd, touchAfter: idleAfter, now: time.Now, url: u}
 	if err := l.setup(desc, log, videoOnly); err != nil {
 		hangUp()
 		if l.mux != nil {
@@ -215,9 +216,8 @@ func dial(u *base.URL, backChannel bool) (c *gortsplib.Client, hangUp func(), de
 	return c, hangUp, desc, nil
 }
 
-// conns counts jarvisd's RTSP connections by camera (host:port). The Reolink doorbell plays
-// talk audio only on a connection that is the only one open to it
-// (docs/decisions/2026-12-07-doorbell-talk-rule.md), so tests check the peak (Conns).
+// conns counts jarvisd's RTSP connections by camera (host:port): a stream's, and its speaker's
+// while someone talks. Tests check the peak (Conns): a camera gets no second stream.
 var conns = connCount{open: map[string]int{}, peak: map[string]int{}}
 
 type connCount struct {
@@ -241,6 +241,14 @@ func (cc *connCount) opened(host string, closeFn func()) func() {
 			cc.mu.Unlock()
 		})
 	}
+}
+
+// ForgetConns clears host's counts: a test's fake camera may get a port an earlier one had.
+func ForgetConns(host string) {
+	conns.mu.Lock()
+	defer conns.mu.Unlock()
+	delete(conns.open, host)
+	delete(conns.peak, host)
 }
 
 // Conns is how many RTSP connections jarvisd has open to host (host:port) now, and the most it
@@ -282,13 +290,8 @@ func (l *Live) setup(desc *description.Session, log *slog.Logger, videoOnly bool
 	if audioTrack != nil {
 		medias = append(medias, audioMedia)
 	}
-	if m, g := findSpeaker(desc); m != nil && !videoOnly {
-		enc, err := g.CreateEncoder()
-		if err != nil {
-			return err
-		}
-		l.speaker = &speaker{media: m, enc: enc}
-		medias = append(medias, m)
+	if m, _ := findSpeaker(desc); m != nil && !videoOnly {
+		l.speaker = &speaker{url: l.url} // set up on a connection of its own, while someone talks
 	}
 	for _, m := range medias {
 		if _, err := l.client.Setup(desc.BaseURL, m, 0, 0); err != nil {
@@ -391,6 +394,9 @@ func (l *Live) Close() {
 		close(l.done)
 	}
 	l.mu.Unlock()
+	if l.speaker != nil {
+		l.speaker.close()
+	}
 	l.closeSrc()
 	l.muxMu.Lock()
 	l.muxClosed = true

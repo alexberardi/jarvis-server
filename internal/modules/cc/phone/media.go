@@ -50,7 +50,11 @@ func (s *Service) runMedia(rt *callRuntime, call Call) {
 		case <-stop:
 		}
 	}()
-	m := &callSession{s: s, call: call, rt: rt, vad: live.NewVAD(live.DefaultVADConfig())}
+	cfg := live.DefaultVADConfig()
+	if rt.inbound != nil && rt.inbound.door {
+		cfg.NoiseRatio = doorNoiseRatio
+	}
+	m := &callSession{s: s, call: call, rt: rt, vad: live.NewVAD(cfg)}
 	m.run()
 }
 
@@ -144,6 +148,10 @@ func (m *callSession) run() {
 
 func (m *callSession) runTurn(utt []int16) {
 	m.turnNo++
+	if m.rt.inbound != nil && m.rt.inbound.door { // the door's endpointing is tuned by ear: keep its numbers
+		m.s.log().Info("phone: door heard", "visit", m.rt.sessionID, "turn", m.turnNo, "seconds", float64(len(utt))/8000,
+			"rms", int(live.RMS(utt)), "background", int(m.vad.Background()), "threshold", int(m.vad.Threshold()))
+	}
 	defer func() {
 		if p := recover(); p != nil {
 			m.s.log().Error("phone: turn failed — staying on the line", "session", m.rt.sessionID, "panic", p)

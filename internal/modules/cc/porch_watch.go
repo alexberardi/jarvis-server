@@ -17,8 +17,8 @@ import (
 // camera, jarvisd keeps one video-only connection to the camera's sub stream (the family's
 // LiveStream.sub_url) and runs the detector on it at porchWatchFPS with the camera's areas.
 // Nothing is recorded. A confirmed person in an area hands over: the sub connection closes, then
-// the porch session opens the main stream with the speaker, a fresh and lone connection (the
-// doorbell talks only on one: docs/decisions/2026-12-07-doorbell-talk-rule.md). Any other stream
+// the porch session opens the main stream, a fresh and lone connection; its speaker connects
+// only while Jarvis talks (docs/decisions/2026-12-09-doorbell-talk-on-demand.md). Any other stream
 // of the camera (a session opened by an event, live view) makes the watch step aside the same
 // way (startLive), and it reopens when that stream ends. The node's URLs carry the camera's
 // password: they are held in memory while the watch runs and forgotten when it stops.

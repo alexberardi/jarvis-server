@@ -1,5 +1,7 @@
 package live
 
+import "slices"
+
 // VADConfig tunes the RMS endpointer (audio/vad.py; defaults from the P0 spike: threshold 250,
 // telephone speech measured ~2650-3100 RMS, 800 ms hangover). The BargeIn fields are the
 // stricter onset while our own audio plays (docs/decisions/2026-10-21-phone-barge-in.md).
@@ -15,7 +17,18 @@ type VADConfig struct {
 	// click don't. BargeInFrames <= 0: playback suppresses the VAD (half-duplex).
 	BargeInThresholdRMS float64
 	BargeInFrames       int
+	// NoiseRatio > 0 raises ThresholdRMS to NoiseRatio times the background: the 20th
+	// percentile of the last noiseWindow non-silent frames. Outdoors (the doorbell's mic) the
+	// background alone is above 250 half the time, so a fixed threshold never hears 800 ms of
+	// quiet and every turn ran to MaxUtteranceS (2026-12-08). Until noiseMin frames are in,
+	// ThresholdRMS applies.
+	NoiseRatio float64
 }
+
+const (
+	noiseWindow = 150 // 3 s of 20 ms frames
+	noiseMin    = 25
+)
 
 // DefaultVADConfig is the spike's tuning.
 func DefaultVADConfig() VADConfig {
@@ -35,6 +48,25 @@ type VAD struct {
 	speechFrames int
 	silence      int
 	inSpeech     bool
+	noise        []float64 // recent frames' RMS (NoiseRatio), oldest first
+}
+
+// Threshold is the speech threshold now: ThresholdRMS, or NoiseRatio times the background.
+func (v *VAD) Threshold() float64 {
+	if v.cfg.NoiseRatio <= 0 || len(v.noise) < noiseMin {
+		return v.cfg.ThresholdRMS
+	}
+	return max(v.cfg.ThresholdRMS, v.cfg.NoiseRatio*v.Background())
+}
+
+// Background is the 20th percentile of the recent frames' RMS (0 without NoiseRatio).
+func (v *VAD) Background() float64 {
+	if len(v.noise) == 0 {
+		return 0
+	}
+	s := slices.Clone(v.noise)
+	slices.Sort(s)
+	return s[len(s)/5]
 }
 
 // NewVAD returns a detector.
@@ -56,7 +88,15 @@ func (v *VAD) Reset() {
 // progress goes on; InSpeech turning true while playing is a barge-in. Without barge-in
 // thresholds, playing discards accumulation instead of endpointing on our own echo.
 func (v *VAD) Feed(frame []int16, playing bool) []int16 {
-	threshold, start := v.cfg.ThresholdRMS, v.cfg.StartFrames
+	rms := RMS(frame)
+	if v.cfg.NoiseRatio > 0 && rms > 0 { // a muted mic (zeros) says nothing about the street
+		v.noise = append(v.noise, rms)
+		if len(v.noise) > noiseWindow {
+			v.noise = v.noise[1:]
+		}
+	}
+	level := v.Threshold()
+	threshold, start := level, v.cfg.StartFrames
 	if playing {
 		if v.cfg.BargeInFrames <= 0 {
 			v.Reset()
@@ -64,7 +104,6 @@ func (v *VAD) Feed(frame []int16, playing bool) []int16 {
 		}
 		threshold, start = v.cfg.BargeInThresholdRMS, v.cfg.BargeInFrames
 	}
-	rms := RMS(frame)
 	loud := rms > threshold
 	if !v.inSpeech {
 		v.frames = append(v.frames, frame)
@@ -87,7 +126,7 @@ func (v *VAD) Feed(frame []int16, playing bool) []int16 {
 		return nil
 	}
 	v.frames = append(v.frames, frame)
-	if rms > v.cfg.ThresholdRMS { // in speech, the normal threshold endpoints
+	if rms > level { // in speech, the normal threshold endpoints
 		v.silence = 0
 	} else {
 		v.silence++

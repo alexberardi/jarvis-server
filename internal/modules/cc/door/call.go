@@ -25,8 +25,10 @@ const (
 	// Trail keeps the end of an utterance from being cut off.
 	Trail = 300 * time.Millisecond
 	// EchoTail is how long the mic stays muted after the last packet: the doorbell's mic hears
-	// its own speaker, and STT merged that echo with the visitor's answer. Tune at the door.
-	EchoTail = 500 * time.Millisecond
+	// its own speaker, about 2.1 s after the packet is sent (speaker buffer plus the mic's
+	// stream). At 500 ms a 2026-12-08 visit transcribed the end of Jarvis's own question as the
+	// visitor's answer. A visitor's reply comes after they hear the line, so after the echo too.
+	EchoTail = 2500 * time.Millisecond
 )
 
 const (
@@ -58,6 +60,7 @@ type Call struct {
 	pacerDone  chan struct{}
 	wake       chan struct{}
 	removeSink func()
+	keepTalk   func()               // the speaker's talk connection stays open between utterances until Close
 	emergency  func(message string) // OnEmergency's; called once, on its own goroutine
 	alertOnce  sync.Once
 	closeOnce  sync.Once
@@ -74,6 +77,7 @@ type Call struct {
 	talking    bool      // an utterance is queued or being sent (lead-in to trail)
 	quietUntil time.Time // the mic stays muted until then
 	busyUntil  time.Time
+	holdUntil  time.Time // HoldSpeaker: nothing is sent before then
 	dropped    int
 	now        func() time.Time
 }
@@ -88,6 +92,7 @@ func NewCall(lv *camera.Live, id string, log *slog.Logger) *Call {
 		now: time.Now}
 	close(c.started) // the visitor is already there
 	c.removeSink = lv.AddAudioSink(c.hear)
+	c.keepTalk = lv.KeepTalking()
 	go c.pace()
 	go func() { // the stream ended (a member stopped it, the camera dropped it): so did the visit
 		select {
@@ -173,6 +178,17 @@ func (c *Call) Play(pcm []int16, _ string) (int64, error) {
 	return c.queued, nil
 }
 
+// HoldSpeaker keeps the speaker and the mic quiet until until: what is played meanwhile is
+// queued and sent then. The doorbell's own ring drops talk audio (porch_door.go, doorRingSettle).
+func (c *Call) HoldSpeaker(until time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.holdUntil = until
+	if until.After(c.quietUntil) {
+		c.quietUntil = until // its own ring is not the visitor talking
+	}
+}
+
 // Flush drops what has not been sent; Played jumps to the end of it.
 func (c *Call) Flush() error {
 	c.mu.Lock()
@@ -202,6 +218,7 @@ func (c *Call) Close() {
 		c.mu.Unlock()
 		close(c.done)
 		<-c.pacerDone
+		c.keepTalk()
 	})
 }
 
@@ -210,6 +227,7 @@ func (c *Call) pace() {
 	defer close(c.pacerDone)
 	tick := time.NewTicker(packetEvery)
 	defer tick.Stop()
+	sent := 0 // packets the speaker took this utterance (the "door: spoke" log)
 	// send waits for the next tick and plays one packet; false ends the utterance.
 	send := func(p []byte) bool {
 		select {
@@ -221,6 +239,7 @@ func (c *Call) pace() {
 			c.refused()
 			return false
 		}
+		sent++
 		c.mu.Lock()
 		c.quietUntil = c.now().Add(EchoTail)
 		c.mu.Unlock()
@@ -239,10 +258,20 @@ func (c *Call) pace() {
 			c.talking = false
 			c.quietUntil = c.now().Add(EchoTail)
 		}
+		hold := c.holdUntil.Sub(c.now())
 		c.mu.Unlock()
 		if idle {
 			continue
 		}
+		if hold > 0 {
+			select {
+			case <-c.done:
+				return
+			case <-time.After(hold):
+			}
+		}
+		start := c.now()
+		sent = 0
 		ok := true
 		for i := 0; ok && i < len(lead); i += frameSamples {
 			ok = send(lead[i:min(i+frameSamples, len(lead))])
@@ -279,6 +308,8 @@ func (c *Call) pace() {
 				c.mu.Unlock()
 			}
 		}
+		c.log.Info("door: spoke", "visit", c.id, "packets", sent, "held_ms", max(hold, 0).Milliseconds(),
+			"ms", c.now().Sub(start).Milliseconds(), "completed", ok)
 	}
 }
 

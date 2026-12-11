@@ -253,3 +253,75 @@ func TestOneTalkerAtATime(t *testing.T) {
 		}
 	}
 }
+
+// The stream's own connection never sets the backchannel up (a D340W skips its outdoor chime
+// while one is open): talk opens a connection of its own, which closes talkIdle after the
+// last packet and opens again for the next words.
+func TestTalkOpensItsOwnConnectionOnlyWhileTalking(t *testing.T) {
+	defer func(d time.Duration) { talkIdle = d }(talkIdle)
+	talkIdle = 50 * time.Millisecond
+	url, heard := cameratest.ServeSpeaker(t)
+	lv, err := StartLive(url, time.Minute, slog.New(slog.DiscardHandler), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(lv.Close)
+	host := lv.url.Host
+	base, _ := Conns(host) // the stream's connection (and any an earlier test left at this port)
+	me := new(int)
+	open := func(want int) {
+		t.Helper()
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			if n, _ := Conns(host); n == base+want {
+				return
+			}
+			if time.Now().After(deadline) {
+				n, _ := Conns(host)
+				t.Fatalf("%d connections open; want %d", n, base+want)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	if !lv.HasSpeaker() {
+		t.Fatal("no speaker")
+	}
+	for round := 0; round < 2; round++ {
+		if !lv.Speak(me, toneULaw(440, 0, 160)) {
+			t.Fatalf("round %d: Speak refused", round)
+		}
+		select {
+		case <-heard:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("round %d: never reached the speaker", round)
+		}
+		open(1) // the talk connection, beside the stream's
+		open(0) // closed after talkIdle
+	}
+	// A conversation keeps it between utterances, and lets it go talkIdle after release.
+	release := lv.KeepTalking()
+	lv.Speak(me, toneULaw(440, 0, 160))
+	<-heard
+	open(1)
+	time.Sleep(5 * talkIdle) // shortcut: a wall-clock wait for "still open"; ~250 ms
+	open(1)
+	// A press swaps the held connection for a fresh one, which still plays.
+	lv.speaker.mu.Lock()
+	before := lv.speaker.conn
+	lv.speaker.mu.Unlock()
+	lv.Rang()
+	lv.speaker.mu.Lock()
+	after := lv.speaker.conn
+	lv.speaker.mu.Unlock()
+	if after == nil || after == before {
+		t.Fatalf("Rang kept the connection open through the press: %p -> %p", before, after)
+	}
+	open(1)
+	lv.Speak(me, toneULaw(440, 0, 160))
+	<-heard
+	release()
+	open(0)
+	lv.Speak(me, toneULaw(440, 0, 160))
+	lv.Close()
+	open(-1) // the stream's connection and the talk connection both closed
+}
