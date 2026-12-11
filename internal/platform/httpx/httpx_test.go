@@ -113,6 +113,10 @@ func TestMountRewritesRelativeRedirect(t *testing.T) {
 		w.Header().Set("Location", "//other/z")
 		w.WriteHeader(http.StatusFound)
 	})
+	mux.HandleFunc("GET /created", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", "/api/v0/cameras/webrtc/s1") // read relative to the module's URL
+		w.WriteHeader(http.StatusCreated)
+	})
 	h := Mount("/recipes", mux)
 	for _, c := range []struct {
 		path string
@@ -124,6 +128,7 @@ func TestMountRewritesRelativeRedirect(t *testing.T) {
 		{"/recipes/abs", http.StatusFound, "https://x/y"},
 		{"/recipes/scheme", http.StatusFound, "jarvis://cb"},
 		{"/recipes/proto", http.StatusFound, "//other/z"},
+		{"/recipes/created", http.StatusCreated, "/api/v0/cameras/webrtc/s1"},
 	} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", c.path, nil))
