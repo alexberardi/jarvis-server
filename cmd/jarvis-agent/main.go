@@ -897,6 +897,14 @@ func runAgent(ctx context.Context, args []string) error {
 		alerts, wakeReminders = startAlerts(ctx, q, mic, tf.reminder, log)
 		press = func(leds *hat.LEDs) { readAlerts(ctx, alerts, leds, log) }
 	}
+	var alarmsConnected func(context.Context, *node.CC)
+	if tf.alarm != nil {
+		var audio *sdkhost.Audio
+		if tf.host != nil {
+			audio = tf.host.Audio
+		}
+		alarmsConnected = startAlarms(ctx, tf.alarm, mic, audio, filepath.Join(filepath.Dir(path), "timezone.json"), liveCC.Load, log)
+	}
 	hd := openHat(hf, press, log)
 	defer hd.Close()
 	if hd != nil && tf.host != nil {
@@ -1068,6 +1076,7 @@ func runAgent(ctx context.Context, args []string) error {
 		r.Topics["display/config"] = func(ctx context.Context, cc *node.CC, _ []byte) { _ = displayEngine.Synchronise(ctx, cc); r.BeatNow() }
 	}
 	connectReminders(r, wakeReminders)
+	connectAlarms(r, alarmsConnected)
 	connectCC(r, &liveCC)
 	inner := r.OnConnected
 	r.OnConnected = func(ctx context.Context, cc *node.CC) {
@@ -1217,6 +1226,7 @@ type toolFlags struct {
 	routine  *builtins.Routine
 	// reminder is the reminder built-in (with a store), whose due reminders a Pi's poller fires.
 	reminder *builtins.Reminder
+	alarm    *builtins.Alarm // rung by startAlarms
 	// alerts is the node's alert queue (nodeAlerts), which build makes.
 	alerts *sdkhost.Alerts
 	// computer, when the caller sets it, is the computer-task executor's tools on the browser
@@ -1404,7 +1414,8 @@ func (f *toolFlags) addCommon(ctx context.Context, log *slog.Logger, st *nodeset
 		tools = append(tools, &builtins.Shopping{Store: st}, &builtins.Todo{Store: st},
 			&builtins.ExportTodo{Store: st, CC: cc, Log: log}, &builtins.ExportShopping{Store: st, CC: cc, Log: log})
 		f.reminder = &builtins.Reminder{Store: st, CC: cc, Log: log}
-		tools = append(tools, f.reminder)
+		f.alarm = &builtins.Alarm{Store: st, Log: log}
+		tools = append(tools, f.reminder, f.alarm)
 	}
 	// "What's up": the node's alerts (reminders, the packages' agents), on a Pi and a computer.
 	tools = append(tools, &builtins.CheckAlerts{Alerts: f.alerts, CC: cc, Store: st})

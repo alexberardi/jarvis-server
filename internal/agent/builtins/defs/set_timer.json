@@ -40,7 +40,7 @@
       }
     ],
     "function": {
-      "description": "Countdown timer for a length of time ('5 minutes', 'an hour'). Not for a clock time, date or alarm: use reminder.",
+      "description": "Countdown timer for a length of time ('5 minutes', 'an hour'). Not for a clock time or date (reminder) or a wake-up alarm (alarm).",
       "name": "set_timer",
       "parameters": {
         "properties": {
@@ -74,7 +74,7 @@
     "critical_rules": [
       "duration_seconds must be a positive integer."
     ],
-    "description": "Countdown timer for a length of time ('5 minutes', 'an hour'). Not for a clock time, date or alarm: use reminder.",
+    "description": "Countdown timer for a length of time ('5 minutes', 'an hour'). Not for a clock time or date (reminder) or a wake-up alarm (alarm).",
     "examples": [
       {
         "expected_parameters": {
