@@ -114,7 +114,10 @@ func Mount(prefix string, next http.Handler) http.Handler {
 	})
 }
 
-// prefixLocation prepends a mount's prefix to a Location header that is a path on this host.
+// prefixLocation prepends a mount's prefix to a redirect's Location that is a path on this host.
+// Other statuses keep theirs: a created resource's Location (a camera's WebRTC session, 201) is
+// read relative to the module's own URL, which already includes the mount (the app checks it
+// starts /api/v0/…; with the prefix it fell back to HLS, 2026-12-10).
 type prefixLocation struct {
 	http.ResponseWriter
 	prefix      string
@@ -125,7 +128,7 @@ func (p *prefixLocation) WriteHeader(code int) {
 	if !p.wroteHeader {
 		p.wroteHeader = true
 		h := p.ResponseWriter.Header()
-		if loc := h.Get("Location"); strings.HasPrefix(loc, "/") && !strings.HasPrefix(loc, "//") {
+		if loc := h.Get("Location"); code >= 300 && code < 400 && strings.HasPrefix(loc, "/") && !strings.HasPrefix(loc, "//") {
 			h.Set("Location", p.prefix+loc)
 		}
 	}

@@ -71,9 +71,14 @@ type handler struct {
 	sub    *gortsplib.ServerStream // the video-only sub stream at /sub, with options.sub
 	opts   options
 
-	mu   sync.Mutex
-	talk map[*gortsplib.ServerSession]bool // sessions playing with the backchannel: true once deaf
+	mu      sync.Mutex
+	talk    map[*gortsplib.ServerSession]bool // sessions playing with the backchannel: true once deaf
+	pressed time.Time                         // the last press: talk audio until PressDrops after it is lost
 }
+
+// PressDrops is how long after a press the test doorbell plays no talk audio, on any
+// connection (the D340W's is 2-3 s, and audio it had not played yet goes too).
+const PressDrops = 150 * time.Millisecond
 
 // streamFor is the stream a request's path names.
 func (h *handler) streamFor(path string) *gortsplib.ServerStream {
@@ -114,9 +119,9 @@ func (h *handler) OnPlay(ctx *gortsplib.ServerHandlerOnPlayCtx) (*base.Response,
 				return
 			}
 			h.mu.Lock()
-			deaf := h.talk[ss]
+			deaf, ringing := h.talk[ss], time.Since(h.pressed) < PressDrops
 			h.mu.Unlock()
-			if deaf { // open through a press: the doorbell plays nothing more on it
+			if deaf || ringing { // open through a press, or just pressed: the doorbell plays nothing
 				return
 			}
 			select {
@@ -141,6 +146,7 @@ func (h *handler) press() (outdoor bool) {
 	for ss := range h.talk {
 		h.talk[ss] = true
 	}
+	h.pressed = time.Now()
 	return len(h.talk) == 0
 }
 
@@ -165,7 +171,8 @@ func ServeSpeaker(t testing.TB) (url string, heard <-chan []byte) {
 // host:port), so camera.Conns counts every connection to it. Its button follows the doorbell:
 //   - a press rings the outdoor chime only when no talk connection (the ONVIF backchannel set
 //     up and playing) is open; video-only connections don't matter;
-//   - a talk connection open through a press plays nothing afterwards; one opened after works.
+//   - a talk connection open through a press plays nothing afterwards; one opened after works;
+//   - for PressDrops after a press, no talk audio plays on any connection.
 //
 // Heard is what the speaker plays, one RTP payload at a time. Not modelled: the 1.6-2 s
 // playback lag and the unplayed audio a hang-up drops.

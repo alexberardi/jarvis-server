@@ -52,8 +52,8 @@ func (e *strangerEnv) visit(t *testing.T, emb faces.Embedding) faceSighting {
 	return who
 }
 
-// A member matched at 0.45 or more teaches Jarvis that visit's face, as an embedding only;
-// at 0.44 nothing is learned. Guests and strangers are never learned.
+// A member matched at 0.55 or more teaches Jarvis that visit's face, as an embedding only;
+// at 0.54 nothing is learned. Guests and strangers are never learned.
 func TestLearnsMembersFacesAtTheDoor(t *testing.T) {
 	e := newStrangerEnv(t)
 	ctx := context.Background()
@@ -63,7 +63,7 @@ func TestLearnsMembersFacesAtTheDoor(t *testing.T) {
 	}{{"member", "5", 0}, {"guest", "g1", 1}} {
 		n := 1
 		if k.kind == "member" {
-			n = thinFaces // enrolled from several photos: not thin evidence
+			n = 3
 		}
 		for ; n > 0; n-- {
 			if _, err := e.m.addFace(ctx, "hh1", k.kind, k.person, testFaceModel, faceSample{emb: faceUnit(k.i)}); err != nil {
@@ -71,15 +71,15 @@ func TestLearnsMembersFacesAtTheDoor(t *testing.T) {
 			}
 		}
 	}
-	if w := e.visit(t, faceAt(0, 0.44, 20)); w.Kind != "member" || w.PersonID != "5" {
-		t.Fatalf("member at 0.44: %+v", w)
+	if w := e.visit(t, faceAt(0, 0.54, 20)); w.Kind != "member" || w.PersonID != "5" {
+		t.Fatalf("member at 0.54: %+v", w)
 	}
 	if got := learnedOf(t, e.env, "5"); len(got) != 0 {
-		t.Fatalf("learned at 0.44: %d", len(got))
+		t.Fatalf("learned at 0.54: %d", len(got))
 	}
-	near := faceAt(0, 0.45, 21)
+	near := faceAt(0, 0.55, 21)
 	if w := e.visit(t, near); w.Kind != "member" {
-		t.Fatalf("member at 0.45: %+v", w)
+		t.Fatalf("member at 0.55: %+v", w)
 	}
 	if got := learnedOf(t, e.env, "5"); len(got) != 1 || got[0] != near {
 		t.Fatalf("learned %v", got)

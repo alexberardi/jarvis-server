@@ -323,34 +323,33 @@ func TestNamelessDoorGreeting(t *testing.T) {
 	}
 }
 
-// A person with fewer than thinFaces faces in the visit's light is named only at thinFloor or
-// more: 21:01 with the member's own score far below (0.30) still doesn't name Nana (one night
-// face, 0.46). At night that holds however many faces they have (2026-12-09 17:16: the user's
-// wife matched him at 0.43); by day three faces are enough.
-func TestThinEvidenceIsUnsure(t *testing.T) {
+// Nobody is named below nameFloor, by day or night and however many faces they have: a
+// look-alike relative matched the user at 0.38 by day (2026-12-10), Nana's night face at 0.46.
+func TestNamesOnlyAtTheFloor(t *testing.T) {
 	e := newLightEnv(t)
 	e.face(t, "member", "5", faceUnit(0), faces.Day)
 	e.face(t, "guest", "nana", faceUnit(2), faces.Night)
-	walkUp := faceLike(map[int]float32{0: 0.30, 2: 0.46})
-	v := matchFaces(e.known(t), []faceSample{{emb: walkUp, light: faces.Night}})
-	if v.named() || !v.unsure() {
-		t.Fatalf("one night face at 0.46: %+v; want unsure", v)
+	for range 3 {
+		e.face(t, "member", "5", faceUnit(0), faces.Day)
+		e.face(t, "guest", "nana", faceUnit(2), faces.Night)
 	}
-	if v := matchFaces(e.known(t), []faceSample{{emb: faceLike(map[int]float32{2: 0.52}), light: faces.Night}}); !v.named() {
-		t.Fatalf("one night face at 0.52: %+v; want named", v)
-	}
-	e.face(t, "guest", "nana", faceUnit(2), faces.Night)
-	e.face(t, "guest", "nana", faceUnit(2), faces.Night)
-	if v := matchFaces(e.known(t), []faceSample{{emb: walkUp, light: faces.Night}}); v.named() {
-		t.Fatalf("three night faces at 0.46: %+v; want unsure", v)
-	}
-	if v := matchFaces(e.known(t), []faceSample{{emb: faceLike(map[int]float32{2: 0.55}), light: faces.Night}}); !v.named() {
-		t.Fatalf("three night faces at 0.55: %+v; want named", v)
-	}
-	e.face(t, "guest", "nana", faceUnit(2), faces.Day)
-	e.face(t, "guest", "nana", faceUnit(2), faces.Day)
-	e.face(t, "guest", "nana", faceUnit(2), faces.Day)
-	if v := matchFaces(e.known(t), []faceSample{{emb: faceLike(map[int]float32{2: 0.46}), light: faces.Day}}); !v.named() {
-		t.Fatalf("three day faces at 0.46 by day: %+v; want named", v)
+	for _, c := range []struct {
+		light string
+		like  map[int]float32
+		named bool
+	}{
+		{faces.Day, map[int]float32{0: 0.38}, false},
+		{faces.Day, map[int]float32{0: 0.49}, false},
+		{faces.Day, map[int]float32{0: 0.51}, true},
+		{faces.Night, map[int]float32{0: 0.30, 2: 0.46}, false},
+		{faces.Night, map[int]float32{2: 0.52}, true},
+	} {
+		v := matchFaces(e.known(t), []faceSample{{emb: faceLike(c.like), light: c.light}})
+		if v.named() != c.named {
+			t.Errorf("%s %v: named=%v, want %v (%+v)", c.light, c.like, v.named(), c.named, v)
+		}
+		if !c.named && !v.unsure() {
+			t.Errorf("%s %v: want unsure (%+v)", c.light, c.like, v)
+		}
 	}
 }

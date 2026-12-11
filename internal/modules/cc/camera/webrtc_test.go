@@ -108,3 +108,15 @@ func TestAnswerRejectsABadOffer(t *testing.T) {
 		t.Fatal("answered garbage")
 	}
 }
+
+func TestCandidateKinds(t *testing.T) {
+	sdp := "v=0\r\na=candidate:1 1 udp 2130706431 10.0.0.5 50000 typ host\r\n" +
+		"a=candidate:2 1 udp 2130706431 4f1c2d3e-aaaa.local 50001 typ host\r\n" +
+		"a=candidate:3 1 udp 1694498815 203.0.113.9 50002 typ srflx raddr 0.0.0.0 rport 0\r\n"
+	if got := candidateKinds(sdp); got != "host=1 mdns=1 srflx=1" {
+		t.Fatalf("%q", got)
+	}
+	if got := candidateKinds("v=0\r\n"); got != "none" {
+		t.Fatalf("%q", got)
+	}
+}

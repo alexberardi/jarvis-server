@@ -2,9 +2,11 @@ package camera
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -132,7 +134,9 @@ func Answer(live *Live, offerSDP string, iceServers []webrtc.ICEServer, log *slo
 		removeAudio = live.AddAudioSink(pcmuSink(sound, ducked, log))
 	}
 	p.remove = func() { removeVideo(); removeAudio() }
+	log.Info("camera: viewer offered", "candidates", candidateKinds(offerSDP), "answered", candidateKinds(pc.LocalDescription().SDP))
 	pc.OnConnectionStateChange(func(s webrtc.PeerConnectionState) {
+		log.Info("camera: viewer connection", "state", s.String()) // a phone that never connects falls back to HLS
 		switch s {
 		case webrtc.PeerConnectionStateFailed, webrtc.PeerConnectionStateDisconnected, webrtc.PeerConnectionStateClosed:
 			go p.Close() // not on pion's callback goroutine
@@ -142,6 +146,30 @@ func Answer(live *Live, offerSDP string, iceServers []webrtc.ICEServer, log *slo
 }
 
 var errClosed = errors.New("closed")
+
+// candidateKinds counts an SDP's ICE candidates by type ("host", "srflx", "relay"; "mdns" for a
+// host hidden behind a .local name, which only resolves with mDNS), e.g. "host=2 mdns=1".
+func candidateKinds(sdp string) string {
+	n := map[string]int{}
+	for _, l := range strings.Split(sdp, "\n") {
+		f := strings.Fields(strings.TrimPrefix(strings.TrimSpace(l), "a="))
+		if len(f) < 8 || !strings.HasPrefix(f[0], "candidate:") || f[6] != "typ" {
+			continue
+		}
+		kind := f[7]
+		if kind == "host" && strings.HasSuffix(f[4], ".local") {
+			kind = "mdns"
+		}
+		n[kind]++
+	}
+	var out []string
+	for _, k := range []string{"host", "mdns", "srflx", "prflx", "relay"} {
+		if n[k] > 0 {
+			out = append(out, fmt.Sprintf("%s=%d", k, n[k]))
+		}
+	}
+	return cmp.Or(strings.Join(out, " "), "none")
+}
 
 // Speaker reports whether the camera can play the member's voice (an ONVIF backchannel).
 func (p *Peer) Speaker() bool { return p.live.HasSpeaker() }

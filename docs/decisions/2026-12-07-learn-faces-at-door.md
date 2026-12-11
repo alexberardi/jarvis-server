@@ -7,7 +7,7 @@ user's face scored only 0.37 against the 0.363 cutoff (`faces.SameFace`) and too
 while claiming a midday doorbell face ("That's me") improved later midday matches. So Jarvis
 learns members' faces at the door ([faces](../cc/faces.md)):
 
-- **When:** a member matched at a porch camera with similarity **≥ 0.45**, well clear of the
+- **When:** (0.55 since [2026-12-10-one-naming-floor](2026-12-10-one-naming-floor.md)) a member matched at a porch camera with similarity **≥ 0.45**, well clear of the
   cutoff, so a near-miss stranger isn't learned.
 - **What:** that visit's face that matched them best, as an **embedding only**, added to the
   member's faces as a *learned* face. No photo or crop is kept, as for members' faces already

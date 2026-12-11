@@ -1,21 +1,26 @@
 package cc
 
 import (
+	"bytes"
 	"context"
 	"math"
 	"testing"
 	"time"
 
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/camera"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/camera/cameratest"
 )
 
 // Presses of a doorbell that behaves like the D340W (cameratest.Doorbell: an open talk
-// connection mutes the outdoor chime, and goes deaf through a press). Each scenario checks
+// connection mutes the outdoor chime and goes deaf through a press, and nothing plays just
+// after a press). Each scenario checks
 // the two things heard at the door: whether the outdoor chime rang, and whether Jarvis is
 // audible after the press.
 
-// press presses the button, then hands Jarvis the ring as the porch session does.
+// press presses the button, then hands Jarvis the ring as the porch session does. Jarvis
+// waits out the doorbell's drop after a press (doorRingSettle, here 2×PressDrops).
 func (dt *doorTest) press(ctx context.Context) (outdoor bool) {
+	dt.m.porch.ringSettle = 2 * cameratest.PressDrops
 	outdoor = dt.bell.Press()
 	dt.w.ring(ctx, nil)
 	return outdoor
@@ -129,3 +134,28 @@ func TestDoorbellWatchModeRingsOutsideAndStaysSilent(t *testing.T) {
 
 // greetingNow reports whether a greeting is playing.
 func (w *doorWatch) greetingNow() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.greeting > 0 }
+
+// The 2026-12-10 09:09 walk-up: Jarvis starts its question to a stranger, and they press a
+// quarter of a second in. The doorbell drops the rest; Jarvis says the whole question again.
+func TestDoorbellPressDuringTheQuestionSaysItAgain(t *testing.T) {
+	dt := newDoorTest(t, doorModeTalk)
+	ctx := context.Background()
+	dt.w.muteRing(ctx)
+	defer dt.w.end()
+	dt.w.check(ctx, map[int][]faceSample{1: faceSamplesOf(7, faceSamples)}, map[int]bool{1: true}, doorFrame)
+	waitFor(t, func() bool { return dt.door.n() == 1 })
+	spoke(t, dt.heard) // the question has begun
+	if dt.press(ctx) {
+		t.Fatal("the outdoor chime rang for a stranger's press")
+	}
+	const line = 4000 // fakeDoor's opening line, in samples (one mu-law byte each)
+	tone := 0         // the tone's bytes heard, give or take quiet ones at packet edges
+	for deadline := time.After(5 * time.Second); tone < line*9/10; {
+		select {
+		case p := <-dt.heard:
+			tone += len(bytes.Trim(p, "\xff\x7f\xfe\x7e"))
+		case <-deadline:
+			t.Fatalf("after the press the doorbell played %d of the question's %d samples", tone, line)
+		}
+	}
+}

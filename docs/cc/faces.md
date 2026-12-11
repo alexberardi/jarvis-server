@@ -150,7 +150,7 @@ stranger listed; who may view it widened by D3 below), D8 (ignore deletes; group
   household (404).
 
 - **Learning members' faces at the door (2026-12-07, the user; [decision](../decisions/2026-12-07-learn-faces-at-door.md)).**
-  A member matched at a porch camera with similarity ≥ 0.45 (`learnFaceFrom`) adds that visit's
+  A member matched at a porch camera with similarity ≥ 0.55 (`learnFaceFrom`; 0.45 until 2026-12-10) adds that visit's
   best-matching face to their faces as an embedding only (`learned = 1` on
   `cc_face_embeddings`, cc migration 20261207221635; no crop), at most 12 per member and model,
   the oldest learned one replaced. Guests and strangers are never learned; nothing is learned
@@ -163,9 +163,9 @@ stranger listed; who may view it widened by D3 below), D8 (ignore deletes; group
   Every face carries its light, `day` or `night` (infrared: a grey crop, `faces.Light`), in
   `cc_face_embeddings.light` (cc migration 20261208021443; NULL until jarvisd tags it at start,
   read as day). A member or guest is named only with a face in the visit's light, no other
-  member or guest within 0.08 (`faceMargin`; a runner-up counts even under the cutoff), and,
-  with fewer than 3 faces in the visit's light, a match of 0.50 or more (`thinFaces`,
-  `thinFloor`). Otherwise the visit is unsure: a greeting without a name, no `doorbell.face`, no learning, and the face joins People you may
+  member or guest within 0.08 (`faceMargin`; a runner-up counts even under the cutoff), and a
+  match of 0.50 or more in any light (`nameFloor`;
+  [decision](../decisions/2026-12-10-one-naming-floor.md)). Otherwise the visit is unsure: a greeting without a name, no `doorbell.face`, no learning, and the face joins People you may
   know with its guesses (`cc_face_sightings.candidates`, `kind:id` best first); `GET
   /faces/strangers` gives each entry `guesses` (`[{kind, id, name}]`, empty unless unsure), shown
   as "Who was this?". Resolving it keeps the face's light. Each match logs `porch: face match`

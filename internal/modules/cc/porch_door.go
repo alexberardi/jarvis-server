@@ -187,6 +187,12 @@ func (w *doorWatch) ring(ctx context.Context, seen []porch.Track) {
 		w.live.Rang() // the press broke any open talk connection; speak on a fresh one
 	}
 	w.mu.Lock()
+	v := w.visit
+	w.mu.Unlock()
+	if v != nil { // the doorbell drops what Jarvis says just after a press: say it again after
+		v.call.Rang(time.Now().Add(cmp.Or(w.m.porch.ringSettle, doorRingSettle)))
+	}
+	w.mu.Lock()
 	named := w.named
 	w.mu.Unlock()
 	if named { // the user, 2026-12-09: someone Jarvis knows by name rings like a normal doorbell
