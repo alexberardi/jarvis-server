@@ -118,13 +118,11 @@ const (
 	faceMargin = 0.08
 	// faceGuessesMax is how many guesses "Who was this?" offers.
 	faceGuessesMax = 3
-	// thinFaces and thinFloor: a person with fewer than thinFaces faces in the visit's light is
-	// named only at thinFloor or more (21:01: Nana's one night face matched the user at 0.46).
-	// At night everyone is: a wrong name unmutes the doorbell and skips screening, and another
-	// household member matched the user at 0.43 on three night faces (2026-12-09 17:16; the
-	// user scored 0.55, 0.56).
-	thinFaces = 3
-	thinFloor = 0.50
+	// nameFloor is the least similarity Jarvis names anyone at: a wrong name is worse than none
+	// (the user, 2026-12-10). It unmutes the doorbell, skips screening and ends a visitor's
+	// conversation. faces.SameFace lets look-alikes through: a relative matched the user at 0.38
+	// and 0.40 by day, 0.43 and 0.46 at night, while the user scores 0.49 to 0.63.
+	nameFloor = 0.50
 )
 
 // faceGuess is one known person's best similarity to a visit's faces.
@@ -132,7 +130,6 @@ type faceGuess struct {
 	faces.Enrolled // Kind and PersonID
 	Sim            float32
 	SameLight      bool // they have a face in the visit's light
-	LightFaces     int  // how many
 }
 
 // faceMatch is everyone a visit's faces are like, in the visit's light.
@@ -162,7 +159,6 @@ func matchFaces(known []faces.Enrolled, samples []faceSample) faceMatch {
 		p := &v.People[i]
 		if k.Light == v.Light {
 			p.SameLight = true
-			p.LightFaces++
 		}
 		for _, s := range samples {
 			p.Sim = max(p.Sim, faces.Similarity(s.emb, k.Embedding))
@@ -187,14 +183,14 @@ func (v faceMatch) best() (faceGuess, bool) {
 }
 
 // named reports whether the best is a member or guest Jarvis may name: they have a face in the
-// visit's light (at least thinFaces of them, or a match of thinFloor or more), and no other member
-// or guest is within faceMargin, whether or not they clear faces.SameFace.
+// visit's light, match at nameFloor or more, and no other member or guest is within faceMargin,
+// whether or not they clear faces.SameFace.
 func (v faceMatch) named() bool {
 	b, ok := v.best()
 	if !ok || b.Kind == "unknown" || !b.SameLight {
 		return false
 	}
-	if (b.LightFaces < thinFaces || v.Light == faces.Night) && b.Sim < thinFloor {
+	if b.Sim < nameFloor {
 		return false
 	}
 	g := v.guesses()

@@ -267,7 +267,7 @@ func TestRecordFacesPrefersAMemberToAStrangerGroup(t *testing.T) {
 	ctx := context.Background()
 	dev := porchCamera(t, se.env, "hh1")
 	facesOn(t, se.env, "hh1", true)
-	for n := 0; n < thinFaces; n++ { // enrolled from several photos: not thin evidence
+	for n := 0; n < 3; n++ {
 		if _, err := se.m.addFace(ctx, "hh1", "member", "1", testFaceModel, faceSample{emb: faceUnit(0)}); err != nil {
 			t.Fatal(err)
 		}
@@ -277,7 +277,7 @@ func TestRecordFacesPrefersAMemberToAStrangerGroup(t *testing.T) {
 	}
 	toHedge, toMember := faceUnit(1), faceUnit(0)
 	toHedge[1], toHedge[0] = 0.9, 0.1
-	toMember[0], toMember[1] = 0.45, 0.2
+	toMember[0], toMember[1] = 0.55, 0.2
 	who, ok, err := se.m.recordFaces(ctx, "hh1", porchEvent(t, se.env, "hh1", dev), testFaceModel,
 		[]faceSample{{emb: toHedge, q: 2}, {emb: toMember, q: 1}})
 	if err != nil || !ok || who.Kind != "member" || who.PersonID != "1" {

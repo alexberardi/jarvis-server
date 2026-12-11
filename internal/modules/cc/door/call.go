@@ -78,6 +78,9 @@ type Call struct {
 	quietUntil time.Time // the mic stays muted until then
 	busyUntil  time.Time
 	holdUntil  time.Time // HoldSpeaker: nothing is sent before then
+	said       []byte    // the utterance being sent (or just sent), from its start: Rang replays it
+	saidEnd    time.Time // when it finished; zero while it is being sent
+	restart    bool      // Rang: the pacer stops the utterance and starts it again after the hold
 	dropped    int
 	now        func() time.Time
 }
@@ -189,6 +192,42 @@ func (c *Call) HoldSpeaker(until time.Time) {
 	}
 }
 
+// Rang is the doorbell's button pressed during the visit: the doorbell drops talk audio for a
+// moment after a press, including what it had not played yet (about 2 s behind; probe tests,
+// 2026-12-07 and 2026-12-10 09:09). So the speaker holds until until, and the utterance being
+// sent, or one finished less than replayWithin ago, is said again from its start.
+func (c *Call) Rang(until time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.holdUntil = until
+	c.quietUntil = maxTime(c.quietUntil, until) // its own ring is not the visitor talking
+	sending := c.saidEnd.IsZero() && c.talking
+	if !sending && (len(c.said) == 0 || c.now().Sub(c.saidEnd) >= replayWithin) {
+		return // nothing Jarvis said can have been lost
+	}
+	c.queue = append(c.said, c.queue...)
+	c.played -= int64(len(c.said))
+	c.said, c.saidEnd = nil, time.Time{}
+	c.restart = sending // the pacer is mid-utterance (or its lead-in): stop it, then wait out the hold
+	c.talking = true
+	c.signal()
+	select {
+	case c.wake <- struct{}{}:
+	default:
+	}
+}
+
+// replayWithin: an utterance that finished this recently may not have been played yet when the
+// button was pressed (the doorbell plays 1.6-2 s behind).
+const replayWithin = 2500 * time.Millisecond
+
+func maxTime(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
 // Flush drops what has not been sent; Played jumps to the end of it.
 func (c *Call) Flush() error {
 	c.mu.Lock()
@@ -269,18 +308,31 @@ func (c *Call) pace() {
 				return
 			case <-time.After(hold):
 			}
+			select { // look again: a press meanwhile (Rang) moves the hold
+			case c.wake <- struct{}{}:
+			default:
+			}
+			continue
 		}
 		start := c.now()
 		sent = 0
 		ok := true
+		c.mu.Lock()
+		c.said, c.saidEnd, c.restart = c.said[:0], time.Time{}, false
+		c.mu.Unlock()
 		for i := 0; ok && i < len(lead); i += frameSamples {
 			ok = send(lead[i:min(i+frameSamples, len(lead))])
 		}
 		for ok {
 			c.mu.Lock()
+			if c.restart { // Rang: start the utterance again once the hold is over
+				c.mu.Unlock()
+				break
+			}
 			n := min(frameSamples, len(c.queue))
 			p := bytes.Clone(c.queue[:n])
 			c.queue = c.queue[n:]
+			c.said = append(c.said, p...)
 			c.mu.Unlock()
 			if n == 0 {
 				for i := 0; ok && i < len(trail); i += frameSamples {
@@ -291,6 +343,7 @@ func (c *Call) pace() {
 				if !more {
 					c.talking = false
 					c.quietUntil = c.now().Add(EchoTail)
+					c.saidEnd = c.now()
 				}
 				c.mu.Unlock()
 				if !more {

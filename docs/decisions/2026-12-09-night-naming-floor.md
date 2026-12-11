@@ -9,6 +9,8 @@ At 17:16 another household member, not enrolled, walking up at night, matched th
 chime and would not have screened the press. Over the whole visit the visitor scored 0.26.
 The user scored 0.55 and 0.56 that evening.
 
+**Superseded** by [2026-12-10-one-naming-floor](2026-12-10-one-naming-floor.md): the floor now applies by day too.
+
 **Decision:** at night, a member or guest is named only at `thinFloor` (0.50) or more, however
 many night faces they have; by day the rule is unchanged. A person below it is unsure: they get
 the nameless greeting and their press is screened, which is the safe mistake.

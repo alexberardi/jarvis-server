@@ -314,7 +314,7 @@ func (m *Module) recordFaces(ctx context.Context, hh string, event int64, model 
 // the doorbell's angle and light, so a member's good matches there join their faces, as
 // embeddings only (members' faces are never kept as pictures).
 const (
-	learnFaceFrom   = 0.45 // well clear of faces.SameFace, so a near-miss stranger isn't learned
+	learnFaceFrom   = 0.55 // well clear of nameFloor, so a look-alike's face isn't learned as the member's
 	learnedFacesMax = 12   // per member and model; the oldest learned face makes room
 )
 
