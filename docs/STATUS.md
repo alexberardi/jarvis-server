@@ -210,6 +210,7 @@ Plan: [autonomy/PLAN.md](autonomy/PLAN.md). Merges into `main` as each phase is 
 - [ ] **P5** Goals: wake loop, child errands, budget, weekly card
 - [ ] **P6** Auto-review: a yes/no check before an action runs
 - [ ] **P7** Mobile screens (node-mobile)
+- [ ] **Always-on** (catching up with Claude Duet and OpenAI dots): check-in, brief, one thread, server browser, MCP. Spec and questions: [autonomy/ALWAYS-ON.md](autonomy/ALWAYS-ON.md). Next: Q1.
 
 ### Phase 0 checklist
 
