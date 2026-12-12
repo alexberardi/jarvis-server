@@ -25,6 +25,8 @@ func (m *Module) PurgeUserHousehold(ctx context.Context, tx *sql.Tx, userID int6
 		`DELETE FROM cc_errand_plans WHERE user_id = ? AND household_id = ?`,
 		`UPDATE cc_workflows SET user_id = NULL WHERE user_id = ? AND household_id = ?`,
 		`DELETE FROM cc_signals WHERE user_id = ? AND household_id = ?`,
+		`DELETE FROM cc_checkin_members WHERE user_id = ? AND household_id = ?`,
+		`DELETE FROM cc_checkin_items WHERE user_id = ? AND household_id = ?`,
 		`DELETE FROM cc_proposal_suppressions WHERE user_id = ? AND household_id = ?`,
 		`UPDATE cc_attention_events SET target_user_id = NULL, payload_json = NULL WHERE target_user_id = ? AND household_id = ?`,
 		`DELETE FROM cc_callback_jobs WHERE user_id = ? AND household_id = ?`,

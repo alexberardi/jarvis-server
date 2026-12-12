@@ -21,6 +21,10 @@ fields, list capabilities, sync nudges, current-node projection, old-node and di
 sentinels, and old-client edit protection. The Advanced routine MQTT contract remains
 in `TestCCMQTTCatalogue/routine_sync_and_run_now`.
 
+The check-in's settings are **jarvisd-only**: `TestCCCheckin` freezes
+`GET/PUT /api/v0/mobile/household/{household_id}/checkin` (`sources`, `start_hour`,
+`end_hour`) and the 400 for hours out of order (docs/autonomy/ALWAYS-ON.md).
+
 ## Running
 
 ```sh

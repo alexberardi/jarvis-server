@@ -470,6 +470,8 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	m.registerSignals(mux)
 	// Watches (docs/autonomy/PLAN.md §2).
 	m.registerWatches(mux)
+	// The check-in (docs/autonomy/ALWAYS-ON.md G1, G2).
+	m.registerCheckin(mux)
 	// Taught workflows and recordings (docs/agent/COMPUTER_CONTROL.md, plan P3 piece 26).
 	m.registerWorkflows(mux)
 	m.registerRecordings(mux)
@@ -539,6 +541,9 @@ func (m *Module) Start(ctx context.Context) error {
 		return err
 	}
 	if err := m.startWatches(ctx); err != nil {
+		return err
+	}
+	if err := m.startCheckin(ctx); err != nil {
 		return err
 	}
 	if err := m.startPorchLog(ctx); err != nil {
@@ -614,6 +619,8 @@ func (m *Module) PurgeUser(ctx context.Context, tx *sql.Tx, userID int64) error 
 		`DELETE FROM cc_auth_sessions WHERE user_id = ?`,
 		`UPDATE cc_bluetooth_scan_requests SET user_id = NULL WHERE user_id = ?`,
 		`DELETE FROM cc_schedules WHERE user_id = ?`, // their trigger finds no row and lapses
+		`DELETE FROM cc_checkin_members WHERE user_id = ?`,
+		`DELETE FROM cc_checkin_items WHERE user_id = ?`,
 		// Callback taps (doc 13): short-lived request rows carrying the tap's data; a queued
 		// server-plane run finds no row and does nothing.
 		`DELETE FROM cc_callback_jobs WHERE user_id = ?`,
