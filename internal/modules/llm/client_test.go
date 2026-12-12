@@ -28,3 +28,29 @@ func TestApplyThinkingToARemoteThatTakesIt(t *testing.T) {
 		t.Errorf("the Anthropic API got llama's controls: %+v", p)
 	}
 }
+
+// gpt-6 takes no temperature, and function tools only with reasoning_effort "none".
+func TestApplyThinkingGPT6(t *testing.T) {
+	temp, off := 0.4, 0
+	for _, c := range []struct {
+		name   string
+		tools  []Tool
+		budget *int
+		effort string
+	}{
+		{"plain chat", nil, nil, ""},
+		{"thinking off", nil, &off, "none"},
+		{"tools", []Tool{{Type: "function"}}, nil, "none"},
+	} {
+		p := chatPayload{Model: "gpt-6-luna", Temperature: &temp, Tools: c.tools}
+		p.applyThinking(c.budget, Endpoint{Remote: true})
+		if p.Temperature != nil || p.ReasoningEffort != c.effort {
+			t.Errorf("%s: temperature %v effort %q, want nil %q", c.name, p.Temperature, p.ReasoningEffort, c.effort)
+		}
+	}
+	p := chatPayload{Model: "gpt-5-mini", Tools: []Tool{{Type: "function"}}}
+	p.applyThinking(&off, Endpoint{Remote: true})
+	if p.ReasoningEffort != "low" {
+		t.Errorf("gpt-5 keeps low: %q", p.ReasoningEffort)
+	}
+}

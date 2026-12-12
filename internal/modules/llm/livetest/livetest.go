@@ -21,7 +21,7 @@ type Provider struct {
 
 var providers = []struct{ name, env, url, model string }{
 	{"anthropic", "ANTHROPIC", "https://api.anthropic.com", "claude-haiku-4-5-20251001"},
-	{"openai", "OPENAI", "https://api.openai.com/v1", "gpt-5-nano"},
+	{"openai", "OPENAI", "https://api.openai.com/v1", "gpt-6-luna"},
 	{"gemini", "GEMINI", "https://generativelanguage.googleapis.com", "gemini-3.1-flash-lite"},
 }
 

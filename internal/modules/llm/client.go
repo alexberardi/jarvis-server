@@ -89,6 +89,11 @@ func (p *chatPayload) applyThinking(budget *int, ep Endpoint) {
 			if budget != nil && *budget == 0 {
 				p.ReasoningEffort = "low" // the lowest every family (o-series, gpt-5.x) accepts
 			}
+			if noToolReasoning(p.Model) && (len(p.Tools) > 0 || p.ReasoningEffort != "") {
+				// gpt-6 on /v1/chat/completions: function tools only with reasoning_effort
+				// "none" (400 otherwise, even with no effort sent); "none" is also its thinking off.
+				p.ReasoningEffort = "none"
+			}
 		}
 		if gemini(p.Model) {
 			// Gemini's cap counts thinking too, and 2.5 Pro and 3.x can't turn thinking off.
@@ -121,7 +126,14 @@ func (p *chatPayload) applyThinking(budget *int, ep Endpoint) {
 func fixedSampling(model string) bool {
 	m := strings.ToLower(model)
 	m = m[strings.LastIndex(m, "/")+1:]
-	return slices.ContainsFunc([]string{"gpt-5", "o1", "o3", "o4"}, func(p string) bool { return strings.HasPrefix(m, p) })
+	return slices.ContainsFunc([]string{"gpt-5", "gpt-6", "o1", "o3", "o4"}, func(p string) bool { return strings.HasPrefix(m, p) })
+}
+
+// noToolReasoning: OpenAI's gpt-6 family refuses function tools on chat completions unless
+// reasoning_effort is "none". shortcut: by name; moving OpenAI to /v1/responses would lift it.
+func noToolReasoning(model string) bool {
+	m := strings.ToLower(model)
+	return strings.HasPrefix(m[strings.LastIndex(m, "/")+1:], "gpt-6")
 }
 
 // skipThoughtSignature is Google's documented stand-in for a tool call whose signature is
