@@ -60,15 +60,31 @@ func testLog(t *testing.T) *slog.Logger {
 	if testing.Verbose() {
 		level = slog.LevelDebug
 	}
-	return slog.New(slog.NewTextHandler(&testWriter{t}, &slog.HandlerOptions{Level: level}))
+	w := &testWriter{t: t}
+	t.Cleanup(w.stop)
+	return slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: level}))
 }
 
-type testWriter struct{ t *testing.T }
+// testWriter drops what a UA goroutine logs once its test is over: t.Log then panics, and
+// even reading t's state races with the test finishing (CI, 2026-12-12).
+type testWriter struct {
+	t    *testing.T
+	mu   sync.Mutex
+	done bool
+}
+
+func (w *testWriter) stop() {
+	w.mu.Lock()
+	w.done = true
+	w.mu.Unlock()
+}
 
 func (w *testWriter) Write(b []byte) (int, error) {
-	// A UA goroutine can log after its test has completed, and t.Log panics then.
-	defer func() { _ = recover() }()
-	w.t.Log(strings.TrimSpace(string(b)))
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.done {
+		w.t.Log(strings.TrimSpace(string(b)))
+	}
 	return len(b), nil
 }
 
