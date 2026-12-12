@@ -1,7 +1,7 @@
 # Always-on Jarvis: catching up with Claude Duet and OpenAI dots (spec)
 
-Status: **draft, 2026-12-12.** Nothing here is built. Questions are asked one at a time
-(bottom of this file); answers become decisions here.
+Status: **specified, 2026-12-12.** Nothing here is built. Questions Q1–Q8 are decided (end of
+this file). Next: G1 + G2 on email and calendar.
 
 Paths are relative to `internal/modules/cc/` unless they start with `internal/`, `web/` or `docs/`.
 
@@ -72,7 +72,7 @@ A per-member background job, the **check-in**, on the durable queue:
 
 Builds on: the scheduler (`KindOnce` per row, like errand schedules), `notifyGated` and the
 attention broker, the policy package, errands, the P4 inbox→signal hook. Default off, per
-member, per source.
+member, per source (Q1); hourly in waking hours (Q2).
 
 ### G2. The brief
 
@@ -148,15 +148,18 @@ for anyone.
   from them reaches another member's brief, thread or memories.
 - **Everything asks by default** (A7). The rules can loosen it.
 
-## Questions (one at a time)
+## Decisions (user, 2026-12-12)
 
-| # | Question | Recommendation |
+All eight questions are answered; the record is
+[decisions/2026-12-12-always-on-check-in.md](../decisions/2026-12-12-always-on-check-in.md).
+
+| # | Question | Decision |
 |---|---|---|
-| Q1 | Is the check-in per member with each source switched on separately, default off? | Yes |
-| Q2 | Cadence: fixed interval in waking hours, or also on new mail as it arrives? | Every 2 h, 7:00–22:00 in the household's time zone, member-editable; no push-triggered runs in v1 |
-| Q3 | What may the check-in do without asking? | Read, brief, draft (never send), create reminders and notes; everything else asks |
-| Q4 | Where does "now" go: push only, or also spoken on a node? | Push + inbox; spoken only if the member is identified by voice in that room and outside quiet hours |
-| Q5 | Build the server browser (G5), or keep computer use on members' computers only? | Build it, opt-in |
-| Q6 | Add an MCP client (G7)? | Yes, after G5 |
-| Q7 | Does the brief replace the scripted briefing by default? | Yes, when the check-in is on |
-| Q8 | Small models: brief only, or no check-in at all? | Brief only, with an admin warning |
+| Q1 | How is the check-in switched on? | Per member, each source separately, off by default |
+| Q2 | Cadence | **Every hour**, 7:00–22:00 household time, member-editable; no run on new mail |
+| Q3 | What may it do without asking? | Read, brief, draft (never send), reminders and notes; the rest asks |
+| Q4 | Urgent items | Push + inbox; spoken only to a voice-identified member in the room, outside quiet hours |
+| Q5 | Server browser (G5) | Build it, opt-in |
+| Q6 | MCP client (G7) | Yes, after G5 |
+| Q7 | Brief vs the scripted briefing | The brief replaces it when the check-in is on |
+| Q8 | Small models | Brief only, with an admin warning |
