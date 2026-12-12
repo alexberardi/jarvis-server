@@ -188,7 +188,7 @@ with the model from `JARVIS_TEST_<NAME>_MODEL` or the default (`internal/modules
 | provider | secret → env | default model |
 | --- | --- | --- |
 | Anthropic | `ANTHROPIC_API_KEY` → `JARVIS_TEST_ANTHROPIC_KEY` | `claude-haiku-4-5-20251001` |
-| OpenAI | `OPENAI_API_KEY` → `JARVIS_TEST_OPENAI_KEY` | `gpt-5-nano` |
+| OpenAI | `OPENAI_API_KEY` → `JARVIS_TEST_OPENAI_KEY` | `gpt-6-luna` |
 | Gemini | `GEMINI_API_KEY` → `JARVIS_TEST_GEMINI_KEY` | `gemini-3.1-flash-lite` |
 
 - `TestRemoteLive` (llm): chat, thinking off, a forced tool choice (`required`), a tool round
