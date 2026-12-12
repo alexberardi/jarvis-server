@@ -829,8 +829,8 @@ var signalCatalog = []signalKind{
 			{"similarity", "How close the face matched (0-1)"}},
 		example: "Turn on the entryway lights", source: "porch cameras (facial recognition)", household: true},
 	{kind: doorStrangerKind, label: "Someone I don't know is at the front door",
-		description: "A person at a porch camera whose face matches no member or guest (after a few good looks). " +
-			"Once per visit. Not raised for an unsure match (most often someone you know in poor light).",
+		description: "A person at a porch camera whose face matches no member or guest (after a few good looks), " +
+			"or one it can't name with confidence (told as \"Someone is at …\", without a guess at who). Once per visit.",
 		facts:   [][2]string{{"camera", "Which camera saw them"}, {"device_id", "The camera's device id"}},
 		example: "Turn on the porch light", source: "porch cameras (facial recognition)", household: true},
 }

@@ -495,3 +495,33 @@ func TestASessionMutesTheOutdoorChimeUntilSomeoneIsRecognised(t *testing.T) {
 	}
 	watch.w.end()
 }
+
+// The 2026-12-12 13:47 walk-up: a member scored 0.42 at the door (unsure) and was greeted
+// without a name, and no alert went out. An unsure face now raises doorbell.stranger without a
+// name, once per camera per greetBackoff, and still no doorbell.face.
+func TestAnUnsureFaceRaisesANamelessStranger(t *testing.T) {
+	dt := newDoorTest(t, doorModeOff)
+	ctx := context.Background()
+	dt.set(settingSignalAutomations, `{"doorbell.stranger": {"instruction": "", "enabled": true, "delivery": "notification", "push": true}}`, "hh1")
+	unsure := faceLike(map[int]float32{0: 0.45, 1: 0.38})
+	samples := []faceSample{{emb: unsure, q: 1}}
+	dt.w.check(ctx, map[int][]faceSample{1: samples}, map[int]bool{1: true}, doorFrame)
+	dt.wait()
+	again := &doorWatch{m: dt.m, hh: "hh1", dev: dt.w.dev, model: testFaceModel, live: dt.w.live} // the next session
+	again.check(ctx, map[int][]faceSample{1: samples}, map[int]bool{1: true}, doorFrame)
+	dt.wait()
+	var n int
+	if err := dt.d.Read.QueryRow(`SELECT COUNT(*) FROM cc_signals WHERE household_id = 'hh1' AND kind = ?`, doorFaceKind).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("%d doorbell.face signals for an unsure face (err %v)", n, err)
+	}
+	var pushed []notifications.NewInboxItem
+	for _, it := range dt.items() {
+		if it.Category == "signal" {
+			pushed = append(pushed, it)
+		}
+	}
+	if len(pushed) != 1 || pushed[0].Title != "Someone I don't know is at the front door" ||
+		!strings.HasPrefix(pushed[0].Summary, "Someone is at ") || strings.Contains(pushed[0].Summary, "don't know") {
+		t.Fatalf("pushed %+v; want one nameless alert", pushed)
+	}
+}
