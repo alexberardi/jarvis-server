@@ -1,0 +1,162 @@
+# Always-on Jarvis: catching up with Claude Duet and OpenAI dots (spec)
+
+Status: **draft, 2026-12-12.** Nothing here is built. Questions are asked one at a time
+(bottom of this file); answers become decisions here.
+
+Paths are relative to `internal/modules/cc/` unless they start with `internal/`, `web/` or `docs/`.
+
+## Why
+
+Both big assistants now ship an always-on agent that works without being asked:
+
+- **Claude Duet** (Anthropic; preview 2026-10-21, general 2026-12-10). Its own app (iOS,
+  Android, Mac, web). It checks your connected apps every few hours, sends a morning brief,
+  picks up tasks on its own, drafts and asks before it sends or buys. It has its own cloud
+  computer and browser: you can watch it, take over to sign in or pay, and hand back.
+- **OpenAI dots** (DevDay 2026-09-29; Plus and up from 2026-12-02). One named "primary dot"
+  per user with its own cloud computer (Chrome on Linux). Schedules and recurring checks set in
+  chat, read-only "proactive research" that forms memories from connected apps, Custom Rules
+  (allow / ask / block per action), Auto-review before consequential actions, its own email
+  address, reachable from Slack, Teams, iMessage (beta) and a voice call.
+
+Jarvis has most of the parts (errands, computer use, watches, Custom Rules, routines, the inbox,
+email and calendar packages, channels, phone calls) but they only move when someone asks.
+What's missing is the layer that **watches your stuff, decides what matters and comes to you
+first**, and a place for work to run while every computer in the house is off.
+
+## Feature comparison
+
+| Capability | Duet | dots | Jarvis today |
+|---|---|---|---|
+| Background check of connected apps (email, calendar, chats) | every few hours | read-only proactive research | **No.** Watches cover web pages and signals with fixed conditions (P2); calendar/inbox watches are P4, not built |
+| Morning brief | yes, written by the model | daily calendar review | A routine can read a scripted briefing; nothing picks what matters |
+| Comes to you first, with a recommendation | yes | yes | Only watches, signal automations and errands you started |
+| One ongoing thread + a task list | Tasks tab (active, saved, past) | Activity + Scheduled | Chat per tab/device; errands, schedules, watches and routines on separate pages |
+| Long work that wakes itself up | yes | yes | Goals (P5) not built; errands are one-shot |
+| Works with your computers off | cloud VM + browser | cloud VM + Chrome | **No.** Computer use drives your own browser through the extension (C3, C9); that computer must be on |
+| Watch / take over / hand back | yes | yes | Banner on the computer; no remote view |
+| Sign in without the model seeing the password | 1Password, secure form | 1Password, secure sign-in | No; C13 fills contact details by placeholder |
+| Allow / ask / block rules | standing rules | Custom Rules | **Built** (P1, `cc_tool_rules`); no admin page (P3) |
+| Second check before an action runs | auto-mode classifier | Auto-review | Not built (P6) |
+| Drafts you approve | email, posts, DocuSign | invoices, email | Email drafts into the mailbox's Drafts folder (#627) |
+| Deliverables (sheets, docs, decks) | yes | yes | Spreadsheets and documents as files (#627); no decks |
+| Memory from connected apps | carries Claude memory | forms memories from apps (not viewable) | Memories from conversations only |
+| Connectors | 15,000+ | 4,000+ | Pantry packages; no MCP client |
+| Reach | app, notifications | app, Slack, Teams, iMessage, voice, its own email | phone, web, desktop, every room by voice, Discord/Slack, push, phone calls |
+| Payments | Link, Shop Pay | saved cards with approval | Out of scope (C12: no banking) |
+
+**Where Jarvis is already ahead, and must stay ahead:** it runs at home on the household's own
+models; it's a household, not one user; it's in every room by voice; it controls the house,
+cameras and the door; it makes real phone calls; and nothing it learns is hidden (dots' own
+memories can't even be viewed).
+
+**Not chasing:** a cloud VM (the server is the always-on box), payments and money movement (C12),
+teams of specialist agents, iMessage, the connector count itself.
+
+## What to build
+
+### G1. The check-in (the core)
+
+A per-member background job, the **check-in**, on the durable queue:
+
+1. **Collect** what's new since the last check-in from the member's sources: unread mail
+   (the email package), today's and tomorrow's calendar, channel messages that mention them,
+   watch hits, home signals, errands that finished or are waiting. Deterministic code, no model.
+2. **Skip** when nothing is new: no model call. Most check-ins should end here.
+3. **Triage** with the background model: each new item becomes *ignore*, *brief* (save for the
+   next brief), *act* (draft a reply, create a reminder, start an errand, under the rules), or
+   *now* (tell the member now, through the attention broker: push, inbox, a spoken alert).
+   A recommendation goes with every question ("Move the 3 pm call? It's 40 min before your
+   flight. I'd move it to Thursday 10.").
+4. **Remember** what it saw and said (a ledger keyed by source item) so nothing is raised twice.
+
+Builds on: the scheduler (`KindOnce` per row, like errand schedules), `notifyGated` and the
+attention broker, the policy package, errands, the P4 inbox→signal hook. Default off, per
+member, per source.
+
+### G2. The brief
+
+The check-in writes the morning brief: the few things that matter today, each with its source
+and a suggested action button. Delivered as a push + inbox card, and spoken when the member
+first talks to a node in the morning (or by a routine that already reads a briefing). Replaces
+the scripted briefing as the default; the routine step stays.
+
+### G3. One thread and a task list
+
+- **The Jarvis thread:** per member, the place proactive messages land and where you answer,
+  the same on the phone, the web and channels. Reuses the inbox items and chat; the new part is
+  one ordered conversation instead of separate cards.
+- **Tasks:** one list over what already exists: running and waiting errands, schedules,
+  watches, goals, routines. Active / scheduled / done, with Stop and Edit. Mostly UI.
+
+### G4. Goals (P5, already planned)
+
+Long work that wakes itself: "find us a used minivan under $25k this month", "keep an eye on
+flight prices to Denver for March". The wake loop, child errands, a budget and a weekly card, as
+in [PLAN.md](PLAN.md) §3.
+
+### G5. Jarvis's own browser
+
+jarvisd supervises a headless Chromium (as it supervises llama-server) with its own profile,
+driven by the same element layer the extension uses. Browser errands run there when no computer
+with computer control on is available, so a request from the phone works with every computer
+off.
+
+- **Live view and take-over** from the web and the phone (CDP screencast + input relay): watch,
+  take over, hand back.
+- **Sign-in hand-off:** the model pauses, the member signs in through the live view, the
+  session stays in that profile. The model never sees the password. No password manager in v1.
+- Opt-in per household; warns about RAM on small servers. Bot walls hit this browser harder
+  than a real one; the member's own browser stays the first choice when it's on.
+
+### G6. Approvals you can see
+
+P3 (the rules page, watches list and activity log) and P6 (a yes/no check of each consequential
+action against what was asked, before it runs). The check-in can't act without these.
+
+### G7. Connectors through MCP
+
+An MCP client in jarvisd: a member adds a remote MCP server (OAuth) or a local one; its tools
+appear as tools, governed by Custom Rules like any other. The cheap way to reach the long tail
+of apps without writing packages. Off by default; secrets stay per member.
+
+### G8. Memory from sources
+
+The check-in may save a memory from what it read ("Sam's school pickup moved to 3:15 on
+Fridays"), visible and deletable on the Memories page, opt-in per member.
+
+## Build order
+
+1. **G1 + G2 on email and calendar.** The biggest visible change, on packages that exist.
+2. **G6** (P3 page, P6 check), needed before the check-in drafts or acts.
+3. **G3** thread and Tasks.
+4. **G4** goals.
+5. **G5** server browser.
+6. **G7** MCP client, **G8** memories from sources.
+
+Each is a PR, default off, written test-first; the check-in's triage gets pipeline scenarios
+with real-looking mailboxes (generated variants, not a handful of happy paths) before it's on
+for anyone.
+
+## Constraints
+
+- **One model slot.** Check-ins run at background priority (P0a) and are skipped, not queued
+  behind each other, when the slot is busy at their time. Step 2 keeps most of them free.
+- **Model size.** Triage needs judgment; the 26B class is the baseline (as for computer use).
+  Smaller models get the brief only, and the admin says why.
+- **Household privacy.** A member's mail and calendar are read only for that member; nothing
+  from them reaches another member's brief, thread or memories.
+- **Everything asks by default** (A7). The rules can loosen it.
+
+## Questions (one at a time)
+
+| # | Question | Recommendation |
+|---|---|---|
+| Q1 | Is the check-in per member with each source switched on separately, default off? | Yes |
+| Q2 | Cadence: fixed interval in waking hours, or also on new mail as it arrives? | Every 2 h, 7:00–22:00 in the household's time zone, member-editable; no push-triggered runs in v1 |
+| Q3 | What may the check-in do without asking? | Read, brief, draft (never send), create reminders and notes; everything else asks |
+| Q4 | Where does "now" go: push only, or also spoken on a node? | Push + inbox; spoken only if the member is identified by voice in that room and outside quiet hours |
+| Q5 | Build the server browser (G5), or keep computer use on members' computers only? | Build it, opt-in |
+| Q6 | Add an MCP client (G7)? | Yes, after G5 |
+| Q7 | Does the brief replace the scripted briefing by default? | Yes, when the check-in is on |
+| Q8 | Small models: brief only, or no check-in at all? | Brief only, with an admin warning |
