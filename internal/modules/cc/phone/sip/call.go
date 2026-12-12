@@ -72,6 +72,7 @@ type Call struct {
 	endingDetail string
 	xfer         chan struct{} // the transfer, closed when it is over (nil: none tried)
 	xferFinal    chan int      // the transfer's final NOTIFY status, from the guard
+	xferAnswered chan struct{} // closed once diago has answered that final NOTIFY
 
 	lastRTP atomic.Int64 // unix nanos of the last RTP packet (or of the answer)
 }

@@ -264,3 +264,35 @@ func assertStillUp(t *testing.T, pc *pbxCall, c *Call) {
 func statusText(code int) string {
 	return map[int]string{100: "Trying", 180: "Ringing", 200: "OK", 202: "Accepted", 486: "Busy Here", 603: "Decline"}[code]
 }
+
+// The 2026-12-06 CI failure: Transfer had the final NOTIFY (the guard reports it before diago
+// answers) and hung up before diago answered, so the PBX got 481 for its NOTIFY. diago's answer
+// is held here until Transfer waits for it or has hung up: the NOTIFY must get its 200 first.
+func TestTheFinalNotifyIsAnsweredBeforeWeHangUp(t *testing.T) {
+	waiting := make(chan struct{}, 1)
+	var pbx atomic.Pointer[fakePBX]
+	awaitingNotifyAnswer = func(*Call) { waiting <- struct{}{} }
+	beforeNotifyAnswer = func(c *Call) {
+		for { // until Transfer waits for the answer, or our BYE has reached the PBX (the bug)
+			select {
+			case <-waiting:
+				return
+			case <-time.After(10 * time.Millisecond):
+			}
+			if p := pbx.Load(); p != nil && p.got(sip.BYE, c.ID()) {
+				return
+			}
+		}
+	}
+	t.Cleanup(func() { awaitingNotifyAnswer, beforeNotifyAnswer = func(*Call) {}, func(*Call) {} })
+	p, _, c := referPBX(t, nil, func(*sip.Request) int { return sip.StatusAccepted }, func(pc *pbxCall) {
+		pc.notify(t, 200, true) // t.Errorf unless the answer is 200
+	})
+	pbx.Store(p)
+	if err := transfer(t, c, "101"); err != nil {
+		t.Fatalf("transfer: %v", err)
+	}
+	if end, detail := waitDone(t, c, 3*time.Second); end != EndTransferred {
+		t.Fatalf("end %q (%s), want transferred", end, detail)
+	}
+}
