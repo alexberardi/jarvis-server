@@ -624,14 +624,15 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
-          if [ "${{ matrix.ext }}" = zip ]; then unzip -q "$NAME.zip"; exe=jarvisd.exe; else tar -xzf "$NAME.tar.gz"; exe=jarvisd; fi
+          # A zip is unpacked by Windows' own tar.exe (bsdtar): windows-latest dropped unzip (2026-12-12).
+          if [ "${{ matrix.ext }}" = zip ]; then "$(cygpath "$SYSTEMROOT")/System32/tar.exe" -xf "$NAME.zip"; exe=jarvisd.exe; else tar -xzf "$NAME.tar.gz"; exe=jarvisd; fi
           bin="$PWD/$NAME/$exe"
           test "$("$bin" version | tr -d '\r')" = "$VERSION"
           export JARVIS_HOME="$RUNNER_TEMP/jarvis"
           "$bin" migrate status
           # The desktop agent's archive for this target starts too.
           agent="jarvis-agent-${VERSION}-${{ matrix.target }}"
-          if [ "${{ matrix.ext }}" = zip ]; then unzip -q "$agent.zip"; aexe=jarvis-agent.exe; else tar -xzf "$agent.tar.gz"; aexe=jarvis-agent; fi
+          if [ "${{ matrix.ext }}" = zip ]; then "$(cygpath "$SYSTEMROOT")/System32/tar.exe" -xf "$agent.zip"; aexe=jarvis-agent.exe; else tar -xzf "$agent.tar.gz"; aexe=jarvis-agent; fi
           test "$("$PWD/$agent/$aexe" version | tr -d '\r')" = "$VERSION"
       # The server package installs as a user's double-click would (apt runs the same postinst):
       # the service comes up healthy on this architecture, then purge leaves nothing. lintian
