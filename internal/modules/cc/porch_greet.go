@@ -455,7 +455,7 @@ func (m *Module) doorStranger(ctx context.Context, hh, dev string, f *porch.Fram
 		return
 	}
 	rc := reactionCtx{HouseholdID: hh, Kind: doorStrangerKind, Facts: factsText(facts), Summary: summary}
-	if r := m.enabledRule(ctx, hh, doorStrangerKind); r != nil && r.Push && f != nil {
+	if r := m.enabledRule(ctx, hh, doorStrangerKind, nil); r != nil && r.Push && f != nil {
 		if up, ok := m.Notify.(inboxAttacher); ok {
 			if a, err := up.UploadInboxAttachment(ctx, cameraAttachmentOwner, hh, "image/jpeg", bytes.NewReader(frameJPEG(*f))); err == nil {
 				rc.Picture = a.ID

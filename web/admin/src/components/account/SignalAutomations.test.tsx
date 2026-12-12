@@ -15,10 +15,10 @@ const ARRIVE = {
   observed: false,
 }
 
-function renderCard(canEdit: boolean) {
+function renderCard() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <SignalAutomations hh="h1" canEdit={canEdit} />
+      <SignalAutomations hh="h1" />
     </QueryClientProvider>,
   )
 }
@@ -33,8 +33,8 @@ describe('signal automations', () => {
     api.putSignalAutomation.mockImplementation(async (_h, _k, r) => r)
   })
 
-  it('an admin writes a rule: typing switches it on, then it saves', async () => {
-    renderCard(true)
+  it('a member writes a rule: typing switches it on, then it saves', async () => {
+    renderCard()
     const form = await screen.findByRole('form', { name: 'I leave home' })
     const on = within(form).getByRole('switch', { name: 'On' })
     expect(on).toBeDisabled()
@@ -50,7 +50,7 @@ describe('signal automations', () => {
   })
 
   it('emptying a saved rule offers Clear and switches it off', async () => {
-    renderCard(true)
+    renderCard()
     const form = await screen.findByRole('form', { name: 'I arrive home' })
     expect(within(form).getByText('Hasn’t happened yet')).toBeInTheDocument()
     fireEvent.change(within(form).getByRole('textbox'), { target: { value: '' } })
@@ -62,7 +62,7 @@ describe('signal automations', () => {
   })
 
   it('a push alone is a rule: the toggle switches it on and saves without an instruction', async () => {
-    renderCard(true)
+    renderCard()
     const form = await screen.findByRole('form', { name: 'I leave home' })
     expect(within(form).queryByText('Ask first')).toBeNull() // how to act only matters with an instruction
     fireEvent.click(within(form).getByRole('switch', { name: 'Send me a push notification' }))
@@ -71,14 +71,5 @@ describe('signal automations', () => {
     await vi.waitFor(() =>
       expect(api.putSignalAutomation).toHaveBeenCalledWith('h1', 'presence.left', { instruction: '', enabled: true, delivery: 'notification', push: true }),
     )
-  })
-
-  it('a member reads the rules without controls', async () => {
-    renderCard(false)
-    expect(await screen.findByText(/Turn on the porch light/)).toBeInTheDocument()
-    expect(screen.getByText(/runs by itself/)).toBeInTheDocument()
-    expect(screen.getByText('Nothing set.')).toBeInTheDocument()
-    expect(screen.queryByRole('textbox')).toBeNull()
-    expect(screen.queryByRole('button')).toBeNull()
   })
 })

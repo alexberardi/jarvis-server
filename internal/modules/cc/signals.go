@@ -70,7 +70,8 @@ func signalDefinitions() []settings.Definition {
 				"{\"instruction\": str, \"enabled\": bool, \"delivery\": \"automatic\"|\"notification\"} — the " +
 				"user's free-text instruction for what should happen when that signal fires (interpreted at " +
 				"fire time). Edited from mobile via the signal-automations endpoint; the authorable kinds " +
-				"come from the static signal catalog."},
+				"come from the static signal catalog. Personal kinds (\"I leave home\") are each member's own: " +
+				"at user scope, {household id: {kind: rule}}."},
 		{Key: settingAmbientContext, Category: "memory", Type: settings.Bool, Default: false,
 			Description: "Inject an always-on ambient situational block (current time, weather, today's " +
 				"calendar, live household Signals) into the voice prompt, and record voice presence from an " +
@@ -860,7 +861,46 @@ func normalizeDelivery(v any) string {
 
 // loadRules is load_rules: the household's map, decoded in order; garbage reads as none.
 func (m *Module) loadRules(ctx context.Context, hh string) *pyjson.Object {
-	raw := m.settings.String(ctx, settingSignalAutomations, settings.Scope{HouseholdID: hh})
+	return m.parseRules(m.settings.String(ctx, settingSignalAutomations, settings.Scope{HouseholdID: hh}), hh)
+}
+
+// loadAllMyRules is one member's own rules for the personal kinds, at user scope, read exactly
+// (no cascade): {household id: {kind: rule}}, since a user can belong to several households.
+// Deleting the account removes the row (every cc_settings row carrying the user_id).
+func (m *Module) loadAllMyRules(ctx context.Context, uid int64) *pyjson.Object {
+	v, _, err := m.settings.GetExact(ctx, settingSignalAutomations, settings.Scope{UserID: uid})
+	if err != nil {
+		m.deps.Log.Warn("cc: read my automations failed", "user_id", uid, "err", err)
+	}
+	raw, _ := v.(string)
+	return m.parseRules(raw, "")
+}
+
+// loadMyRules is the member's own rules in household hh (same shape as the household's map).
+func (m *Module) loadMyRules(ctx context.Context, hh string, uid int64) *pyjson.Object {
+	if o, ok := m.loadAllMyRules(ctx, uid).Get(hh); ok {
+		if o, ok := o.(*pyjson.Object); ok {
+			return o
+		}
+	}
+	return pyjson.NewObject()
+}
+
+// ruleFor is the stored rule (a *pyjson.Object, or nil) that kind's signal about uid follows.
+// A personal kind (the catalog's household=false: "I leave home") uses the person's own rule;
+// someone who never saved one keeps the household rule every member shared before
+// 2026-12-12. A household kind, or a signal about nobody, uses the household's.
+func (m *Module) ruleFor(ctx context.Context, hh string, uid *int64, kind string) any {
+	if k, ok := catalogKind(kind); ok && !k.household && uid != nil {
+		if v, ok := m.loadMyRules(ctx, hh, *uid).Get(kind); ok {
+			return v
+		}
+	}
+	v, _ := m.loadRules(ctx, hh).Get(kind)
+	return v
+}
+
+func (m *Module) parseRules(raw, hh string) *pyjson.Object {
 	if raw == "" {
 		return pyjson.NewObject()
 	}
@@ -874,9 +914,8 @@ func (m *Module) loadRules(ctx context.Context, hh string) *pyjson.Object {
 }
 
 // enabledRule is get_enabled_rule: nil without an enabled, non-blank rule.
-func (m *Module) enabledRule(ctx context.Context, hh, kind string) *automationRule {
-	v, _ := m.loadRules(ctx, hh).Get(kind)
-	o, ok := v.(*pyjson.Object)
+func (m *Module) enabledRule(ctx context.Context, hh, kind string, uid *int64) *automationRule {
+	o, ok := m.ruleFor(ctx, hh, uid, kind).(*pyjson.Object)
 	if !ok {
 		return nil
 	}
@@ -934,7 +973,6 @@ func (m *Module) handleListSignalAutomations(w http.ResponseWriter, r *http.Requ
 		m.writeErr(w, err)
 		return
 	}
-	rules := m.loadRules(ctx, hh)
 	observed := m.observedKinds(ctx, hh)
 	items := make([]any, 0, len(signalCatalog))
 	for _, k := range signalCatalog {
@@ -942,8 +980,11 @@ func (m *Module) handleListSignalAutomations(w http.ResponseWriter, r *http.Requ
 		for _, f := range k.facts {
 			facts.Set(f[0], f[1])
 		}
-		rv, _ := rules.Get(k.kind)
-		rule, _ := rv.(*pyjson.Object)
+		rule, _ := m.ruleFor(ctx, hh, &u.ID, k.kind).(*pyjson.Object)
+		scope := "household"
+		if !k.household {
+			scope = "personal" // the caller's own rule
+		}
 		instruction, enabled, delivery, push := any(""), false, "notification", false
 		if rule != nil {
 			p, _ := rule.Get("push")
@@ -959,7 +1000,7 @@ func (m *Module) handleListSignalAutomations(w http.ResponseWriter, r *http.Requ
 		items = append(items, map[string]any{
 			"kind": k.kind, "label": k.label, "description": k.description, "facts": facts, "example": k.example,
 			"source": k.source, "observed": observed[k.kind], "instruction": pyjson.ToJSON(instruction),
-			"enabled": enabled, "delivery": delivery, "push": push,
+			"enabled": enabled, "delivery": delivery, "push": push, "scope": scope,
 		})
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"household_id": hh, "automations": items})
@@ -995,16 +1036,25 @@ func (m *Module) handlePutSignalAutomation(w http.ResponseWriter, r *http.Reques
 	}
 	ctx := r.Context()
 	hh, kind := r.PathValue("household_id"), r.PathValue("kind")
-	if _, ok := catalogKind(kind); !ok {
+	k, ok := catalogKind(kind)
+	if !ok {
 		detail(w, http.StatusNotFound, "Unknown or non-authorable signal kind: "+kind)
 		return
 	}
-	if err := m.requireRole(ctx, u.ID, hh, authn.RoleAdmin); err != nil {
+	// Any member of the household writes its triggers (user, 2026-12-12): the app shows them
+	// to every member, so an admin-only save only failed.
+	if err := m.requireRole(ctx, u.ID, hh, authn.RoleMember); err != nil {
 		m.writeErr(w, err)
 		return
 	}
 	instruction = strings.TrimSpace(instruction)
-	rules := m.loadRules(ctx, hh)
+	personal := !k.household // a personal kind is the caller's own rule (user, 2026-12-12)
+	var rules *pyjson.Object
+	if personal {
+		rules = m.loadMyRules(ctx, hh, u.ID)
+	} else {
+		rules = m.loadRules(ctx, hh)
+	}
 	next := pyjson.NewObject()
 	for _, k := range rules.Keys() {
 		if k == kind && instruction == "" && !push {
@@ -1013,7 +1063,8 @@ func (m *Module) handlePutSignalAutomation(w http.ResponseWriter, r *http.Reques
 		v, _ := rules.Get(k)
 		next.Set(k, v)
 	}
-	if instruction != "" || push {
+	if instruction != "" || push || personal {
+		// A cleared personal rule is kept, empty, so the shared household rule no longer applies.
 		rule := pyjson.NewObject()
 		rule.Set("instruction", instruction)
 		rule.Set("enabled", enabled)
@@ -1021,12 +1072,17 @@ func (m *Module) handlePutSignalAutomation(w http.ResponseWriter, r *http.Reques
 		rule.Set("push", push)
 		next.Set(kind, rule)
 	}
-	if err := m.settings.Set(ctx, settingSignalAutomations, pyjson.Dumps(next, true), settings.Scope{HouseholdID: hh}); err != nil {
+	value, scope := next, settings.Scope{HouseholdID: hh}
+	if personal {
+		value, scope = m.loadAllMyRules(ctx, u.ID), settings.Scope{UserID: u.ID}
+		value.Set(hh, next)
+	}
+	if err := m.settings.Set(ctx, settingSignalAutomations, pyjson.Dumps(value, true), scope); err != nil {
 		m.deps.Log.Error("cc: save automation failed", "household", hh, "err", err)
 		detail(w, http.StatusInternalServerError, "Failed to save automation")
 		return
 	}
-	m.deps.Log.Info("cc: household set automation", "household", hh, "kind", kind, "enabled", enabled,
+	m.deps.Log.Info("cc: household set automation", "household", hh, "kind", kind, "personal", personal, "enabled", enabled,
 		"delivery", delivery, "push", push, "chars", len([]rune(instruction)))
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"success": true, "kind": kind, "instruction": instruction, "enabled": enabled && (instruction != "" || push),

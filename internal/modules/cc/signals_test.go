@@ -350,7 +350,7 @@ func TestSignalAutomationsRoutes(t *testing.T) {
 		t.Fatal("facts order")
 	}
 	se.do("PUT", base+"/game.final", map[string]any{"instruction": "x"}, bearer(admin)).detail(404, "Unknown or non-authorable signal kind: game.final")
-	se.do("PUT", base+"/presence.left", map[string]any{"instruction": "x"}, bearer(member)).detail(403, "User has member role, requires admin or higher")
+	se.do("PUT", base+"/presence.left", map[string]any{"instruction": "x"}, bearer(member)).want(200)
 	r = se.do("PUT", base+"/presence.left", map[string]any{"delivery": "loud"}, bearer(admin)).want(400).json()
 	if r["details"].([]any)[0] != "body -> delivery: Input should be 'automatic' or 'notification'" {
 		t.Fatal(r)
@@ -359,11 +359,16 @@ func TestSignalAutomationsRoutes(t *testing.T) {
 	if r["instruction"] != "Lock the door" || r["enabled"] != true || r["cleared"] != false {
 		t.Fatal(r)
 	}
-	if rule := se.m.enabledRule(context.Background(), sigHH, "presence.left"); rule == nil || rule.Delivery != "automatic" {
+	adminID, memberID := int64(6), int64(5)
+	if rule := se.m.enabledRule(context.Background(), sigHH, "presence.left", &adminID); rule == nil || rule.Delivery != "automatic" {
 		t.Fatal(rule)
 	}
 	r = se.do("PUT", base+"/presence.left", map[string]any{"instruction": "  "}, bearer(admin)).want(200).json()
-	if r["cleared"] != true || r["enabled"] != false || se.m.enabledRule(context.Background(), sigHH, "presence.left") != nil {
+	if r["cleared"] != true || r["enabled"] != false || se.m.enabledRule(context.Background(), sigHH, "presence.left", &adminID) != nil {
+		t.Fatal(r)
+	}
+	// The member's own "x" (saved above) is untouched by the admin's clear.
+	if rule := se.m.enabledRule(context.Background(), sigHH, "presence.left", &memberID); rule == nil || rule.Instruction != "x" {
 		t.Fatal(r)
 	}
 	// A push alone is a rule: no instruction needed.
@@ -371,7 +376,7 @@ func TestSignalAutomationsRoutes(t *testing.T) {
 	if r["push"] != true || r["enabled"] != true || r["cleared"] != false {
 		t.Fatal(r)
 	}
-	if rule := se.m.enabledRule(context.Background(), sigHH, "doorbell.stranger"); rule == nil || !rule.Push || rule.Instruction != "" {
+	if rule := se.m.enabledRule(context.Background(), sigHH, "doorbell.stranger", nil); rule == nil || !rule.Push || rule.Instruction != "" {
 		t.Fatal(rule)
 	}
 	for _, a := range se.do("GET", base, nil, bearer(member)).want(200).json()["automations"].([]any) {
@@ -381,7 +386,7 @@ func TestSignalAutomationsRoutes(t *testing.T) {
 		}
 	}
 	r = se.do("PUT", base+"/doorbell.stranger", map[string]any{"push": false}, bearer(admin)).want(200).json()
-	if r["cleared"] != true || se.m.enabledRule(context.Background(), sigHH, "doorbell.stranger") != nil {
+	if r["cleared"] != true || se.m.enabledRule(context.Background(), sigHH, "doorbell.stranger", nil) != nil {
 		t.Fatal(r)
 	}
 }
@@ -393,7 +398,7 @@ func TestAutomationPushOnly(t *testing.T) {
 	tok := se.auth.addUser(5, sigHH, authn.RoleMember)
 	admin := se.auth.addUser(6, sigHH, authn.RoleAdmin)
 	base := "/api/v0/mobile/household/" + sigHH + "/signal-automations/"
-	se.do("PUT", base+"presence.left", map[string]any{"push": true}, bearer(admin)).want(200)
+	se.do("PUT", base+"presence.left", map[string]any{"push": true}, bearer(tok)).want(200) // personal: the leaver's own
 	se.do("PUT", base+"appliance.finished", map[string]any{"push": true}, bearer(admin)).want(200)
 
 	se.do("POST", "/api/v0/mobile/presence", map[string]any{"household_id": sigHH, "state": "away"}, bearer(tok)).want(200)
@@ -434,9 +439,10 @@ func TestAutomationNotificationCardAndConfirm(t *testing.T) {
 	}}
 	se.runNode(n, agent)
 	tok := se.auth.addUser(5, sigHH, authn.RoleMember)
-	admin := se.auth.addUser(6, sigHH, authn.RoleAdmin)
+	se.auth.addUser(6, sigHH, authn.RoleAdmin)
+	// "I leave home" is the member's own rule (2026-12-12), so the one who leaves saves it.
 	se.do("PUT", "/api/v0/mobile/household/"+sigHH+"/signal-automations/presence.left",
-		map[string]any{"instruction": "Lock the front door"}, bearer(admin)).want(200)
+		map[string]any{"instruction": "Lock the front door"}, bearer(tok)).want(200)
 
 	se.do("POST", "/api/v0/mobile/presence", map[string]any{"household_id": sigHH, "state": "away"}, bearer(tok)).want(200)
 	se.wait()
@@ -745,9 +751,10 @@ func newAutoEnv(t *testing.T, delivery string, autonomous bool, report map[strin
 	}}
 	se.runNode(n, agent)
 	tok := se.auth.addUser(5, sigHH, authn.RoleMember)
-	admin := se.auth.addUser(6, sigHH, authn.RoleAdmin)
+	se.auth.addUser(6, sigHH, authn.RoleAdmin)
+	// "I leave home" is the member's own rule (2026-12-12), so the one who leaves saves it.
 	se.do("PUT", "/api/v0/mobile/household/"+sigHH+"/signal-automations/presence.left",
-		map[string]any{"instruction": "Lock the front door", "delivery": delivery}, bearer(admin)).want(200)
+		map[string]any{"instruction": "Lock the front door", "delivery": delivery}, bearer(tok)).want(200)
 	if autonomous {
 		se.set(errands.SettingAutonomous, true, sigHH)
 	}
@@ -955,5 +962,57 @@ func TestCallFollowUpPassesTheProposalGate(t *testing.T) {
 	}
 	if res := tap("call:s1:1"); res.ContextData["inbox"].(map[string]any)["title"] != "Already done" {
 		t.Fatalf("second tap: %+v", res)
+	}
+}
+
+// A personal kind ("I leave home") is each member's own rule; a household kind is shared. A
+// member who never saved one keeps the household rule all members shared before.
+func TestSignalAutomationsScope(t *testing.T) {
+	se := newSigEnv(t)
+	alex := se.auth.addUser(5, sigHH, authn.RoleAdmin)
+	sam := se.auth.addUser(6, sigHH, authn.RoleMember)
+	alexID, samID, ctx := int64(5), int64(6), context.Background()
+	base := "/api/v0/mobile/household/" + sigHH + "/signal-automations"
+	// The shared rule from before: every member follows it.
+	if err := se.m.Settings().Set(ctx, settingSignalAutomations,
+		`{"presence.left": {"instruction": "Lock the door", "enabled": true}}`, settings.Scope{HouseholdID: sigHH}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []*int64{&alexID, &samID} {
+		if r := se.m.enabledRule(ctx, sigHH, "presence.left", id); r == nil || r.Instruction != "Lock the door" {
+			t.Fatalf("user %d inherits the shared rule: %v", *id, r)
+		}
+	}
+	// Sam's own rule replaces it for Sam only; clearing keeps Sam off the shared one.
+	se.do("PUT", base+"/presence.left", map[string]any{"instruction": "Turn off the lamp"}, bearer(sam)).want(200)
+	if r := se.m.enabledRule(ctx, sigHH, "presence.left", &samID); r == nil || r.Instruction != "Turn off the lamp" {
+		t.Fatal(r)
+	}
+	if r := se.m.enabledRule(ctx, sigHH, "presence.left", &alexID); r == nil || r.Instruction != "Lock the door" {
+		t.Fatal(r)
+	}
+	scopeOf := func(tok, kind string) map[string]any {
+		for _, a := range se.do("GET", base, nil, bearer(tok)).want(200).json()["automations"].([]any) {
+			if a := a.(map[string]any); a["kind"] == kind {
+				return a
+			}
+		}
+		t.Fatal(kind)
+		return nil
+	}
+	if a := scopeOf(sam, "presence.left"); a["instruction"] != "Turn off the lamp" || a["scope"] != "personal" {
+		t.Fatal(a)
+	}
+	if a := scopeOf(alex, "presence.left"); a["instruction"] != "Lock the door" {
+		t.Fatal(a)
+	}
+	se.do("PUT", base+"/presence.left", map[string]any{"instruction": ""}, bearer(sam)).want(200)
+	if r := se.m.enabledRule(ctx, sigHH, "presence.left", &samID); r != nil {
+		t.Fatalf("cleared personal rule falls back to the shared one: %v", r)
+	}
+	// A household kind is one rule, whoever saves it.
+	se.do("PUT", base+"/appliance.finished", map[string]any{"instruction": "Announce it"}, bearer(sam)).want(200)
+	if a := scopeOf(alex, "appliance.finished"); a["instruction"] != "Announce it" || a["scope"] != "household" {
+		t.Fatal(a)
 	}
 }

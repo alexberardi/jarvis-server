@@ -20,10 +20,10 @@ const HINT: Record<Delivery, string> = {
 /**
  * SignalAutomations is what Jarvis does when something happens (mobile's Automations): an
  * instruction per signal kind, how it is delivered, a push notification, and on or off. Any
- * member reads them; an admin edits and saves each one. Saving with no instruction and no push
- * clears the rule.
+ * member edits and saves them (2026-12-12): "I leave home" and the other personal ones are the
+ * member's own, the rest the household's. Saving with no instruction and no push clears the rule.
  */
-export default function SignalAutomations({ hh, canEdit }: { hh: string; canEdit: boolean }) {
+export default function SignalAutomations({ hh }: { hh: string }) {
   const { data, isLoading, error } = useQuery({ queryKey: ['signal-automations', hh], queryFn: () => listSignalAutomations(hh) })
 
   return (
@@ -31,11 +31,7 @@ export default function SignalAutomations({ hh, canEdit }: { hh: string; canEdit
       <CardHeader
         id="household-automations"
         title="When something happens"
-        description={
-          canEdit
-            ? 'Tell Jarvis in your own words what to do, whether to check with you first, and whether to send you a push notification.'
-            : 'What Jarvis does when something happens. Only a household admin can change these.'
-        }
+        description="Tell Jarvis in your own words what to do, whether to check with you first, and whether to send you a push notification."
       />
       {isLoading && <SkeletonList rows={3} />}
       {error && (
@@ -47,7 +43,7 @@ export default function SignalAutomations({ hh, canEdit }: { hh: string; canEdit
         <ul className="divide-y divide-border">
           {data.map((a) => (
             <li key={a.kind} className="py-4 first:pt-0 last:pb-0">
-              {canEdit ? <Editor hh={hh} a={a} /> : <Summary a={a} />}
+              <Editor hh={hh} a={a} />
             </li>
           ))}
         </ul>
@@ -66,25 +62,6 @@ function Heading({ a, id }: { a: SignalAutomation; id: string }) {
         {!a.observed && <Badge>Hasn’t happened yet</Badge>}
       </div>
       <p className="text-small text-pretty text-text-muted">{a.description}</p>
-    </div>
-  )
-}
-
-function Summary({ a }: { a: SignalAutomation }) {
-  const id = `automation-${a.kind}`
-  const live = a.enabled && (a.instruction !== '' || a.push)
-  return (
-    <div className="space-y-2" aria-labelledby={id} role="group">
-      <Heading a={a} id={id} />
-      {a.instruction ? (
-        <p className="text-body text-pretty text-text">
-          “{a.instruction}”{' '}
-          <span className="text-small text-text-muted">· {live ? (a.delivery === 'automatic' ? 'runs by itself' : 'asks first') : 'off'}</span>
-        </p>
-      ) : (
-        !a.push && <p className="text-small text-text-muted">Nothing set.</p>
-      )}
-      {a.push && <p className="text-small text-text-muted">{live ? 'Sends a push notification.' : 'Push notification (off).'}</p>}
     </div>
   )
 }

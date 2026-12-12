@@ -745,7 +745,7 @@ func automationIdentity(rc reactionCtx) (string, string) {
 // reactAutomation is react_to_signal_automation. Statuses: no_rule, unchanged, no_tools,
 // no_action, ran:<cmd>, failed:<cmd>, confirm:<cmd>, confirm_failed, blocked:<cmd>, error.
 func (m *Module) reactAutomation(ctx context.Context, rc reactionCtx) string {
-	rule := m.enabledRule(ctx, rc.HouseholdID, rc.Kind)
+	rule := m.enabledRule(ctx, rc.HouseholdID, rc.Kind, rc.UserID)
 	if rule == nil {
 		return "no_rule"
 	}
