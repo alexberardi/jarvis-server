@@ -12,6 +12,7 @@ import (
 	"time"
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
+	"github.com/eclipse/paho.mqtt.golang/packets"
 )
 
 // Runner is a node's lifetime: discover jarvisd, fetch the broker credential, connect to MQTT as
@@ -268,7 +269,8 @@ func (r *Runner) Run(ctx context.Context) error {
 		SetConnectRetryInterval(5 * time.Second).
 		SetMaxReconnectInterval(time.Minute).
 		SetKeepAlive(30 * time.Second).
-		SetOrderMatters(false) // handlers run concurrently; a slow tool can't stall the client
+		SetOrderMatters(false). // handlers run concurrently; a slow tool can't stall the client
+		SetStore(&copyStore{mqtt.NewMemoryStore()})
 	if mc.Username != "" {
 		opts.SetUsername(mc.Username).SetPassword(mc.Password)
 	}
@@ -447,4 +449,18 @@ func (r *Runner) beat() Beat {
 		b.Managers = r.Managers()
 	}
 	return b
+}
+
+// copyStore hands paho a copy of each stored PUBLISH. On a reconnect paho's resume sets Dup on
+// the stored packet while its outgoing worker may still be writing the same one (a publish
+// made as the connection came up): a data race (CI, 2026-12-12). The copy is resume's own.
+type copyStore struct{ *mqtt.MemoryStore }
+
+func (s *copyStore) Get(key string) packets.ControlPacket {
+	p := s.MemoryStore.Get(key)
+	if pub, ok := p.(*packets.PublishPacket); ok {
+		c := *pub
+		return &c
+	}
+	return p
 }
