@@ -27,7 +27,7 @@ import (
 // a doorbell.face signal once per visit, for routines, and a greeting on the camera's speaker
 // with a per-person backoff. Unknown faces get neither; an unsure match (a member or guest not
 // clearly the one, or without a face in the visit's light: 2026-12-07-light-aware-faces) gets a
-// greeting without a name and no signal.
+// greeting without a name and, like an unknown face, doorbell.stranger, told without a name.
 
 const (
 	doorFaceKind = "doorbell.face"
@@ -391,6 +391,16 @@ func (w *doorWatch) check(ctx context.Context, faceOf map[int][]faceSample, conf
 			// session to the next, and a key made of them greeted the same person twice.
 			key := "unsure:" + dev
 			w.greet("door greeting", func(ctx context.Context, lv *camera.Live) { m.greetAtDoor(ctx, hh, dev, lv, key, "", false) })
+			// Nor a doorbell.face, but someone is at the door: the "Someone I don't know" alert
+			// without a name (the user, 2026-12-12), once per doorbell per greetBackoff like the
+			// greeting, and not when someone was named this session (they had their alert).
+			w.mu.Lock()
+			skip := w.named || w.noFaces
+			w.mu.Unlock()
+			if !skip && m.greets.due(hh+":alert-unsure:"+dev, m.now()) {
+				pic := copyFrame(f)
+				m.background("doorbell.stranger", func() { m.doorStranger(context.Background(), hh, dev, pic, true) })
+			}
 			continue
 		}
 		b, _ := match.best()
@@ -429,7 +439,7 @@ func (w *doorWatch) unknown(ctx context.Context, id, n int, match faceMatch, f p
 	}
 	if raise {
 		m, hh, dev, pic := w.m, w.hh, w.dev, copyFrame(f)
-		m.background("doorbell.stranger", func() { m.doorStranger(context.Background(), hh, dev, pic) })
+		m.background("doorbell.stranger", func() { m.doorStranger(context.Background(), hh, dev, pic, false) })
 	}
 	if w.startVisit(ctx, "unknown face", []int{id}, &f) {
 		w.m.logFaceMatch("door", w.dev, match)
@@ -437,8 +447,9 @@ func (w *doorWatch) unknown(ctx context.Context, id, n int, match faceMatch, f p
 }
 
 // doorStranger raises doorbell.stranger for one visit: someone whose face matched no member or
-// guest. The picture is stored only when a rule will push it.
-func (m *Module) doorStranger(ctx context.Context, hh, dev string, f *porch.Frame) {
+// guest, or (unsure) one Jarvis can't name with confidence, told without a guess at who. The
+// picture is stored only when a rule will push it.
+func (m *Module) doorStranger(ctx context.Context, hh, dev string, f *porch.Frame, unsure bool) {
 	var camName, entity string
 	_ = m.deps.DB.Read.QueryRowContext(ctx, `SELECT name, entity_id FROM cc_devices WHERE id = ? AND household_id = ?`,
 		dev, hh).Scan(&camName, &entity)
@@ -449,6 +460,9 @@ func (m *Module) doorStranger(ctx context.Context, hh, dev string, f *porch.Fram
 	facts.Set("entity_id", entity)
 	facts.Set("event_id", uuid4()) // once per visit: the automation dedup keys on it
 	summary := "Someone you don't know is at " + camName
+	if unsure {
+		summary = "Someone is at " + camName
+	}
 	if _, err := m.saveSignal(ctx, newSignal{HouseholdID: hh, SourceKey: doorStrangerKind + ":" + dev, Kind: doorStrangerKind,
 		Summary: &summary, Facts: facts, TTL: doorFaceTTL, SourceAgent: "porch"}); err != nil {
 		m.deps.Log.Warn("porch: doorbell.stranger not saved", "device", dev, "err", err)
@@ -465,7 +479,7 @@ func (m *Module) doorStranger(ctx context.Context, hh, dev string, f *porch.Fram
 		}
 	}
 	m.dispatchSignal(rc)
-	m.deps.Log.Info("porch: someone unknown at the door", "device", dev)
+	m.deps.Log.Info("porch: someone unknown at the door", "device", dev, "unsure", unsure)
 }
 
 // doorFace raises doorbell.face for one visit and greets the person unless they were greeted
