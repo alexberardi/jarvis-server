@@ -64,7 +64,7 @@ export default function HouseholdPage() {
       <VoiceCard hh={hh} canEdit={isAdmin} />
       <PlaceCard hh={hh} canEdit={isAdmin} />
       <HouseholdSettings />
-      <SignalAutomations hh={hh} canEdit={isAdmin} />
+      <SignalAutomations hh={hh} />
       {isAdmin && <CameraTurnCard hh={hh} />}
       <FacialRecognitionCard hh={hh} isAdmin={isAdmin} />
       <JoinCard />

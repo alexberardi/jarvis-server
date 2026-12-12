@@ -281,11 +281,14 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 			t.Fatalf("another household's %s: %d %v", path, code, out)
 		}
 	}
-	// Signal automations: only a household admin writes; another household's are refused.
+	// Signal automations: any member of the household writes; another household's are refused.
 	sa := base + "/api/cc/api/v0/mobile/household/"
 	rule := map[string]any{"instruction": "Lock the front door", "enabled": true, "delivery": "notification"}
-	if code, out := call(t, "PUT", sa+h1+"/signal-automations/presence.left", rule, bearer(m1)...); code != 403 {
+	if code, out := call(t, "PUT", sa+h1+"/signal-automations/presence.left", rule, bearer(m1)...); code != 200 {
 		t.Fatalf("member writes an automation: %d %v", code, out)
+	}
+	if code, out := call(t, "PUT", sa+h2+"/signal-automations/presence.left", rule, bearer(m1)...); code != 403 {
+		t.Fatalf("member writes another household's automation: %d %v", code, out)
 	}
 	if code, out := call(t, "PUT", sa+h2+"/signal-automations/presence.left", rule, bearer(a1)...); code != 403 {
 		t.Fatalf("admin writes another household's automation: %d %v", code, out)
