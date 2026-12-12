@@ -61,8 +61,8 @@ func (c *Call) Transfer(ctx context.Context, target string) error {
 		c.mu.Unlock()
 		return ErrTransferAttempted
 	}
-	xfer, final := make(chan struct{}), make(chan int, 1)
-	c.xfer, c.xferFinal = xfer, final
+	xfer, final, answered := make(chan struct{}), make(chan int, 1), make(chan struct{})
+	c.xfer, c.xferFinal, c.xferAnswered = xfer, final, answered
 	c.mu.Unlock()
 	defer close(xfer)
 
@@ -111,6 +111,13 @@ func (c *Call) Transfer(ctx context.Context, target string) error {
 	case <-ctx.Done():
 		return c.transferFailed(log, &TransferError{Accepted: true, Detail: "the transfer was abandoned: " + ctx.Err().Error()})
 	}
+	// The guard hands us the final NOTIFY before diago answers it (so a BYE right after can't
+	// hide it); hanging up first would turn that answer into a 481 at the PBX.
+	awaitingNotifyAnswer(c)
+	select {
+	case <-answered:
+	case <-time.After(notifyAnswerWait):
+	}
 	afterFinalNotify(c)
 	if code < 200 || code >= 300 {
 		return c.transferFailed(log, &TransferError{Code: code, Accepted: true,
@@ -154,6 +161,26 @@ func sipfragStatus(req *sip.Request) int {
 	code, _ := strconv.Atoi(f[1])
 	return code
 }
+
+// notifyAnswerWait bounds how long Transfer waits for diago to answer the final NOTIFY.
+const notifyAnswerWait = time.Second
+
+// referNotifyAnswered tells Transfer that diago has answered a final NOTIFY.
+func (c *Call) referNotifyAnswered() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.xferAnswered != nil {
+		close(c.xferAnswered)
+		c.xferAnswered = nil
+	}
+}
+
+// beforeNotifyAnswer runs in the guard before diago answers a final NOTIFY, and
+// awaitingNotifyAnswer when Transfer starts waiting for that answer; tests order the two.
+var (
+	beforeNotifyAnswer   = func(*Call) {}
+	awaitingNotifyAnswer = func(*Call) {}
+)
 
 // afterFinalNotify runs once Transfer has the PBX's final NOTIFY; tests hold it to let the PBX's
 // BYE reach serve first.

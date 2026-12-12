@@ -293,6 +293,10 @@ func (u *UA) guard(next sipgo.RequestHandler) sipgo.RequestHandler {
 		if req.Method == sip.NOTIFY {
 			if code, c := sipfragStatus(req), u.call(req.CallID()); code != 0 && c != nil {
 				c.referNotify(code)
+				if code >= 200 {
+					defer c.referNotifyAnswered() // after next has answered it
+					beforeNotifyAnswer(c)
+				}
 			}
 		}
 		next(req, tx)
