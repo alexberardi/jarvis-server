@@ -243,6 +243,30 @@ func (s *Store) Outbox(ctx context.Context, hh, provider string, ack []string) (
 	return out, rows.Err()
 }
 
+// SetChoices keeps the numbered choices ("" for none) of the last card sent to a linked account,
+// replacing the previous card's.
+func (s *Store) SetChoices(ctx context.Context, hh, provider, externalID, choicesJSON string) error {
+	var v, at any
+	if choicesJSON != "" {
+		v, at = choicesJSON, s.now().UTC().Format(time.RFC3339)
+	}
+	_, err := s.DB.Write.ExecContext(ctx, `UPDATE cc_channel_links SET choices_json = ?, choices_at = ?
+		WHERE household_id = ? AND provider = ? AND external_user_id = ?`, v, at, hh, provider, externalID)
+	return err
+}
+
+// Choices is a linked account's last card's choices and when they were sent ("" when none).
+func (s *Store) Choices(ctx context.Context, hh, provider, externalID string) (string, time.Time, error) {
+	var v, at sql.NullString
+	err := s.DB.Read.QueryRowContext(ctx, `SELECT choices_json, choices_at FROM cc_channel_links
+		WHERE household_id = ? AND provider = ? AND external_user_id = ?`, hh, provider, externalID).Scan(&v, &at)
+	if err != nil || !v.Valid {
+		return "", time.Time{}, notNoRows(err)
+	}
+	t, _ := time.Parse(time.RFC3339, at.String)
+	return v.String, t, nil
+}
+
 func notNoRows(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
