@@ -127,6 +127,38 @@ func TestAutorunLaunchesWithRanCard(t *testing.T) {
 
 // The launched event is logged before the run can start: a slow log write must not let the
 // steps' events come first.
+// Every step is decided with what was asked (the errand's goal), at planning and as it runs, so
+// auto-review (P6) can check the step against it.
+func TestAutorunDecidesWithTheGoal(t *testing.T) {
+	e, menu := autorunEnv(t)
+	e.policy.set("get_weather", allowHousehold)
+	e.policy.set("quick_search", allowTool)
+	weatherAndSearch(e)
+	e.draft("weather and search", ptr(7), menu)
+	e.waitFor("a step decided", func() bool {
+		e.policy.mu.Lock()
+		defer e.policy.mu.Unlock()
+		for _, a := range e.policy.calls {
+			if a.Source == policy.SourceErrandStep {
+				return true
+			}
+		}
+		return false
+	})
+	e.policy.mu.Lock()
+	defer e.policy.mu.Unlock()
+	sources := map[string]bool{}
+	for _, a := range e.policy.calls {
+		if a.Asked != "weather and search" {
+			t.Fatalf("%s decided with Asked %q", a.Tool, a.Asked)
+		}
+		sources[a.Source] = true
+	}
+	if !sources[policy.SourceErrandPlan] || !sources[policy.SourceErrandStep] {
+		t.Fatalf("decided at %v; want the plan and its steps", sources)
+	}
+}
+
 func TestAutorunLogsLaunchBeforeSteps(t *testing.T) {
 	e, menu := autorunEnv(t)
 	e.policy.set("get_weather", allowHousehold)

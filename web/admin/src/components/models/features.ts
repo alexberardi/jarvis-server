@@ -90,6 +90,13 @@ const UNSORTED: Feature[] = [
     notice: (p) => `New mail and calendar items of everyone with the check-in on are sent to ${p} every hour.`,
   },
   {
+    key: 'review.model',
+    service: 'cc',
+    title: 'Auto-review',
+    auto: 'background',
+    notice: (p) => `Each action Jarvis is about to take on its own, with what was asked and the household's instructions, is sent to ${p} first.`,
+  },
+  {
     key: 'watches.model',
     service: 'cc',
     title: 'Web watches',

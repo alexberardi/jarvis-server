@@ -211,6 +211,10 @@ Plan: [autonomy/PLAN.md](autonomy/PLAN.md). Merges into `main` as each phase is 
 - [ ] **P6** Auto-review: a yes/no check before an action runs
 - [ ] **P7** Mobile screens (node-mobile)
 - [ ] **Always-on** (catching up with Claude Duet and OpenAI dots): check-in, brief, one thread, server browser, MCP. Spec, Q1–Q8 decided: [autonomy/ALWAYS-ON.md](autonomy/ALWAYS-ON.md). G1+G2 slice 1 merged (jarvis-server#821, SDK#30, email#7, calendar#10; packages await Pantry resubmit). Triage suite: `pipeline checkin` (generated mailboxes; on prod's Gemma 26B 121/131 after the schema fix). Settings: the Household page's Check-in card (web). Next: a real run on a node, then G6 approvals; mobile settings later.
+- [ ] **Auto-review (P6)**: every errand step and "Just do it" trigger a rule allows gets one
+  background yes/no check against what was asked and the household's `autonomy.instructions`;
+  a "no" or a failure asks ([decision](decisions/2026-12-13-auto-review.md); `pipeline review`).
+  Next: an instructions box on the web, then the P3 Autonomy page.
 
 ### Phase 0 checklist
 
