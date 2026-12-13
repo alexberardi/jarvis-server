@@ -49,6 +49,15 @@ func (s *Store) record(ctx context.Context, x interface {
 // Events returns the household's newest events first. limit ≤ 0 means 100; above 500 is capped
 // at 500.
 func (s *Store) Events(ctx context.Context, hh string, limit int) ([]Event, error) {
+	return s.events(ctx, hh, nil, limit)
+}
+
+// UserEvents is Events for one member's own events (a member's view of the activity log).
+func (s *Store) UserEvents(ctx context.Context, hh string, uid int64, limit int) ([]Event, error) {
+	return s.events(ctx, hh, &uid, limit)
+}
+
+func (s *Store) events(ctx context.Context, hh string, uid *int64, limit int) ([]Event, error) {
 	switch {
 	case limit <= 0:
 		limit = 100
@@ -57,8 +66,8 @@ func (s *Store) Events(ctx context.Context, hh string, limit int) ([]Event, erro
 	}
 	rows, err := s.DB.Read.QueryContext(ctx, `SELECT id, household_id, user_id, source, source_id, tool, effect,
 		outcome, rule_id, reason, detail, created_at
-		FROM cc_autonomy_events WHERE household_id = ?
-		ORDER BY created_at DESC, id DESC LIMIT ?`, hh, limit)
+		FROM cc_autonomy_events WHERE household_id = ? AND (? IS NULL OR user_id = ?)
+		ORDER BY created_at DESC, id DESC LIMIT ?`, hh, uid, uid, limit)
 	if err != nil {
 		return nil, err
 	}

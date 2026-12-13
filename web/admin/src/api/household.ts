@@ -157,3 +157,64 @@ export async function getCheckin(id: string): Promise<Checkin> {
 export async function putCheckin(id: string, c: Checkin): Promise<Checkin> {
   return (await apiClient.put<Checkin>(`${root(id)}/checkin`, c)).data
 }
+
+/** An autonomy rule (docs/autonomy/PLAN.md §1): what a tool may do without asking. */
+export interface AutonomyRule {
+  id: number
+  scope: string
+  scope_id: string
+  tool: string
+  target: string
+  effect: 'allow' | 'ask' | 'block'
+  note: string
+  updated_by: number | null
+  updated_at: string
+}
+
+/** A tool a rule can name: a server tool or a command of one of the household's nodes. */
+export interface AutonomyTool {
+  name: string
+  description: string
+  is_risky: boolean
+  run_without_confirmation: boolean
+}
+
+export interface Autonomy {
+  can_edit: boolean
+  rules: AutonomyRule[]
+  tools: AutonomyTool[]
+}
+
+/** One entry of the autonomy activity log: what ran, asked or was blocked, and why. */
+export interface AutonomyEvent {
+  id: number
+  user_id: number | null
+  source: string
+  source_id: string
+  tool: string
+  effect: string
+  outcome: string
+  rule_id: number | null
+  reason: string
+  created_at: string
+}
+
+export async function getAutonomy(id: string): Promise<Autonomy> {
+  return (await apiClient.get<Autonomy>(`${root(id)}/autonomy`)).data
+}
+
+export async function putAutonomyRule(
+  id: string,
+  rule: { tool: string; effect: AutonomyRule['effect']; note: string; target?: string },
+): Promise<AutonomyRule> {
+  return (await apiClient.put<AutonomyRule>(`${root(id)}/autonomy/rules`, rule)).data
+}
+
+export async function deleteAutonomyRule(id: string, ruleId: number): Promise<void> {
+  await apiClient.delete(`${root(id)}/autonomy/rules/${ruleId}`)
+}
+
+/** The activity log: everyone's for a household admin (all_members), the caller's own otherwise. */
+export async function getAutonomyActivity(id: string): Promise<{ events: AutonomyEvent[]; all_members: boolean }> {
+  return (await apiClient.get<{ events: AutonomyEvent[]; all_members: boolean }>(`${root(id)}/autonomy/activity`)).data
+}
