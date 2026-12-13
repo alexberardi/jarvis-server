@@ -99,11 +99,41 @@ the scripted briefing as the default; the routine step stays.
 
 ### G3. One thread and a task list
 
-- **The Jarvis thread:** per member, the place proactive messages land and where you answer,
-  the same on the phone, the web and channels. Reuses the inbox items and chat; the new part is
-  one ordered conversation instead of separate cards.
-- **Tasks:** one list over what already exists: running and waiting errands, schedules,
-  watches, goals, routines. Active / scheduled / done, with Stop and Edit. Mostly UI.
+Decided 2026-12-13 ([decision](../decisions/2026-12-13-one-thread.md)).
+
+- **The thread is the chat.** Each member has one stored conversation with Jarvis. The Chat
+  screen on the web and the phone shows it, and so does the member's linked Discord or Slack DM.
+  Today none of these keeps history: the web keeps it in the browser tab, and the phone and
+  channels hold it in server memory for 10 idle minutes.
+  - **What goes in:**
+    - The member's typed turns (web, phone, their channel DM).
+    - Voice turns from a node that recognised their voice; unrecognised turns stay out.
+    - Jarvis's own messages addressed to them, posted with their buttons: brief, check-in,
+      their watches, their errands' results and questions, their reminders. These are
+      inbox items with a `user_id`.
+    - Household-wide cards (door, routines, cameras) stay in the inbox only.
+  - **Channels:** everything that lands in the thread also goes to the member's linked DM when
+    "Jarvis may message me" is on. Buttons become numbered choices; an answer there continues
+    the same thread.
+  - **Context:** a turn sends the model the last ~10 thread messages or the last 2 hours,
+    whichever is smaller, including Jarvis's proactive messages, so "yes, book it" answers the
+    brief. Older history is scrollable but not sent.
+  - **Privacy and retention:** only the member reads their thread (not household admins).
+    Messages older than 90 days are deleted; each member can change that or clear the thread.
+  - **The inbox stays** as the list of cards; a card in the thread is the same item (one id).
+- **Tasks:** one list over what exists: errands (running, waiting on you, scheduled),
+  reminders and schedules, watches, and later goals. Active, scheduled and done, with Stop and
+  Edit. Each member sees their own; a household admin can switch to the whole household's.
+  Household routines and triggers keep their own pages.
+
+**Slices:**
+
+1. Thread storage and writes (new table, every source above, retention), the thread API and
+   the model context.
+2. The web Chat page loads the thread and shows Jarvis's messages with their buttons.
+3. Channel delivery of thread messages, with numbered choices.
+4. The Tasks API and web page (new list routes for errands and watches).
+5. Mobile Chat and Tasks screens (node-mobile; batched, since every mobile merge ships).
 
 ### G4. Goals (P5, already planned)
 
