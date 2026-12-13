@@ -61,7 +61,7 @@ The mobile app's first tab becomes **Home**. Each device chooses whether Home op
 - **Q15: a board is "Only me" or "Household"**, and that can be changed at any time.
   - Only its owner or a household admin can edit a board, change its visibility or delete it.
   - Other members see and use a Household board.
-  - Defaults (not asked): a Household board remains when its owner leaves the household, and admins manage it. The Favorites board is always personal.
+  - Confirmed by the user: a Household board remains when its owner leaves the household, and admins manage it. The Favorites board is always personal.
 
 ### Freshness
 
@@ -91,7 +91,7 @@ A board is stored as an **ordered list of tiles, each with a size**, with no x/y
 | `tiles` | Ordered JSON list: `{type, size, ref}`, where `ref` is a device id, routine id, room id or heading text |
 | `updated_at` | |
 
-The last-picked board is one per-user-per-household field. Starring is "append a tile to my Favorites board"; un-starring removes it. Tiles whose device, routine or room no longer exists render as "Removed" with a delete action, and the server does not cascade.
+The last-picked board is one per-user-per-household field. Starring is "append a tile to my Favorites board"; un-starring removes it. Tiles whose device, routine or room no longer exists render as "Removed" with a delete action, and the server does not cascade. (Confirmed by the user.)
 
 Access is enforced on the server: a user reads their own boards plus the household's `household` boards. Writes need the owner or a household admin. The API is generic and has no provider-specific fields.
 
