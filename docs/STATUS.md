@@ -223,6 +223,10 @@ Plan: [autonomy/PLAN.md](autonomy/PLAN.md). Merges into `main` as each phase is 
   remove them; members read) and the activity log (admins: everyone's; members: their own)
   ([decision](decisions/2026-12-13-autonomy-page.md)). Next: the watches list and a site/app
   target picker; mobile screens are P7.
+- [ ] **One thread and Tasks (G3)**: decided 2026-12-13
+  ([decision](decisions/2026-12-13-one-thread.md), slices in
+  [ALWAYS-ON.md](autonomy/ALWAYS-ON.md#g3-one-thread-and-a-task-list)). Next: slice 1, thread
+  storage and writes.
 
 ### Phase 0 checklist
 
