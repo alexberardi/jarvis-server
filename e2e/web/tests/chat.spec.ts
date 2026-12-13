@@ -22,15 +22,20 @@ async function send(page: import('@playwright/test').Page, text: string) {
   return (await req).postDataJSON()
 }
 
-test('a message gets the scripted reply', async ({ page }) => {
+test('a message gets the scripted reply, and stays in the thread', async ({ page }) => {
   await page.goto('/chat')
-  await send(page, 'hello there')
-  await expect(page.locator('[data-role="user"]').last()).toContainText('hello there')
+  const said = `hello there ${unique('e2e')}`
+  await send(page, said)
+  await expect(page.locator('[data-role="user"]').last()).toContainText(said)
   await expect(assistant(page).last()).toHaveText('Hello from the scripted model.')
 
-  // New conversation clears the thread.
+  // A new conversation, or another visit, still shows it: it is the member's stored thread (G3).
   await page.getByRole('button', { name: 'New conversation' }).click()
-  await expect(assistant(page)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'New conversation' })).toBeDisabled()
+  await expect(page.locator('[data-role="user"]').last()).toContainText(said)
+  await page.reload()
+  await expect(page.locator('[data-role="user"]').last()).toContainText(said)
+  await expect(assistant(page).last()).toHaveText('Hello from the scripted model.')
 })
 
 test('a tool call does what it says: remember saves a memory', async ({ page }) => {

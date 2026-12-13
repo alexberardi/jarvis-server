@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from '@/auth/AuthContext'
 import type { ChatEvent, ChatTurnRequest } from '@/api/chat'
 import type { NodeLiveness } from '@/api/nodes'
+import { MemoryRouter } from 'react-router-dom'
+import type { ThreadMessage } from '@/api/thread'
 import ChatPage from './ChatPage'
 
 const api = vi.hoisted(() => ({
@@ -16,6 +18,10 @@ const api = vi.hoisted(() => ({
   streamChat: vi.fn(),
   sendNodeAction: vi.fn(),
 }))
+const threadApi = vi.hoisted(() => ({ getThread: vi.fn() }))
+vi.mock('@/api/thread', () => threadApi)
+const inboxApi = vi.hoisted(() => ({ getInboxItem: vi.fn() }))
+vi.mock('@/api/inbox', async (orig) => ({ ...(await orig<typeof import('@/api/inbox')>()), ...inboxApi }))
 vi.mock('@/api/chat', async (orig) => ({ ...(await orig<typeof import('@/api/chat')>()), ...api }))
 vi.mock('@/api/auth', async (orig) => ({
   ...(await orig<typeof import('@/api/auth')>()),
@@ -42,7 +48,9 @@ function renderPage() {
   render(
     <QueryClientProvider client={qc}>
       <AuthProvider>
-        <ChatPage />
+        <MemoryRouter>
+          <ChatPage />
+        </MemoryRouter>
       </AuthProvider>
     </QueryClientProvider>,
   )
@@ -68,6 +76,7 @@ beforeEach(() => {
   api.getChatCapabilities.mockResolvedValue({ images: false, max_images: 4, max_image_bytes: 2 << 20 })
   api.getNodeTools.mockResolvedValue({ client_tools: [{ type: 'function', function: { name: 'get_weather' } }], available_commands: [] })
   api.warmupChat.mockResolvedValue({ conversation_id: 'warm-1' })
+  threadApi.getThread.mockResolvedValue({ messages: [], retention_days: 90 })
 })
 
 const picker = () => screen.getByLabelText('Device') as HTMLSelectElement
@@ -247,5 +256,84 @@ describe('ChatPage', () => {
     expect(answer.previousElementSibling).toHaveTextContent(/^Jarvis$/)
     expect(answer).toHaveTextContent(/^Hello\.$/)
     expect(document.querySelector('[data-role="user"]')?.previousElementSibling).toHaveTextContent(/^Emma$/)
+  })
+
+  describe('the stored thread (G3)', () => {
+    const msg = (id: number, role: ThreadMessage['role'], source: ThreadMessage['source'], text: string, inbox_item_id: string | null = null): ThreadMessage => ({
+      id,
+      role,
+      source,
+      text,
+      inbox_item_id,
+      category: '',
+      created_at: '2026-12-13T08:00:00.000Z',
+    })
+
+    it("shows earlier messages, where they came from, and a card's buttons", async () => {
+      threadApi.getThread.mockResolvedValue({
+        retention_days: 90,
+        messages: [
+          msg(1, 'user', 'voice', 'turn on the porch light'),
+          msg(2, 'assistant', 'voice', 'Porch light is on.'),
+          msg(3, 'assistant', 'inbox', 'Your morning\nDentist at 3 PM. Book a ride?', 'item-1'),
+        ],
+      })
+      inboxApi.getInboxItem.mockResolvedValue({
+        id: 'item-1',
+        user_id: 7,
+        household_id: 'h1',
+        title: 'Your morning',
+        summary: 'Dentist at 3 PM. Book a ride?',
+        body: '',
+        category: 'briefing',
+        source_service: 'cc',
+        metadata: { interactive_elements: [{ id: 'ride', label: 'Book a ride', command: 'rides', callback: 'book', target: 'server', data: {} }] },
+        is_read: false,
+        created_at: '2026-12-13T08:00:00.000Z',
+      })
+      renderPage()
+      expect(await screen.findByText('Porch light is on.')).toBeInTheDocument()
+      expect(screen.getAllByText('Said aloud')).toHaveLength(1) // under what was said, not the reply
+      expect(screen.getByText('Your morning').tagName).toBe('STRONG')
+      expect(screen.getByText('Dentist at 3 PM. Book a ride?')).toBeInTheDocument()
+      expect(screen.getAllByText(/^(Today|Yesterday|\w{3}, \w{3} \d+(, \d{4})?)$/)).toHaveLength(1) // one day, one divider
+      expect(await screen.findByRole('button', { name: 'Book a ride' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Open in inbox' })).toHaveAttribute('href', '/inbox/item-1')
+      expect(inboxApi.getInboxItem).toHaveBeenCalledWith('item-1')
+      expect(threadApi.getThread).toHaveBeenCalledWith('h1', undefined, 50)
+      // History replaces the suggestions.
+      expect(screen.queryByText('Ask Jarvis anything')).toBeNull()
+    })
+
+    it('loads an earlier page when the last one was full', async () => {
+      const full = Array.from({ length: 50 }, (_, i) => msg(100 + i, 'user', 'chat', `message ${100 + i}`))
+      threadApi.getThread.mockImplementation(async (_hh: string, before?: number) =>
+        before ? { retention_days: 90, messages: [msg(7, 'user', 'chat', 'the oldest one')] } : { retention_days: 90, messages: full },
+      )
+      renderPage()
+      fireEvent.click(await screen.findByRole('button', { name: 'Show earlier messages' }))
+      expect(await screen.findByText('the oldest one')).toBeInTheDocument()
+      expect(threadApi.getThread).toHaveBeenLastCalledWith('h1', 100, 50)
+      expect(screen.queryByRole('button', { name: 'Show earlier messages' })).toBeNull()
+    })
+
+    it('does not restore the bubbles of the tab, and a new conversation reloads the thread', async () => {
+      sessionStorage.setItem('jarvis-admin:chat:7:h1', JSON.stringify({ nodeId: 'primary', conversationId: 'c-old', messages: [{ id: 'x', role: 'user', text: 'from the old tab' }] }))
+      plays([{ type: 'done', full_text: 'Hi there.', conversation_id: 'c-3' }])
+      renderPage()
+      await waitFor(() => expect(threadApi.getThread).toHaveBeenCalledTimes(1))
+      expect(screen.queryByText('from the old tab')).toBeNull()
+      fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'hi' } })
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+      })
+      expect(await screen.findByText('Hi there.')).toBeInTheDocument()
+      threadApi.getThread.mockResolvedValue({ retention_days: 90, messages: [msg(1, 'user', 'chat', 'hi'), msg(2, 'assistant', 'chat', 'Hi there.')] })
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
+      })
+      await waitFor(() => expect(threadApi.getThread).toHaveBeenCalledTimes(2))
+      expect(await screen.findByText('Hi there.')).toBeInTheDocument()
+    })
   })
 })
