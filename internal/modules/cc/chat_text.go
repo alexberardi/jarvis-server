@@ -17,6 +17,9 @@ type ChatTextRequest struct {
 	ConversationID string // "" starts one
 	Timezone       string // "" is the household default
 	Images         []any  // the mobile chat images list (chat_images.go), optional
+	// ThreadSource is the member's thread's name for where the turn came from (thread.go);
+	// "" is chat.
+	ThreadSource string
 }
 
 // ChatTextResult is the reply: Text is what Jarvis said, ConversationID what to send next time
@@ -32,7 +35,7 @@ type ChatTextResult struct {
 // same message the app would show.
 func (m *Module) ChatText(ctx context.Context, u authn.User, in ChatTextRequest) (ChatTextResult, error) {
 	req := chatRequest{Message: in.Message, NodeID: in.NodeID, HouseholdID: in.HouseholdID,
-		ConversationID: in.ConversationID, Timezone: in.Timezone, rawImages: in.Images}
+		ConversationID: in.ConversationID, Timezone: in.Timezone, rawImages: in.Images, threadSource: in.ThreadSource}
 	if req.Timezone == "" {
 		req.Timezone = chatDefaultTimezone
 	}

@@ -66,6 +66,10 @@ func TestChannelDaemonTurns(t *testing.T) {
 	if out := msg("alex#1", "dm:1", "when does the café open"); out["linked"] != true || out["reply"] != "Café opens at noon today." {
 		t.Fatalf("turn: %v", out)
 	}
+	if th := threadOf(t, ce.m, 7); len(th) != 2 || th[0].Source != threadSourceChannel || th[0].Text != "when does the café open" ||
+		th[1].Text != "Café opens at noon today." {
+		t.Fatalf("thread %+v", th)
+	}
 	first := ce.m.channelConvs.get(voiceHH + "\x00testchat\x00alex#1\x00dm:1")
 	if !strings.HasPrefix(first, "mobile-") {
 		t.Fatalf("no conversation kept: %q", first)

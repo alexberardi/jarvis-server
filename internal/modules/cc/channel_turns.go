@@ -166,7 +166,8 @@ func (m *Module) handleChannelMessage(w http.ResponseWriter, r *http.Request, n 
 	}
 	key := channelConvKey(l, place)
 	res, err := m.ChatText(ctx, authn.User{ID: l.UserID, HouseholdID: l.HouseholdID}, ChatTextRequest{
-		Message: text, NodeID: l.NodeID, HouseholdID: l.HouseholdID, ConversationID: m.channelConvs.get(key), Images: images})
+		Message: text, NodeID: l.NodeID, HouseholdID: l.HouseholdID, ConversationID: m.channelConvs.get(key), Images: images,
+		ThreadSource: threadSourceChannel})
 	if err != nil {
 		m.deps.Log.Warn("channels: a turn failed", "provider", provider, "user", l.UserID, "err", err)
 		out["failed"] = "Jarvis could not answer that: " + truncateRunes(err.Error(), 300)

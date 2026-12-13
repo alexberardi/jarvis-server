@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -461,6 +462,21 @@ func TestVoiceTranscriptsD19D50(t *testing.T) {
 	ve.turn("/api/v0/voice/command", "t3", "hello again", nil).want(200)
 	if len(ve.transcripts()) != 4 {
 		t.Fatal("extraction off still logged")
+	}
+	// G3: every recognised turn is in the member's thread too, memory settings or not; the
+	// unrecognised ones are not.
+	th := threadOf(t, ve.m, 7)
+	var said []string
+	for _, x := range th {
+		if x.Source != threadSourceVoice {
+			t.Fatalf("source %q", x.Source)
+		}
+		if x.Role == "user" {
+			said = append(said, x.Text)
+		}
+	}
+	if want := []string{"what time is it", "weather", "remember the plumber comes thursday", "goodbye", "hello again"}; !slices.Equal(said, want) {
+		t.Fatalf("thread said %q, want %q", said, want)
 	}
 }
 

@@ -160,6 +160,9 @@ func (m *Module) postInboxItemWith(ctx context.Context, in notifications.NewInbo
 		m.deps.Log.Error("cc: failed to post inbox item", "category", category, "err", err)
 		return "", nil
 	}
+	if userID != nil { // a card for one member is Jarvis's message in their thread (G3)
+		m.appendThread(ctx, hh, *userID, "assistant", threadSourceInbox, threadInboxText(title, summary), it.ID, category)
+	}
 	if push {
 		tt, tid := pushTarget(targetType, userID, hh)
 		if _, err := m.Notify.Notify(ctx, nil, sourceService, notifications.Notification{

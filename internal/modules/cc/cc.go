@@ -475,6 +475,7 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	m.registerAutonomyAPI(mux) // the Autonomy page (PLAN.md P3)
 	// Boards: the Home screen's tiles (docs/BOARDS.md).
 	m.registerBoards(mux)
+	m.registerThread(mux) // one thread per member (ALWAYS-ON.md G3)
 	// Taught workflows and recordings (docs/agent/COMPUTER_CONTROL.md, plan P3 piece 26).
 	m.registerWorkflows(mux)
 	m.registerRecordings(mux)
@@ -552,6 +553,9 @@ func (m *Module) Start(ctx context.Context) error {
 	if err := m.startPorchLog(ctx); err != nil {
 		return err
 	}
+	if err := m.startThread(ctx); err != nil {
+		return err
+	}
 	if err := m.startPorchWatches(ctx); err != nil {
 		return err
 	}
@@ -624,6 +628,7 @@ func (m *Module) PurgeUser(ctx context.Context, tx *sql.Tx, userID int64) error 
 		`DELETE FROM cc_schedules WHERE user_id = ?`, // their trigger finds no row and lapses
 		`DELETE FROM cc_checkin_members WHERE user_id = ?`,
 		`DELETE FROM cc_checkin_items WHERE user_id = ?`,
+		`DELETE FROM cc_thread_messages WHERE user_id = ?`,
 		// Callback taps (doc 13): short-lived request rows carrying the tap's data; a queued
 		// server-plane run finds no row and does nothing.
 		`DELETE FROM cc_callback_jobs WHERE user_id = ?`,
