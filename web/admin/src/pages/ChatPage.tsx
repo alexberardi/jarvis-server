@@ -1,14 +1,17 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { type ChangeEvent, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, ImagePlus, MessageCircle, Plus, SendHorizontal, Square, WifiOff, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/hooks/useAuth'
 import { useChat } from '@/hooks/useChat'
+import { threadKey, useThreadHistory } from '@/hooks/useThread'
 import { nodeLabel } from '@/lib/chatNode'
 import { prepareImage, type PendingImage } from '@/lib/chatImages'
 import { errorMessage } from '@/lib/errors'
 import { nameOf } from '@/lib/session'
 import { cn } from '@/lib/utils'
 import MessageBubble from '@/components/chat/MessageBubble'
+import ThreadHistory from '@/components/chat/ThreadHistory'
 import { Banner, Button, EmptyState, Select } from '@/components/ui'
 import { fieldControl } from '@/components/ui/fieldStyles'
 
@@ -26,13 +29,17 @@ const QUICK = [
 
 /**
  * ChatPage is home (webapp 01 §3): type to Jarvis through a node of the active household. The
- * input stays front and centre; there is no history list (Q5), the open conversation lives in
- * this tab.
+ * input stays front and centre. Above the open conversation is the member's stored thread
+ * (ALWAYS-ON.md G3): earlier chats, recognised voice turns, chat-app turns and Jarvis's cards.
  */
 export default function ChatPage() {
   const { state, activeHouseholdId } = useAuth()
   const user = state.user
   const chat = useChat(user?.id ?? 0, activeHouseholdId)
+  const qc = useQueryClient()
+  const history = useThreadHistory(activeHouseholdId)
+  const historyPages = history.data?.pages.map((p) => p.messages) ?? []
+  const hasHistory = historyPages.some((p) => p.length > 0)
   const [text, setText] = useState('')
   const [images, setImages] = useState<PendingImage[]>([])
   const [dragging, setDragging] = useState(false)
@@ -44,12 +51,13 @@ export default function ChatPage() {
     imagesRef.current = images
   }, [images])
 
-  // Follow the conversation as it grows.
+  // Follow the conversation as it grows (and land on the newest history, not an older page).
   const last = chat.messages[chat.messages.length - 1]
+  const newestHistory = history.data?.pages[0]?.messages.length
   useEffect(() => {
     const el = listRef.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [chat.messages.length, last?.text, last?.status])
+  }, [chat.messages.length, last?.text, last?.status, newestHistory])
 
   // Previews are object URLs: let them go with the page.
   useEffect(() => () => imagesRef.current.forEach((i) => URL.revokeObjectURL(i.previewUrl)), [])
@@ -144,7 +152,10 @@ export default function ChatPage() {
             aria-label="Device"
             value={node?.node_id ?? ''}
             disabled={chat.nodes.length === 0}
-            onValueChange={(v) => chat.pickNode(v)}
+            onValueChange={(v) => {
+              chat.pickNode(v)
+              void qc.invalidateQueries({ queryKey: threadKey(activeHouseholdId) })
+            }}
             options={nodeOptions}
             className="truncate pl-8"
           />
@@ -158,6 +169,8 @@ export default function ChatPage() {
           icon={<Plus size={16} aria-hidden="true" />}
           onClick={() => {
             chat.newConversation()
+            // The conversation just ended is in the thread now: show it as history.
+            void qc.invalidateQueries({ queryKey: threadKey(activeHouseholdId) })
             clearImages()
             inputRef.current?.focus()
           }}
@@ -181,7 +194,8 @@ export default function ChatPage() {
 
       {/* Conversation */}
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-3 py-4 md:px-6" aria-live="polite">
-        {chat.messages.length === 0 ? (
+        {chat.messages.length === 0 && !hasHistory ? (
+          history.isPending && !!activeHouseholdId ? null : (
           <div className="flex h-full items-center justify-center">
             <EmptyState
               icon={<MessageCircle size={20} />}
@@ -204,8 +218,17 @@ export default function ChatPage() {
               }
             />
           </div>
+          )
         ) : (
           <div className="mx-auto flex max-w-3xl flex-col gap-4">
+            <ThreadHistory
+              hh={activeHouseholdId}
+              userName={name}
+              pages={historyPages}
+              hasOlder={!!history.hasNextPage}
+              loadingOlder={history.isFetchingNextPage}
+              onOlder={() => void history.fetchNextPage()}
+            />
             {chat.messages.map((m, i) => (
               <MessageBubble
                 key={m.id}

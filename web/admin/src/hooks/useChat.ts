@@ -54,6 +54,15 @@ function cachedTools(node: string): NodeTools | null {
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 const timezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 
+/**
+ * restoreChat is the tab's node and conversation without its bubbles: what was said is in the
+ * member's stored thread (ALWAYS-ON.md G3), which the chat page shows above this conversation.
+ */
+function restoreChat(key: string): ChatState | null {
+  const c = loadChat(key)
+  return c && { ...c, messages: [] }
+}
+
 export interface UseChat {
   nodes: NodeLiveness[]
   nodesLoading: boolean
@@ -98,7 +107,7 @@ export function useChatNodes(householdId: string) {
  */
 export function useChat(userId: number | string, householdId: string, fixedNode?: string): UseChat {
   const key = chatKey(userId, householdId)
-  const [chat, setChat] = useState<ChatState>(() => (fixedNode ? emptyChat(fixedNode) : (loadChat(key) ?? emptyChat())))
+  const [chat, setChat] = useState<ChatState>(() => (fixedNode ? emptyChat(fixedNode) : (restoreChat(key) ?? emptyChat())))
   const [loadedKey, setLoadedKey] = useState(key)
   const [busy, setBusy] = useState(false)
   // The node+conversation a warmup last settled for; warming is "not yet for this one".
@@ -109,7 +118,7 @@ export function useChat(userId: number | string, householdId: string, fixedNode?
   // Another household (or user) is another conversation: swap it in while rendering.
   if (loadedKey !== key && !fixedNode) {
     setLoadedKey(key)
-    setChat(loadChat(key) ?? emptyChat())
+    setChat(restoreChat(key) ?? emptyChat())
   }
 
   useEffect(() => {
