@@ -49,7 +49,7 @@ Next: full alarms. Spec and question queue: [ALARMS.md](ALARMS.md).
 
 ### Home screen and boards (2026-12-13)
 
-A configurable mobile Home (Chat or boards), favorites, custom boards shared per household, web boards. Decisions Q1–Q15 and the build order: [BOARDS.md](BOARDS.md). Prototype done (2 columns, Cancel in Arrange). Step 1 built: `cc_boards` and the `…/boards` API (`internal/modules/cc/boards.go`). Step 2, the mobile app, is on jarvis-node-mobile `feat/home-boards` with its `e2e/coverage.json` entries here (`HomeStackNavigator/*`); the two merge together. Next: step 3, web boards.
+A configurable mobile Home (Chat or boards), favorites, custom boards shared per household, web boards. Decisions Q1–Q15 and the build order: [BOARDS.md](BOARDS.md). Prototype done (2 columns, Cancel in Arrange). Step 1 built: `cc_boards` and the `…/boards` API (`internal/modules/cc/boards.go`). Step 2, the mobile app, merged (jarvis-node-mobile #200, coverage entries #834). Next: step 3, web boards; then step 4, the board builder (boards as JSON, drafted by Jarvis; Q16–Q21).
 
 ### Touch display (2026-10-23)
 

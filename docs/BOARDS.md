@@ -1,6 +1,6 @@
 # Home screen and boards
 
-Status: spec, decided 2026-12-13 (Q1–Q15). Q6's column count and Q8d were confirmed on the prototype the same day (build step 0 done).
+Status: spec, decided 2026-12-13 (Q1–Q21). Q6's column count and Q8d were confirmed on the prototype the same day (build step 0 done). Steps 1 and 2 are merged (jarvis-server #830, jarvis-node-mobile #200).
 
 ## Summary
 
@@ -76,6 +76,45 @@ The mobile app's first tab becomes **Home**. Each device chooses whether Home op
 - **Q11: the web gets boards, with its own navigation:** each board (and Favorites) is its own entry in the menu. They use the same server data.
 - **Q13: the web gets full board editing in v1**: create, rename, delete and set visibility, add, remove, reorder and resize tiles, and ★ on Devices and Routines. Boards are a power-user feature, so the web gets editing now and never lags behind the phone.
 
+### Board builder (Q16–Q21)
+
+- **Q16: a board can be written as text, mainly so Jarvis can build boards**, the way the Pantry Forge builds packages. On the web, you describe a board in a chat panel, Jarvis drafts it, a live preview shows the result, and you revise it by chatting or by editing the text. Save creates or updates the board.
+- **Q17: the text is JSON.** It nests, so later tiles such as charts fit as objects in the same list, and local engines can force valid JSON. A chart tile will describe *what* to chart, not a chart library's own config, so the web and the phone can each render it with their own library and a library swap never breaks a saved board:
+
+  ```json
+  {"chart": "line", "title": "Bedroom temperature", "range": "24h",
+   "series": [{"sensor": "Bedroom temperature"}, {"sensor": "Outside temperature"}]}
+  ```
+
+- **Q18: the builder's model is a feature setting on the Models page**, "Board builder" (`boards.model`), with the same choices as the other features ([SPEC-feature-models.md](llm/SPEC-feature-models.md)): Auto, Live, Background or Cloud. Auto means Live, because you wait on the draft while you chat. On Cloud: "Your request and the names of your devices, rooms, scenes and routines are sent to {provider}."
+- **Q19: the builder works on new boards and on any board you can edit**, starting from that board's current JSON. Nothing changes until Save; Cancel discards, as in Arrange. The JSON tab also works without the chat: edit the JSON directly, with checking and the live preview. Favorites stays out of the builder, because stars manage it.
+- **Q20: the JSON names things; the server stores ids.**
+  - A tile names its item (`{"device": "Lamp"}`) and adds `"room"` only when the name alone is ambiguous: "Lamp is in Bedroom and Office: add a room."
+  - A raw id (`"device": "dev_8f3a…"`) is also accepted.
+  - The server turns ids into today's names when a board is opened (a deleted item shows `"removed": true`) and resolves names back to ids on save, so a board survives a rename.
+  - The editor is CodeMirror 6, which the web app already uses for the prompt editor. It has:
+    - JSON highlighting.
+    - Autocomplete for the tile keys, the sizes each type allows, and the household's device, routine, scene and room names, with the room shown beside each.
+    - Errors from the server check, underlined in place ("no device called 'Ceiling fann' (did you mean Ceiling fan?)").
+    - Hover that shows what a name resolves to.
+  - The same check feeds Jarvis's fix loop.
+
+  A board in the builder:
+
+  ```json
+  {"name": "Bedtime", "visibility": "household", "tiles": [
+    {"heading": "Bedroom"},
+    {"device": "Lamp", "room": "Bedroom"},
+    {"device": "Ceiling fan"},
+    {"routine": "Good night", "size": "wide"},
+    {"camera": "Nursery", "size": "large"},
+    {"room": "Bedroom"},
+    {"now_playing": true}
+  ]}
+  ```
+
+- **Q21: the builder is build step 4, after the web basics** (see Build order).
+
 ## Data model
 
 A board is stored as an **ordered list of tiles, each with a size**, with no x/y positions. The phone flows it into 2 columns and the web into as many columns as fit, and either app can edit it without breaking the other.
@@ -108,5 +147,8 @@ Access is enforced on the server: a user reads their own boards plus the househo
    - 15 s polling
    - the `e2e/coverage.json` entries in jarvis-server, which land together with the merge
 3. **Web:** a menu entry per board, the renderer, Arrange with drag and drop, and ★ on Devices and Routines.
+4. **Board builder (web), in two parts:**
+   - **4a, the JSON tab:** a server endpoint that checks a board's JSON and resolves names to ids (a new route, so it gets review), and the editor with live preview.
+   - **4b, Jarvis:** the `boards.model` setting, and the builder's chat, which drafts boards and fixes them using the same check.
 
-Steps 2 and 3 can run in parallel once step 1 is merged.
+Steps 2 and 3 can run in parallel once step 1 is merged. Step 2 is merged; step 4 builds on step 3's renderer.
