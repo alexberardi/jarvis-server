@@ -142,3 +142,18 @@ export async function putSignalAutomation(
 ): Promise<{ instruction: string; enabled: boolean; delivery: Delivery; push: boolean }> {
   return (await apiClient.put(`${root(id)}/signal-automations/${encodeURIComponent(kind)}`, rule)).data
 }
+
+/** The caller's own check-in in a household: which sources it reads (email, event) and the hours it runs. */
+export interface Checkin {
+  sources: string[]
+  start_hour: number
+  end_hour: number
+}
+
+export async function getCheckin(id: string): Promise<Checkin> {
+  return (await apiClient.get<Checkin>(`${root(id)}/checkin`)).data
+}
+
+export async function putCheckin(id: string, c: Checkin): Promise<Checkin> {
+  return (await apiClient.put<Checkin>(`${root(id)}/checkin`, c)).data
+}

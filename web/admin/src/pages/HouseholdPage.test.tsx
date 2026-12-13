@@ -6,7 +6,7 @@ import HouseholdPage from './HouseholdPage'
 const api = vi.hoisted(() => ({
   listMembers: vi.fn(), setMemberRole: vi.fn(), removeMember: vi.fn(), renameHousehold: vi.fn(), leaveHousehold: vi.fn(),
   listInvites: vi.fn(), createInvite: vi.fn(), revokeInvite: vi.fn(), joinHousehold: vi.fn(),
-  getHouseholdSettings: vi.fn(), putHouseholdSetting: vi.fn(), getPersonaPresets: vi.fn(), getHouseholdTimezone: vi.fn(), listSignalAutomations: vi.fn(),
+  getHouseholdSettings: vi.fn(), putHouseholdSetting: vi.fn(), getPersonaPresets: vi.fn(), getHouseholdTimezone: vi.fn(), listSignalAutomations: vi.fn(), getCheckin: vi.fn(),
 }))
 vi.mock('@/api/household', async (orig) => ({ ...(await orig<typeof import('@/api/household')>()), ...api }))
 const auth = vi.hoisted(() => ({
@@ -38,6 +38,7 @@ describe('HouseholdPage', () => {
     api.getPersonaPresets.mockResolvedValue({ presets: [], default_preset_id: '', default_text: '', max_chars: 2000 })
     api.getHouseholdTimezone.mockResolvedValue({ timezone: 'UTC', source: 'default', node_timezone: '' })
     api.listSignalAutomations.mockResolvedValue([])
+    api.getCheckin.mockResolvedValue({ sources: [], start_hour: 7, end_hour: 22 })
     api.listInvites.mockResolvedValue([
       invite,
       { ...invite, id: 4, code: 'OLD0-CODE', revoked: true },
