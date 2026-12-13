@@ -210,7 +210,7 @@ Plan: [autonomy/PLAN.md](autonomy/PLAN.md). Merges into `main` as each phase is 
 - [ ] **P5** Goals: wake loop, child errands, budget, weekly card
 - [ ] **P6** Auto-review: a yes/no check before an action runs
 - [ ] **P7** Mobile screens (node-mobile)
-- [ ] **Always-on** (catching up with Claude Duet and OpenAI dots): check-in, brief, one thread, server browser, MCP. Spec, Q1–Q8 decided: [autonomy/ALWAYS-ON.md](autonomy/ALWAYS-ON.md). G1+G2 slice 1 (engine, member route, SDK op, email + calendar) in review: jarvis-server#821, SDK#30 (merged, pinned), email#7, calendar#10. Next: a settings screen (web) and a real run on a node.
+- [ ] **Always-on** (catching up with Claude Duet and OpenAI dots): check-in, brief, one thread, server browser, MCP. Spec, Q1–Q8 decided: [autonomy/ALWAYS-ON.md](autonomy/ALWAYS-ON.md). G1+G2 slice 1 merged (jarvis-server#821, SDK#30, email#7, calendar#10; packages await Pantry resubmit). Triage suite: `pipeline checkin` (generated mailboxes; on prod's Gemma 26B 121/131 after the schema fix). Next: a settings screen (web) and a real run on a node.
 
 ### Phase 0 checklist
 

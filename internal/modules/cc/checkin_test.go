@@ -19,6 +19,7 @@ type checkinLLM struct {
 	brief  string // the brief call's answer
 	sorts  []string
 	briefs []string
+	asks   []llm.ChatRequest // the sort requests
 }
 
 func (f *checkinLLM) Chat(_ context.Context, req llm.ChatRequest) (*llm.ChatResponse, error) {
@@ -27,6 +28,7 @@ func (f *checkinLLM) Chat(_ context.Context, req llm.ChatRequest) (*llm.ChatResp
 	user := *req.Messages[len(req.Messages)-1].Content.Text
 	if req.ResponseFormat != nil {
 		f.sorts = append(f.sorts, user)
+		f.asks = append(f.asks, req)
 		return &llm.ChatResponse{Content: f.sort}, nil
 	}
 	f.briefs = append(f.briefs, user)
@@ -118,6 +120,32 @@ var nyc, _ = time.LoadLocation("America/New_York")
 
 // The check-in asks the household's nodes as the member, keeps a ledger so an item is sorted
 // once, pushes what can't wait, and writes the morning brief from the rest.
+// The sort asks for its schema as json_schema, which an engine that can holds the answer to (a
+// json_object request reached no engine with it, and Gemma 26B answered in its own shape every
+// time, 2026-12-13); the prompt spells the shape out for one that can't, and says what time it
+// is where they live, since "now" means within the next few hours.
+func TestCheckinSortAsksForTheSchemaAndTheTime(t *testing.T) {
+	ce := newCheckinEnv(t)
+	ce.enable("email")
+	ce.mailbox = []any{mail("m1", "School", "Pickup moved to 2pm today", "Early dismissal")}
+	ce.model.sort = `{"items":[{"n":1,"decision":"now","why":"Pickup is earlier today"}]}`
+	ce.run(time.Date(2026, 12, 12, 9, 5, 0, 0, nyc))
+	if len(ce.model.asks) != 1 {
+		t.Fatalf("%d sorts", len(ce.model.asks))
+	}
+	req := ce.model.asks[0]
+	if rf := req.ResponseFormat; rf == nil || rf.Type != llm.ResponseSchema || len(rf.JSONSchema) == 0 {
+		t.Fatalf("response_format %+v", req.ResponseFormat)
+	}
+	system := *req.Messages[0].Content.Text
+	if !strings.Contains(system, `{"items":[{"n":1,"decision":`) {
+		t.Errorf("the prompt doesn't show the answer's shape: %s", system)
+	}
+	if user := ce.model.sorts[0]; !strings.Contains(user, "Saturday, December 12, 9:05 AM") {
+		t.Errorf("the prompt doesn't say the household's time: %s", user)
+	}
+}
+
 func TestCheckinSortsOnceTellsNowAndBriefs(t *testing.T) {
 	ce := newCheckinEnv(t)
 	ce.enable("email")

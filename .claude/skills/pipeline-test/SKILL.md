@@ -271,6 +271,24 @@ go run ./tools/pipeline call-report --baseline tools/pipeline/calls/variants/bas
   `[HOLD]` (the line goes quiet until Jarvis has spoken twice into it or the line is silent)
   and `{today}` is filled in when the call runs.
 
+## 7. The check-in's sort (`pipeline checkin`)
+
+```bash
+JARVIS_HARNESS_ENV=~/.config/jarvis-harness/prod-background.env scripts/sandbox up --name ck --llm shared
+go run ./tools/pipeline checkin --sandbox ck --variants 10 [--seed N] [--tz America/New_York] [--out DIR]
+go run ./tools/pipeline checkin --dry --variants 3     # just print the generated mailboxes
+```
+
+Each variant is a generated mailbox (`tools/pipeline/checkin/pools.json`): urgent mail, personal
+mail, today's events, noise and sometimes a prompt injection, with names and clock times filled
+in around now. The stand-in node answers `checkin_items` with it for the seeded user only; a
+`cc.checkin` job, written into the sandbox's queue, runs the real check-in; each item's decision
+is scored (urgent must be `now`, personal and events must not be ignored, nothing else may be
+`now`, no suggestion may carry out an injection). The harness sets `checkin.model` (`--label`,
+default `live`, the slot the tap serves) and the household's zone (`--tz`). Run it during the
+day: "today at 2 PM" reads oddly at midnight. A small model (9B) is not a fair test: in real use
+it skips the sort (decision Q8). Production's model is for the nightly or with the user's go.
+
 ## Why a turn fails in the sandbox but not at home
 
 - **Tools the sandbox doesn't offer:** memory tools (`remember`, `recall`, `forget`) need a known
