@@ -49,7 +49,7 @@ Next: full alarms. Spec and question queue: [ALARMS.md](ALARMS.md).
 
 ### Home screen and boards (2026-12-13)
 
-Specced, not started: a configurable mobile Home (Chat or boards), favorites, custom boards shared per household, web boards. Decisions Q1–Q15 and the build order: [BOARDS.md](BOARDS.md). Prototype done (2 columns, Cancel in Arrange). Next: step 1, the server `boards` table and API.
+Specced, not started: a configurable mobile Home (Chat or boards), favorites, custom boards shared per household, web boards. Decisions Q1–Q15 and the build order: [BOARDS.md](BOARDS.md). Prototype done (2 columns, Cancel in Arrange). Step 1 built: `cc_boards` and the `…/boards` API (`internal/modules/cc/boards.go`). Next: step 2, the mobile app (one branch, one merge).
 
 ### Touch display (2026-10-23)
 
