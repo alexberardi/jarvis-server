@@ -25,6 +25,11 @@ The check-in's settings are **jarvisd-only**: `TestCCCheckin` freezes
 `GET/PUT /api/v0/mobile/household/{household_id}/checkin` (`sources`, `start_hour`,
 `end_hour`) and the 400 for hours out of order (docs/autonomy/ALWAYS-ON.md).
 
+Boards are **jarvisd-only**: `TestCCBoards` freezes
+`GET/POST /api/v0/mobile/household/{household_id}/boards`, `PUT/DELETE …/boards/{board_id}`
+and `PUT …/board-selection` (the board and tile shapes, the 400 for a tile size its type
+doesn't take, Favorites can't be deleted) (docs/BOARDS.md).
+
 ## Running
 
 ```sh

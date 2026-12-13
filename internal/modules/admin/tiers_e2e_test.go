@@ -328,6 +328,29 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 	if code, out := call(t, "DELETE", sa+h1+"/autonomy/rules/"+ruleID, nil, bearer(a1)...); code != 200 {
 		t.Fatalf("admin deletes an autonomy rule: %d %v", code, out)
 	}
+	// Boards: a member makes their own in their household; another household's are refused, and a
+	// household board is changed by its owner or an admin, not by another member.
+	brd := map[string]any{"name": "Downstairs", "visibility": "household"}
+	bc, bout := call(t, "POST", sa+h1+"/boards", brd, bearer(m1)...)
+	if bc != 201 {
+		t.Fatalf("member creates a board: %d %v", bc, bout)
+	}
+	bid := fmt.Sprint(obj(t, bout)["id"])
+	if code, out := call(t, "POST", sa+h2+"/boards", brd, bearer(m1)...); code != 403 {
+		t.Fatalf("member creates a board in another household: %d %v", code, out)
+	}
+	if code, out := call(t, "GET", sa+h2+"/boards", nil, bearer(m1)...); code != 403 {
+		t.Fatalf("member lists another household's boards: %d %v", code, out)
+	}
+	if code, out := call(t, "PUT", sa+h1+"/boards/"+bid, brd, bearer(p1)...); code != 403 {
+		t.Fatalf("another member edits a household board: %d %v", code, out)
+	}
+	if code, out := call(t, "PUT", sa+h1+"/boards/"+bid, brd, bearer(a1)...); code != 200 {
+		t.Fatalf("admin edits a household board: %d %v", code, out)
+	}
+	if code, out := call(t, "PUT", sa+h2+"/board-selection", map[string]any{"board_id": "favorites"}, bearer(m1)...); code != 403 {
+		t.Fatalf("member picks a board in another household: %d %v", code, out)
+	}
 	// Call details: each member's own; another member never sees them.
 	cctx := base + "/api/cc/api/v0/mobile/call-context"
 	detail := map[string]any{"fields": []any{map[string]any{"label": "Rewards number", "value": "9982-4471", "category": "dining", "tier": "if_asked"}}}
