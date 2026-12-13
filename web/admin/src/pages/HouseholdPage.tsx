@@ -20,6 +20,7 @@ import {
 } from '@/api/household'
 import HouseholdSettings from '@/components/account/HouseholdSettings'
 import SignalAutomations from '@/components/account/SignalAutomations'
+import CheckinCard from '@/components/account/CheckinCard'
 import CameraTurnCard from '@/components/account/CameraTurnCard'
 import FacialRecognitionCard from '@/components/faces/FacialRecognitionCard'
 import { PlaceCard, VoiceCard } from '@/components/account/HouseholdVoiceAndPlace'
@@ -65,6 +66,7 @@ export default function HouseholdPage() {
       <PlaceCard hh={hh} canEdit={isAdmin} />
       <HouseholdSettings />
       <SignalAutomations hh={hh} />
+      <CheckinCard hh={hh} />
       {isAdmin && <CameraTurnCard hh={hh} />}
       <FacialRecognitionCard hh={hh} isAdmin={isAdmin} />
       <JoinCard />
