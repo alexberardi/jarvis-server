@@ -24,6 +24,9 @@ type NodeContext struct {
 	} `json:"availability,omitempty"`
 	// CallContext is each command's call_context fields (key, label, value, tier).
 	CallContext map[string][]map[string]string `json:"call_context,omitempty"`
+	// Checkin is each command's checkin_items answer, given only to CheckinUser (pipeline checkin).
+	Checkin     map[string][]map[string]any `json:"-"`
+	CheckinUser int64                       `json:"-"`
 }
 
 const calendarCommand = "get_calendar_events"
@@ -88,6 +91,9 @@ func (spec NodeContext) answer(op string, p map[string]any) map[string]any {
 		for cmd := range spec.CallContext {
 			providers = append(providers, map[string]any{"command_name": cmd, "operations": []any{op2("call_context")}})
 		}
+		for cmd := range spec.Checkin {
+			providers = append(providers, map[string]any{"command_name": cmd, "operations": []any{op2("checkin_items")}})
+		}
 		return map[string]any{"ok": true, "providers": providers}
 	}
 	cmd, _ := p["command"].(string)
@@ -96,6 +102,11 @@ func (spec NodeContext) answer(op string, p map[string]any) map[string]any {
 		if spec.Availability != nil && (cmd == "" || cmd == calendarCommand) {
 			return map[string]any{"ok": true, "command_name": calendarCommand, "operation": "availability",
 				"data": map[string]any{"free": spec.Availability.Free, "busy": spec.Availability.Busy}}
+		}
+	case "checkin_items":
+		// The node runs the package as the user the server names; another user's mail is not theirs.
+		if items, ok := spec.Checkin[cmd]; ok && fmt.Sprint(p["user_id"]) == fmt.Sprint(spec.CheckinUser) {
+			return map[string]any{"ok": true, "command_name": cmd, "operation": "checkin_items", "data": map[string]any{"items": items}}
 		}
 	case "call_context":
 		if fields, ok := spec.CallContext[cmd]; ok {
