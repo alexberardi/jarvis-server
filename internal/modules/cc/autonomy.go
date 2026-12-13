@@ -14,7 +14,7 @@ import (
 // actions against the household's Custom Rules (docs/autonomy/PLAN.md §1, A7).
 func (m *Module) registerAutonomy() {
 	m.autonomy = &policy.Store{DB: m.deps.DB, Now: m.now}
-	m.policy = &policy.Policy{Rules: m.autonomy}
+	m.policy = &policy.Policy{Rules: m.autonomy, Review: &autoReviewer{m: m}}
 }
 
 // recordAutonomy appends one autonomy event; a failure to log is a warning, not an error to the

@@ -48,6 +48,9 @@ type Action struct {
 	IsRisky, RunWithoutConfirmation bool
 	Source                          string
 	Scope                           *Scope
+	// Asked is what the person asked for (an errand's goal, a trigger's instruction), for
+	// auto-review; "" when nothing was recorded.
+	Asked string
 }
 
 // Rule is one row of cc_tool_rules.
@@ -76,14 +79,22 @@ type RuleSource interface {
 }
 
 // Policy resolves actions against the household's rules.
-type Policy struct{ Rules RuleSource } // nil Rules: no rules
+type Policy struct {
+	Rules  RuleSource // nil: no rules
+	Review Reviewer   // nil: no auto-review
+}
 
 // Decide resolves an action, first match wins (A7): an inline scope effect, a scoped table rule,
 // the household rule, the computer task defaults, the tool's run_without_confirmation
 // declaration, then ask. Within a scope, a rule for the action's target wins (for a site, then
 // each parent domain), then the tool's rule for every target; a scoped rule beats any household
 // rule.
+// An allow then goes past the reviewer, when there is one (reviewed).
 func (p *Policy) Decide(ctx context.Context, hh string, a Action) Verdict {
+	return p.reviewed(ctx, hh, a, p.decide(ctx, hh, a))
+}
+
+func (p *Policy) decide(ctx context.Context, hh string, a Action) Verdict {
 	if s := a.Scope; s != nil && s.Effect != "" {
 		return Verdict{Effect: s.Effect, Scope: s.Kind, Reason: "set on the " + s.Kind}
 	}

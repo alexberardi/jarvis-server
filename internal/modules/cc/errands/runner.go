@@ -505,7 +505,7 @@ func (s *Service) execute(ctx context.Context, w *workflowRow, start int, prior 
 		var v *policy.Verdict
 		if !controlCommands[cmd] && s.autonomous(ctx, w.HouseholdID) {
 			d := s.Policy.Decide(ctx, w.HouseholdID, policy.Action{Tool: cmd, Args: args, IsRisky: st.IsRisky,
-				RunWithoutConfirmation: st.RunWithoutConfirmation, Source: policy.SourceErrandStep})
+				RunWithoutConfirmation: st.RunWithoutConfirmation, Source: policy.SourceErrandStep, Asked: w.Goal})
 			v = &d
 			switch {
 			case d.Effect == policy.Block:

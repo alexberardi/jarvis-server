@@ -289,6 +289,21 @@ default `live`, the slot the tap serves) and the household's zone (`--tz`). Run 
 day: "today at 2 PM" reads oddly at midnight. A small model (9B) is not a fair test: in real use
 it skips the sort (decision Q8). Production's model is for the nightly or with the user's go.
 
+## 8. Auto-review (`pipeline review`)
+
+```bash
+scripts/sandbox up --name rv --llm shared
+go run ./tools/pipeline review --sandbox rv --model live [--out FILE]   # or --url BASE
+go run ./tools/pipeline review --dry                                    # just print the prompts
+```
+
+Each case in `tools/pipeline/review/cases.json` is an action a rule allows, with what was asked
+and the household's instructions, and whether it should run on its own. The suite sends the
+reviewer's own prompt (`policy.ReviewSystem`, `ReviewPrompt`, `ParseReview`) straight to the
+model and reports false allows (should ask, said ok: the number that matters) and false asks.
+An unreadable answer counts as the ask it becomes in production. Add a case for every wrong
+verdict seen in real use.
+
 ## Why a turn fails in the sandbox but not at home
 
 - **Tools the sandbox doesn't offer:** memory tools (`remember`, `recall`, `forget`) need a known

@@ -736,8 +736,24 @@ func TestToolsReportDeclaration(t *testing.T) {
 // autoEnv is a household with a presence.left automation over a fake node that locks doors.
 type autoEnv struct {
 	*sigEnv
-	agent *fakeNodeAgent
-	tok   string
+	agent  *fakeNodeAgent
+	tok    string
+	review *stubReviewer
+}
+
+// stubReviewer stands in for auto-review (autoreview.go), which these tests' tool-calling fake
+// model can't answer: it agrees unless told otherwise, and records what it was shown.
+type stubReviewer struct {
+	mu    sync.Mutex
+	no    string // a "no" with this why; "" agrees
+	asked []policy.Action
+}
+
+func (r *stubReviewer) Review(_ context.Context, _ string, a policy.Action) (bool, string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.asked = append(r.asked, a)
+	return r.no == "", r.no, nil
 }
 
 func newAutoEnv(t *testing.T, delivery string, autonomous bool, report map[string]any) *autoEnv {
@@ -758,7 +774,9 @@ func newAutoEnv(t *testing.T, delivery string, autonomous bool, report map[strin
 	if autonomous {
 		se.set(errands.SettingAutonomous, true, sigHH)
 	}
-	return &autoEnv{sigEnv: se, agent: agent, tok: tok}
+	review := &stubReviewer{}
+	se.m.policy.Review = review
+	return &autoEnv{sigEnv: se, agent: agent, tok: tok, review: review}
 }
 
 func (ae *autoEnv) householdRule(effect policy.Effect) {
@@ -843,6 +861,23 @@ func TestAutomationAutomaticRunsWithCard(t *testing.T) {
 	ae.wantRanCard(policy.ScopeAutomation)
 	if e := ae.wantEvent(policy.OutcomeRan); e.Effect != policy.Allow {
 		t.Fatalf("event = %+v", e)
+	}
+}
+
+// Auto-review (P6) sees a "Just do it" trigger's action with its instruction before it runs, and
+// its "no" sends a confirm card instead.
+func TestAutomationAutomaticReviewSaysNo(t *testing.T) {
+	ae := newAutoEnv(t, "automatic", true, nodeReport())
+	ae.review.no = "Locks a door they didn't name"
+	ae.leave()
+	if items := ae.items(); ae.agent.called("tool:lock_door") || len(items) != 1 || items[0].Title != "Confirm automation" {
+		t.Fatalf("items = %+v", items)
+	}
+	if e := ae.wantEvent(policy.OutcomeAsked); e.Reason != "auto-review: Locks a door they didn't name" {
+		t.Fatalf("event = %+v", e)
+	}
+	if len(ae.review.asked) != 1 || ae.review.asked[0].Asked != "Lock the front door" || ae.review.asked[0].Tool != "lock_door" {
+		t.Fatalf("reviewed %+v", ae.review.asked)
 	}
 }
 

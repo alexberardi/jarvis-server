@@ -65,11 +65,12 @@ var householdControllable = []householdSetting{
 	{key: phone.SettingTwilioFromNumber, typ: "string", own: true},
 	// Privacy (2026-10-09): may the household use the Pantry package store (packages.go).
 	{key: settingPantryEnabled, typ: "bool"},
-	{key: settingPantryDefaultBundle, typ: "string"}, // the admin Store's default bundle
-	{key: settingWatchesEnabled, typ: "bool"},        // A8: watches (autonomy P2)
-	{key: errands.SettingAutonomous, typ: "bool"},    // A1: household rules may run background errands
-	{key: settingRecordingRetention, typ: "int"},     // plan P3 piece 27: the Recordings page
-	{key: settingCameraRetention, typ: "int"},        // porch-feed D4 / door D9: what the cameras keep
+	{key: settingPantryDefaultBundle, typ: "string"},  // the admin Store's default bundle
+	{key: settingWatchesEnabled, typ: "bool"},         // A8: watches (autonomy P2)
+	{key: errands.SettingAutonomous, typ: "bool"},     // A1: household rules may run background errands
+	{key: settingAutonomyInstructions, typ: "string"}, // P6: what auto-review checks actions against
+	{key: settingRecordingRetention, typ: "int"},      // plan P3 piece 27: the Recordings page
+	{key: settingCameraRetention, typ: "int"},         // porch-feed D4 / door D9: what the cameras keep
 	// camera-webrtc D3: the household's TURN server for live view away from home.
 	{key: settingTurnURL, typ: "string", own: true},
 	{key: settingTurnUsername, typ: "string", own: true},
@@ -110,6 +111,7 @@ func householdSettingDefinitions() []settings.Definition {
 				"a page can't be fetched directly. This leaks which pages the household reads to a third party. " +
 				"Default OFF; shares the web_search mobile screen."},
 		timezoneDefinition(),
+		autonomyInstructionsDefinition(),
 		{Key: settingRunPodToken, Category: "llm", Type: settings.String, Default: "", IsSecret: true,
 			Description: "This household's RunPod API token. Node adapter training jobs rent their GPU pod with " +
 				"it and are billed to that account. Write-only."},

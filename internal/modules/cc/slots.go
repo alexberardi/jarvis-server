@@ -43,6 +43,11 @@ func slotDefinitions() []settings.Definition {
 			"Which model sorts a member's new mail and calendar items and writes their morning brief: auto "+
 				"(background), live, background or cloud (the optional cloud slot: their items go to its provider). "+
 				"Below the 26B class it only writes the brief."),
+		llm.SlotSetting(SettingReviewModel, "review",
+			"Which model checks an errand step or a \"Just do it\" trigger against what was asked and the "+
+				"household's instructions before it runs on its own: auto (background), live, background or cloud "+
+				"(the optional cloud slot: the action and the request go to its provider). A \"no\" or a failure "+
+				"asks instead."),
 		llm.SlotSetting(SettingWorkflowsModel, "workflows",
 			"Which model learns a workflow from what you did: auto (background), live, background or cloud "+
 				"(the optional cloud slot: the steps and what they touched go to its provider)."),

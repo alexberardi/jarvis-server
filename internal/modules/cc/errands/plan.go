@@ -173,7 +173,7 @@ func (s *Service) CreatePlan(ctx context.Context, r DraftRequest) (*planRow, err
 	autonomous := s.autonomous(ctx, r.HouseholdID)
 	var verdicts []policy.Verdict
 	if autonomous {
-		verdicts = s.decideSteps(ctx, r.HouseholdID, plan.Steps, policy.SourceErrandPlan)
+		verdicts = s.decideSteps(ctx, r.HouseholdID, plan.Steps, policy.SourceErrandPlan, r.Goal)
 		for _, v := range verdicts {
 			if v.Effect == policy.Block {
 				return s.blockPlan(ctx, row, verdicts)

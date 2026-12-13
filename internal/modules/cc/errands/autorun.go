@@ -43,9 +43,10 @@ func IsAutorunEligible(steps []Step, verdicts []policy.Verdict) (bool, string) {
 	return true, "eligible"
 }
 
-// decideSteps resolves each step against the household's rules. A control step (replan) is not
+// decideSteps resolves each step against the household's rules (goal is what was asked, for
+// auto-review). A control step (replan) is not
 // a capability and is allowed without asking the policy.
-func (s *Service) decideSteps(ctx context.Context, hh string, steps []Step, source string) []policy.Verdict {
+func (s *Service) decideSteps(ctx context.Context, hh string, steps []Step, source, goal string) []policy.Verdict {
 	out := make([]policy.Verdict, len(steps))
 	for i, st := range steps {
 		cmd := strings.TrimSpace(st.Command)
@@ -56,7 +57,7 @@ func (s *Service) decideSteps(ctx context.Context, hh string, steps []Step, sour
 			out[i] = policy.Verdict{Effect: policy.Ask, Reason: "no rules; asks"}
 		default:
 			out[i] = s.Policy.Decide(ctx, hh, policy.Action{Tool: cmd, Args: st.Args, IsRisky: st.IsRisky,
-				RunWithoutConfirmation: st.RunWithoutConfirmation, Source: source})
+				RunWithoutConfirmation: st.RunWithoutConfirmation, Source: source, Asked: goal})
 		}
 	}
 	return out

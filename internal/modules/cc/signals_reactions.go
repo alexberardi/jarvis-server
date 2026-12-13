@@ -817,7 +817,7 @@ func (m *Module) automationByRule(ctx context.Context, rc reactionCtx, rule *aut
 		scope.Effect = policy.Allow
 	}
 	v := m.policy.Decide(ctx, rc.HouseholdID, policy.Action{Tool: name, Args: args, IsRisky: risky,
-		RunWithoutConfirmation: free, Source: policy.SourceAutomation, Scope: scope})
+		RunWithoutConfirmation: free, Source: policy.SourceAutomation, Scope: scope, Asked: rule.Instruction})
 	ev := policy.Event{HouseholdID: rc.HouseholdID, UserID: rc.UserID, Source: policy.SourceAutomation, SourceID: rc.Kind,
 		Tool: name, Effect: v.Effect, Reason: v.Reason}
 	if v.Rule != nil {

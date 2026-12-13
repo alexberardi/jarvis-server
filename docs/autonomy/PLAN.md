@@ -90,7 +90,7 @@ Each has its own file in [decisions/](../decisions/). Below they're referred to 
   2. **Each errand step, `runStep`** (`errands/runner.go:66`). A step added by replan is checked again. `block` fails the step and `ask` suspends on `approval`, reusing the delta card.
   3. **Signal automations**, around `signals_reactions.go:752`. `allow` lets `automatic` run, `ask` forces `notification`, and `block` drops the action with a log line.
   4. **Goal advances and watch actions**, which go through the same two calls (§2, §3).
-- **Auto-review (later, optional):** before an autorun step, one background yes/no call asks whether the step goes against the household instructions or the user's request. A "no" demotes the step to ask; it never promotes anything. This is the slot for the Jev-style decision model: start with llama-server and one closed question, and measure it with `tools/pipeline`.
+- **Auto-review (built 2026-12-13, [decision](../decisions/2026-12-13-auto-review.md)):** before an autorun step, one background yes/no call asks whether the step goes against the household instructions or the user's request. A "no" demotes the step to ask; it never promotes anything. This is the slot for the Jev-style decision model: start with llama-server and one closed question, and measure it with `tools/pipeline`.
 - **Surface:**
   - Admin "Autonomy" page: a rules table over the full tool catalogue (server tools plus the node commands seen at warmup), the instructions box, and the activity log.
   - Mobile is a later external change (EXTERNAL-CHANGES).
