@@ -112,6 +112,7 @@ func householdSettingDefinitions() []settings.Definition {
 				"Default OFF; shares the web_search mobile screen."},
 		timezoneDefinition(),
 		autonomyInstructionsDefinition(),
+		threadRetentionDefinition(),
 		{Key: settingRunPodToken, Category: "llm", Type: settings.String, Default: "", IsSecret: true,
 			Description: "This household's RunPod API token. Node adapter training jobs rent their GPU pod with " +
 				"it and are billed to that account. Write-only."},

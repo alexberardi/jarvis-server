@@ -270,6 +270,10 @@ var passRoutes = []passRoute{
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/boards/{board_id}"),
 	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/boards/{board_id}"),
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/board-selection"),
+	// The member's own thread (ALWAYS-ON.md G3): cc serves only the caller's.
+	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/thread"),
+	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/thread"),
+	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/thread/retention"),
 	// Now playing (mobile's Now playing): cc checks membership of the household, or of the
 	// node's household for a cover or a control.
 	ccUserRoute("GET /api/cc/api/v0/mobile/playback"),

@@ -83,6 +83,8 @@ type chatRequest struct {
 	// (chat_images.go); Images is the result.
 	rawImages []any
 	Images    []chatImage
+	// threadSource: where the member's thread says the turn came from (thread.go); "" is chat.
+	threadSource string
 	// SameDevice: the optional client {surface, same_device} says the chat comes from the
 	// web page on the computer whose agent is the chosen node (web app plan §3.6).
 	SameDevice bool
@@ -235,8 +237,12 @@ func (m *Module) chatWarmup(ctx context.Context, u authn.User, row *nodeRow, req
 		nc.Set("agents", agents)
 	}
 	n := &nodeCtx{ID: row.nodeID, HouseholdID: req.HouseholdID, HouseholdMemberIDs: []int64{u.ID}, row: row}
-	return m.warmup(ctx, n, startRequest{ConversationID: cid, NodeContext: nc, Commands: commands,
+	conv, err := m.warmup(ctx, n, startRequest{ConversationID: cid, NodeContext: nc, Commands: commands,
 		ClientTools: clientTools, chatUserID: u.ID, unattended: req.routine != nil})
+	if err == nil && req.routine == nil { // the member's recent thread, so a reply to Jarvis's last message is understood
+		m.seedThreadContext(ctx, conv, req.HouseholdID, u.ID)
+	}
+	return conv, err
 }
 
 // setChatSpeaker makes the chat owner the conversation's speaker: name, User Profile memories
@@ -414,6 +420,12 @@ func (m *Module) chatStream(ctx context.Context, sse *sseWriter, u authn.User, r
 		trace.AssistantMessage, trace.TotalDurationMS, trace.Spans = answer, tr.totalMS(), tr.spans()
 		if errMsg != "" {
 			trace.Status, trace.ErrorMessage = "error", errMsg
+		} else if req.routine == nil && answer != "" {
+			src := req.threadSource
+			if src == "" {
+				src = threadSourceChat
+			}
+			m.appendThreadTurn(ctx, req.HouseholdID, u.ID, src, req.Message, answer)
 		}
 		m.recordTraceAsync(trace)
 	}
