@@ -36,6 +36,7 @@ import NodeTestPage from '@/pages/NodeTestPage'
 import NotFoundPage from '@/pages/NotFoundPage'
 import PhonePage from '@/pages/PhonePage'
 import RecordingsPage from '@/pages/RecordingsPage'
+import AutonomyPage from '@/pages/AutonomyPage'
 import SettingsPage from '@/pages/SettingsPage'
 import SetupWizard from '@/pages/SetupWizard'
 import SuppressedSuggestionsPage from '@/pages/SuppressedSuggestionsPage'
@@ -119,6 +120,7 @@ export function shellRoutes() {
       <Route path="/recordings" element={<RecordingsPage />} />
       <Route path="/account" element={<AccountPage />} />
       <Route path="/household" element={<HouseholdPage />} />
+      <Route path="/autonomy" element={<AutonomyPage />} />
       <Route path="/call-details" element={<CallDetailsPage />} />
       <Route path="/nodes" element={<HouseholdNodesPage />} />
       <Route path="/now-playing" element={<NowPlayingPage />} />

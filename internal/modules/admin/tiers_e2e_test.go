@@ -272,7 +272,7 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 	}
 	// The household's voice starters and time zone: any member of it reads; another household's
 	// are refused.
-	for _, path := range []string{"/persona/presets", "/timezone", "/signal-automations", "/checkin"} {
+	for _, path := range []string{"/persona/presets", "/timezone", "/signal-automations", "/checkin", "/autonomy", "/autonomy/activity"} {
 		u := base + "/api/cc/api/v0/mobile/household/"
 		if code, out := call(t, "GET", u+h1+path, nil, bearer(m1)...); code != 200 {
 			t.Fatalf("own household %s: %d %v", path, code, out)
@@ -303,6 +303,30 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 	}
 	if code, out := call(t, "PUT", sa+h2+"/checkin", ck, bearer(m1)...); code != 403 {
 		t.Fatalf("member sets a check-in in another household: %d %v", code, out)
+	}
+	// Autonomy rules: a household admin writes them; a member of the household, or an admin of
+	// another, is refused.
+	ar := map[string]any{"tool": "get_weather", "effect": "allow"}
+	if code, out := call(t, "PUT", sa+h1+"/autonomy/rules", ar, bearer(m1)...); code != 403 {
+		t.Fatalf("member writes an autonomy rule: %d %v", code, out)
+	}
+	if code, out := call(t, "PUT", sa+h2+"/autonomy/rules", ar, bearer(a1)...); code != 403 {
+		t.Fatalf("admin writes another household's autonomy rule: %d %v", code, out)
+	}
+	arCode, arOut := call(t, "PUT", sa+h1+"/autonomy/rules", ar, bearer(a1)...)
+	saved, _ := arOut.(map[string]any)
+	if arCode != 200 || saved == nil {
+		t.Fatalf("admin writes an autonomy rule: %d %v", arCode, arOut)
+	}
+	ruleID := fmt.Sprint(saved["id"])
+	if code, out := call(t, "DELETE", sa+h1+"/autonomy/rules/"+ruleID, nil, bearer(m1)...); code != 403 {
+		t.Fatalf("member deletes an autonomy rule: %d %v", code, out)
+	}
+	if code, out := call(t, "DELETE", sa+h2+"/autonomy/rules/"+ruleID, nil, bearer(a1)...); code != 403 {
+		t.Fatalf("admin deletes through another household: %d %v", code, out)
+	}
+	if code, out := call(t, "DELETE", sa+h1+"/autonomy/rules/"+ruleID, nil, bearer(a1)...); code != 200 {
+		t.Fatalf("admin deletes an autonomy rule: %d %v", code, out)
 	}
 	// Call details: each member's own; another member never sees them.
 	cctx := base + "/api/cc/api/v0/mobile/call-context"

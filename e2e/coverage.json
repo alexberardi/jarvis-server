@@ -28,6 +28,7 @@
     "/workflows": { "tests": ["e2e/web/tests/workflows.spec.ts"] },
     "/workflows/:id": { "tests": ["e2e/web/tests/workflows.spec.ts"] },
     "/recordings": { "tests": ["e2e/web/tests/workflows.spec.ts"] },
+    "/autonomy": { "tests": ["e2e/web/tests/autonomy.spec.ts"] },
     "/account": { "tests": ["e2e/web/tests/account.spec.ts"] },
     "/call-details": { "tests": ["e2e/web/tests/call-details.spec.ts"] },
     "/household": { "tests": ["e2e/web/tests/household-people.spec.ts", "e2e/web/tests/household-settings.spec.ts", "e2e/web/tests/household-voice-place.spec.ts", "e2e/web/tests/household-automations.spec.ts"] },

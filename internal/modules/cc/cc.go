@@ -472,6 +472,7 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	m.registerWatches(mux)
 	// The check-in (docs/autonomy/ALWAYS-ON.md G1, G2).
 	m.registerCheckin(mux)
+	m.registerAutonomyAPI(mux) // the Autonomy page (PLAN.md P3)
 	// Taught workflows and recordings (docs/agent/COMPUTER_CONTROL.md, plan P3 piece 26).
 	m.registerWorkflows(mux)
 	m.registerRecordings(mux)

@@ -146,7 +146,7 @@ All new behaviour defaults off: `errands.autonomous_enabled` (exists), plus new 
 | **P0b** | `notifyGated`, `cc_autonomy_events`, the `policy` package (resolution order, `ConfirmFreeTool`, everything resolves to ask until P1 adds rules) | none | serial |
 | **P1** | Custom Rules: table, `Decide`, checkpoints 1–3, autorun via rules (lifts D9), "Ran on its own" card with Stop | P0b | A |
 | **P2** | Watches v1: table, `web` and `signal` sources, deterministic conditions, voice tools, `notifyGated` | P0b | B |
-| **P3** | Admin Autonomy page: rules editor, watches list, activity log | P1, P2 APIs | C |
+| **P3** | Admin Autonomy page: rules editor, watches list, activity log (rules + log built 2026-12-13, [decision](../decisions/2026-12-13-autonomy-page.md)) | P1, P2 APIs | C |
 | **P4** | Watches v2: `calendar`/`inbox` (inbox→signal hook), fuzzy LLM conditions, `home` via node `device.state` signals (A6; needs the node change) | P2 | B |
 | **P5** | Goals: table, wake loop, child hook, `set_goal`, budget, weekly card, admin timeline | P1 (P2 optional) | A |
 | **P6** | Auto-review (yes/no pre-check), measured with the pipeline | P1 | any |

@@ -74,6 +74,30 @@ func TestRecordAndEvents(t *testing.T) {
 	}
 }
 
+// A member's view of the log is their own events in their household only.
+func TestUserEvents(t *testing.T) {
+	_, s, _ := storeEnv(t)
+	ctx := context.Background()
+	me, other := int64(7), int64(8)
+	for _, e := range []Event{
+		{HouseholdID: "hh-1", UserID: &me, Source: SourceAutomation, Tool: "a", Effect: Allow, Outcome: OutcomeRan},
+		{HouseholdID: "hh-1", UserID: &other, Source: SourceAutomation, Tool: "b", Effect: Allow, Outcome: OutcomeRan},
+		{HouseholdID: "hh-1", Source: SourceErrandStep, Tool: "c", Effect: Ask, Outcome: OutcomeAsked},
+		{HouseholdID: "hh-2", UserID: &me, Source: SourceAutomation, Tool: "d", Effect: Allow, Outcome: OutcomeRan},
+	} {
+		if err := s.Record(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.UserEvents(ctx, "hh-1", me, 0)
+	if err != nil || len(got) != 1 || got[0].Tool != "a" {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	if all, _ := s.Events(ctx, "hh-1", 0); len(all) != 3 {
+		t.Fatalf("household view: %d events", len(all))
+	}
+}
+
 func TestEventsLimit(t *testing.T) {
 	_, s, _ := storeEnv(t)
 	ctx := context.Background()
