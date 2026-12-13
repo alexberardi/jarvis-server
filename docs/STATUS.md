@@ -47,6 +47,10 @@ Not ported, on purpose:
 
 Next: full alarms. Spec and question queue: [ALARMS.md](ALARMS.md).
 
+### Home screen and boards (2026-12-13)
+
+Specced, not started: a configurable mobile Home (Chat or boards), favorites, custom boards shared per household, web boards. Decisions Q1–Q15 and the build order: [BOARDS.md](BOARDS.md). Next: step 0, a clickable prototype (column count, board management).
+
 ### Touch display (2026-10-23)
 
 - [x] Opt-in agent shell, central inheritance and acknowledgements, PIN exit, device and media controls, sandboxed themes, receivers and speech visualisation.
