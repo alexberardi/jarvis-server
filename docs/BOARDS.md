@@ -1,6 +1,6 @@
 # Home screen and boards
 
-Status: spec, decided 2026-12-13 (Q1–Q15). Q6's column count and Q8d are confirmed on the prototype (build step 0).
+Status: spec, decided 2026-12-13 (Q1–Q15). Q6's column count and Q8d were confirmed on the prototype the same day (build step 0 done).
 
 ## Summary
 
@@ -39,7 +39,7 @@ The mobile app's first tab becomes **Home**. Each device chooses whether Home op
 
 ### Boards
 
-- **Q6: a board is one grid of 2 columns on a phone.** 3 columns stays possible and is decided on the prototype. Tiles are **small** (1 cell), **wide** (2 across) or **large** (2×2). A full-width **heading** tile makes sections. Favorites is a board of small tiles, so one renderer and one Arrange mode serve both.
+- **Q6: a board is one grid of 2 columns on a phone.** The prototype compared 2 and 3 columns; the user chose 2. Tiles are **small** (1 cell), **wide** (2 across) or **large** (2×2). A full-width **heading** tile makes sections. Favorites is a board of small tiles, so one renderer and one Arrange mode serve both.
 - **Q6b: the v1 tiles are:**
   - device, routine and scene (small or wide)
   - heading (full width)
@@ -52,7 +52,9 @@ The mobile app's first tab becomes **Home**. Each device chooses whether Home op
 - **Q8: a user can have several boards.** On a phone they are chosen from a dropdown at the top of Home, inside the view.
 - **Q8b: the dropdown lists Favorites and boards only, never Chat.** The preference (Q9) picks Chat or Boards; the dropdown picks which board. The chat header keeps only the node selector.
 - **Q8c: Boards opens to the last board picked**, stored on the server. There is no separate default, "for now". If wall tablets make a server-side last pick annoying, move it to the device.
-- **Q8d (to confirm on the prototype): boards are managed on Home.**
+- **Q8d (confirmed on the prototype): boards are managed on Home.**
+  - Arrange has **Cancel** beside **Done**: it discards every change since Arrange opened. Cancel on a just-created board removes it.
+  - Moving a tile: tap it, then tap a target; the moved tile takes the target's place (whichever direction it moves).
   - The dropdown ends with **+ New board**: enter a name, then an empty board opens in Arrange mode with **Add tile**.
   - The Arrange toolbar renames and deletes the current board and sets its visibility.
   - Favorites is built in: it cannot be renamed, deleted or shared, and removing one of its tiles un-stars that item.
@@ -97,7 +99,7 @@ Access is enforced on the server: a user reads their own boards plus the househo
 
 ## Build order (Q14)
 
-0. **Clickable prototype** of Home with the board dropdown, Arrange mode, and 2 vs 3 columns. It settles Q6's column count and Q8d before code is written.
+0. **Clickable prototype** of Home with the board dropdown, Arrange mode, and 2 vs 3 columns. Done 2026-12-13: 2 columns, Q8d confirmed, Cancel added.
 1. **Server:** the `boards` table and migration, the CRUD API with the owner/admin rules, star/un-star, and the last-picked field, all with tests.
 2. **Mobile, built on one branch and merged once** (every mobile merge ships to testers):
    - the Home tab and robot icon, and the Preferences setting
