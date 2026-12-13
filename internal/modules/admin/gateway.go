@@ -265,6 +265,11 @@ var passRoutes = []passRoute{
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/autonomy/rules"),
 	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/autonomy/rules/{rule_id}"),
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/autonomy/activity"),
+	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/boards"),
+	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/boards"),
+	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/boards/{board_id}"),
+	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/boards/{board_id}"),
+	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/board-selection"),
 	// Now playing (mobile's Now playing): cc checks membership of the household, or of the
 	// node's household for a cover or a control.
 	ccUserRoute("GET /api/cc/api/v0/mobile/playback"),
