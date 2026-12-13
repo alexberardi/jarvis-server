@@ -114,6 +114,39 @@ describe('HouseholdSettings', () => {
     expect(household.putHouseholdSetting).not.toHaveBeenCalled()
   })
 
+  it("saves the household's rules for acting on its own, trimmed, and refuses more than 2000 characters", async () => {
+    auth.listHouseholds.mockResolvedValue([{ id: 'h1', name: 'Home', role: 'admin' }])
+    household.getHouseholdSettings.mockResolvedValue({ 'autonomy.instructions': 'Never spend money.' })
+    household.putHouseholdSetting.mockResolvedValue(undefined)
+    renderSettings()
+    const box = await screen.findByLabelText('Rules for acting on its own')
+    await waitFor(() => expect(box).toHaveValue('Never spend money.'))
+    const save = screen.getByRole('button', { name: 'Save rules' })
+    expect(save).toBeDisabled()
+
+    fireEvent.change(box, { target: { value: 'x'.repeat(2001) } })
+    expect(screen.getByText('1 character over the 2000 limit')).toBeVisible()
+    expect(save).toBeDisabled()
+
+    fireEvent.change(box, { target: { value: '  Never contact my boss.  ' } })
+    await act(async () => {
+      fireEvent.click(save)
+    })
+    expect(household.putHouseholdSetting).toHaveBeenCalledWith('h1', 'autonomy.instructions', 'Never contact my boss.')
+    await waitFor(() => expect(box).toHaveValue('Never contact my boss.'))
+    expect(save).toBeDisabled()
+  })
+
+  it("shows a member the household's rules read-only", async () => {
+    auth.listHouseholds.mockResolvedValue([{ id: 'h1', name: 'Home', role: 'member' }])
+    household.getHouseholdSettings.mockResolvedValue({ 'autonomy.instructions': 'Never spend money.' })
+    renderSettings()
+    const box = await screen.findByLabelText('Rules for acting on its own')
+    await waitFor(() => expect(box).toHaveValue('Never spend money.'))
+    expect(box).toHaveAttribute('readonly')
+    expect(screen.queryByRole('button', { name: 'Save rules' })).toBeNull()
+  })
+
   it('shows memory on when the household never set it, and learning off-limits while memory is off', async () => {
     auth.listHouseholds.mockResolvedValue([{ id: 'h1', name: 'Home', role: 'admin' }])
     household.getHouseholdSettings.mockResolvedValue({ 'memory.enabled': false })

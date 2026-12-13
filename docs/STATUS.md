@@ -214,7 +214,7 @@ Plan: [autonomy/PLAN.md](autonomy/PLAN.md). Merges into `main` as each phase is 
 - [ ] **Auto-review (P6)**: every errand step and "Just do it" trigger a rule allows gets one
   background yes/no check against what was asked and the household's `autonomy.instructions`;
   a "no" or a failure asks ([decision](decisions/2026-12-13-auto-review.md); `pipeline review`).
-  Next: an instructions box on the web, then the P3 Autonomy page.
+  Admins write the rules on the Household page's Features card (web). Next: the P3 Autonomy page.
 
 ### Phase 0 checklist
 
