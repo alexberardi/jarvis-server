@@ -131,8 +131,10 @@ Ported from #649 with the service names removed.
   reply. An unlinked account gets nothing. A conversation is kept per person and place.
 - **Commands** core answers for every provider: link, new conversation, node, reminders on or
   off, status. How a person types them is the package's.
-- **Outbox:** a reminder a node pushes is queued for each channel the user opted into (off by
-  default); the daemon drains it. Jarvis starts no other conversation.
+- **Outbox:** every card pushed to one user (their thread's messages from Jarvis, ALWAYS-ON.md
+  G3) is queued for each channel they opted into (off by default); the daemon drains it. Its
+  buttons come as numbered choices, and a bare number sent back presses one (for a day, once).
+  A card filed without a push, and a household card, is not sent.
 - **App routes:** `/api/v0/mobile/household/{id}/channels` and `/channels/{provider}/…` for
   status, link code, my preferences and unlink. The bot's credentials are the package's secrets,
   not household settings.
@@ -144,8 +146,9 @@ Ported from #649 with the service names removed.
 
 - Always: only linked accounts are answered; replies never mention anyone; attachments are size
   capped; a channel's credentials are write-only in the app.
-- Ask first: anything that lets Jarvis start a conversation beyond opted-in reminders; any new
-  dependency in jarvisd.
+- Ask first: anything that lets Jarvis start a conversation beyond the opted-in user's own
+  pushed cards (decided 2026-12-13, decisions/2026-12-13-one-thread.md); any new dependency in
+  jarvisd.
 - Never: a service's name, client library or limits in jarvisd or the Go agent; a new inbound
   port or public endpoint.
 
@@ -289,7 +292,8 @@ Each task is one PR. `channels-core` and the packages are planned after D3.
   (off by default), following the push as #649 did (a withheld reminder is not sent).
   - Verify: route tests; nothing queued without opt-in.
   - Built: `cc_channel_outbox`; a node's pushed reminder, alarm or timer for a user
-    is queued for each channel they opted into; the daemon's `outbox` call acknowledges what it
+    is queued for each channel they opted into (since G3 slice 3, every card pushed to them,
+    with numbered choices in `cc_channel_links.choices_json`); the daemon's `outbox` call acknowledges what it
     sent and gets what waits. A message is handed over only while its account is linked and
     opted in, and is dropped after a day.
 - [x] **S1 — the SDK's channel helper** (`jarvis_command_sdk.channel`, 0.18.0): async calls for

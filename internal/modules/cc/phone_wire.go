@@ -71,7 +71,7 @@ func (m *Module) registerPhone(mux *http.ServeMux) {
 	}
 	p := m.phoneService()
 	p.DB, p.Log, p.Settings, p.Roles = m.deps.DB, m.deps.Log, m.settings, m.Auth
-	p.LLM, p.STT, p.Notify, p.Names, p.Blobs = m.LLM, m.STT, m.Notify, m.Names, m.deps.Blobs
+	p.LLM, p.STT, p.Notify, p.Names, p.Blobs = m.LLM, m.STT, m.cardNotifier(), m.Names, m.deps.Blobs
 	p.Provider, p.Search, p.Calendar, p.Errands = m.Phone.Provider, search, m.Phone.Calendar, m.Phone.Errands
 	// The household's nodes answer the plan's availability and call_context (plan time only).
 	if p.Calendar == nil {

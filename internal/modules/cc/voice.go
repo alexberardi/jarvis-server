@@ -86,7 +86,7 @@ func (m *Module) registerServerTools() {
 	if m.deps.Queue != nil {
 		m.tools.Register(servertools.NewDeepResearch(m.deps.Queue, gate, m.deps.Log))
 		if m.LLM != nil && m.Notify != nil {
-			rr := servertools.NewResearchRunner(search, nil, m.LLM, m.Notify, m.deps.Log)
+			rr := servertools.NewResearchRunner(search, nil, m.LLM, m.cardNotifier(), m.deps.Log)
 			rr.Slot = func(ctx context.Context) string {
 				return m.featureSlot(ctx, SettingResearchModel, llm.LabelBackground)
 			}

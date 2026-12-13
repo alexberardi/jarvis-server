@@ -147,6 +147,12 @@ func (m *Module) handleChannelMessage(w http.ResponseWriter, r *http.Request, n 
 	failed := func(msg string) {
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"linked": true, "failed": msg})
 	}
+	if len(raw) == 0 && clip == "" { // "2" while a card's choices are open presses its second button
+		if reply, ok := m.channelChoiceReply(r.Context(), l, text); ok {
+			httpx.WriteJSON(w, http.StatusOK, map[string]any{"linked": true, "reply": reply})
+			return
+		}
+	}
 	images, msg := channelImages(raw)
 	if msg != "" {
 		failed(msg)
@@ -364,31 +370,4 @@ func (m *Module) handleChannelOutbox(w http.ResponseWriter, r *http.Request, n *
 		msgs = append(msgs, map[string]any{"id": o.ID, "external_user_id": o.ExternalID, "text": o.Text})
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"messages": msgs})
-}
-
-// channelReminder queues a reminder, alarm or timer a node pushed for a user on every channel
-// they opted into (off by default). It is the one thing Jarvis says on a channel unasked.
-func (m *Module) channelReminder(ctx context.Context, hh string, userID *int64, category, title, text string) {
-	if userID == nil {
-		return
-	}
-	switch category {
-	case "reminder", "alarm", "timer":
-	default:
-		return
-	}
-	links, err := m.channelStore.Proactive(ctx, hh, *userID)
-	if err != nil {
-		m.deps.Log.Warn("channels: a reminder's links not read", "err", err)
-		return
-	}
-	msg := text
-	if title != "" && title != text {
-		msg = title + ": " + text
-	}
-	for _, l := range links {
-		if err := m.channelStore.Enqueue(ctx, uuid4(), hh, l.Provider, l.ExternalID, msg); err != nil {
-			m.deps.Log.Warn("channels: a reminder not queued", "provider", l.Provider, "err", err)
-		}
-	}
 }

@@ -122,6 +122,7 @@ func (m *Module) pushConfirmation(ctx context.Context, hh string, userID *int64,
 		m.deps.Log.Error("cc: failed to push confirmation to inbox", "err", err)
 		return ""
 	}
+	m.memberCard(ctx, hh, userID, it.ID, title, summary, "confirmation", map[string]any{"actions": actions}, true)
 	tt, tid := pushTarget(targetType, userID, hh)
 	if _, err := m.Notify.Notify(ctx, nil, sourceService, notifications.Notification{
 		TargetType: tt, TargetID: tid, Title: title, Body: summary, Priority: "high", Category: "confirmation",
@@ -160,9 +161,7 @@ func (m *Module) postInboxItemWith(ctx context.Context, in notifications.NewInbo
 		m.deps.Log.Error("cc: failed to post inbox item", "category", category, "err", err)
 		return "", nil
 	}
-	if userID != nil { // a card for one member is Jarvis's message in their thread (G3)
-		m.appendThread(ctx, hh, *userID, "assistant", threadSourceInbox, threadInboxText(title, summary), it.ID, category)
-	}
+	m.memberCard(ctx, hh, userID, it.ID, title, summary, category, in.Metadata, push) // G3: their thread, their chat accounts
 	if push {
 		tt, tid := pushTarget(targetType, userID, hh)
 		if _, err := m.Notify.Notify(ctx, nil, sourceService, notifications.Notification{
@@ -189,6 +188,7 @@ func (m *Module) sendLinkPush(ctx context.Context, hh string, userID int64, url,
 		m.deps.Log.Error("cc: send_link inbox write failed", "err", err)
 		return false
 	}
+	m.memberCard(ctx, hh, &uid, it.ID, title, body, "link", nil, true)
 	if _, err := m.Notify.Notify(ctx, nil, sourceService, notifications.Notification{
 		TargetType: "user", TargetID: strconv.FormatInt(userID, 10), Title: title, Body: body, Category: "link", Priority: "high",
 		Data: map[string]any{"type": "open_url", "url": url, "household_id": hh, "inbox_item_id": it.ID},
@@ -273,9 +273,6 @@ func (m *Module) handleNodePush(w http.ResponseWriter, r *http.Request, n *nodeC
 		id = m.pushConfirmation(ctx, hh, userID, n.ID, title, text, text, "reminder", []any{}, nil, targetType)
 	}
 	m.attentionOutcome(ctx, d, gated, id != "", id)
-	if id != "" && !(gated && d.Rung == "inbox") { // pushed, not just filed: the person is being told
-		m.channelReminder(ctx, hh, userID, category, title, text)
-	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"sent": id != "", "inbox_item_id": nullIfBlank(id), "withheld_by": nil})
 }
 
