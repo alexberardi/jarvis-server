@@ -308,14 +308,17 @@ func TestBackfillFaceLight(t *testing.T) {
 	}
 }
 
-// The nameless greeting fits the time of day without a name; "good night" is a goodbye.
+// The nameless greeting fits the time of day without a name; "good night" is a goodbye. The
+// time of day is the household's, not the server's: a UTC server said "Good afternoon" at
+// 8:47 in the morning (2026-12-12).
 func TestNamelessDoorGreeting(t *testing.T) {
-	e := newLightEnv(t, func(m *Module) { m.LLM = &greetLLM{} })
+	e := newLightEnv(t, func(m *Module) { m.LLM = &greetLLM{}; m.HouseholdClock = fixedTZ("America/New_York") })
+	ny, _ := time.LoadLocation("America/New_York")
 	for _, c := range []struct {
 		hour int
 		want string
 	}{{9, "Good morning, welcome."}, {14, "Good afternoon, welcome."}, {21, "Good evening, welcome."}, {2, "Hello, welcome."}} {
-		now := time.Date(2026, 12, 7, c.hour, 1, 0, 0, time.Local)
+		now := time.Date(2026, 12, 7, c.hour, 1, 0, 0, ny).UTC()
 		e.m.now = func() time.Time { return now }
 		if got := e.m.doorGreeting(context.Background(), "hh1", "", false); got != c.want {
 			t.Errorf("%02d:01: %q, want %q", c.hour, got, c.want)

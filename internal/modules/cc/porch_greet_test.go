@@ -79,7 +79,7 @@ func TestDoorGreetingsAreWrittenAhead(t *testing.T) {
 	if n := model.n(); n != 2 {
 		t.Fatalf("%d greetings written, want one per person (2)", n)
 	}
-	nameless := se.m.doorGreeting(ctx, "hh1", "", false) // its time of day follows the runner's zone
+	nameless := se.m.doorGreeting(ctx, "hh1", "", false) // its time of day follows the household's zone
 	if s := tone.texts(); len(s) != 3 || !slices.Contains(s, nameless) {
 		t.Fatalf("spoken ahead %q, want both greetings and the nameless one", s)
 	}

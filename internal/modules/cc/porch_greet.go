@@ -592,7 +592,7 @@ func (m *Module) faceName(ctx context.Context, hh string, who faces.Enrolled) st
 // welcome." for the time of day: the model isn't asked, so it can't guess a name either.
 func (m *Module) doorGreeting(ctx context.Context, hh, name string, member bool) string {
 	part := "evening"
-	switch h := m.now().Local().Hour(); {
+	switch h := m.now().In(m.householdLocation(ctx, hh)).Hour(); { // the household's hour, not the server's (UTC on most)
 	case h >= 5 && h < 12:
 		part = "morning"
 	case h >= 12 && h < 17:
