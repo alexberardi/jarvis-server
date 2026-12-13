@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"time"
 )
 
@@ -23,6 +24,7 @@ import (
 // user's login, and where to keep the node's key.
 type DesktopSetup struct {
 	AuthURL         string
+	CCURL           string // the sandbox's cc (the Tasks API, edit_task)
 	Email, Password string
 	StateFile       string
 }
@@ -286,4 +288,35 @@ func getJSON(ctx context.Context, url string, header map[string]string, out any)
 		return fmt.Errorf("GET %s: %d %s", req.URL.Path, resp.StatusCode, truncate(string(b), 500))
 	}
 	return json.Unmarshal(b, out)
+}
+
+// taskEditPrompt is the edit_prompt of the primary's live task whose title matches pattern, as
+// the Tasks page's Edit pre-fills it.
+func (d *Driver) taskEditPrompt(ctx context.Context, pattern string) (string, error) {
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return "", err
+	}
+	if d.Desktop == nil || d.Desktop.CCURL == "" {
+		return "", errors.New("the sandbox exports no SBX_CC (scripts/sandbox up again)")
+	}
+	hdr, hh, err := d.primaryHousehold(ctx)
+	if err != nil {
+		return "", err
+	}
+	var out struct {
+		Tasks []struct {
+			Title      string `json:"title"`
+			EditPrompt string `json:"edit_prompt"`
+		} `json:"tasks"`
+	}
+	if err := getJSON(ctx, d.Desktop.CCURL+"/api/v0/mobile/household/"+hh+"/tasks", hdr, &out); err != nil {
+		return "", err
+	}
+	for _, t := range out.Tasks {
+		if t.EditPrompt != "" && re.MatchString(t.Title) {
+			return t.EditPrompt, nil
+		}
+	}
+	return "", fmt.Errorf("no editable task of the primary's matches %q", pattern)
 }

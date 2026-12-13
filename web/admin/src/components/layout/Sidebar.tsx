@@ -19,6 +19,7 @@ import {
   MessageSquare,
   Puzzle,
   Inbox,
+  ListChecks,
   Phone,
   Store,
   Radio,
@@ -47,6 +48,7 @@ const memberNav: NavItem[] = [
   { label: 'Now playing', icon: Music, path: '/now-playing' },
   { label: 'Add-ons', icon: Puzzle, path: '/addons' },
   { label: 'Inbox', icon: Inbox, path: '/inbox' },
+  { label: 'Tasks', icon: ListChecks, path: '/tasks' },
   { label: 'Recent commands', icon: History, path: '/recent' },
   // Scheduled errands live under Routines (/routines/errands), as on mobile.
   { label: 'Routines', icon: Workflow, path: '/routines' },

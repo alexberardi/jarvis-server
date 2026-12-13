@@ -16,7 +16,7 @@ test('an errand scheduled in chat is listed, and Stop cancels it', async ({ asUs
   await sidebar(page).getByRole('link', { name: 'Chat' }).click()
   await page.getByLabel('Message').fill('every morning at 8, check the e2e weather')
   await page.getByRole('button', { name: 'Send' }).click()
-  await expect(page.locator('[data-role="assistant"]').last()).toContainText("Okay — I'll do that every day at 8am")
+  await expect(page.locator('[data-role="assistant"]').last()).toContainText("Okay — I'll do that every day, starting")
 
   await sidebar(page).getByRole('link', { name: 'Routines' }).click()
   await page.getByRole('link', { name: 'Scheduled errands' }).click()

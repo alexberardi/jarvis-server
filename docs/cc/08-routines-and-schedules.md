@@ -49,7 +49,7 @@ Users:
 
 - **mobile:** CRUD, run-now, Schedules screen
 - **node:** pull, execute, POST the result
-- **voice:** `schedule_errand` and `list_scheduled_errands` tools
+- **voice:** `schedule_errand` and `list_scheduled_errands` tools; `change_scheduled_errand` changes or cancels one by its id, which only the Tasks page's Edit message gives ([decision](../decisions/2026-12-13-tasks-edit-in-chat.md))
 - **background loops:** routine scheduler, execution TTL, schedule sweep
 
 ---

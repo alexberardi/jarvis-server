@@ -132,7 +132,10 @@ Decided 2026-12-13 ([decision](../decisions/2026-12-13-one-thread.md)).
    the model context.
 2. The web Chat page loads the thread and shows Jarvis's messages with their buttons.
 3. Channel delivery of thread messages, with numbered choices.
-4. The Tasks API and web page (new list routes for errands and watches).
+4. The Tasks API and web page (new list routes for errands and watches). Edit opens Chat with the
+   task named, and Jarvis changes it with `change_scheduled_errand` or `change_watch`
+   ([decision](../decisions/2026-12-13-tasks-edit-in-chat.md)). Reminders and timers live on the
+   nodes and are not listed yet.
 5. Mobile Chat and Tasks screens (node-mobile; batched, since every mobile merge ships).
 
 ### G4. Goals (P5, already planned)

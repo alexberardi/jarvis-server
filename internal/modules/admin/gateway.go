@@ -270,6 +270,10 @@ var passRoutes = []passRoute{
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/boards/{board_id}"),
 	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/boards/{board_id}"),
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/board-selection"),
+	// The Tasks list (ALWAYS-ON.md G3): cc lists the caller's own, the household's for an admin,
+	// and lets only a task's owner or an admin stop it.
+	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/tasks"),
+	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/tasks/{kind}/{task_id}/stop"),
 	// The member's own thread (ALWAYS-ON.md G3): cc serves only the caller's.
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/thread"),
 	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/thread"),

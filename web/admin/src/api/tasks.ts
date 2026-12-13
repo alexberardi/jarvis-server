@@ -1,0 +1,36 @@
+import { apiClient } from './client'
+
+const root = (householdId: string) => `/api/cc/api/v0/mobile/household/${encodeURIComponent(householdId)}/tasks`
+
+export type TaskKind = 'errand' | 'plan' | 'schedule' | 'watch'
+export type TaskStatus = 'active' | 'waiting' | 'scheduled' | 'paused' | 'done'
+
+/** One of Jarvis's ongoing jobs for a member (ALWAYS-ON.md G3): an errand, a draft plan, a scheduled errand or a watch. */
+export interface Task {
+  id: string
+  kind: TaskKind
+  title: string
+  status: TaskStatus
+  detail: string
+  next_at: string | null
+  updated_at: string
+  user_id: number | null
+  /** Set in the household view only. */
+  owner: string
+  can_stop: boolean
+  /** The chat message Edit starts with; absent when the task can't be changed by asking. */
+  edit_prompt?: string
+}
+
+export async function listTasks(
+  householdId: string,
+  scope: 'mine' | 'household',
+): Promise<{ tasks: Task[]; can_see_household: boolean }> {
+  return (await apiClient.get<{ tasks: Task[]; can_see_household: boolean }>(root(householdId), { params: { scope } })).data
+}
+
+export async function stopTask(householdId: string, kind: TaskKind, id: string): Promise<{ message: string }> {
+  return (
+    await apiClient.post<{ message: string }>(`${root(householdId)}/${encodeURIComponent(kind)}/${encodeURIComponent(id)}/stop`)
+  ).data
+}

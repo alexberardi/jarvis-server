@@ -194,7 +194,7 @@ func (t *ScheduleErrandTool) Execute(ctx context.Context, call servertools.Call,
 	}
 	now := s.now().UTC()
 	fire, ok := ResolveFireAt(fireRaw, tz, now)
-	recRaw := call.Str("recurrence")
+	recRaw := RecurrenceFrom(fireRaw, call.Str("recurrence"))
 	recDesc := parse.PyStrip(recRaw)
 	if !ok && recDesc != "" {
 		fire, ok = DefaultRecurringFire(tz, now), true

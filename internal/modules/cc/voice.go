@@ -60,6 +60,8 @@ func (m *Module) registerServerTools() {
 	m.tools.Register(&createWatchTool{m: m})
 	m.tools.Register(&listWatchesTool{m: m})
 	m.tools.Register(&cancelWatchTool{m: m})
+	m.tools.Register(&changeScheduleTool{m: m}) // the Tasks page's Edit (ALWAYS-ON.md G3)
+	m.tools.Register(&changeWatchTool{m: m})
 	m.tools.Register(&startRecordingTool{m: m}) // "record this macro" (recording_tools.go)
 	m.tools.Register(&stopRecordingTool{m: m})
 	m.tools.Register(&readComputerFileTool{m: m}) // errand steps: statements and spreadsheets (spreadsheet_tools.go)

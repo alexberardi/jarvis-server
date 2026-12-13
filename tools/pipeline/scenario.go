@@ -83,8 +83,12 @@ type Turn struct {
 	// turn is sent (computer_activity, #288): {"kind": "recording", "task": "Watching what you
 	// do"}, with "stopped": true when the agent stopped it itself on this command.
 	ComputerActivity map[string]any `json:"computer_activity,omitempty"`
-	Results          map[string]any `json:"results,omitempty"`
-	Expect           Expect         `json:"expect"`
+	// EditTask plays the Tasks page's Edit (ALWAYS-ON.md G3): the primary's task whose title
+	// matches this regexp is found through GET …/tasks, and its edit_prompt is said before Say,
+	// as the page pre-fills the chat.
+	EditTask string         `json:"edit_task,omitempty"`
+	Results  map[string]any `json:"results,omitempty"`
+	Expect   Expect         `json:"expect"`
 }
 
 // wire is the turn's extra /voice/command fields.
@@ -110,6 +114,7 @@ func (t Turn) wire() map[string]any {
 type Expect struct {
 	Tool       string            `json:"tool,omitempty"`        // this node tool is called
 	AnyTool    []string          `json:"any_tool,omitempty"`    // one of these tools (node or server) is called
+	AllTools   []string          `json:"all_tools,omitempty"`   // every one of these (node or server) is called
 	NoTool     bool              `json:"no_tool,omitempty"`     // no node tool is called
 	NotTool    []string          `json:"not_tool,omitempty"`    // none of these (node or server) is called
 	ServerTool string            `json:"server_tool,omitempty"` // this server tool is called
@@ -327,6 +332,11 @@ func (e Expect) Check(t TurnLog) []string {
 			}
 		} else {
 			fails = append(fails, fmt.Sprintf("server tool %s not called (server: %v)", e.ServerTool, names(t.ServerCalls)))
+		}
+	}
+	for _, want := range e.AllTools {
+		if !slices.ContainsFunc(all, func(c CallLog) bool { return c.Name == want }) {
+			fails = append(fails, fmt.Sprintf("%s not called (called: %v)", want, names(all)))
 		}
 	}
 	if len(e.AnyTool) > 0 && !slices.ContainsFunc(all, func(c CallLog) bool { return slices.Contains(e.AnyTool, c.Name) }) {
