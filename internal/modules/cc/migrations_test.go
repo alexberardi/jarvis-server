@@ -20,6 +20,7 @@ var expectedTables = []string{
 	"cc_test_install_runs",
 	"cc_test_install_events", "cc_node_package_stores", "cc_channel_links", "cc_channel_providers", "cc_channel_outbox",
 	"cc_camera_streams", "cc_camera_capabilities", "cc_porch_cameras", "cc_porch_events", "cc_faces_households", "cc_faces_people", "cc_face_embeddings", "cc_face_sightings", "cc_faces_members",
+	"cc_checkin_members", "cc_checkin_items",
 	// 05 nodes
 	"cc_nodes", "cc_node_tasks", "cc_node_adapters", "cc_adapter_jobs", "cc_provisioning_tokens", "cc_settings_requests",
 	"cc_settings_snapshots", "cc_request_traces",

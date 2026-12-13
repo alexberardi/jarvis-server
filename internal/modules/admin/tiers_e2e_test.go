@@ -272,7 +272,7 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 	}
 	// The household's voice starters and time zone: any member of it reads; another household's
 	// are refused.
-	for _, path := range []string{"/persona/presets", "/timezone", "/signal-automations"} {
+	for _, path := range []string{"/persona/presets", "/timezone", "/signal-automations", "/checkin"} {
 		u := base + "/api/cc/api/v0/mobile/household/"
 		if code, out := call(t, "GET", u+h1+path, nil, bearer(m1)...); code != 200 {
 			t.Fatalf("own household %s: %d %v", path, code, out)
@@ -295,6 +295,14 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 	}
 	if code, out := call(t, "PUT", sa+h1+"/signal-automations/presence.left", rule, bearer(a1)...); code != 200 {
 		t.Fatalf("admin writes an automation: %d %v", code, out)
+	}
+	// The check-in: each member sets their own, only in a household they belong to.
+	ck := map[string]any{"sources": []any{"email"}}
+	if code, out := call(t, "PUT", sa+h1+"/checkin", ck, bearer(m1)...); code != 200 {
+		t.Fatalf("member sets their check-in: %d %v", code, out)
+	}
+	if code, out := call(t, "PUT", sa+h2+"/checkin", ck, bearer(m1)...); code != 403 {
+		t.Fatalf("member sets a check-in in another household: %d %v", code, out)
 	}
 	// Call details: each member's own; another member never sees them.
 	cctx := base + "/api/cc/api/v0/mobile/call-context"

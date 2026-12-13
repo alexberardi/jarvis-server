@@ -39,6 +39,10 @@ func slotDefinitions() []settings.Definition {
 			"Which model writes up a deep-research run: auto (background), live, background or cloud (the "+
 				"optional cloud slot: your query and the pages it found go to its provider). It runs as a "+
 				"job, so a slower, larger slot is free."),
+		llm.SlotSetting(SettingCheckinModel, "checkin",
+			"Which model sorts a member's new mail and calendar items and writes their morning brief: auto "+
+				"(background), live, background or cloud (the optional cloud slot: their items go to its provider). "+
+				"Below the 26B class it only writes the brief."),
 		llm.SlotSetting(SettingWorkflowsModel, "workflows",
 			"Which model learns a workflow from what you did: auto (background), live, background or cloud "+
 				"(the optional cloud slot: the steps and what they touched go to its provider)."),

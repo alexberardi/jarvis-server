@@ -258,6 +258,8 @@ var passRoutes = []passRoute{
 	// Signal automations (mobile's Automations): cc lets any member read, only a household admin write.
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/signal-automations"),
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/signal-automations/{kind}"),
+	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/checkin"),
+	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/checkin"),
 	// Now playing (mobile's Now playing): cc checks membership of the household, or of the
 	// node's household for a cover or a control.
 	ccUserRoute("GET /api/cc/api/v0/mobile/playback"),

@@ -74,6 +74,22 @@ Builds on: the scheduler (`KindOnce` per row, like errand schedules), `notifyGat
 attention broker, the policy package, errands, the P4 inbox→signal hook. Default off, per
 member, per source (Q1); hourly in waking hours (Q2).
 
+**As built (2026-12-12, G1 slice 1).** Collection is a well-known context operation,
+`checkin_items` (SDK 0.24.0, jarvis-command-sdk#30), so core names no package: `nodeContext`
+fans it out to every live node of the household as the member (the user's answer to Q9: per-node
+fan-out, which keeps the bus's issued-to rule), and the node's sidecar runs it with that member as
+the current user, so a package reads only their mailbox or calendar. Email answers with unread
+inbox mail (jarvis-cmd-email#7), calendar with today's and tomorrow's events
+(jarvis-cmd-calendar#10). The server (`checkin.go`): `cc_checkin_members` (sources, hours) set
+by each member at `GET/PUT /api/v0/mobile/household/{hh}/checkin`; an hourly cron tick queues a
+run per member inside their hours; `cc_checkin_items` is the ledger (unique per member, kind and
+item id; 30 days); new items are sorted once on the `checkin.model` slot (background) into
+now / brief / ignore, with the items marked untrusted; "now" goes out as a gated push with a
+recommendation; the first run of the day sends the brief (model-written, or the plain list when
+the model fails). A small model (catalogue or name below the 26B class) skips sorting: everything
+waits for the brief (Q8). Not yet: Q3 drafts and reminders (after G6), Q4 speaking on a node, Q7
+the routine's briefing step, a settings screen in the apps, the SDK pin bump in the agent.
+
 ### G2. The brief
 
 The check-in writes the morning brief: the few things that matter today, each with its source

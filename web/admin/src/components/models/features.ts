@@ -83,6 +83,13 @@ const UNSORTED: Feature[] = [
     notice: (p) => `What set the routine off, and your household's context, are sent to ${p}.`,
   },
   {
+    key: 'checkin.model',
+    service: 'cc',
+    title: 'Check-in and morning brief',
+    auto: 'background',
+    notice: (p) => `New mail and calendar items of everyone with the check-in on are sent to ${p} every hour.`,
+  },
+  {
     key: 'watches.model',
     service: 'cc',
     title: 'Web watches',
