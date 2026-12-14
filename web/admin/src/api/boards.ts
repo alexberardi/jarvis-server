@@ -84,3 +84,34 @@ export function withStar(tiles: BoardTile[], type: StarType, ref: string, on: bo
   const rest = tiles.filter((t) => !(t.type === type && t.ref === ref))
   return on ? [...rest, { type, size: 'small', ref }] : rest
 }
+
+// ── The board builder's JSON (docs/BOARDS.md Q20): names in the text, ids on the server ──
+
+/** A board as text: tiles name their item ({"device": "Lamp"}); see BOARDS.md Q20. */
+export interface BoardDocument {
+  name?: unknown
+  visibility?: unknown
+  tiles?: unknown
+  [key: string]: unknown
+}
+
+export type BoardPath = (string | number)[]
+
+export interface BoardCheck {
+  ok: boolean
+  /** The body to save, when ok. */
+  board: BoardWrite | null
+  errors: { path: BoardPath; message: string }[]
+  /** What each name points at, for hover. */
+  resolved: { path: BoardPath; type: TileType; id: string; name: string; room?: string }[]
+}
+
+/** checkBoard resolves a document to a board, or says what is wrong where. It saves nothing. */
+export async function checkBoard(hh: string, doc: BoardDocument, signal?: AbortSignal): Promise<BoardCheck> {
+  return (await apiClient.post<BoardCheck>(`${base(hh)}/boards/check`, doc, { signal })).data
+}
+
+/** boardDocument is a board as text, with today's names. */
+export async function boardDocument(hh: string, id: string): Promise<BoardDocument> {
+  return (await apiClient.get<BoardDocument>(`${base(hh)}/boards/${encodeURIComponent(id)}/document`)).data
+}

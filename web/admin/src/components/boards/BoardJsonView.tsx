@@ -1,0 +1,83 @@
+import { useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { boardDocument, saveBoard, type Board, type BoardCheck, type BoardTile as Tile } from '@/api/boards'
+import { Button, ErrorState, PageHeader, Skeleton } from '@/components/ui'
+import { putBoardInCache } from '@/hooks/useBoards'
+import { tileSpan, type TileContext } from '@/lib/boards'
+import { errorMessage } from '@/lib/errors'
+import { cn } from '@/lib/utils'
+import BoardJsonEditor from './BoardJsonEditor'
+import BoardTile from './BoardTile'
+
+type Result = { check: BoardCheck | null; error?: unknown }
+
+/**
+ * BoardJsonView is a board's JSON tab (docs/BOARDS.md Q19, Q20): the board as text with
+ * today's names, checked by the server as you type, and a preview of the last version without
+ * problems. Nothing changes until Save; Cancel discards.
+ */
+export default function BoardJsonView({ hh, board, ctx, onClose }: { hh: string; board: Board; ctx: TileContext; onClose: () => void }) {
+  const qc = useQueryClient()
+  const doc = useQuery({ queryKey: ['boards', hh, board.id, 'document'], queryFn: () => boardDocument(hh, board.id), retry: false, gcTime: 0, refetchOnWindowFocus: false })
+  const [result, setResult] = useState<Result | null>(null)
+  const [preview, setPreview] = useState<Tile[]>(board.tiles)
+  const [saving, setSaving] = useState(false)
+  const check = result?.check
+  const ready = !!check?.ok && !!check.board
+
+  const onResult = (c: BoardCheck | null, error?: unknown) => {
+    setResult({ check: c, error })
+    if (c?.ok && c.board) setPreview(c.board.tiles)
+  }
+
+  const save = async () => {
+    if (!check?.board) return
+    setSaving(true)
+    try {
+      putBoardInCache(qc, hh, await saveBoard(hh, board.id, check.board))
+      toast.success(`Saved “${check.board.name}”`)
+      onClose()
+    } catch (e) {
+      toast.error(errorMessage(e, 'Could not save the board'))
+      setSaving(false)
+    }
+  }
+
+  const status = !result ? 'Checking…'
+    : result.error ? `Couldn't check it: ${errorMessage(result.error)}`
+    : !check ? 'Not valid JSON yet. Fix the underlined spot to see the preview.'
+    : check.ok ? `No problems: ${check.board?.tiles.length ?? 0} tiles, ready to save.`
+    : `${check.errors.length} problem${check.errors.length === 1 ? '' : 's'}, underlined in the text.`
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-4">
+      <PageHeader title={board.name} description="Edit the board as JSON. Nothing changes until you save."
+        actions={<><Button disabled={saving} onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!ready} loading={saving} onClick={() => void save()}>Save</Button></>} />
+      {doc.isError ? <ErrorState title="Couldn't load the board's JSON" message={errorMessage(doc.error)} onRetry={() => doc.refetch()} />
+        : doc.isPending ? <Skeleton className="h-64 w-full" />
+        : (
+          <div className="grid gap-6 lg:grid-cols-2">
+            <section aria-label="JSON" className="min-w-0 space-y-2">
+              <BoardJsonEditor hh={hh} initial={JSON.stringify(doc.data, null, 2)} catalog={ctx} onResult={onResult} />
+              <p role="status" className={cn('text-small', check && !check.ok ? 'text-danger' : 'text-text-muted')}>{status}</p>
+              <p className="text-small text-text-muted">
+                Tiles name what they show, like <code>{'{"device": "Lamp"}'}</code>, and add <code>"room"</code> only when two have the same name.
+                Press Ctrl+Space for names and sizes; hover a name to see what it points at.
+              </p>
+            </section>
+            <section aria-labelledby="board-json-preview" className="min-w-0 space-y-2">
+              <h2 id="board-json-preview" className="text-subheading text-text-muted">Preview{check && !check.ok ? ' (the last version without problems)' : ''}</h2>
+              {/* The preview only shows: its tiles don't act. */}
+              <ul inert aria-label="Preview tiles" className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3">
+                {preview.map((t, i) => (
+                  <li key={`${i}:${t.type}:${t.ref ?? t.text ?? ''}`} className={tileSpan(t)}><BoardTile tile={t} ctx={ctx} /></li>
+                ))}
+              </ul>
+              {preview.length === 0 && <p className="text-small text-text-muted">No tiles yet.</p>}
+            </section>
+          </div>
+        )}
+    </div>
+  )
+}
