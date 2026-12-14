@@ -1,6 +1,7 @@
 # Package tiles: board tiles from commands
 
-Status: spec, decided 2026-12-13 (P1–P8). Not built.
+Status: built (steps 1–7, 2026-12-14). Decided 2026-12-13 (P1–P8). Not done: resizing a package
+tile in Arrange.
 
 ## Summary
 
@@ -187,3 +188,14 @@ notification buttons**: a tap runs one of the command's `@callback`s on its node
    Arrange.
 7. **A first package with tiles**, to prove it end to end (the shopping list or a weather package),
    and the Pantry listing section (P8).
+   Built: jarvis-cmd-meteo-weather's "Weather" value tile (#5), checked end to end on a node-sim
+   Pi in a sandbox. Pantry's review runs the SDK's check (`board_tiles` test) and keeps the tiles
+   that passed on the version, never the author's own list (jarvis-pantry#45; the GitHub Actions
+   runner's vendored harness, jarvis-pantry-runner#9); the listing shows a "Board tiles" section
+   (jarvis-pantry-web#42).
+   Previews (user, 2026-12-14): Pantry reviews offline, so it can't call `tile_data`. An author
+   gives sample data instead, `BoardTile(preview=ValueTile(...))` (SDK 0.26.0, jarvis-command-sdk#32);
+   the SDK checks it like `tile_data`'s result, Pantry rebuilds it from known fields
+   (jarvis-pantry#46) and the listing draws it as a board would, buttons inactive
+   (jarvis-pantry-web#43). It is never sent to nodes or jarvisd. The weather tile has one
+   (jarvis-cmd-meteo-weather#6).
