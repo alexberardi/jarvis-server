@@ -23,3 +23,13 @@ const path = (hh: string) => `/api/cc/api/v0/mobile/household/${encodeURICompone
 export async function getThread(hh: string, before?: number, limit = 50): Promise<ThreadPage> {
   return (await apiClient.get<ThreadPage>(path(hh), { params: { limit, ...(before ? { before } : {}) } })).data
 }
+
+/** clearThread deletes the caller's whole thread in this household. */
+export async function clearThread(hh: string): Promise<void> {
+  await apiClient.delete(path(hh))
+}
+
+/** setThreadRetention sets how many days the caller's thread is kept, in every household. */
+export async function setThreadRetention(hh: string, days: number): Promise<number> {
+  return (await apiClient.put<{ retention_days: number }>(`${path(hh)}/retention`, { days })).data.retention_days
+}

@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
+import ChatHistoryCard from '@/components/account/ChatHistoryCard'
 import { Alert, Button, Card, Input, PageHeader, toast } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
 import { errorMessage } from '@/lib/errors'
@@ -8,8 +9,9 @@ import { nameOf } from '@/lib/session'
 
 /**
  * AccountPage is the account view (webapp 01 §4.4): who you are and the name Jarvis calls you,
- * with a link to the Household page (members, invites, the household's switches). The password
- * is changed from the header's key button (/change-password).
+ * your chat history (how long it is kept, and clearing it), with a link to the Household page
+ * (members, invites, the household's switches). The password is changed from the header's key
+ * button (/change-password).
  */
 export default function AccountPage() {
   const { state, updateDisplayName } = useAuth()
@@ -72,6 +74,7 @@ export default function AccountPage() {
             </Alert>
           )}
         </Card>
+        <ChatHistoryCard />
         <Link
           to="/household"
           className="flex items-center justify-between gap-3 rounded-card border border-border bg-surface px-5 py-4 text-body text-text transition-colors duration-(--duration-hover) hover:bg-surface-alt"
