@@ -46,7 +46,7 @@ export const TILE_SIZES: Record<TileType, TileSize[]> = {
   camera: ['wide', 'large'],
   now_playing: ['wide'],
   heading: ['full'],
-  // A package tile's sizes are its shape's, which the server knows; the web doesn't resize it yet.
+  // A package tile's sizes are its shape's, which only its tile-data entry gives (packageSizes).
   package: ['wide', 'small', 'large'],
 }
 
@@ -128,10 +128,11 @@ export function moveTile<T>(tiles: T[], from: number, to: number): T[] {
   return next
 }
 
-/** The next size a tile can take, cycling. */
-export function nextSize(t: BoardTile): TileSize {
-  if (t.type === 'package') return t.size
-  const sizes = TILE_SIZES[t.type]
+/** The next size a tile can take, cycling; a package tile's sizes come from its tile-data entry,
+ * and without them it keeps its size. A size its sizes don't allow moves to the first. */
+export function nextSize(t: BoardTile, packageSizes?: TileSize[]): TileSize {
+  const sizes = t.type === 'package' ? (packageSizes ?? []) : TILE_SIZES[t.type]
+  if (sizes.length < 2) return t.size
   return sizes[(sizes.indexOf(t.size) + 1) % sizes.length]
 }
 
