@@ -10,6 +10,7 @@ type ToolGates struct {
 	MemoryEnabled bool // memory.enabled
 	RecallEnabled bool // memory.recall_enabled
 	Watches       bool // watches.enabled
+	Goals         bool // goals.enabled
 	// Computers: the household has a computer (a desktop agent). Gates start_recording,
 	// stop_recording, the computer control tools (enable_computer_control,
 	// disable_computer_control, computer_control_status) and run_workflow, which also need a
@@ -76,6 +77,8 @@ func ServerToolAllowed(name string, g ToolGates) bool {
 		return g.SpeakerKnown && g.MemoryEnabled && g.RecallEnabled
 	case "create_watch", "list_watches", "cancel_watch", "change_watch":
 		return g.Watches && g.SpeakerKnown
+	case "set_goal", "list_goals", "change_goal":
+		return g.Goals && g.SpeakerKnown
 	case "change_scheduled_errand": // the Tasks page's Edit: it acts on the speaker's own schedules
 		return g.SpeakerKnown
 	case "start_recording", "stop_recording", "enable_computer_control", "disable_computer_control", "computer_control_status":
@@ -95,7 +98,8 @@ func ServerToolAllowed(name string, g ToolGates) bool {
 
 // TextServerTools is the text path's server-tool list, in the legacy order: the whitelist,
 // then deep_research and quick_search, then remember, forget and recall, then
-// change_scheduled_errand, then create_watch, list_watches, cancel_watch and change_watch, then start_recording and stop_recording, then the computer
+// change_scheduled_errand, then create_watch, list_watches, cancel_watch and change_watch, then set_goal,
+// list_goals and change_goal (goals on and a known speaker), then start_recording and stop_recording, then the computer
 // control tools, run_workflow and control_device, then the photo tools
 // (sorted), each behind its gate. Names the caller's registry does not have are skipped by the
 // caller (legacy get_tool).
@@ -107,7 +111,8 @@ func TextServerTools(g ToolGates) []string {
 	}
 	sort.Strings(photo)
 	for _, n := range append([]string{"deep_research", "quick_search", "remember", "forget", "recall",
-		"change_scheduled_errand", "create_watch", "list_watches", "cancel_watch", "change_watch", "start_recording", "stop_recording",
+		"change_scheduled_errand", "create_watch", "list_watches", "cancel_watch", "change_watch", "set_goal", "list_goals", "change_goal",
+		"start_recording", "stop_recording",
 		"enable_computer_control", "disable_computer_control", "computer_control_status", "run_workflow",
 		"control_device"}, photo...) {
 		if ServerToolAllowed(n, g) {

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/errands"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/goals"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/parse"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/servertools"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/watches"
@@ -22,16 +23,17 @@ import (
 
 // Tasks (docs/autonomy/ALWAYS-ON.md G3, slice 4; decision 2026-12-13-one-thread item 7): one
 // list over what Jarvis is doing or will do for a member. Errands (running, waiting on them,
-// recently finished), drafts waiting for approval, scheduled errands and watches. Each member
+// recently finished), drafts waiting for approval, scheduled errands, watches and goals. Each member
 // sees their own; a household admin can switch to the whole household's. Stop reuses each
 // kind's own stop (the cards' buttons); Edit is a chat turn, pre-filled with edit_prompt, that
-// Jarvis answers with its tools (change_scheduled_errand, cancel_watch + create_watch).
+// Jarvis answers with its tools (change_scheduled_errand, change_watch, change_goal).
 
 const (
 	taskErrand   = "errand"
 	taskPlan     = "plan"
 	taskSchedule = "schedule"
 	taskWatch    = "watch"
+	taskGoal     = "goal"
 
 	taskStatusActive    = "active"
 	taskStatusWaiting   = "waiting"
@@ -150,7 +152,7 @@ func (m *Module) nameTaskOwners(ctx context.Context, tasks []taskView) {
 func (m *Module) listTasks(ctx context.Context, hh string, only *int64) ([]taskView, error) {
 	var out []taskView
 	for _, f := range []func(context.Context, string, *int64) ([]taskView, error){
-		m.errandTasks, m.planTasks, m.scheduleTasks, m.watchTasks,
+		m.errandTasks, m.planTasks, m.scheduleTasks, m.watchTasks, m.goalTasks,
 	} {
 		ts, err := f(ctx, hh, only)
 		if err != nil {
@@ -334,6 +336,57 @@ func (m *Module) watchTasks(ctx context.Context, hh string, only *int64) ([]task
 	return out, nil
 }
 
+// goalTasks is the household's goals (ALWAYS-ON.md G4): live ones with their deadline and
+// latest news, finished ones for a week.
+func (m *Module) goalTasks(ctx context.Context, hh string, only *int64) ([]taskView, error) {
+	if m.goals == nil {
+		return nil, nil
+	}
+	gs, err := m.goals.List(ctx, hh, only)
+	if err != nil {
+		return nil, err
+	}
+	cut := m.now().Add(-taskDoneFor)
+	loc := m.householdLocation(ctx, hh)
+	var out []taskView
+	for _, g := range gs {
+		uid := g.UserID
+		t := taskView{ID: g.ID, Kind: taskGoal, Title: g.Title, UpdatedAt: dbTime(g.UpdatedAt), UserID: &uid}
+		var parts []string
+		switch g.State {
+		case goals.StateActive:
+			t.Status = taskStatusActive
+			if g.NextWakeAt != nil {
+				s := dbTime(*g.NextWakeAt)
+				t.NextAt = &s
+			}
+			parts = append(parts, "Working on it")
+		case goals.StatePaused:
+			t.Status = taskStatusPaused
+			parts = append(parts, "Paused")
+		default:
+			if g.UpdatedAt.Before(cut) {
+				continue
+			}
+			t.Status = taskStatusDone
+			parts = append(parts, "Ended")
+		}
+		if g.Deadline != nil && t.Status != taskStatusDone {
+			parts = append(parts, "until "+g.Deadline.In(loc).Format("Jan 2"))
+		}
+		detail := strings.Join(parts, ", ")
+		if n := len(g.Progress); n > 0 {
+			detail += ". " + truncateRunes(g.Progress[n-1].Text, 160)
+		}
+		t.Detail = detail
+		if t.Status != taskStatusDone {
+			t.EditPrompt = fmt.Sprintf("Change my goal %q (id %s): ", g.Title, g.ID)
+		}
+		out = append(out, t)
+	}
+	return out, nil
+}
+
 func cadenceWords(sec int) string {
 	switch {
 	case sec%86400 == 0:
@@ -388,7 +441,7 @@ type taskRefusal string
 func (e taskRefusal) Error() string { return string(e) }
 
 func (m *Module) taskOwner(ctx context.Context, hh, kind, id string) (*int64, bool, error) {
-	table := map[string]string{taskErrand: "cc_workflows", taskPlan: "cc_errand_plans", taskSchedule: "cc_schedules", taskWatch: "cc_watches"}[kind]
+	table := map[string]string{taskErrand: "cc_workflows", taskPlan: "cc_errand_plans", taskSchedule: "cc_schedules", taskWatch: "cc_watches", taskGoal: "cc_goals"}[kind]
 	if table == "" {
 		return nil, false, nil
 	}
@@ -436,6 +489,15 @@ func (m *Module) stopTask(ctx context.Context, hh, kind, id string, uid int64) (
 		}
 		m.disarmWatch(ctx, id)
 		return "Stopped watching.", nil
+	case taskGoal:
+		g, err := m.goals.Get(ctx, hh, id)
+		if err != nil || g == nil || g.State == goals.StateDone {
+			return "Already stopped.", err
+		}
+		if err := m.stopGoal(ctx, *g); err != nil {
+			return "", err
+		}
+		return "Stopped. Jarvis won't work on it any more.", nil
 	}
 	return "", taskRefusal("Unknown task kind")
 }

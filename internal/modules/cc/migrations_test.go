@@ -51,7 +51,7 @@ var expectedTables = []string{
 	// prompts as text (plan P2)
 	"cc_household_prompts",
 	// watches (autonomy P2)
-	"cc_watches",
+	"cc_watches", "cc_goals",
 	// computer control (plan P3)
 	"cc_computer_approvals", "cc_taught_workflows", "cc_recordings", "cc_computer_runs",
 }

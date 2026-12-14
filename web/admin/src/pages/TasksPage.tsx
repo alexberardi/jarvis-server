@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
-import { CalendarClock, ClipboardList, Eye, ListChecks, Pencil, Workflow } from 'lucide-react'
+import { CalendarClock, ClipboardList, Eye, ListChecks, Pencil, Target, Workflow } from 'lucide-react'
 import { listTasks, stopTask, type Task, type TaskKind, type TaskStatus } from '@/api/tasks'
 import {
   Alert,
@@ -27,6 +27,7 @@ const ICONS: Record<TaskKind, typeof Workflow> = {
   plan: ClipboardList,
   schedule: CalendarClock,
   watch: Eye,
+  goal: Target,
 }
 
 // Stop's confirm, per kind: what it does, in words, and that it can't be undone.
@@ -35,6 +36,7 @@ const STOP: Record<TaskKind, { title: string; action: string; body: string }> = 
   plan: { title: 'Discard this plan?', action: 'Discard plan', body: 'The plan is thrown away and nothing in it runs.' },
   schedule: { title: 'Cancel this scheduled errand?', action: 'Cancel it', body: "It won't run again. To have it again, ask Jarvis." },
   watch: { title: 'Stop this watch?', action: 'Stop watching', body: "Jarvis stops checking and won't alert you about it again." },
+  goal: { title: 'Stop this goal?', action: 'Stop goal', body: "Jarvis stops working on it and won't message you about it again." },
 }
 
 const GROUPS: { id: string; title: string; statuses: TaskStatus[] }[] = [
@@ -45,7 +47,7 @@ const GROUPS: { id: string; title: string; statuses: TaskStatus[] }[] = [
 
 /**
  * TasksPage lists what Jarvis is doing for the member (ALWAYS-ON.md G3, "Yours; admins all"):
- * running errands, plans waiting for approval, scheduled errands and watches, and the ones that
+ * running errands, plans waiting for approval, scheduled errands, watches and goals, and the ones that
  * finished this week. Stop asks first; Edit opens Chat with a message naming the task, and Jarvis
  * makes the change with its tools (docs/decisions/2026-12-13-tasks-edit-in-chat.md).
  */

@@ -1,4 +1,4 @@
-// The household switches (Features on the Household page): watches and errand autonomy, off by default,
+// The household switches (Features on the Household page): watches, goals and errand autonomy, off by default,
 // flipped by a household admin and only shown to a member.
 import { call, joinHousehold, must, newUser } from '../helpers/api'
 import { env } from '../helpers/env'
@@ -6,6 +6,7 @@ import { expect, test } from '../helpers/fixtures'
 
 const SWITCHES = [
   { key: 'watches.enabled', label: 'Watches' },
+  { key: 'goals.enabled', label: 'Goals' },
   { key: 'errands.autonomous_enabled', label: 'Errand autonomy' },
 ]
 

@@ -14,6 +14,7 @@ import (
 
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/channels"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/errands"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/goals"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/phone"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/policy"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/prompts"
@@ -60,7 +61,7 @@ func Definitions() []settings.Definition {
 	return markHouseholdControllable(routineDefinitions(slices.Concat(nodeDefinitions(),
 		voiceDefinitions(prompts.DefaultPersona), followUpGateDefinitions(), packageDefinitions(), smartHomeDefinitions(),
 		memoryDefinitions(), signalDefinitions(), phone.Definitions(), errands.Definitions(), slotDefinitions(),
-		householdSettingDefinitions(), compactionDefinitions(), watchDefinitions(),
+		householdSettingDefinitions(), compactionDefinitions(), watchDefinitions(), goalDefinitions(),
 		recordingDefinitions(), computerDefinitions(), cameraTurnDefinitions(), porchDefinitions(), doorDefinitions())))
 }
 
@@ -277,6 +278,7 @@ type Module struct {
 	autonomy *policy.Store
 	policy   *policy.Policy
 	watches  *watches.Store // watches (docs/autonomy/PLAN.md §2, watches.go)
+	goals    *goals.Store   // goals (ALWAYS-ON.md G4, goals.go)
 
 	// 5d interactive callbacks (callbacks.go): the static server-callback map and result waiters.
 	cbOnce sync.Once
@@ -477,6 +479,7 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	m.registerSignals(mux)
 	// Watches (docs/autonomy/PLAN.md §2).
 	m.registerWatches(mux)
+	m.registerGoals(mux) // goals (ALWAYS-ON.md G4, goals.go)
 	// The check-in (docs/autonomy/ALWAYS-ON.md G1, G2).
 	m.registerCheckin(mux)
 	m.registerAutonomyAPI(mux) // the Autonomy page (PLAN.md P3)
@@ -555,6 +558,9 @@ func (m *Module) Start(ctx context.Context) error {
 	if err := m.startWatches(ctx); err != nil {
 		return err
 	}
+	if err := m.startGoals(ctx); err != nil {
+		return err
+	}
 	if err := m.startCheckin(ctx); err != nil {
 		return err
 	}
@@ -613,6 +619,11 @@ func (m *Module) PurgeUser(ctx context.Context, tx *sql.Tx, userID int64) error 
 	}
 	if m.watches != nil {
 		if err := m.watches.PurgeUser(ctx, tx, userID); err != nil {
+			return err
+		}
+	}
+	if m.goals != nil {
+		if err := m.goals.PurgeUser(ctx, tx, userID); err != nil {
 			return err
 		}
 	}

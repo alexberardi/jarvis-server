@@ -1,0 +1,62 @@
+[
+  {
+    "name": "goals (needs goals.enabled): set, ask about, change and stop a goal",
+    "speaker": "primary",
+    "settings": {
+      "goals.enabled": true
+    },
+    "turns": [
+      {
+        "say": "make it a goal to find us a used minivan under 25 thousand dollars by the end of this month",
+        "expect": {
+          "server_tool": "set_goal",
+          "args_match": {
+            "objective": "(?i)minivan",
+            "deadline": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "not_reply": "(?i)not sure who|turned off"
+        }
+      },
+      {
+        "say": "what goals do I have going?",
+        "expect": {
+          "server_tool": "list_goals",
+          "not_reply": "(?i)not sure who|turned off"
+        }
+      },
+      {
+        "say": "for the minivan, it needs to seat seven",
+        "expect": {
+          "server_tool": "change_goal",
+          "args_match": {
+            "note": "(?i)seven|7"
+          }
+        }
+      },
+      {
+        "say": "stop the minivan goal",
+        "expect": {
+          "server_tool": "change_goal",
+          "args": {
+            "action": "stop"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "goals (needs goals.enabled): a reminder is not a goal",
+    "speaker": "primary",
+    "settings": {
+      "goals.enabled": true
+    },
+    "turns": [
+      {
+        "say": "remind me to call the dentist tomorrow at 9",
+        "expect": {
+          "not_tool": ["set_goal"]
+        }
+      }
+    ]
+  }
+]

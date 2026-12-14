@@ -356,6 +356,7 @@ func (m *Module) previewServerTools(ctx context.Context, hh string, native bool)
 		MemoryEnabled: m.householdBool(ctx, settingMemoryEnabled, hh),
 		RecallEnabled: m.householdBool(ctx, settingRecallEnabled, hh),
 		Watches:       m.householdBool(ctx, settingWatchesEnabled, hh),
+		Goals:         m.householdBool(ctx, settingGoalsEnabled, hh),
 		Computers:     m.hasComputer(ctx, hh),
 		Workflows:     m.hasWorkflows(ctx, hh),
 		PhotoTools:    map[string]bool{},

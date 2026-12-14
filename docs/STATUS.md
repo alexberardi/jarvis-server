@@ -236,7 +236,8 @@ Plan: [autonomy/PLAN.md](autonomy/PLAN.md). Merges into `main` as each phase is 
 - [ ] **Goals (G4, P5)**: decided 2026-12-14 ([decision](decisions/2026-12-14-goals.md), slices in
   [ALWAYS-ON.md](autonomy/ALWAYS-ON.md#g4-goals-p5)): rows in Tasks, updates in the thread plus a
   weekly card, the model picks the next wake, ends when met, at its deadline or after a 30-day
-  check. Next: slice 1.
+  check. Slice 1 (the goal, its wake loop and planner, thread posts, Tasks rows) in review.
+  Next: slice 2, goals act (errands and watches, the budget).
 
 ### Phase 0 checklist
 

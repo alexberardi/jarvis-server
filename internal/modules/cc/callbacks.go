@@ -132,6 +132,10 @@ func (m *Module) buildServerCallbacks() map[string]serverCallbackFunc {
 	for key, f := range m.watchCallbacks() {
 		out[key] = f
 	}
+	// Goals' Keep going / Stop (ALWAYS-ON.md G4).
+	for key, f := range m.goalCallbacks() {
+		out[key] = f
+	}
 	return out
 }
 

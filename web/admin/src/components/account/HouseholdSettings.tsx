@@ -30,6 +30,12 @@ const SWITCHES = [
     on: false,
   },
   {
+    key: 'goals.enabled',
+    label: 'Goals',
+    help: 'Lets members give Jarvis goals it works on over days or weeks, such as finding a used car, and message them when there is news.',
+    on: false,
+  },
+  {
     key: 'errands.autonomous_enabled',
     label: 'Errand autonomy',
     help: "Lets the household's rules run background errands without asking first.",
