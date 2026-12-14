@@ -1,5 +1,5 @@
-// The account page (display name) and changing your own password.
-import { call, login, must, newUser } from '../helpers/api'
+// The account page (display name, chat history) and changing your own password.
+import { call, login, must, newUser, provisionNode, unique, useScript } from '../helpers/api'
 import { env } from '../helpers/env'
 import { expect, test } from '../helpers/fixtures'
 import { submitLogin } from '../helpers/login'
@@ -20,6 +20,36 @@ test('the display name is saved and shown', async ({ asUser }) => {
   // It survives a reload (it came from the server, not the form).
   await page.reload()
   await expect(page.getByTestId('account-name')).toHaveText('Quinn Tester')
+})
+
+test.beforeAll(() => useScript('e2e/llm/web.json'))
+
+test('chat history: how long it is kept, and clearing it', async ({ asUser }) => {
+  const u = await newUser('history')
+  await provisionNode(u.token, u.householdId, { id: unique('kitchen'), name: 'Kitchen', room: 'kitchen' })
+  const page = await asUser(u)
+  await page.goto('/chat')
+  const said = `hello there ${unique('hist')}`
+  await page.getByLabel('Message').fill(said)
+  await page.getByRole('button', { name: 'Send' }).click()
+  await expect(page.locator('[data-role="assistant"]').last()).toHaveText('Hello from the scripted model.')
+
+  await page.goto('/account')
+  const keep = page.getByLabel('Keep for')
+  await expect(keep).toHaveValue('90')
+  await keep.selectOption('30')
+  await expect(page.getByText('Kept for 30 days')).toBeVisible()
+  await page.reload()
+  await expect(page.getByLabel('Keep for')).toHaveValue('30')
+
+  await page.getByRole('button', { name: 'Clear history' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Clear your chat history?' })
+  await dialog.getByRole('button', { name: 'Clear history' }).click()
+  await expect(dialog).toBeHidden()
+  const thread = await must('GET', `${env('SBX_CC')}/api/v0/mobile/household/${u.householdId}/thread`, { token: u.token })
+  expect(thread.messages).toEqual([])
+  await page.goto('/chat')
+  await expect(page.getByText(said)).toHaveCount(0)
 })
 
 test('changing the password: the old one stops working, the new one signs in', async ({ asUser }) => {

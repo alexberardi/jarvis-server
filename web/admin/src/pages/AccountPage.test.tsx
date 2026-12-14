@@ -17,6 +17,11 @@ vi.mock('@/api/auth', async (orig) => ({ ...(await orig<typeof import('@/api/aut
 const household = vi.hoisted(() => ({ getHouseholdSettings: vi.fn(), putHouseholdSetting: vi.fn() }))
 vi.mock('@/api/household', async (orig) => ({ ...(await orig<typeof import('@/api/household')>()), ...household }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('@/api/thread', () => ({
+  getThread: vi.fn().mockResolvedValue({ messages: [], retention_days: 90 }),
+  clearThread: vi.fn(),
+  setThreadRetention: vi.fn(),
+}))
 
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
