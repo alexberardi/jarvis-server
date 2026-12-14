@@ -270,6 +270,8 @@ type Module struct {
 	// tileFetches are the tile data entries being fetched now; tileNoAnswer, when a fetch last
 	// got no answer (boards_tiledata.go).
 	tileFetches, tileNoAnswer sync.Map
+	// tileTapped is when a callback last ran per household and command (boards_tiledata.go).
+	tileTapped sync.Map
 
 	// Autonomy (docs/autonomy/PLAN.md): the activity log and the rule policy (P1 fills Rules).
 	autonomy *policy.Store

@@ -599,6 +599,9 @@ func (m *Module) recordCallbackResult(ctx context.Context, job *callbackJob, suc
 	job.errMsg = sql.NullString{String: errMsg, Valid: errMsg != ""}
 	job.completedAt = sql.NullString{String: dbTime(now), Valid: true}
 	m.cbWait.wake(job.id)
+	if sourceNode != "" {
+		m.callbackRan(job.householdID, job.command)
+	}
 	m.deps.Log.Info("cc: callback job result", "job", job.id, "status", status, "nav", job.nav, "error", errMsg)
 
 	if job.nav != "new_notification" || contextData == nil {

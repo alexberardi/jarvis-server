@@ -160,7 +160,11 @@ notification buttons**: a tap runs one of the command's `@callback`s on its node
      one fetch per entry; a fetch with no answer waits a minute. A personal tile is cached and
      asked for per viewer (P2). Entries not refreshed for 30 days are deleted
      (`boards_tiledata.go`). Not done: the package's version in the error (the report has none).
-   - 4c: buttons refresh a tile (P1).
+   - **4c (built):** a callback that a node finishes (`recordCallbackResult`), from a tile's
+     button or a notification, makes every tile of that command in the household due, so the
+     next tile-data request fetches them again (`callbackRan`). Kept in memory; after a restart
+     the refresh time rules. Not done: a callback's result carrying the tile's new data (P1's
+     "saves a second fetch"); the fetch it saves is one per tile.
 5. **Web**: the three shapes, their buttons, the stale, offline and error states.
 6. **Mobile**: the same.
 7. **A first package with tiles**, to prove it end to end (the shopping list or a weather package),
