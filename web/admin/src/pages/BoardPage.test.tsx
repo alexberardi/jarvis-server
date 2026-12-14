@@ -5,11 +5,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import BoardPage from './BoardPage'
 
 const api = vi.hoisted(() => ({
-  listBoards: vi.fn(), saveBoard: vi.fn(), deleteBoard: vi.fn(),
+  listBoards: vi.fn(), saveBoard: vi.fn(), deleteBoard: vi.fn(), checkBoard: vi.fn(), boardDocument: vi.fn(),
   getDeviceConfig: vi.fn(), listDevices: vi.fn(), listDeviceRooms: vi.fn(), getDeviceState: vi.fn(), controlDevice: vi.fn(),
   listRoutines: vi.fn(), runRoutineNow: vi.fn(),
 }))
-vi.mock('@/api/boards', async (orig) => ({ ...(await orig<typeof import('@/api/boards')>()), listBoards: api.listBoards, saveBoard: api.saveBoard, deleteBoard: api.deleteBoard }))
+vi.mock('@/api/boards', async (orig) => ({ ...(await orig<typeof import('@/api/boards')>()), listBoards: api.listBoards, saveBoard: api.saveBoard, deleteBoard: api.deleteBoard, checkBoard: api.checkBoard, boardDocument: api.boardDocument }))
 vi.mock('@/api/devices', async (orig) => ({ ...(await orig<typeof import('@/api/devices')>()),
   getDeviceConfig: api.getDeviceConfig, listDevices: api.listDevices, listDeviceRooms: api.listDeviceRooms, getDeviceState: api.getDeviceState, controlDevice: api.controlDevice }))
 vi.mock('@/api/routines', async (orig) => ({ ...(await orig<typeof import('@/api/routines')>()), listRoutines: api.listRoutines, runRoutineNow: api.runRoutineNow }))
@@ -121,6 +121,7 @@ describe('BoardPage', () => {
     await screen.findByRole('button', { name: 'Lamp, Off' })
     fireEvent.click(screen.getByRole('button', { name: 'Arrange' }))
     expect(screen.queryByRole('button', { name: 'Rename' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Edit as JSON' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Resize Lamp' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Remove Lamp' })).toBeInTheDocument()
   })
@@ -131,6 +132,35 @@ describe('BoardPage', () => {
     expect(await screen.findByRole('button', { name: 'Lamp, Off' })).toBeInTheDocument()
     expect(screen.getByText('Shared with the household.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Arrange' })).toBeNull()
+  })
+
+  it('edits a board as JSON: the server checks it, the preview follows, and Save saves the checked board', async () => {
+    const doc = { name: 'Evening', visibility: 'private', tiles: [{ device: 'Lamp' }] }
+    api.boardDocument.mockResolvedValue(doc)
+    const checked = { name: 'Evening', visibility: 'private', tiles: [{ type: 'device', size: 'wide', ref: 'lamp' }] }
+    api.checkBoard.mockResolvedValue({ ok: true, board: checked, errors: [], resolved: [] })
+    renderBoard()
+    await screen.findByRole('button', { name: 'Lamp, Off' })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit as JSON' }))
+    expect(await screen.findByText(/"device": "Lamp"/)).toBeInTheDocument()
+    await waitFor(() => expect(api.checkBoard).toHaveBeenCalledWith('h1', doc), { timeout: 3000 })
+    expect(await screen.findByText('No problems: 1 tiles, ready to save.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.saveBoard).toHaveBeenCalledWith('h1', 'b1', checked))
+    expect(await screen.findByRole('button', { name: 'Edit as JSON' })).toBeInTheDocument()
+  })
+
+  it('keeps Save off while the check finds problems', async () => {
+    api.boardDocument.mockResolvedValue({ name: 'Evening', tiles: [{ device: 'Lampp' }] })
+    api.checkBoard.mockResolvedValue({ ok: false, board: null, errors: [{ path: ['tiles', 0, 'device'], message: 'no device called "Lampp" (did you mean Lamp?)' }], resolved: [] })
+    renderBoard()
+    await screen.findByRole('button', { name: 'Lamp, Off' })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit as JSON' }))
+    expect(await screen.findByText('1 problem, underlined in the text.', undefined, { timeout: 3000 })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(await screen.findByRole('button', { name: 'Arrange' })).toBeInTheDocument()
+    expect(api.saveBoard).not.toHaveBeenCalled()
   })
 
   it('says when the board does not exist', async () => {

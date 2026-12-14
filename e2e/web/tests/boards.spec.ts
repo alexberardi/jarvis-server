@@ -1,5 +1,5 @@
 // Boards on the web (docs/BOARDS.md): star a routine into Favorites, make a board from the menu,
-// add and arrange tiles, share it with the household, and delete it; each change checked on the
+// add and arrange tiles, share it with the household, edit it as JSON, and delete it; each change checked on the
 // server, which the phone reads too.
 import { must, newUser } from '../helpers/api'
 import { env } from '../helpers/env'
@@ -51,6 +51,27 @@ test('favorites and a custom board are made, arranged and deleted', async ({ asU
     { type: 'routine', size: 'wide', ref: routine.id },
   ] })
   await expect(sidebar(page).getByRole('link', { name: 'E2E evening' })).toHaveAttribute('aria-current', 'page')
+
+  // The JSON tab: the board as text with names; the server's check underlines a misspelling,
+  // and Save stores the checked board.
+  await page.getByRole('button', { name: 'Edit as JSON' }).click()
+  const editor = page.getByRole('textbox', { name: 'Board JSON' })
+  await expect(editor).toContainText('"routine": "E2E movie night"')
+  await expect(page.getByText('No problems: 2 tiles, ready to save.')).toBeVisible()
+  await editor.click()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.insertText(JSON.stringify({ name: 'E2E evening', visibility: 'household', tiles: [{ routine: 'E2E movie nite' }] }))
+  await expect(page.getByText('1 problem, underlined in the text.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.insertText(JSON.stringify({ name: 'E2E evening', visibility: 'household', tiles: [{ routine: 'E2E movie night' }, { now_playing: true }] }))
+  await expect(page.getByText('No problems: 2 tiles, ready to save.')).toBeVisible()
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('button', { name: 'Edit as JSON' })).toBeVisible()
+  expect((await boards()).find((b) => b.name === 'E2E evening').tiles).toEqual([
+    { type: 'routine', size: 'small', ref: routine.id },
+    { type: 'now_playing', size: 'wide' },
+  ])
 
   await page.getByRole('button', { name: 'Arrange' }).click()
   await page.getByRole('button', { name: 'Delete board' }).click()

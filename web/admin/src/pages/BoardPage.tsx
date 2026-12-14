@@ -2,7 +2,7 @@ import { createElement, useState, type DragEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { LayoutGrid, Lock, Maximize2, Minimize2, Pencil, Plus, Star, Trash2, Users, X } from 'lucide-react'
+import { Braces, LayoutGrid, Lock, Maximize2, Minimize2, Pencil, Plus, Star, Trash2, Users, X } from 'lucide-react'
 import { deleteBoard, FAVORITES_ID, moveTile, nextSize, saveBoard, TILE_SIZES, type Board, type BoardTile as Tile } from '@/api/boards'
 import { getDeviceConfig, listDeviceRooms, listDevices, type Device } from '@/api/devices'
 import { listRoutines } from '@/api/routines'
@@ -10,6 +10,7 @@ import { Button, buttonStyles, Dialog, EmptyState, ErrorState, Input, PageHeader
 import BoardTile from '@/components/boards/BoardTile'
 import { tileIcon, tileSpan, tileTitle, type TileContext } from '@/lib/boards'
 import AddTileDialog from '@/components/boards/AddTileDialog'
+import BoardJsonView from '@/components/boards/BoardJsonView'
 import DeviceDetails from '@/components/devices/DeviceDetails'
 import { useAuth } from '@/hooks/useAuth'
 import { boardsKey, putBoardInCache, useBoards } from '@/hooks/useBoards'
@@ -53,6 +54,7 @@ function BoardView({ hh, board }: { hh: string; board: Board }) {
   const [deleting, setDeleting] = useState(false)
   const [busy, setBusy] = useState(false)
   const [details, setDetails] = useState<Device | null>(null)
+  const [jsonOpen, setJsonOpen] = useState(false)
 
   const config = useQuery({ queryKey: ['devices', hh, 'config'], queryFn: ({ signal }) => getDeviceConfig(hh, signal), retry: false })
   const external = !!config.data?.use_external_devices
@@ -127,6 +129,9 @@ function BoardView({ hh, board }: { hh: string; board: Board }) {
     }
   }
 
+  // The JSON tab (Q19, Q20): custom boards only; stars manage Favorites.
+  if (jsonOpen) return <BoardJsonView hh={hh} board={board} ctx={{ ...ctx, live: false }} onClose={() => setJsonOpen(false)} />
+
   const description = favorites ? 'Your starred devices, scenes and routines.'
     : (draft?.visibility ?? board.visibility) === 'household' ? 'Shared with the household.' : 'Only you can see this board.'
 
@@ -135,7 +140,10 @@ function BoardView({ hh, board }: { hh: string; board: Board }) {
       <PageHeader title={draft?.name ?? board.name} description={description}
         actions={arranging
           ? <><Button disabled={busy} onClick={cancel}>Cancel</Button><Button variant="primary" loading={busy} onClick={() => void done()}>Done</Button></>
-          : board.can_edit && <Button icon={<LayoutGrid size={16} aria-hidden />} onClick={() => setDraft({ name: board.name, visibility: board.visibility, tiles: board.tiles })}>Arrange</Button>} />
+          : board.can_edit && <>
+              {!favorites && <Button variant="ghost" icon={<Braces size={16} aria-hidden />} onClick={() => setJsonOpen(true)}>Edit as JSON</Button>}
+              <Button icon={<LayoutGrid size={16} aria-hidden />} onClick={() => setDraft({ name: board.name, visibility: board.visibility, tiles: board.tiles })}>Arrange</Button>
+            </>} />
 
       {arranging && (
         <div role="toolbar" aria-label="Arrange" className="flex flex-wrap items-center gap-2">
