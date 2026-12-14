@@ -14,6 +14,7 @@ import (
 type tileEnv struct {
 	*env
 	tok   string
+	n1    testNode
 	node  *fakeDataNode
 	board string
 }
@@ -21,8 +22,8 @@ type tileEnv struct {
 func newTileEnv(t *testing.T) *tileEnv {
 	e := newEnv(t)
 	te := &tileEnv{env: e, tok: e.auth.addUser(7, boardHH, authn.RoleMember)}
-	n := e.createNode("n1", boardHH)
-	te.node = e.respondingNode(n, "tiles")
+	te.n1 = e.createNode("n1", boardHH)
+	te.node = e.respondingNode(te.n1, "tiles")
 	raw, _ := json.Marshal(shoppingTiles())
 	e.m.recordTileReport(context.Background(), "n1", raw)
 	te.online()
@@ -207,5 +208,35 @@ func TestTileDataAccess(t *testing.T) {
 	te.do("GET", boardsBase(boardHH)+"/"+priv+"/tile-data", nil, bearer(other)).want(404)
 	if te.node.count() != 0 {
 		t.Fatalf("a refused look fetched %d", te.node.count())
+	}
+}
+
+// A callback of the tile's command run on a node (a button tap) makes its tiles due at once (P1).
+func TestTileDataRefreshesAfterACallback(t *testing.T) {
+	te := newTileEnv(t)
+	te.node.set(func(string, map[string]any) any { return listAnswer("Milk") })
+	te.get(te.tok)
+	te.get(te.tok)
+	before := te.node.count()
+
+	id := te.do("POST", "/api/v0/callbacks", map[string]any{"command_name": "shopping", "callback_name": "check_off",
+		"data": map[string]any{"item": "Milk"}, "target_node_id": "n1", "navigation_type": "stack"}, bearer(te.tok)).want(201).json()["id"].(string)
+	te.get(te.tok)
+	if te.node.count() != before {
+		t.Fatalf("refreshed before the callback finished: %d", te.node.count()-before)
+	}
+	te.node.set(func(string, map[string]any) any { return listAnswer("Eggs") })
+	te.advance(time.Second)
+	te.online()
+	te.do("POST", "/api/v0/callbacks/"+id+"/result", map[string]any{"success": true}, te.n1.h()).want(200)
+	te.get(te.tok)
+	if te.node.count() != before+2 { // the list and the count, both shopping's
+		t.Fatalf("after the callback: %d fetches", te.node.count()-before)
+	}
+	if rows := te.get(te.tok)["shopping.items"]["data"].(map[string]any)["rows"].([]any); rows[0].(map[string]any)["title"] != "Eggs" {
+		t.Fatalf("after the tap: %v", rows)
+	}
+	if te.node.count() != before+2 {
+		t.Fatalf("asked again after the refresh: %d", te.node.count()-before)
 	}
 }

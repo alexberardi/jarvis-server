@@ -148,7 +148,7 @@ func (m *Module) tileData(ctx context.Context, hh string, uid int64, t boardTile
 		base["state"], base["node_name"] = tileOffline, m.tileNodeName(ctx, last)
 		return base, nil
 	}
-	if row == nil || m.tileDue(row, p) {
+	if row == nil || m.tileDue(hh, row, p) {
 		m.fetchTileData(hh, key, node.nodeID, p, t.Params, forUser)
 	}
 	switch {
@@ -171,6 +171,12 @@ func tileParamsKey(v map[string]any) string {
 	return string(b)
 }
 
+// callbackRan makes a command's tiles in hh due: a callback on a node may have changed what they
+// show (P1), on a tile or a notification alike. In memory: after a restart the refresh time rules.
+func (m *Module) callbackRan(hh, command string) {
+	m.tileTapped.Store(hh+"\x00"+command, m.now())
+}
+
 func (m *Module) tileDataRow(ctx context.Context, hh, key string) (*tileDataRow, error) {
 	var r tileDataRow
 	var at string
@@ -186,11 +192,14 @@ func (m *Module) tileDataRow(ctx context.Context, hh, key string) (*tileDataRow,
 	return &r, nil
 }
 
-// tileDue: older than the tile's refresh time, or a countdown that has reached zero since the
-// fetch ("Dryer done" without push, P5).
-func (m *Module) tileDue(r *tileDataRow, p packageTile) bool {
+// tileDue: older than the tile's refresh time, a callback of its command has run since the
+// fetch (a button tap, P1), or a countdown has reached zero since ("Dryer done" without push, P5).
+func (m *Module) tileDue(hh string, r *tileDataRow, p packageTile) bool {
 	now := m.now()
 	if now.Sub(r.fetchedAt) >= time.Duration(p.Refresh)*time.Second {
+		return true
+	}
+	if at, ok := m.tileTapped.Load(hh + "\x00" + p.Command); ok && at.(time.Time).After(r.fetchedAt) {
 		return true
 	}
 	var d struct {
