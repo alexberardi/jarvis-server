@@ -146,6 +146,11 @@ func (m *Module) wakeGoal(ctx context.Context, hh, id string) error {
 			return m.pauseUnansweredGoal(ctx, *g)
 		}
 	}
+	if !final && !now.Before(goals.WeekDue(*g)) {
+		if err := m.sendGoalWeek(ctx, g, now); err != nil {
+			return err
+		}
+	}
 	work, callsLeft := m.goalWork(ctx, *g, now)
 	step, err := m.planGoal(ctx, *g, now, final, work)
 	if err != nil {
@@ -198,7 +203,12 @@ func (m *Module) wakeGoal(ctx context.Context, hh, id string) error {
 	case goals.ActDone:
 		return m.endGoal(ctx, *cur, step.Message)
 	}
-	return m.scheduleGoal(ctx, *cur, goals.NextWake(now, step.NextWakeHours, cur.Deadline))
+	// It wakes by the weekly card's due time, whatever the model asked for.
+	at := goals.NextWake(now, step.NextWakeHours, cur.Deadline)
+	if due := goals.WeekDue(*cur); due.Before(at) && due.After(now) {
+		at = due
+	}
+	return m.scheduleGoal(ctx, *cur, at)
 }
 
 // planGoal asks the goals slot (the background model by default) for one step. Thinking is off:
@@ -223,8 +233,26 @@ func (m *Module) planGoal(ctx context.Context, g goals.Goal, now time.Time, fina
 	return goals.ParseStep(resp.Content)
 }
 
+// sendGoalWeek posts g's weekly summary card (thread and inbox, no push: it's a digest) and
+// logs it, so the planner sees it too.
+func (m *Module) sendGoalWeek(ctx context.Context, g *goals.Goal, now time.Time) error {
+	msg := goals.WeekSummary(*g, now)
+	n := goalNote(*g, "🗓️ This week: "+g.Title, msg, goalElement("stop-goal", "Stop", "stop_goal", *g))
+	n.Push = false
+	m.notifyGated(ctx, n)
+	if err := m.goals.Append(ctx, g.HouseholdID, g.ID, goals.EntryWeek, msg); err != nil {
+		return err
+	}
+	g.Progress = append(g.Progress, goals.Entry{At: now, Kind: goals.EntryWeek, Text: msg})
+	return nil
+}
+
 // postGoal sends a goal's message to its member (their thread, and a push), with Stop.
 func (m *Module) postGoal(ctx context.Context, g goals.Goal, title, msg string, elems ...map[string]any) {
+	m.notifyGated(ctx, goalNote(g, title, msg, elems...))
+}
+
+func goalNote(g goals.Goal, title, msg string, elems ...map[string]any) gatedNote {
 	uid := g.UserID
 	md := map[string]any{"household_id": g.HouseholdID, "card_type": goalCategory, "goal_id": g.ID}
 	if len(elems) > 0 {
@@ -234,9 +262,9 @@ func (m *Module) postGoal(ctx context.Context, g goals.Goal, title, msg string, 
 		}
 		md["interactive_elements"] = list
 	}
-	m.notifyGated(ctx, gatedNote{HouseholdID: g.HouseholdID, UserID: &uid, Source: goalSource, Category: goalCategory,
+	return gatedNote{HouseholdID: g.HouseholdID, UserID: &uid, Source: goalSource, Category: goalCategory,
 		Title: title, Summary: truncateRunes(msg, 160), Body: msg, Metadata: md,
-		DedupeKey: "goal:" + g.ID + ":" + shortHash(msg), Push: true})
+		DedupeKey: "goal:" + g.ID + ":" + shortHash(msg), Push: true}
 }
 
 // endGoal posts the outcome and stops the goal.

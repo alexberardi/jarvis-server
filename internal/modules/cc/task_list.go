@@ -57,7 +57,20 @@ type taskView struct {
 	Owner      string  `json:"owner"`
 	CanStop    bool    `json:"can_stop"`
 	EditPrompt string  `json:"edit_prompt,omitempty"`
+	// GoalID: the goal that started this errand, plan or watch (G4 slice 3: Tasks shows it
+	// under its goal).
+	GoalID string `json:"goal_id,omitempty"`
+	// Timeline: a goal's log, newest first (at most taskTimelineMax entries).
+	Timeline []timelineEntry `json:"timeline,omitempty"`
 }
+
+type timelineEntry struct {
+	At   string `json:"at"`
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+}
+
+const taskTimelineMax = 50
 
 func (m *Module) registerTasks(mux *http.ServeMux) {
 	const base = "/api/v0/mobile/household/{household_id}/tasks"
@@ -195,7 +208,8 @@ var errandDoneWords = map[string]string{"done": "Done", "partial": "Partly done"
 func (m *Module) errandTasks(ctx context.Context, hh string, only *int64) ([]taskView, error) {
 	where, args := ownerClause(only, []any{hh, dbTime(m.now().Add(-taskDoneFor))})
 	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT id, user_id, goal, COALESCE(title, ''), state,
-		COALESCE(waiting_on, ''), COALESCE(wake_at, ''), COALESCE(error, ''), updated_at FROM cc_workflows
+		COALESCE(waiting_on, ''), COALESCE(wake_at, ''), COALESCE(error, ''), updated_at,
+		COALESCE((SELECT goal_id FROM cc_errand_plans p WHERE p.workflow_id = cc_workflows.id), '') FROM cc_workflows
 		WHERE household_id = ? AND (state IN ('running', 'waiting') OR updated_at > ?)`+where+`
 		ORDER BY updated_at DESC LIMIT 200`, args...)
 	if err != nil {
@@ -209,7 +223,7 @@ func (m *Module) errandTasks(ctx context.Context, hh string, only *int64) ([]tas
 			uid                                   sql.NullInt64
 			goal, title, state, on, wake, errText string
 		)
-		if err := rows.Scan(&t.ID, &uid, &goal, &title, &state, &on, &wake, &errText, &t.UpdatedAt); err != nil {
+		if err := rows.Scan(&t.ID, &uid, &goal, &title, &state, &on, &wake, &errText, &t.UpdatedAt, &t.GoalID); err != nil {
 			return nil, err
 		}
 		t.Kind, t.UserID, t.Title = taskErrand, optInt(uid), firstNonEmptyStr(title, goal)
@@ -241,7 +255,7 @@ func (m *Module) errandTasks(ctx context.Context, hh string, only *int64) ([]tas
 
 func (m *Module) planTasks(ctx context.Context, hh string, only *int64) ([]taskView, error) {
 	where, args := ownerClause(only, []any{hh, dbTime(m.now())})
-	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT id, user_id, goal, COALESCE(summary, ''), updated_at FROM cc_errand_plans
+	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT id, user_id, goal, COALESCE(summary, ''), updated_at, COALESCE(goal_id, '') FROM cc_errand_plans
 		WHERE household_id = ? AND state = 'draft' AND (expires_at IS NULL OR expires_at > ?)`+where+`
 		ORDER BY updated_at DESC LIMIT 100`, args...)
 	if err != nil {
@@ -255,7 +269,7 @@ func (m *Module) planTasks(ctx context.Context, hh string, only *int64) ([]taskV
 			uid           sql.NullInt64
 			goal, summary string
 		)
-		if err := rows.Scan(&t.ID, &uid, &goal, &summary, &t.UpdatedAt); err != nil {
+		if err := rows.Scan(&t.ID, &uid, &goal, &summary, &t.UpdatedAt, &t.GoalID); err != nil {
 			return nil, err
 		}
 		t.Kind, t.UserID, t.Title = taskPlan, optInt(uid), firstNonEmptyStr(summary, goal)
@@ -310,7 +324,7 @@ func (m *Module) watchTasks(ctx context.Context, hh string, only *int64) ([]task
 	cut := m.now().Add(-taskDoneFor)
 	var out []taskView
 	for _, w := range ws {
-		t := taskView{ID: w.ID, Kind: taskWatch, Title: w.Title, UpdatedAt: dbTime(w.UpdatedAt), UserID: w.UserID}
+		t := taskView{ID: w.ID, Kind: taskWatch, Title: w.Title, UpdatedAt: dbTime(w.UpdatedAt), UserID: w.UserID, GoalID: w.GoalID}
 		switch w.State {
 		case watches.StateActive:
 			t.Status, t.Detail = taskStatusActive, "Watching"
@@ -381,6 +395,12 @@ func (m *Module) goalTasks(ctx context.Context, hh string, only *int64) ([]taskV
 		t.Detail = detail
 		if t.Status != taskStatusDone {
 			t.EditPrompt = fmt.Sprintf("Change my goal %q (id %s): ", g.Title, g.ID)
+		}
+		for i := len(g.Progress) - 1; i >= 0 && len(t.Timeline) < taskTimelineMax; i-- {
+			e := g.Progress[i]
+			if e.Text != "" {
+				t.Timeline = append(t.Timeline, timelineEntry{At: dbTime(e.At), Kind: e.Kind, Text: e.Text})
+			}
 		}
 		out = append(out, t)
 	}

@@ -181,6 +181,8 @@ func logWho(kind string) string {
 		return "you set a watch"
 	case EntryResult:
 		return "result"
+	case EntryWeek:
+		return "weekly summary sent"
 	}
 	return "your note"
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/goals"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/servertools"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/watches"
 )
 
 type goalEnv struct {
@@ -213,6 +214,40 @@ func TestGoalWake(t *testing.T) {
 	}
 }
 
+// A week after it started (and every week after), a wake first posts the summary card, with no
+// push and with Stop; the next wake is never later than the next card.
+func TestGoalWeekCard(t *testing.T) {
+	ge := newGoalEnv(t)
+	r := ge.tool(&setGoalTool{m: ge.m}, 7, "title", "Minivan", "objective", "a used minivan under $25k")
+	id := r["goal_id"].(string)
+	ge.llm.answers = []string{step("update", "Two minivans under budget.", 24)}
+	ge.wake(id)
+	ge.advance(goals.Week)
+	ge.llm.answers = []string{step("wait", "", 168)}
+	ge.wake(id)
+	items := ge.items()
+	if len(items) != 2 || items[1].Title != "🗓️ This week: Minivan" ||
+		items[1].Body != "This week: 1 message to you. Latest: Two minivans under budget." {
+		t.Fatalf("week card %+v", items)
+	}
+	if !strings.Contains(lastText(ge.llm.reqs[1].Messages[1]), "[weekly summary sent]") {
+		t.Fatal("the planner didn't see the weekly card")
+	}
+	g := ge.goal(id)
+	if want := ge.clock().Add(goals.Week); !g.NextWakeAt.Equal(want) {
+		t.Fatalf("next wake %v, want %v", g.NextWakeAt, want)
+	}
+	ge.advance(3 * 24 * time.Hour)
+	ge.llm.answers = []string{step("wait", "", 168)}
+	ge.wake(id)
+	if len(ge.items()) != 2 {
+		t.Fatal("a second card in the same week")
+	}
+	if g = ge.goal(id); !g.NextWakeAt.Equal(ge.clock().Add(4 * 24 * time.Hour)) {
+		t.Fatalf("the wake passed the next card: %v", g.NextWakeAt)
+	}
+}
+
 // A goal with no deadline asks after 30 days (no model call), pauses when unanswered for 3
 // days, and Keep going picks it up again.
 func TestGoalRenewal(t *testing.T) {
@@ -278,6 +313,34 @@ func TestGoalTasks(t *testing.T) {
 	if row == nil || row["kind"] != "goal" || row["status"] != "active" || row["detail"] != "Working on it. What's your budget?" ||
 		!strings.Contains(row["edit_prompt"].(string), g.ID) {
 		t.Fatalf("row %v", row)
+	}
+	if tl, _ := row["timeline"].([]any); len(tl) != 1 || tl[0].(map[string]any)["kind"] != "ask" ||
+		tl[0].(map[string]any)["text"] != "What's your budget?" {
+		t.Fatalf("timeline %v", row["timeline"])
+	}
+	// The goal's children carry its id: a plan, its run and a watch.
+	uid := int64(7)
+	if _, err := te.m.watches.Create(te.ctx, watches.Watch{HouseholdID: voiceHH, UserID: &uid, Title: "fares", SourceKind: watches.SourceWeb,
+		FirePolicy: watches.FireOnce, Source: watches.Source{Query: "fares", Extract: "the lowest fare"}, Condition: watches.Condition{Op: watches.OpChanged}, GoalID: g.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := te.m.deps.DB.Write.Exec(`INSERT INTO cc_errand_plans (id, household_id, user_id, goal, steps, state, created_at, updated_at, goal_id, workflow_id)
+		VALUES ('pl_g1', ?, 7, 'search', '[]', 'launched', 'n', 'n', ?, 'wf_g1'), ('pl_g2', ?, 7, 'search again', '[]', 'draft', 'n', 'n', ?, NULL)`,
+		voiceHH, g.ID, voiceHH, g.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := te.m.deps.DB.Write.Exec(`INSERT INTO cc_workflows (id, kind, household_id, user_id, goal, steps, state, created_at, updated_at)
+		VALUES ('wf_g1', 'errand', ?, 7, 'search', '[]', 'running', 'n', 'n')`, voiceHH); err != nil {
+		t.Fatal(err)
+	}
+	kids := map[string]bool{}
+	for _, x := range te.list("tok-7", "")["tasks"].([]any) {
+		if r := x.(map[string]any); r["goal_id"] == g.ID {
+			kids[r["kind"].(string)] = true
+		}
+	}
+	if !kids["watch"] || !kids["errand"] || !kids["plan"] {
+		t.Fatalf("children %v", kids)
 	}
 	if ids := taskIDs(te.list("tok-8", "")); len(ids) != 0 {
 		t.Fatalf("another member sees %v", ids)
