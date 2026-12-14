@@ -256,23 +256,32 @@ func (m *Module) pickNodeBy(ctx context.Context, hh, key, what string, list func
 			candidates = matching
 		}
 	}
+	if n := m.pickOnline(ctx, hh, candidates); n != nil {
+		return n, nil
+	}
+	if key != "" {
+		return nil, fail(http.StatusServiceUnavailable, fmt.Sprintf("No online node with %s '%s'", what, key))
+	}
+	return nil, fail(http.StatusServiceUnavailable, "No online node available in household")
+}
+
+// pickOnline is the online one of nodes that is the household primary, else the most recently
+// seen; nil when none is online.
+func (m *Module) pickOnline(ctx context.Context, hh string, nodes []*nodeRow) *nodeRow {
 	now := m.now()
 	var online []*nodeRow
-	for _, n := range candidates {
+	for _, n := range nodes {
 		if n.online(now) {
 			online = append(online, n)
 		}
 	}
 	if len(online) == 0 {
-		if key != "" {
-			return nil, fail(http.StatusServiceUnavailable, fmt.Sprintf("No online node with %s '%s'", what, key))
-		}
-		return nil, fail(http.StatusServiceUnavailable, "No online node available in household")
+		return nil
 	}
 	if primary := m.settings.String(ctx, settingPrimaryNode, settings.Scope{HouseholdID: hh}); primary != "" {
 		for _, n := range online {
 			if n.nodeID == primary {
-				return n, nil
+				return n
 			}
 		}
 	}
@@ -282,7 +291,7 @@ func (m *Module) pickNodeBy(ctx context.Context, hh, key, what string, list func
 			best = n
 		}
 	}
-	return best, nil
+	return best
 }
 
 // broadcastCommand publishes a fire-and-forget command to every active household node.

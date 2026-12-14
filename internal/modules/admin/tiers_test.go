@@ -170,6 +170,7 @@ var wantTiers = map[string]tier{
 	"POST /api/cc/api/v0/mobile/household/{household_id}/boards/check":                tierUser,
 	"POST /api/cc/api/v0/mobile/household/{household_id}/boards/draft":                tierUser,
 	"GET /api/cc/api/v0/mobile/household/{household_id}/boards/{board_id}/document":   tierUser,
+	"GET /api/cc/api/v0/mobile/household/{household_id}/boards/{board_id}/tile-data":  tierUser,
 	"PUT /api/cc/api/v0/mobile/household/{household_id}/boards/{board_id}":            tierUser,
 	"DELETE /api/cc/api/v0/mobile/household/{household_id}/boards/{board_id}":         tierUser,
 	"PUT /api/cc/api/v0/mobile/household/{household_id}/board-selection":              tierUser,

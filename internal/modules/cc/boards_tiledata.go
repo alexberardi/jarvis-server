@@ -1,0 +1,294 @@
+package cc
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/alexberardi/jarvis-server/internal/platform/authn"
+	"github.com/alexberardi/jarvis-server/internal/platform/httpx"
+)
+
+// Package tile data (docs/PACKAGE-TILES.md P5, P6). An app showing a board asks for its package
+// tiles' data; jarvisd answers at once from cc_tile_data and fetches, in the background, what is
+// older than the tile's refresh_seconds, one fetch per entry however many people look. Nothing
+// is fetched for a board nobody is looking at. The params are the stored board's, never the
+// caller's, so a viewer gets only the tiles a board they can see names. A personal tile is
+// cached and fetched per viewer (P2).
+
+const (
+	tileDataWait = 10 * time.Second
+	// tileRetryAfter: a fetch that got no answer is not tried again sooner.
+	tileRetryAfter = time.Minute
+	// tileDataKeep: an entry nobody has refreshed for this long is deleted.
+	tileDataKeep    = 30 * 24 * time.Hour
+	tileErrorMaxLen = 200
+)
+
+// Tile states the apps render (P5, P8).
+const (
+	tileReady        = "ready"         // data; as_of says when it was fetched
+	tileLoading      = "loading"       // no data yet, a fetch is on its way
+	tileOffline      = "offline"       // no node with the tile online: the last data, if any
+	tileNotInstalled = "not_installed" // no node has the tile's command
+	tileError        = "error"         // the tile is gone, its params no longer fit, or tile_data failed
+)
+
+type tileDataRow struct {
+	data               sql.NullString
+	code, errMsg, node sql.NullString
+	fetchedAt          time.Time
+}
+
+func (m *Module) handleBoardTileData(w http.ResponseWriter, r *http.Request, u authn.User) {
+	hh, _, ok := m.boardCaller(w, r, u)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	b, err := m.boardFor(ctx, hh, u.ID, r.PathValue("board_id"))
+	if err != nil {
+		m.internalError(w, err)
+		return
+	}
+	if b == nil {
+		detail(w, http.StatusNotFound, "Board not found")
+		return
+	}
+	out := []map[string]any{}
+	if !slices.ContainsFunc(b.tiles, func(t boardTile) bool { return t.Type == packageTileType }) {
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"tiles": out})
+		return
+	}
+	tiles, reporting, err := m.loadPackageTiles(ctx, hh)
+	if err != nil {
+		m.internalError(w, err)
+		return
+	}
+	nodes, err := m.householdNodes(ctx, hh)
+	if err != nil {
+		m.internalError(w, err)
+		return
+	}
+	c := &boardCatalog{tiles: tiles}
+	for i, t := range b.tiles {
+		if t.Type != packageTileType {
+			continue
+		}
+		v, err := m.tileData(ctx, hh, u.ID, t, c, reporting[t.Ref], nodes)
+		if err != nil {
+			m.internalError(w, err)
+			return
+		}
+		v["index"], v["ref"] = i, t.Ref
+		out = append(out, v)
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"tiles": out})
+}
+
+// tileData is one stored package tile's state and data, starting a fetch when it is due.
+func (m *Module) tileData(ctx context.Context, hh string, uid int64, t boardTile, c *boardCatalog, reporting []string, nodes []*nodeRow) (map[string]any, error) {
+	p, found := c.packageTile(t.Ref)
+	if !found {
+		cmd := t.Ref[:max(strings.LastIndex(t.Ref, "."), 0)]
+		if slices.ContainsFunc(c.tiles, func(x packageTile) bool { return x.Command == cmd }) {
+			return map[string]any{"state": tileError, "command": cmd, "error": "This package no longer offers this tile"}, nil
+		}
+		return map[string]any{"state": tileNotInstalled, "command": cmd}, nil
+	}
+	base := map[string]any{"command": p.Command, "title": p.Title, "shape": p.Shape}
+	var problem string
+	if !p.checkParams(t.Params, func(msg string, _ ...any) {
+		if problem == "" {
+			problem = msg
+		}
+	}) {
+		base["state"], base["error"] = tileError, problem
+		return base, nil
+	}
+
+	var forUser *int64
+	key := t.Ref + " " + tileParamsKey(t.Params) // encoding/json sorts map keys: one key per params
+	if p.Scope == "personal" {
+		forUser = &uid
+		key += " u" + strconv.FormatInt(uid, 10)
+	}
+	row, err := m.tileDataRow(ctx, hh, key)
+	if err != nil {
+		return nil, err
+	}
+	var candidates []*nodeRow
+	for _, n := range nodes {
+		if slices.Contains(reporting, n.nodeID) {
+			candidates = append(candidates, n)
+		}
+	}
+	node := m.pickOnline(ctx, hh, candidates)
+
+	if row != nil {
+		base["as_of"] = dbTime(row.fetchedAt)
+		if row.data.Valid {
+			base["data"] = json.RawMessage(row.data.String)
+		}
+	}
+	if node == nil {
+		// The node it last came from, else one that reports it (P5, P6).
+		last := ""
+		if row != nil && row.node.Valid {
+			last = row.node.String
+		} else if len(reporting) > 0 {
+			last = reporting[0]
+		}
+		base["state"], base["node_name"] = tileOffline, m.tileNodeName(ctx, last)
+		return base, nil
+	}
+	if row == nil || m.tileDue(row, p) {
+		m.fetchTileData(hh, key, node.nodeID, p, t.Params, forUser)
+	}
+	switch {
+	case row == nil:
+		base["state"] = tileLoading
+	case row.code.String == "not_installed":
+		base["state"] = tileNotInstalled
+	case row.code.Valid:
+		base["state"], base["error"] = tileError, row.errMsg.String
+	case row.data.Valid:
+		base["state"] = tileReady
+	default:
+		base["state"] = tileLoading
+	}
+	return base, nil
+}
+
+func tileParamsKey(v map[string]any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+func (m *Module) tileDataRow(ctx context.Context, hh, key string) (*tileDataRow, error) {
+	var r tileDataRow
+	var at string
+	err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT data, code, error, node_id, fetched_at FROM cc_tile_data
+		WHERE household_id = ? AND cache_key = ?`, hh, key).Scan(&r.data, &r.code, &r.errMsg, &r.node, &at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	r.fetchedAt = parseTS(at)
+	return &r, nil
+}
+
+// tileDue: older than the tile's refresh time, or a countdown that has reached zero since the
+// fetch ("Dryer done" without push, P5).
+func (m *Module) tileDue(r *tileDataRow, p packageTile) bool {
+	now := m.now()
+	if now.Sub(r.fetchedAt) >= time.Duration(p.Refresh)*time.Second {
+		return true
+	}
+	var d struct {
+		EndsAt string `json:"ends_at"`
+	}
+	if !r.data.Valid || json.Unmarshal([]byte(r.data.String), &d) != nil || d.EndsAt == "" {
+		return false
+	}
+	end, err := time.Parse(time.RFC3339Nano, d.EndsAt)
+	return err == nil && end.After(r.fetchedAt) && !end.After(now)
+}
+
+func (m *Module) tileNodeName(ctx context.Context, id string) any {
+	if id == "" {
+		return nil
+	}
+	n, err := m.nodeByID(ctx, id)
+	if err != nil {
+		return nil
+	}
+	if name, ok := nodeName(id, m.nodeNames(ctx, n)[id]).(string); ok {
+		return name
+	}
+	return n.room
+}
+
+// fetchTileData asks node for a tile's data in the background and stores the answer. One fetch
+// per entry at a time; one with no answer waits tileRetryAfter before the next.
+func (m *Module) fetchTileData(hh, key, node string, p packageTile, params map[string]any, forUser *int64) {
+	if m.bus == nil || !m.bus.Available() {
+		return
+	}
+	flight := hh + "\x00" + key
+	if last, ok := m.tileNoAnswer.Load(flight); ok && m.now().Sub(last.(time.Time)) < tileRetryAfter {
+		return
+	}
+	if _, busy := m.tileFetches.LoadOrStore(flight, true); busy {
+		return
+	}
+	if params == nil {
+		params = map[string]any{}
+	}
+	if !m.background("board tile data", func() {
+		defer m.tileFetches.Delete(flight)
+		ctx, cancel := context.WithTimeout(context.Background(), tileDataWait)
+		defer cancel()
+		raw, err := m.bus.Request(ctx, node, "tiles/data", map[string]any{"command_name": p.Command,
+			"tile_id": p.ID, "params": params, "user_id": userParam(forUser)})
+		var a struct {
+			OK    bool            `json:"ok"`
+			Code  string          `json:"code"`
+			Error string          `json:"error"`
+			Data  json.RawMessage `json:"data"`
+		}
+		if err == nil {
+			err = json.Unmarshal(raw, &a)
+		}
+		if err != nil {
+			m.tileNoAnswer.Store(flight, m.now())
+			m.deps.Log.Debug("cc: no tile data", "node", node, "tile", p.ref(), "err", err)
+			return
+		}
+		m.tileNoAnswer.Delete(flight)
+		m.storeTileData(hh, key, node, a.OK, a.Data, a.Code, a.Error)
+		if a.Code == "not_installed" {
+			m.refreshTileReport(node) // its report is out of date
+		}
+	}) {
+		m.tileFetches.Delete(flight)
+	}
+}
+
+// storeTileData keeps an answer. A failure keeps the last good data beside the error.
+func (m *Module) storeTileData(hh, key, node string, ok bool, data json.RawMessage, code, msg string) {
+	ctx := context.Background()
+	now := m.now()
+	var err error
+	if ok {
+		_, err = m.deps.DB.Write.ExecContext(ctx, `INSERT INTO cc_tile_data (household_id, cache_key, data, node_id, fetched_at)
+			VALUES (?, ?, ?, ?, ?) ON CONFLICT (household_id, cache_key) DO UPDATE SET data = excluded.data,
+			code = NULL, error = NULL, node_id = excluded.node_id, fetched_at = excluded.fetched_at`,
+			hh, key, string(data), node, dbTime(now))
+	} else {
+		if code == "" {
+			code = "failed"
+		}
+		if r := []rune(msg); len(r) > tileErrorMaxLen {
+			msg = string(r[:tileErrorMaxLen])
+		}
+		_, err = m.deps.DB.Write.ExecContext(ctx, `INSERT INTO cc_tile_data (household_id, cache_key, code, error, node_id, fetched_at)
+			VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (household_id, cache_key) DO UPDATE SET code = excluded.code,
+			error = excluded.error, node_id = excluded.node_id, fetched_at = excluded.fetched_at`,
+			hh, key, code, msg, node, dbTime(now))
+	}
+	if err == nil {
+		_, err = m.deps.DB.Write.ExecContext(ctx, `DELETE FROM cc_tile_data WHERE fetched_at < ?`, dbTime(now.Add(-tileDataKeep)))
+	}
+	if err != nil {
+		m.deps.Log.Warn("cc: tile data not stored", "err", err)
+	}
+}

@@ -24,6 +24,7 @@ var expectedTables = []string{
 	"cc_boards", "cc_board_selection",
 	"cc_thread_messages",  // one thread per member (ALWAYS-ON.md G3)
 	"cc_node_board_tiles", // each node's last board tiles (PACKAGE-TILES.md P4)
+	"cc_tile_data",        // package tile data cache (PACKAGE-TILES.md P5)
 	// 05 nodes
 	"cc_nodes", "cc_node_tasks", "cc_node_adapters", "cc_adapter_jobs", "cc_provisioning_tokens", "cc_settings_requests",
 	"cc_settings_snapshots", "cc_request_traces",

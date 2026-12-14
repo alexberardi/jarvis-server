@@ -149,7 +149,18 @@ notification buttons**: a tap runs one of the command's `@callback`s on its node
      the declared ones, size against the shape, "did you mean"), a tile no node offers reads
      `"removed": true` and is kept, and the builder lists the package tiles
      (`boards_package.go`). The web shows a package tile as "Not available yet" until step 5.
-   - 4b: the tile-data route, its cache and node choice (P5, P6). 4c: buttons refresh a tile (P1).
+   - **4b (built):** `GET …/household/{id}/boards/{board_id}/tile-data` (any member who can see
+     the board) answers `{tiles: [{index, ref, state, command, title?, shape?, data?, as_of?,
+     node_name?, error?}]}` for the board's package tiles, from `cc_tile_data` at once. `state` is
+     `ready`, `loading` (no data yet), `offline` (no node with the tile online: the last data and
+     the node it came from), `not_installed` or `error` (the tile is gone, its params no longer
+     fit, or `tile_data` failed; the last data is kept). Params come from the stored board,
+     never the caller. An entry older than `refresh_seconds`, or a countdown past zero, is fetched
+     in the background from the node `pickOnline` chooses among those reporting the tile (P6),
+     one fetch per entry; a fetch with no answer waits a minute. A personal tile is cached and
+     asked for per viewer (P2). Entries not refreshed for 30 days are deleted
+     (`boards_tiledata.go`). Not done: the package's version in the error (the report has none).
+   - 4c: buttons refresh a tile (P1).
 5. **Web**: the three shapes, their buttons, the stale, offline and error states.
 6. **Mobile**: the same.
 7. **A first package with tiles**, to prove it end to end (the shopping list or a weather package),

@@ -271,6 +271,7 @@ var passRoutes = []passRoute{
 	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/boards/check"),
 	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/boards/draft"),
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/boards/{board_id}/document"),
+	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/boards/{board_id}/tile-data"),
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/boards/{board_id}"),
 	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/boards/{board_id}"),
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/board-selection"),
