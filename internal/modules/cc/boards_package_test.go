@@ -112,7 +112,7 @@ func TestPackageTilesInTheBoardDocument(t *testing.T) {
 
 	doc := map[string]any{"name": "Kitchen", "tiles": []any{
 		map[string]any{"tile": "shopping.items", "params": map[string]any{"list_name": "Hardware"}, "size": "large"},
-		map[string]any{"tile": "shopping.count"},
+		map[string]any{"tile": "shopping.count", "node": "n1"},
 		map[string]any{"tile": "weather.forecast", "params": map[string]any{"location": "Boston"}, "size": "wide", "removed": true},
 	}}
 	r := e.do("POST", boardsBase(boardHH)+"/check", doc, bearer(tok)).want(200).json()
@@ -121,7 +121,7 @@ func TestPackageTilesInTheBoardDocument(t *testing.T) {
 	}
 	want := `{"name":"Kitchen","visibility":"private","tiles":[` +
 		`{"type":"package","size":"large","ref":"shopping.items","params":{"list_name":"Hardware"}},` +
-		`{"type":"package","size":"small","ref":"shopping.count"},` +
+		`{"type":"package","size":"small","ref":"shopping.count","node":"n1"},` +
 		`{"type":"package","size":"wide","ref":"weather.forecast","params":{"location":"Boston"}}]}`
 	if got := asJSON(t, r["board"]); got != asJSON(t, json.RawMessage(want)) {
 		t.Fatalf("board:\n got %s\nwant %s", got, want)
@@ -140,7 +140,7 @@ func TestPackageTilesInTheBoardDocument(t *testing.T) {
 	// The package goes away (its node reports no tiles): the document keeps the tile, removed.
 	e.m.recordTileReport(context.Background(), "n1", json.RawMessage(`{"available_commands":[]}`))
 	got = e.do("GET", boardsBase(boardHH)+"/"+b["id"].(string)+"/document", nil, bearer(tok)).want(200).json()
-	if s := asJSON(t, got["tiles"].([]any)[1]); s != `{"removed":true,"size":"small","tile":"shopping.count"}` {
+	if s := asJSON(t, got["tiles"].([]any)[1]); s != `{"node":"n1","removed":true,"size":"small","tile":"shopping.count"}` {
 		t.Fatalf("after the package went: %s", s)
 	}
 }

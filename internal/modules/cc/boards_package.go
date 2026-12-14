@@ -59,6 +59,9 @@ type packageTile struct {
 	Scope       string             `json:"scope"`
 	Params      []packageTileParam `json:"params"`
 	Refresh     int                `json:"refresh_seconds"`
+	// PerNode: the data is the node's own (a built-in's list, timers), so the tile reads one
+	// chosen node, never whichever is up (B2).
+	PerNode bool `json:"per_node,omitempty"`
 }
 
 func (p packageTile) ref() string { return p.Command + "." + p.ID }
@@ -201,7 +204,7 @@ func (c *boardCatalog) checkPackageTile(t map[string]any, i int, bad func(string
 	ok := true
 	for k := range t {
 		switch {
-		case k == "tile" || k == "params" || k == "size" || k == "removed":
+		case k == "tile" || k == "params" || k == "size" || k == "removed" || k == "node":
 		case slices.Contains(boardDocTypes, k):
 			bad(fmt.Sprintf("a tile is one thing: tile or %s, not both", k), "tiles", i)
 			return boardTile{}, false
@@ -230,6 +233,14 @@ func (c *boardCatalog) checkPackageTile(t map[string]any, i int, bad func(string
 	}
 	if len(params) > 0 {
 		tile.Params = params
+	}
+	if v, present := t["node"]; present {
+		node, isStr := v.(string)
+		if !isStr || node == "" || len(node) > boardMaxRefLen {
+			bad("node is a node id", "tiles", i, "node")
+			return tile, false
+		}
+		tile.Node = node // checked against the household when the board is saved
 	}
 	size, sizeGiven := t["size"].(string)
 	if _, present := t["size"]; present && !sizeGiven {
@@ -356,6 +367,9 @@ func (c *boardCatalog) packageDocument(t boardTile) map[string]any {
 	out := map[string]any{"tile": t.Ref}
 	if len(t.Params) > 0 {
 		out["params"] = t.Params
+	}
+	if t.Node != "" {
+		out["node"] = t.Node
 	}
 	p, found := c.packageTile(t.Ref)
 	switch {

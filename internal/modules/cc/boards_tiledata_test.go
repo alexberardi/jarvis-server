@@ -241,3 +241,85 @@ func TestTileDataRefreshesAfterACallback(t *testing.T) {
 		t.Fatalf("asked again after the refresh: %d", te.node.count()-before)
 	}
 }
+
+// A per-node tile (a built-in's, B2) reads one node: its own, else the primary when it offers the
+// tile, else the oldest that does; never another node's data when that one is down, and its
+// node must be in the household.
+func TestTileDataPerNode(t *testing.T) {
+	e := newEnv(t)
+	tok := e.auth.addUser(7, boardHH, authn.RoleMember)
+	report := func(node string) {
+		raw, _ := json.Marshal(map[string]any{"available_commands": []any{map[string]any{"command_name": "shopping_list",
+			"board_tiles": []any{map[string]any{"id": "items", "title": "Shopping list", "shape": "list", "sizes": []any{"wide", "large"},
+				"scope": "household", "refresh_seconds": 120, "params": []any{}, "per_node": true}}}}})
+		e.m.recordTileReport(context.Background(), node, raw)
+	}
+	nodes := map[string]*fakeDataNode{}
+	for _, id := range []string{"n1", "n2"} {
+		n := e.createNode(id, boardHH)
+		nodes[id] = e.respondingNode(n, "tiles")
+		nodes[id].set(func(string, map[string]any) any { return listAnswer("from " + id) })
+		report(id)
+	}
+	e.createNode("x1", "hh-other")
+	online := func() {
+		if _, err := e.d.Write.Exec(`UPDATE cc_nodes SET last_seen = ?, contacted = 1`, dbTime(e.now)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	online()
+
+	tile := func(node string) map[string]any {
+		t := map[string]any{"type": "package", "size": "wide", "ref": "shopping_list.items"}
+		if node != "" {
+			t["node"] = node
+		}
+		return t
+	}
+	if r := e.do("POST", boardsBase(boardHH), map[string]any{"name": "K", "tiles": []any{tile("x1")}}, bearer(tok)).want(400).json(); r["details"].([]any)[0] != "body -> tiles -> 0: no such node in this household" {
+		t.Fatalf("another household's node: %v", r)
+	}
+	b := e.do("POST", boardsBase(boardHH), map[string]any{"name": "K", "tiles": []any{tile(""), tile("n2")}}, bearer(tok)).want(201).json()
+	if b["tiles"].([]any)[1].(map[string]any)["node"] != "n2" {
+		t.Fatalf("node not kept: %v", b["tiles"])
+	}
+	get := func() []map[string]any {
+		t.Helper()
+		r := e.do("GET", boardsBase(boardHH)+"/"+b["id"].(string)+"/tile-data", nil, bearer(tok)).want(200).json()
+		e.m.tasks.settle()
+		var out []map[string]any
+		for _, x := range r["tiles"].([]any) {
+			out = append(out, x.(map[string]any))
+		}
+		return out
+	}
+	rows := func(v map[string]any) any {
+		d, _ := v["data"].(map[string]any)
+		if d == nil {
+			return nil
+		}
+		return d["rows"].([]any)[0].(map[string]any)["title"]
+	}
+
+	get()
+	got := get()
+	if got[0]["node"] != "n1" || rows(got[0]) != "from n1" || got[1]["node"] != "n2" || rows(got[1]) != "from n2" || got[0]["per_node"] != true {
+		t.Fatalf("no primary: %v", got)
+	}
+	e.m.settings.Set(context.Background(), settingPrimaryNode, "n2", scopeHN(boardHH, ""))
+	get()
+	if got = get(); got[0]["node"] != "n2" || rows(got[0]) != "from n2" {
+		t.Fatalf("primary n2: %v", got[0])
+	}
+
+	// n2 down, n1 up: n2's tiles stay n2's, offline with its last data.
+	e.advance(time.Hour)
+	if _, err := e.d.Write.Exec(`UPDATE cc_nodes SET last_seen = ? WHERE node_id = 'n1'`, dbTime(e.now)); err != nil {
+		t.Fatal(err)
+	}
+	before := nodes["n1"].count()
+	got = get()
+	if got[1]["state"] != tileOffline || rows(got[1]) != "from n2" || got[1]["node_name"] != "kitchen" || nodes["n1"].count() != before {
+		t.Fatalf("n2 down: %v, n1 asked %d times", got[1], nodes["n1"].count()-before)
+	}
+}
