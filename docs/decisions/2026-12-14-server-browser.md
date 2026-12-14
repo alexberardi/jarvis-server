@@ -1,0 +1,32 @@
+# Jarvis's own browser: a pinned Chromium, a profile per member, admins may watch
+
+- **Date:** 2026-12-14, the user's answers to G5 of [ALWAYS-ON.md](../autonomy/ALWAYS-ON.md), one
+  question at a time. They build on Q5 of
+  [2026-12-12-always-on-check-in.md](2026-12-12-always-on-check-in.md) ("build it, opt-in").
+
+1. **Where Chromium comes from:** jarvisd downloads a pinned chrome-headless-shell (Chrome for
+   Testing) when a household turns the browser on, and keeps it like an inference engine, so
+   every install runs the same version. Linux on ARM (a Raspberry Pi, for one) has no such build:
+   there jarvisd uses the distro's `chromium`, and the admin page asks for it when it's missing.
+   No container: a normal install still needs no Docker.
+2. **One profile per member.** A member's errands run in that member's own profile, so a sign-in
+   is never used for another member's errand. Each profile is its own Chromium process, started
+   when an errand needs it and stopped after about 10 idle minutes.
+3. **Who can watch and take over:** the member whose errand it is, and household admins. The
+   member sees a banner naming the admin while one is watching, and every admin view is written
+   to the errand's activity log.
+4. **CAPTCHAs and robot checks:** the errand pauses and pushes the member ("Jarvis needs a hand
+   on example.com"); the member solves it in the live view and hands back, and the errand goes
+   on. With no answer within an hour the errand stops and says why. No solving services.
+5. **Downloads** are attached to the errand's result in the member's inbox (visible to whoever
+   can see the errand, per 3), at most 25 MB each, and deleted with the inbox item or after 30
+   days.
+6. **Turning it on:** a household admin switches it on in Household → Features; then members'
+   errands use it whenever their own computer's browser isn't available (the member's own
+   browser stays first). Each member can switch it off for themselves. Turning it on starts the
+   download; below 8 GB of RAM the switch warns first.
+
+Unchanged from ALWAYS-ON.md G5: the model never sees a password (sign-in hand-off through the
+live view); no password manager in v1; the browser is driven by the same element layer as the
+extension, and its steps follow the existing browser rules (confirm by risk, Custom Rules,
+auto-review).

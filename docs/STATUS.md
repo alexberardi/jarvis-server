@@ -213,7 +213,7 @@ Plan: [autonomy/PLAN.md](autonomy/PLAN.md). Merges into `main` as each phase is 
 - [ ] **P3** Admin Autonomy page: rules, watches, activity log
 - [ ] **P4** Watches v2: calendar/inbox, fuzzy conditions, home state via node `device.state` signals
   - Home rules (2026-11-23): spec, Q1–Q10 decided and a six-slice build plan in [autonomy/HOME-WATCHES.md](autonomy/HOME-WATCHES.md). Next: slice 1, the engine.
-- [ ] **P5** Goals: wake loop, child errands, budget, weekly card
+- [x] **P5** Goals: wake loop, child errands, budget, weekly card
 - [x] **P6** Auto-review: a yes/no check before an action runs
 - [ ] **P7** Mobile screens (node-mobile)
 - [ ] **Always-on** (catching up with Claude Duet and OpenAI dots): check-in, brief, one thread, server browser, MCP. Spec, Q1–Q8 decided: [autonomy/ALWAYS-ON.md](autonomy/ALWAYS-ON.md). G1+G2 slice 1 merged (jarvis-server#821, SDK#30, email#7, calendar#10; packages await Pantry resubmit). Triage suite: `pipeline checkin` (generated mailboxes; on prod's Gemma 26B 121/131 after the schema fix). Settings: the Household page's Check-in card (web). Next: a real run on a node, then G6 approvals; mobile settings later.
@@ -238,8 +238,12 @@ Plan: [autonomy/PLAN.md](autonomy/PLAN.md). Merges into `main` as each phase is 
   weekly card, the model picks the next wake, ends when met, at its deadline or after a 30-day
   check. Slice 1 (the goal, its wake loop and planner, thread posts, Tasks rows) merged (#854).
   Slice 2 (goals act: errands and watches, the budget, early wakes) merged (#857, #859).
-  Slice 3 (the weekly card; children and timeline on the web Tasks page) in review. Next:
-  slice 4, mobile Tasks (node-mobile, batched).
+  Slice 3 (the weekly card; children and timeline on the web Tasks page) merged (#861).
+  Slice 4 (mobile Tasks) merged (node-mobile#207). Done.
+- [ ] **Jarvis's own browser (G5)**: decided 2026-12-14
+  ([decision](decisions/2026-12-14-server-browser.md), slices in
+  [ALWAYS-ON.md](autonomy/ALWAYS-ON.md#g5-jarviss-own-browser)). Next: slice 1, jarvisd
+  fetches and supervises Chromium with a profile per member.
 
 ### Phase 0 checklist
 
