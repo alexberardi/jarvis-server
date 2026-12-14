@@ -179,6 +179,22 @@ with Stop and Edit. `pipeline goals` (12 cases): prod Gemma 26B 11/12 (its miss,
 the deadline, is capped to the deadline in code); local Qwen 9B 10/12, both misses an extra
 question or a "got it" message. `scenarios/goals.json` 3/3 on Qwen 9B.
 
+**As built (slice 2, 2026-12-14).** A wake can also start an **errand** (a task for the errand
+planner) or set a **web watch** (a page or a search, a condition), and the prompt lists the
+goal's errands and watches with their state, the errands left this week and whether a watch is
+possible. A goal's errand is an ordinary errand drafted from the server's tools (no node): the
+household's rules decide between a Run card and autorun (A7), and with no call budget left the
+planner gets no `make_phone_call`. The budget counts the errands the goal started in the last 7
+days (its log, so one still being planned counts). `cc_errand_plans.goal_id` and
+`cc_watches.goal_id` link the children: a finished run (or one that couldn't be planned) and a
+watch's alert are logged as a result and wake the goal a minute later. A goal's watch ends at its
+deadline and when the goal ends. `change_goal` sets `errands_per_week` and `calls_per_week`. In
+code (`goals.Guard`), whatever the model says: only the member ends a goal early, a question waits
+for its answer before another, and no wake passes the deadline. The member sees each errand's
+card and each watch's alert themselves, so the goal updates only when it adds something.
+`pipeline goals` (17 cases) on local Qwen 9B: 15/17 (it searched where a price threshold wanted a
+watch, and repeated a "nothing found" result).
+
 ### G5. Jarvis's own browser
 
 jarvisd supervises a headless Chromium (as it supervises llama-server) with its own profile,

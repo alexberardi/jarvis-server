@@ -33,6 +33,8 @@ type Watch struct {
 	ExpiresAt, LastCheckedAt, LastFiredAt *time.Time
 	LastValue, LastError                  string
 	CreatedAt, UpdatedAt                  time.Time
+	// GoalID is the goal that started it (cc_goals.id); empty for a member's own watch.
+	GoalID string
 }
 
 const (

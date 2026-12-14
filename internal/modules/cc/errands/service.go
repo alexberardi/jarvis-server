@@ -169,6 +169,10 @@ type Service struct {
 		RecordTx(ctx context.Context, tx *sql.Tx, e policy.Event) error
 	}
 
+	// GoalChild hears when a goal's errand ends (run finished, or no plan could be made), so the
+	// goal wakes early. Nil: goals aren't wired.
+	GoalChild func(ctx context.Context, goalID, hh string, r ChildReport)
+
 	// Tunables (tests shorten them).
 	NodeTimeout      time.Duration // node step wait (30 s)
 	MenuTimeout      time.Duration // report_tools wait (10 s)

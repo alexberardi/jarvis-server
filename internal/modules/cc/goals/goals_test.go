@@ -143,10 +143,51 @@ func TestParseStepAndNextWake(t *testing.T) {
 		t.Errorf("past the deadline: %v", got)
 	}
 	g := Goal{Title: "Minivan", Objective: "used minivan", CreatedAt: now, Progress: []Entry{{At: now, Kind: EntryMember, Text: "under 80k miles"}}}
-	p := PlannerPrompt(g, now, nil, true)
-	for _, want := range []string{`Goal: "Minivan"`, "Deadline: none.", `[the member said] "under 80k miles"`, "deadline has passed"} {
+	p := PlannerPrompt(g, now, nil, true, Work{ErrandsLeft: 2, Calls: "no phone calls", Errands: []Child{{Title: "Search listings", State: "running", At: now}}})
+	for _, want := range []string{`Goal: "Minivan"`, "Deadline: none.", `[the member said] "under 80k miles"`, "deadline has passed",
+		`"Search listings": running`, "Errands left this week: 2 (no phone calls)", "You cannot set a watch now.", "Watches you set: none."} {
 		if !strings.Contains(p, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, p)
 		}
+	}
+
+	for txt, ok := range map[string]bool{
+		`{"action":"errand","task":"search listings","message":"","note":"","next_wake_hours":24}`:                         true,
+		`{"action":"errand","task":" ","message":"","note":"","next_wake_hours":24}`:                                       false,
+		`{"action":"watch","watch":{"query":"fares","op":"lt","value":"250"},"message":"","note":"","next_wake_hours":24}`: true,
+		`{"action":"watch","watch":{"op":"lt"},"message":"","note":"","next_wake_hours":24}`:                               false,
+		`{"action":"watch","message":"","note":"","next_wake_hours":24}`:                                                   false,
+		`{"action":"wait","watch":"","task":"","message":"","note":"","next_wake_hours":24}`:                               true,
+		`{"action":"watch","watch":"","message":"","note":"","next_wake_hours":24}`:                                        false,
+	} {
+		if _, err := ParseStep(txt); (err == nil) != ok {
+			t.Errorf("ParseStep(%s) err = %v", txt, err)
+		}
+	}
+	g.Progress = append(g.Progress, Entry{Kind: EntryErrand, Text: "search"}, Entry{Kind: EntryResult, Text: "found 2"})
+	if MemberSpoke(g) {
+		t.Error("an errand's result counted as the member speaking")
+	}
+}
+
+func TestGuard(t *testing.T) {
+	now := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
+	asked := Goal{Progress: []Entry{{Kind: EntryAsk, Text: "budget?"}, {Kind: EntryNote, Text: "waiting"}}}
+	if s, why := Guard(asked, Step{Action: ActAsk, Message: "budget??", NextWakeHours: 24}, now, false); s.Action != ActWait || s.Message != "" || why == "" {
+		t.Errorf("a second ask before an answer: %+v", s)
+	}
+	asked.Progress = append(asked.Progress, Entry{Kind: EntryMember, Text: "25k"})
+	if s, _ := Guard(asked, Step{Action: ActAsk, Message: "colour?", NextWakeHours: 24}, now, false); s.Action != ActAsk {
+		t.Errorf("an ask after the answer was dropped: %+v", s)
+	}
+	if s, _ := Guard(Goal{}, Step{Action: ActDone, Message: "done"}, now, false); s.Action != ActWait {
+		t.Errorf("done without the member: %+v", s)
+	}
+	if s, _ := Guard(Goal{}, Step{Action: ActWait}, now, true); s.Action != ActDone {
+		t.Errorf("final: %+v", s)
+	}
+	dl := now.Add(30 * time.Hour)
+	if s, _ := Guard(Goal{Deadline: &dl}, Step{Action: ActWait, NextWakeHours: 48}, now, false); s.NextWakeHours != 30 {
+		t.Errorf("wake past the deadline: %+v", s)
 	}
 }

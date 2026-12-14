@@ -33,6 +33,7 @@ type planRow struct {
 	Revision    int
 	InboxItemID string
 	WorkflowID  string
+	GoalID      string
 }
 
 const planCols = `id, household_id, user_id, node_id, goal, summary, steps, state, revision, inbox_item_id, workflow_id`
@@ -84,10 +85,10 @@ func nullText(s string) any {
 func (s *Service) insertPlan(ctx context.Context, p *planRow) error {
 	now := s.now()
 	_, err := s.DB.Write.ExecContext(ctx, `INSERT INTO cc_errand_plans
-		(id, household_id, user_id, node_id, goal, summary, steps, state, revision, created_at, updated_at, expires_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', 1, ?, ?, ?)`,
+		(id, household_id, user_id, node_id, goal, summary, steps, state, revision, created_at, updated_at, expires_at, goal_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', 1, ?, ?, ?, ?)`,
 		p.ID, p.HouseholdID, nullInt(p.UserID), nullText(p.NodeID), p.Goal, p.Summary, stepsDumps(p.Steps),
-		dbTime(now), dbTime(now), dbTime(now.Add(s.DraftTTL)))
+		dbTime(now), dbTime(now), dbTime(now.Add(s.DraftTTL)), nullText(p.GoalID))
 	p.State, p.Revision = "draft", 1
 	return err
 }

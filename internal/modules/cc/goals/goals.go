@@ -28,6 +28,9 @@ const (
 	EntryAsk    = "ask"    // a question posted to the member
 	EntryMember = "member" // what the member told Jarvis about the goal
 	EntryEnd    = "end"    // how it ended
+	EntryErrand = "errand" // an errand it started (the task)
+	EntryWatch  = "watch"  // a watch it set (what it watches)
+	EntryResult = "result" // what one of its errands or watches reported
 
 	DefaultErrandsPerWeek = 5 // decision 2026-12-14-goals item 3
 	RenewAfter            = 30 * 24 * time.Hour
