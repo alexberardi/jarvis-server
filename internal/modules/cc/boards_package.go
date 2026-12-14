@@ -122,48 +122,48 @@ func (m *Module) recordTileReport(ctx context.Context, nodeID string, raw json.R
 
 // loadPackageTiles is every tile the household's active nodes last reported, the most recent
 // report first winning a ref. Live nodes with no report, or a stale one, are asked again in the
-// background (P4): the board never waits on a node.
-func (m *Module) loadPackageTiles(ctx context.Context, hh string) ([]packageTile, error) {
+// background (P4): the board never waits on a node. nodes are the nodes reporting each ref, the
+// most recent report first.
+func (m *Module) loadPackageTiles(ctx context.Context, hh string) (tiles []packageTile, nodes map[string][]string, err error) {
 	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT n.node_id, t.tiles, t.reported_at FROM cc_nodes n
 		LEFT JOIN cc_node_board_tiles t ON t.node_id = n.node_id
 		WHERE n.household_id = ? AND n.is_active = 1 ORDER BY t.reported_at DESC`, hh)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
-	var out []packageTile
-	seen := map[string]bool{}
+	nodes = map[string][]string{}
 	var ask []string
 	for rows.Next() {
 		var node string
-		var tiles, at *string
-		if err := rows.Scan(&node, &tiles, &at); err != nil {
-			return nil, err
+		var raw, at *string
+		if err := rows.Scan(&node, &raw, &at); err != nil {
+			return nil, nil, err
 		}
 		if at == nil || m.now().Sub(parseTS(*at)) > tileReportStale {
 			ask = append(ask, node)
 		}
-		if tiles == nil {
+		if raw == nil {
 			continue
 		}
 		var ts []packageTile
-		if json.Unmarshal([]byte(*tiles), &ts) != nil {
+		if json.Unmarshal([]byte(*raw), &ts) != nil {
 			continue
 		}
 		for _, t := range ts {
-			if !seen[t.ref()] {
-				seen[t.ref()] = true
-				out = append(out, t)
+			if nodes[t.ref()] == nil {
+				tiles = append(tiles, t)
 			}
+			nodes[t.ref()] = append(nodes[t.ref()], node)
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, node := range ask {
 		m.refreshTileReport(node)
 	}
-	return out, nil
+	return tiles, nodes, nil
 }
 
 // refreshTileReport asks a live node for report_tools, which records its tiles.

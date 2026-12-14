@@ -366,6 +366,13 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 	if code, out := call(t, "GET", sa+h2+"/boards/"+bid+"/document", nil, bearer(m1)...); code != 403 {
 		t.Fatalf("member reads a document through another household: %d %v", code, out)
 	}
+	// Tile data (PACKAGE-TILES.md P5): a board's members read it; never through another household.
+	if code, out := call(t, "GET", sa+h1+"/boards/"+bid+"/tile-data", nil, bearer(p1)...); code != 200 {
+		t.Fatalf("another member reads a household board's tile data: %d %v", code, out)
+	}
+	if code, out := call(t, "GET", sa+h2+"/boards/"+bid+"/tile-data", nil, bearer(m1)...); code != 403 {
+		t.Fatalf("member reads tile data through another household: %d %v", code, out)
+	}
 	if code, out := call(t, "PUT", sa+h2+"/board-selection", map[string]any{"board_id": "favorites"}, bearer(m1)...); code != 403 {
 		t.Fatalf("member picks a board in another household: %d %v", code, out)
 	}

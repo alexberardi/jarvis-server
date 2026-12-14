@@ -64,7 +64,7 @@ func (m *Module) loadBoardCatalog(ctx context.Context, hh string) (*boardCatalog
 		return nil, err
 	}
 	var err error
-	if c.tiles, err = m.loadPackageTiles(ctx, hh); err != nil {
+	if c.tiles, _, err = m.loadPackageTiles(ctx, hh); err != nil {
 		return nil, err
 	}
 	return &c, nil

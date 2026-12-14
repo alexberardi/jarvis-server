@@ -267,6 +267,9 @@ type Module struct {
 	tasks taskGroup
 	// tileRefreshes are the nodes being asked for their board tiles now (boards_package.go).
 	tileRefreshes sync.Map
+	// tileFetches are the tile data entries being fetched now; tileNoAnswer, when a fetch last
+	// got no answer (boards_tiledata.go).
+	tileFetches, tileNoAnswer sync.Map
 
 	// Autonomy (docs/autonomy/PLAN.md): the activity log and the rule policy (P1 fills Rules).
 	autonomy *policy.Store
