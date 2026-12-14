@@ -52,6 +52,9 @@ type boardTile struct {
 	Text string `json:"text,omitempty"`
 	// Params are a package tile's settings (PACKAGE-TILES.md P7); no other tile has them.
 	Params map[string]any `json:"params,omitempty"`
+	// Node is the node a per-node package tile reads (a built-in's, PACKAGE-TILES.md B2); empty:
+	// the household's primary node.
+	Node string `json:"node,omitempty"`
 }
 
 type boardRow struct {
@@ -261,7 +264,7 @@ func checkBoardTile(t *boardTile, favorites bool) string {
 		return t.Type + " tiles are " + strings.Join(sizes, " or ")
 	}
 	if t.Type != packageTileType {
-		t.Params = nil
+		t.Params, t.Node = nil, ""
 	}
 	switch t.Type {
 	case packageTileType:
@@ -271,6 +274,9 @@ func checkBoardTile(t *boardTile, favorites bool) string {
 		}
 		if b, _ := json.Marshal(t.Params); len(b) > tileParamsMaxBytes {
 			return "a package tile's params are too long"
+		}
+		if len(t.Node) > boardMaxRefLen {
+			return "a package tile's node is a node id"
 		}
 	case "heading":
 		t.Ref, t.Text = "", strings.TrimSpace(t.Text)
@@ -288,6 +294,29 @@ func checkBoardTile(t *boardTile, favorites bool) string {
 	return ""
 }
 
+// checkTileNodes: a tile's node is one of the household's active nodes; never another
+// household's, whose data it would show.
+func (m *Module) checkTileNodes(w http.ResponseWriter, ctx context.Context, hh string, tiles []boardTile) bool {
+	var nodes []*nodeRow
+	for i, t := range tiles {
+		if t.Node == "" {
+			continue
+		}
+		if nodes == nil {
+			var err error
+			if nodes, err = m.householdNodes(ctx, hh); err != nil {
+				m.internalError(w, err)
+				return false
+			}
+		}
+		if !slices.ContainsFunc(nodes, func(n *nodeRow) bool { return n.nodeID == t.Node }) {
+			validationError(w, "body -> tiles -> "+strconv.Itoa(i)+": no such node in this household")
+			return false
+		}
+	}
+	return true
+}
+
 func (m *Module) handleCreateBoard(w http.ResponseWriter, r *http.Request, u authn.User) {
 	hh, role, ok := m.boardCaller(w, r, u)
 	if !ok {
@@ -298,6 +327,9 @@ func (m *Module) handleCreateBoard(w http.ResponseWriter, r *http.Request, u aut
 		return
 	}
 	ctx := r.Context()
+	if !m.checkTileNodes(w, ctx, hh, in.tiles) {
+		return
+	}
 	var n int
 	if err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM cc_boards
 		WHERE household_id = ? AND owner_user_id = ? AND kind = 'custom'`, hh, u.ID).Scan(&n); err != nil {
@@ -340,7 +372,7 @@ func (m *Module) handlePutBoard(w http.ResponseWriter, r *http.Request, u authn.
 		return
 	}
 	in, ok := readBoardInput(w, r, id == favoritesID)
-	if !ok {
+	if !ok || !m.checkTileNodes(w, ctx, hh, in.tiles) {
 		return
 	}
 	now := dbTime(m.now())

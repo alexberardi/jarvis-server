@@ -13,6 +13,7 @@ import (
 
 	"github.com/alexberardi/jarvis-server/internal/platform/authn"
 	"github.com/alexberardi/jarvis-server/internal/platform/httpx"
+	"github.com/alexberardi/jarvis-server/internal/platform/settings"
 )
 
 // Package tile data (docs/PACKAGE-TILES.md P5, P6). An app showing a board asks for its package
@@ -77,11 +78,12 @@ func (m *Module) handleBoardTileData(w http.ResponseWriter, r *http.Request, u a
 		return
 	}
 	c := &boardCatalog{tiles: tiles}
+	primary := m.settings.String(ctx, settingPrimaryNode, settings.Scope{HouseholdID: hh}) // once per board
 	for i, t := range b.tiles {
 		if t.Type != packageTileType {
 			continue
 		}
-		v, err := m.tileData(ctx, hh, u.ID, t, c, reporting[t.Ref], nodes)
+		v, err := m.tileData(ctx, hh, u.ID, t, c, reporting[t.Ref], nodes, primary)
 		if err != nil {
 			m.internalError(w, err)
 			return
@@ -93,7 +95,7 @@ func (m *Module) handleBoardTileData(w http.ResponseWriter, r *http.Request, u a
 }
 
 // tileData is one stored package tile's state and data, starting a fetch when it is due.
-func (m *Module) tileData(ctx context.Context, hh string, uid int64, t boardTile, c *boardCatalog, reporting []string, nodes []*nodeRow) (map[string]any, error) {
+func (m *Module) tileData(ctx context.Context, hh string, uid int64, t boardTile, c *boardCatalog, reporting []string, nodes []*nodeRow, primary string) (map[string]any, error) {
 	p, found := c.packageTile(t.Ref)
 	if !found {
 		cmd := t.Ref[:max(strings.LastIndex(t.Ref, "."), 0)]
@@ -119,15 +121,26 @@ func (m *Module) tileData(ctx context.Context, hh string, uid int64, t boardTile
 		forUser = &uid
 		key += " u" + strconv.FormatInt(uid, 10)
 	}
-	row, err := m.tileDataRow(ctx, hh, key)
-	if err != nil {
-		return nil, err
-	}
 	var candidates []*nodeRow
 	for _, n := range nodes {
 		if slices.Contains(reporting, n.nodeID) {
 			candidates = append(candidates, n)
 		}
+	}
+	if p.PerNode {
+		// One node's own data (B2): never another node's when that one is down.
+		target := tileNode(t, primary, candidates)
+		base["per_node"], base["node"] = true, target
+		key += " n" + target
+		candidates = slices.DeleteFunc(candidates, func(n *nodeRow) bool { return n.nodeID != target })
+		if len(candidates) == 0 {
+			// It doesn't report the tile (yet): offline under its name, its last data if any.
+			reporting = []string{target}
+		}
+	}
+	row, err := m.tileDataRow(ctx, hh, key)
+	if err != nil {
+		return nil, err
 	}
 	node := m.pickOnline(ctx, hh, candidates)
 
@@ -167,6 +180,21 @@ func (m *Module) tileData(ctx context.Context, hh string, uid int64, t boardTile
 		base["state"] = tileLoading
 	}
 	return base, nil
+}
+
+// tileNode is the node a per-node tile reads: its own, else the household's primary node when it
+// offers the tile, else the first (oldest) node that does.
+func tileNode(t boardTile, primary string, reporting []*nodeRow) string {
+	if t.Node != "" {
+		return t.Node
+	}
+	if slices.ContainsFunc(reporting, func(n *nodeRow) bool { return n.nodeID == primary }) {
+		return primary
+	}
+	if len(reporting) > 0 {
+		return reporting[0].nodeID
+	}
+	return ""
 }
 
 func tileParamsKey(v map[string]any) string {
