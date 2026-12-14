@@ -59,6 +59,8 @@ func (m *Module) registerBoards(mux *http.ServeMux) {
 	const base = "/api/v0/mobile/household/{household_id}"
 	mux.HandleFunc("GET "+base+"/boards", m.user(m.handleListBoards))
 	mux.HandleFunc("POST "+base+"/boards", m.user(m.handleCreateBoard))
+	mux.HandleFunc("POST "+base+"/boards/check", m.user(m.handleCheckBoard))
+	mux.HandleFunc("GET "+base+"/boards/{board_id}/document", m.user(m.handleBoardDocument))
 	mux.HandleFunc("PUT "+base+"/boards/{board_id}", m.user(m.handlePutBoard))
 	mux.HandleFunc("DELETE "+base+"/boards/{board_id}", m.user(m.handleDeleteBoard))
 	mux.HandleFunc("PUT "+base+"/board-selection", m.user(m.handlePutBoardSelection))

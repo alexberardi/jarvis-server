@@ -114,6 +114,16 @@ The mobile app's first tab becomes **Home**. Each device chooses whether Home op
   ]}
   ```
 
+- **The check API (step 4a, server):** two read-only routes beside the boards API, for any member of the household. Neither saves anything; the editor saves the checked board with the existing `POST`/`PUT`.
+  - `POST …/household/{id}/boards/check` takes a document and answers `{ok, board, errors, resolved}`:
+    - `board` is the body to save (ids, sizes filled in), set only when `ok`.
+    - `errors` are `{path, message}`, where the path is keys and indexes such as `["tiles", 3, "device"]`, so the editor can underline the spot.
+    - `resolved` lists what each name points at (`{path, type, id, name, room}`) for hover.
+  - `GET …/household/{id}/boards/{board_id}/document` is a board you can see, as a document with today's names. A name that its room doesn't settle either stays an id.
+  - Names match without regard to case. A raw id is accepted. A misspelling suggests the nearest name within 3 letters.
+  - A device tile takes any device; scene and camera tiles take only scenes and cameras.
+  - Only the household's active devices, its routines and its rooms can be named.
+  - `"removed": true` keeps a gone item's id as it is.
 - **Q21: the builder is build step 4, after the web basics** (see Build order).
 
 ## Data model
