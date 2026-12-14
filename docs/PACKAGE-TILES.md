@@ -142,6 +142,14 @@ notification buttons**: a tap runs one of the command's `@callback`s on its node
 4. **jarvisd**: keep each node's last report; package tiles in the board catalog, the check and
    the builder (P7); a tile-data route with the cache and its refresh rules (P5, P6); a callback's
    result refreshing its tile (P1). New routes, so this step gets review.
+   - **4a (built):** `cc_node_board_tiles` keeps each node's last report, written by every
+     `report_tools` answer (`reportTools`); loading a board's catalog asks a live node whose
+     report is missing or over 10 minutes old again, in the background. Boards store
+     `{type: "package", ref, params}`; the document check resolves `{"tile": …}` (params against
+     the declared ones, size against the shape, "did you mean"), a tile no node offers reads
+     `"removed": true` and is kept, and the builder lists the package tiles
+     (`boards_package.go`). The web shows a package tile as "Not available yet" until step 5.
+   - 4b: the tile-data route, its cache and node choice (P5, P6). 4c: buttons refresh a tile (P1).
 5. **Web**: the three shapes, their buttons, the stale, offline and error states.
 6. **Mobile**: the same.
 7. **A first package with tiles**, to prove it end to end (the shopping list or a weather package),

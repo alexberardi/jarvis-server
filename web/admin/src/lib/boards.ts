@@ -1,5 +1,5 @@
 import {
-  Blinds, DoorOpen, Fan, Heading, Lightbulb, Lock, Music, Radio, Sparkles, Speaker, Thermometer, ToggleRight, Video, Workflow,
+  Blinds, DoorOpen, Fan, Heading, Lightbulb, Lock, Music, Puzzle, Radio, Sparkles, Speaker, Thermometer, ToggleRight, Video, Workflow,
   type LucideIcon,
 } from 'lucide-react'
 import type { BoardTile as Tile, TileType } from '@/api/boards'
@@ -103,6 +103,7 @@ export function tileTitle(tile: Tile, ctx: Pick<TileContext, 'devices' | 'routin
   switch (tile.type) {
     case 'heading': return tile.text ?? ''
     case 'now_playing': return 'Now playing'
+    case 'package': return tile.ref ?? 'Package tile'
     case 'routine': return ctx.routines.get(tile.ref ?? '')?.name ?? 'Removed'
     case 'room': return ctx.rooms.get(tile.ref ?? '')?.name ?? 'Removed'
     default: return ctx.devices.get(tile.ref ?? '')?.name ?? 'Removed'
@@ -113,6 +114,7 @@ export function tileIcon(tile: Tile, ctx: Pick<TileContext, 'devices'>): LucideI
   switch (tile.type) {
     case 'heading': return Heading
     case 'now_playing': return Music
+    case 'package': return Puzzle
     case 'routine': return Workflow
     case 'room': return DoorOpen
     default: return domainIcon(ctx.devices.get(tile.ref ?? '')?.domain)

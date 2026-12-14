@@ -51,7 +51,7 @@ Next: full alarms. Spec and question queue: [ALARMS.md](ALARMS.md).
 
 A configurable mobile Home (Chat or boards), favorites, custom boards shared per household, web boards. Decisions Q1–Q15 and the build order: [BOARDS.md](BOARDS.md). Prototype done (2 columns, Cancel in Arrange). Step 1 built: `cc_boards` and the `…/boards` API (`internal/modules/cc/boards.go`). Step 2, the mobile app, merged (jarvis-node-mobile #200, coverage entries #834). Step 3, web boards, merged (#838): a menu entry per board (`/boards/:id`), Arrange with drag and drop, ★ on Devices and Routines. Step 4a, the JSON tab (#840, #841), and step 4b, Jarvis drafting boards in a chat on `boards.model`, are built. Nothing else is scheduled; chart tiles (Q17) come later.
 
-Package tiles: commands offer board tiles (data in three core-owned shapes, buttons like notification buttons). Spec decided 2026-12-13 (P1–P8): [PACKAGE-TILES.md](PACKAGE-TILES.md). Steps 1 (mobile guard, mobile #204) and 2 (SDK 0.25.0, jarvis-command-sdk #31) merged; step 3 (node: tile data over MQTT) in review; next step 4, jarvisd.
+Package tiles: commands offer board tiles (data in three core-owned shapes, buttons like notification buttons). Spec decided 2026-12-13 (P1–P8): [PACKAGE-TILES.md](PACKAGE-TILES.md). Steps 1 (mobile guard, mobile #204) and 2 (SDK 0.25.0, jarvis-command-sdk #31) merged; step 3 (node, #847) merged; step 4a (jarvisd: kept reports, storage, check, builder) in review; then 4b (tile data route) and 4c.
 
 ### Touch display (2026-10-23)
 

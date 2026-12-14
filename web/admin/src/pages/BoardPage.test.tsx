@@ -59,6 +59,14 @@ describe('BoardPage', () => {
     await waitFor(() => expect(api.controlDevice).toHaveBeenCalledWith('h1', 'lamp', 'turn_on', undefined, expect.anything()))
   })
 
+  it("shows a package tile as not available yet, never as Removed", async () => {
+    api.listBoards.mockResolvedValue({ boards: [fav, board({ tiles: [{ type: 'package', size: 'wide', ref: 'weather.forecast', params: { location: 'Boston' } }] })], last_board_id: 'b1' })
+    renderBoard()
+    expect(await screen.findByText('weather.forecast')).toBeInTheDocument()
+    expect(screen.getByText('Not available yet')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Removed. Remove this tile' })).not.toBeInTheDocument()
+  })
+
   it('removes a tile whose device is gone, for an editor', async () => {
     renderBoard()
     fireEvent.click(await screen.findByRole('button', { name: 'Removed. Remove this tile' }))

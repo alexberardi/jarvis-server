@@ -31,7 +31,10 @@ var boardDocTypes = []string{"heading", "device", "scene", "camera", "routine", 
 type boardItem struct{ id, name, room, domain string }
 
 // boardCatalog is what a household's documents can name.
-type boardCatalog struct{ devices, routines, rooms []boardItem }
+type boardCatalog struct {
+	devices, routines, rooms []boardItem
+	tiles                    []packageTile // what the household's nodes offer (boards_package.go)
+}
 
 func (m *Module) loadBoardCatalog(ctx context.Context, hh string) (*boardCatalog, error) {
 	var c boardCatalog
@@ -58,6 +61,10 @@ func (m *Module) loadBoardCatalog(ctx context.Context, hh string) (*boardCatalog
 		return nil, err
 	}
 	if err := load(&c.rooms, `SELECT id, name, '', '' FROM cc_rooms WHERE household_id = ? ORDER BY name`); err != nil {
+		return nil, err
+	}
+	var err error
+	if c.tiles, err = m.loadPackageTiles(ctx, hh); err != nil {
 		return nil, err
 	}
 	return &c, nil
@@ -97,6 +104,8 @@ type BoardResolved struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Room string `json:"room,omitempty"`
+	// Command is a package tile's command (its package), for "Forecast, Weather".
+	Command string `json:"command,omitempty"`
 }
 
 // BoardCheck is a checked document: the board to save when Errors is empty.
@@ -169,6 +178,9 @@ func (c *boardCatalog) check(doc map[string]any) BoardCheck {
 }
 
 func (c *boardCatalog) checkTile(t map[string]any, i int, bad func(string, ...any), resolved *[]BoardResolved) (boardTile, bool) {
+	if _, ok := t["tile"]; ok {
+		return c.checkPackageTile(t, i, bad, resolved)
+	}
 	var typ string
 	for _, k := range boardDocTypes {
 		if _, ok := t[k]; ok && k != "room" {
@@ -184,7 +196,7 @@ func (c *boardCatalog) checkTile(t map[string]any, i int, bad func(string, ...an
 		typ = "room"
 	}
 	if typ == "" {
-		bad("a tile needs one of "+strings.Join(boardDocTypes, ", "), "tiles", i)
+		bad("a tile needs one of "+strings.Join(boardDocTypes, ", ")+" or tile", "tiles", i)
 		return boardTile{}, false
 	}
 	qualified := hasRoom && typ != "room" // "room" next to a device, scene or camera
@@ -351,6 +363,10 @@ func runeDistance(a, b []rune) int {
 func (c *boardCatalog) document(b *boardRow) boardDocument {
 	doc := boardDocument{Name: b.name, Visibility: b.visibility, Tiles: make([]map[string]any, 0, len(b.tiles))}
 	for _, t := range b.tiles {
+		if t.Type == packageTileType {
+			doc.Tiles = append(doc.Tiles, c.packageDocument(t))
+			continue
+		}
 		out := map[string]any{}
 		switch t.Type {
 		case "heading":

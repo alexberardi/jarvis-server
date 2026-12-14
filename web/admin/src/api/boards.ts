@@ -7,7 +7,7 @@ import { apiClient } from './client'
  */
 const base = (hh: string) => `/api/cc/api/v0/mobile/household/${encodeURIComponent(hh)}`
 
-export type TileType = 'device' | 'routine' | 'scene' | 'room' | 'camera' | 'now_playing' | 'heading'
+export type TileType = 'device' | 'routine' | 'scene' | 'room' | 'camera' | 'now_playing' | 'heading' | 'package'
 export type TileSize = 'small' | 'wide' | 'large' | 'full'
 
 export interface BoardTile {
@@ -17,6 +17,8 @@ export interface BoardTile {
   ref?: string
   /** Heading text. */
   text?: string
+  /** A package tile's settings (docs/PACKAGE-TILES.md P7); its ref is "<command>.<tile id>". */
+  params?: Record<string, unknown>
 }
 
 export interface Board {
@@ -44,6 +46,8 @@ export const TILE_SIZES: Record<TileType, TileSize[]> = {
   camera: ['wide', 'large'],
   now_playing: ['wide'],
   heading: ['full'],
+  // A package tile's sizes are its shape's, which the server knows; the web doesn't resize it yet.
+  package: ['wide', 'small', 'large'],
 }
 
 export async function listBoards(hh: string): Promise<BoardList> {
@@ -70,6 +74,7 @@ export function moveTile<T>(tiles: T[], from: number, to: number): T[] {
 
 /** The next size a tile can take, cycling. */
 export function nextSize(t: BoardTile): TileSize {
+  if (t.type === 'package') return t.size
   const sizes = TILE_SIZES[t.type]
   return sizes[(sizes.indexOf(t.size) + 1) % sizes.length]
 }

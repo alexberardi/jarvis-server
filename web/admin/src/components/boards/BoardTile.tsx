@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { DoorOpen, Music, Pause, Play, TriangleAlert, Workflow, type LucideIcon } from 'lucide-react'
+import { DoorOpen, Music, Pause, Play, Puzzle, TriangleAlert, Workflow, type LucideIcon } from 'lucide-react'
 import type { BoardTile as Tile } from '@/api/boards'
 import { controlDevice, getDeviceState, type Device, type DeviceRoom } from '@/api/devices'
 import { describeState, domainIcon, stateKey, tapAction, TILE_POLL_MS, type TileContext } from '@/lib/boards'
@@ -184,6 +184,8 @@ function RemovedTile({ tile, onRemove }: { tile: Tile; onRemove?: () => void }) 
 export default function BoardTile({ tile, ctx, onRemove }: { tile: Tile; ctx: TileContext; onRemove?: () => void }) {
   if (tile.type === 'heading') return <h2 className="px-1 pt-3 text-subheading text-text-muted">{tile.text}</h2>
   if (tile.type === 'now_playing') return <NowPlayingTile ctx={ctx} />
+  // A package's tile (docs/PACKAGE-TILES.md); its data and shapes come in a later step.
+  if (tile.type === 'package') return <div className={frame()}><Body icon={Puzzle} title={tile.ref ?? 'Package tile'} sub="Not available yet" /></div>
   const ref = tile.ref ?? ''
   if (tile.type === 'routine') {
     const r = ctx.routines.get(ref)
