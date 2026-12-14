@@ -19,6 +19,8 @@ export interface BoardTile {
   text?: string
   /** A package tile's settings (docs/PACKAGE-TILES.md P7); its ref is "<command>.<tile id>". */
   params?: Record<string, unknown>
+  /** The node a per-node package tile reads (a built-in's, B2); absent: the default node. */
+  node?: string
 }
 
 export interface Board {
@@ -100,6 +102,10 @@ export interface PackageTileEntry {
   /** Offline: the node it last came from. */
   node_name?: string | null
   error?: string
+  /** The data is one node's own (a built-in's list, timers): it reads only `node`. */
+  per_node?: boolean
+  /** A per-node tile's node: the stored one, else the default jarvisd picked. */
+  node?: string
 }
 
 export async function getTileData(hh: string, boardId: string, signal?: AbortSignal): Promise<PackageTileEntry[]> {

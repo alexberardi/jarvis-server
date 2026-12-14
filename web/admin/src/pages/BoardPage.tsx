@@ -4,9 +4,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { LayoutGrid, Sparkles, Lock, Maximize2, Minimize2, Pencil, Plus, Star, Trash2, Users, X } from 'lucide-react'
 import { deleteBoard, FAVORITES_ID, getTileData, moveTile, nextSize, saveBoard, TILE_SIZES, type Board, type BoardTile as Tile, type TileSize } from '@/api/boards'
-import { getDeviceConfig, listDeviceRooms, listDevices, type Device } from '@/api/devices'
+import { deviceNodeName, getDeviceConfig, listDeviceRooms, listDevices, type Device } from '@/api/devices'
 import { listRoutines } from '@/api/routines'
-import { Button, buttonStyles, Dialog, EmptyState, ErrorState, Input, PageHeader, SkeletonList } from '@/components/ui'
+import { Button, buttonStyles, Dialog, EmptyState, ErrorState, Input, PageHeader, Select, SkeletonList } from '@/components/ui'
 import BoardTile from '@/components/boards/BoardTile'
 import PackageTile from '@/components/boards/PackageTile'
 import { TILE_POLL_MS, tileIcon, tileSpan, tileTitle, type TileContext } from '@/lib/boards'
@@ -76,6 +76,19 @@ function BoardView({ hh, board }: { hh: string; board: Board }) {
   const packages = new Map((tileData.data ?? []).map((e) => [e.index, e]))
   // By ref, not index: Arrange moves tiles, and a tile's sizes are its declaration's.
   const packageSizes = new Map((tileData.data ?? []).flatMap((e) => (e.sizes?.length ? [[e.ref, e.sizes] as const] : [])))
+  // A per-node tile (a built-in's, B2) picks its node in Arrange; with one node there is no choice.
+  const perNode = new Map((tileData.data ?? []).flatMap((e) => (e.per_node ? [[e.ref, e.node] as const] : [])))
+  const householdNodes = config.data?.nodes ?? []
+  const nodeName = (id?: string) => {
+    const n = householdNodes.find((x) => x.node_id === id)
+    return n ? deviceNodeName(n) : undefined
+  }
+  const nodeOptions = (t: Tile) => {
+    if (t.type !== 'package' || !t.ref || !perNode.has(t.ref) || householdNodes.length < 2) return undefined
+    const def = t.node ? undefined : nodeName(perNode.get(t.ref))
+    return [{ value: '', label: def ? `Default (${def})` : 'Default' },
+      ...householdNodes.map((n) => ({ value: n.node_id, label: deviceNodeName(n) }))]
+  }
   const sizesOf = (t: Tile) => (t.type === 'package' ? (t.ref ? packageSizes.get(t.ref) ?? [] : []) : TILE_SIZES[t.type])
   const refreshTiles = () => void qc.invalidateQueries({ queryKey: tileDataKey(hh, board.id) })
   const ctx: TileContext = {
@@ -190,7 +203,8 @@ function BoardView({ hh, board }: { hh: string; board: Board }) {
               className={cn(tileSpan(t.type === 'package' && !arranging ? { ...t, size: packageSize(t, packages.get(i)) } : t), t.type === 'heading' && !arranging && 'self-end')}>
               {arranging ? (
                 <ArrangeTile tile={t} ctx={ctx} favorites={favorites} picked={picked === i} target={picked !== null && picked !== i}
-                  sizes={sizesOf(t)} onTap={() => tapTile(i)}
+                  sizes={sizesOf(t)} onTap={() => tapTile(i)} nodes={nodeOptions(t)}
+                  onNode={(node) => setTiles((ts) => ts.map((x, j) => (j === i ? { ...x, node: node || undefined } : x)))}
                   onResize={() => setTiles((ts) => ts.map((x, j) => (j === i ? { ...x, size: nextSize(x, sizesOf(x)) } : x)))}
                   onRemove={() => { setTiles((ts) => ts.filter((_, j) => j !== i)); setPicked(null) }}
                   drag={{ draggable: true, onDragStart: () => setDragFrom(i), onDragEnd: () => setDragFrom(null), onDragOver: (e: DragEvent) => e.preventDefault(), onDrop: (e: DragEvent) => drop(e, i) }} />
@@ -236,11 +250,14 @@ interface ArrangeTileProps {
   onTap: () => void
   onResize: () => void
   onRemove: () => void
+  /** A per-node tile's node choices; undefined: no choice to make. */
+  nodes?: { value: string; label: string }[]
+  onNode: (node: string) => void
   drag: { draggable: boolean; onDragStart: () => void; onDragEnd: () => void; onDragOver: (e: DragEvent) => void; onDrop: (e: DragEvent) => void }
 }
 
 /** In Arrange, a tile is a handle to move it, plus resize and remove. */
-function ArrangeTile({ tile, ctx, favorites, picked, target, sizes, onTap, onResize, onRemove, drag }: ArrangeTileProps) {
+function ArrangeTile({ tile, ctx, favorites, picked, target, sizes, onTap, onResize, onRemove, nodes, onNode, drag }: ArrangeTileProps) {
   const title = tileTitle(tile, ctx)
   // Favorites is all small tiles (Q6); a tile with one size has nothing to cycle.
   const resizable = !favorites && sizes.length > 1
@@ -262,6 +279,7 @@ function ArrangeTile({ tile, ctx, favorites, picked, target, sizes, onTap, onRes
           <span className="block text-small text-text-muted capitalize">{row ? 'Heading' : tile.size}</span>
         </span>
       </button>
+      {nodes && <Select aria-label={`${title}: node`} options={nodes} value={tile.node ?? ''} onValueChange={onNode} className="h-9 text-small" />}
       <span className="flex justify-end">
         {resizable && <Button variant="ghost" size="icon" aria-label={`Resize ${title}`} onClick={onResize}><Resize size={16} aria-hidden /></Button>}
         <Button variant="ghost" size="icon" aria-label={`Remove ${title}`} onClick={onRemove}><X size={16} aria-hidden /></Button>
