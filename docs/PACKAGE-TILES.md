@@ -39,7 +39,10 @@ notification buttons**: a tap runs one of the command's `@callback`s on its node
   `@callback`s; a tap goes through the existing `POST …/callbacks` path. On a tile:
   - the person who taps is the one acting: on a shared board the callback runs as the viewer,
     with the viewer's `request_info`, never the board owner's;
-  - a callback on a risky command (`is_risky`) asks first, as it does from a notification;
+  - a callback runs without asking first, even on a risky command (`is_risky`); notification
+    buttons on the web don't ask either (user, 2026-12-14, replacing "asks first"). A confirm
+    can come later without a wire change to packages: `tile-data` would carry the command's
+    `is_risky` and the clients would ask before sending;
   - after a tap the tile shows its new data. A callback's result may carry the tile's updated
     data, which saves a second fetch.
 - **P2: each tile declares whether its data is the household's or personal, and a personal tile
@@ -175,7 +178,7 @@ notification buttons**: a tap runs one of the command's `@callback`s on its node
    `tile-data` once per board (every 15 s, every 2 s while a tile is loading), and a size the
    shape no longer allows renders at the shape's default. Package icons (MaterialCommunityIcons
    names) map to the nearest lucide icon (`lib/packageTiles.ts`). Not done: resizing a package
-   tile in Arrange; a risky callback asking first (notification buttons on the web don't either).
+   tile in Arrange.
 6. **Mobile**: the same.
 7. **A first package with tiles**, to prove it end to end (the shopping list or a weather package),
    and the Pantry listing section (P8).
