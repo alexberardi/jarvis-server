@@ -197,6 +197,14 @@ card and each watch's alert themselves, so the goal updates only when it adds so
 now held off in code); local Qwen 9B 15/17 (it searched where a price threshold wanted a watch,
 and repeated a "nothing found" result).
 
+**As built (slice 3, 2026-12-14).** Every week after a goal starts, its wake first posts a
+summary card to the member's thread and inbox (no push; with Stop): what it did that week, from
+its log alone (no model call), and the latest news; a quiet week says so. The next wake is never
+later than the next card. The Tasks API marks a goal's errands, plans and watches with `goal_id`
+and gives each goal its `timeline` (its log, newest first, at most 50 lines). The web Tasks page
+lists those children under their goal (a goal is flagged "Needs you" when one of them waits on
+the member) and shows the timeline behind a Show timeline toggle.
+
 ### G5. Jarvis's own browser
 
 jarvisd supervises a headless Chromium (as it supervises llama-server) with its own profile,

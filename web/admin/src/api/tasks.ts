@@ -20,6 +20,17 @@ export interface Task {
   can_stop: boolean
   /** The chat message Edit starts with; absent when the task can't be changed by asking. */
   edit_prompt?: string
+  /** The goal that started this errand, plan or watch; Tasks lists it under that goal. */
+  goal_id?: string
+  /** A goal's log, newest first. */
+  timeline?: TimelineEntry[]
+}
+
+/** One line of a goal's log: what Jarvis noted, asked, told, started or heard, and what the member said. */
+export interface TimelineEntry {
+  at: string
+  kind: 'note' | 'ask' | 'update' | 'member' | 'errand' | 'watch' | 'result' | 'end' | 'week' | string
+  text: string
 }
 
 export async function listTasks(

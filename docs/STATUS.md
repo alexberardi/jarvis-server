@@ -237,8 +237,9 @@ Plan: [autonomy/PLAN.md](autonomy/PLAN.md). Merges into `main` as each phase is 
   [ALWAYS-ON.md](autonomy/ALWAYS-ON.md#g4-goals-p5)): rows in Tasks, updates in the thread plus a
   weekly card, the model picks the next wake, ends when met, at its deadline or after a 30-day
   check. Slice 1 (the goal, its wake loop and planner, thread posts, Tasks rows) merged (#854).
-  Slice 2 (goals act: errands and watches, the budget, early wakes) in review. Next: slice 3,
-  the weekly card and the goal's children and timeline on the web Tasks page.
+  Slice 2 (goals act: errands and watches, the budget, early wakes) merged (#857, #859).
+  Slice 3 (the weekly card; children and timeline on the web Tasks page) in review. Next:
+  slice 4, mobile Tasks (node-mobile, batched).
 
 ### Phase 0 checklist
 

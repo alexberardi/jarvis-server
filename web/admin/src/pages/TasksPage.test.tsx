@@ -116,6 +116,45 @@ describe('TasksPage', () => {
     await vi.waitFor(() => expect(api.stopTask).toHaveBeenCalledWith('h1', 'goal', 'gl_1'))
   })
 
+  it("lists a goal's errands, plans and watches under it, and its timeline behind a toggle", async () => {
+    const minivan = task({
+      id: 'gl_1',
+      kind: 'goal',
+      title: 'Used minivan',
+      detail: 'Working on it. Two minivans under budget.',
+      timeline: [
+        { at: '2026-12-12T15:00:00Z', kind: 'update', text: 'Two minivans under budget.' },
+        { at: '2026-12-11T15:00:00Z', kind: 'member', text: 'about 25 thousand' },
+      ],
+    })
+    const search = task({ id: 'p2', kind: 'plan', title: 'Search minivan listings', status: 'waiting', detail: 'A plan waiting for you to approve', goal_id: 'gl_1' })
+    const fares = task({ id: 'wt_2', kind: 'watch', title: 'Sienna price', detail: 'Watching', goal_id: 'gl_1' })
+    const orphan = task({ id: 'wt_3', kind: 'watch', title: 'Old goal watch', detail: 'Watching', goal_id: 'gl_gone' })
+    api.listTasks.mockResolvedValue({ tasks: [search, minivan, fares, orphan, kettle], can_see_household: false })
+    renderPage()
+    const under = await screen.findByRole('list', { name: 'Started for Used minivan' })
+    expect(within(under).getByText('Search minivan listings')).toBeInTheDocument()
+    expect(within(under).getByText('Sienna price')).toBeInTheDocument()
+    expect(within(under).getByRole('button', { name: 'Stop: Sienna price' })).toBeInTheDocument()
+    // Each is listed once, under its goal; a child whose goal isn't listed stays a row of its own.
+    expect(screen.getAllByText('Search minivan listings')).toHaveLength(1)
+    expect(within(under).queryByText('Old goal watch')).not.toBeInTheDocument()
+    expect(screen.getByText('Old goal watch')).toBeInTheDocument()
+    // The plan waiting on the member flags its goal too.
+    expect(screen.getAllByText('Needs you')).toHaveLength(2)
+
+    const toggle = screen.getByRole('button', { name: 'Show timeline' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('list', { name: 'Timeline of Used minivan' })).not.toBeInTheDocument()
+    fireEvent.click(toggle)
+    const tl = screen.getByRole('list', { name: 'Timeline of Used minivan' })
+    expect(screen.getByRole('button', { name: 'Hide timeline' })).toHaveAttribute('aria-expanded', 'true')
+    const lines = within(tl).getAllByRole('listitem')
+    expect(lines[0]).toHaveTextContent('Jarvis told you')
+    expect(lines[0]).toHaveTextContent('Two minivans under budget.')
+    expect(lines[1]).toHaveTextContent('You said')
+  })
+
   it("an admin switches to the household's tasks, each named with its owner", async () => {
     api.listTasks.mockImplementation(async (_hh: string, scope: string) =>
       scope === 'household'

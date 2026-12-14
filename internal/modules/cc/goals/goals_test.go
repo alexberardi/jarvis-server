@@ -201,3 +201,29 @@ func TestGuard(t *testing.T) {
 		t.Errorf("wake past the deadline: %+v", s)
 	}
 }
+
+func TestWeek(t *testing.T) {
+	start := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	g := Goal{Title: "Minivan", CreatedAt: start}
+	if !WeekDue(g).Equal(start.Add(Week)) {
+		t.Fatalf("first due %v", WeekDue(g))
+	}
+	now := start.Add(Week)
+	if s := WeekSummary(g, now); !strings.HasPrefix(s, "A quiet week") {
+		t.Errorf("quiet: %s", s)
+	}
+	g.Progress = []Entry{
+		{At: start.Add(-time.Hour), Kind: EntryUpdate, Text: "too old"},
+		{At: start.Add(24 * time.Hour), Kind: EntryErrand, Text: "search"},
+		{At: start.Add(25 * time.Hour), Kind: EntryResult, Text: "2 listings"},
+		{At: start.Add(26 * time.Hour), Kind: EntryUpdate, Text: "Two minivans under budget."},
+		{At: start.Add(27 * time.Hour), Kind: EntryNote, Text: "thinking"},
+	}
+	if s := WeekSummary(g, now); s != "This week: 1 errand, 1 result, 1 message to you. Latest: Two minivans under budget." {
+		t.Errorf("summary: %s", s)
+	}
+	g.Progress = append(g.Progress, Entry{At: now, Kind: EntryWeek, Text: "sent"})
+	if !WeekDue(g).Equal(now.Add(Week)) {
+		t.Errorf("next due %v", WeekDue(g))
+	}
+}
