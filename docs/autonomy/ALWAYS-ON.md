@@ -190,10 +190,12 @@ days (its log, so one still being planned counts). `cc_errand_plans.goal_id` and
 watch's alert are logged as a result and wake the goal a minute later. A goal's watch ends at its
 deadline and when the goal ends. `change_goal` sets `errands_per_week` and `calls_per_week`. In
 code (`goals.Guard`), whatever the model says: only the member ends a goal early, a question waits
-for its answer before another, and no wake passes the deadline. The member sees each errand's
+for its answer before another, one errand is under way at a time (awaiting its Run tap or
+running), and no wake passes the deadline. The member sees each errand's
 card and each watch's alert themselves, so the goal updates only when it adds something.
-`pipeline goals` (17 cases) on local Qwen 9B: 15/17 (it searched where a price threshold wanted a
-watch, and repeated a "nothing found" result).
+`pipeline goals` (17 cases): prod Gemma 26B 16/17 (its miss, a second errand while one ran, is
+now held off in code); local Qwen 9B 15/17 (it searched where a price threshold wanted a watch,
+and repeated a "nothing found" result).
 
 ### G5. Jarvis's own browser
 

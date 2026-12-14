@@ -223,9 +223,9 @@ func ParseStep(txt string) (Step, error) {
 
 // Guard is what the code enforces on a step, whatever the model said: only the member ends a
 // goal before its deadline, the deadline always ends it, a question isn't asked again before
-// the member answers, and the next wake never passes the deadline. why is set when the step
-// was changed.
-func Guard(g Goal, s Step, now time.Time, final bool) (out Step, why string) {
+// the member answers, one errand runs at a time, and the next wake never passes the deadline.
+// why is set when the step was changed.
+func Guard(g Goal, s Step, now time.Time, final bool, w Work) (out Step, why string) {
 	switch {
 	case final:
 		s.Action = ActDone
@@ -233,6 +233,8 @@ func Guard(g Goal, s Step, now time.Time, final bool) (out Step, why string) {
 		s.Action, s.Message, why = ActWait, "", "wanted to end the goal; only the member can"
 	case s.Action == ActAsk && awaitingAnswer(g):
 		s.Action, s.Message, why = ActWait, "", "wanted to ask again before the member answered"
+	case s.Action == ActErrand && errandUnderway(w):
+		s.Action, s.Task, why = ActWait, "", "wanted another errand while one is under way"
 	}
 	if g.Deadline != nil && !final {
 		if left := int(math.Ceil(g.Deadline.Sub(now).Hours())); s.NextWakeHours > left {
@@ -240,6 +242,19 @@ func Guard(g Goal, s Step, now time.Time, final bool) (out Step, why string) {
 		}
 	}
 	return s, why
+}
+
+// errandUnderway: one of the goal's errands awaits its Run tap or is running (prod Gemma 26B
+// started a second one, 2026-12-14). shortcut: an errand still being planned has no row yet and
+// doesn't count; wakes are an hour apart, so it has its row by the next one.
+func errandUnderway(w Work) bool {
+	for _, e := range w.Errands {
+		switch e.State {
+		case "draft", "launched", "running", "waiting":
+			return true
+		}
+	}
+	return false
 }
 
 // awaitingAnswer: the planner's last question has no answer from the member yet.

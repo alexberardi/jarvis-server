@@ -157,7 +157,7 @@ func (m *Module) wakeGoal(ctx context.Context, hh, id string) error {
 	}
 	// Only the member ends a goal early (a page or a note that says "done" can't), and a
 	// question waits for its answer.
-	step, why := goals.Guard(*g, step, now, final)
+	step, why := goals.Guard(*g, step, now, final, work)
 	if why != "" {
 		m.deps.Log.Warn("cc: goal step changed", "id", g.ID, "why", why)
 		step.Note = strings.TrimSpace(step.Note + " (" + why + ")")
