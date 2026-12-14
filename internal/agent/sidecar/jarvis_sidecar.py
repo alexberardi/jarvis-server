@@ -2097,6 +2097,30 @@ def context_query(commands: dict, params: dict) -> dict:
     return {"result": {"ok": True, "data": result, "error": None}}
 
 
+def tile_data(commands: dict, params: dict) -> dict:
+    """A board tile's data (jarvis-server docs/PACKAGE-TILES.md): the command's get_tile_data,
+    as the viewer (a personal tile reads their own account). {"data": wire form}, or
+    {"failed": message, "code": ...}: unsupported (an SDK before board tiles), or failed (an
+    unknown tile, bad params, data that doesn't fit the tile, or tile_data raising)."""
+    cmd = commands.get(params.get("command_name", ""))
+    if cmd is None:
+        return {"failed": "command not loaded", "code": "not_installed"}
+    get_tile_data = getattr(cmd, "get_tile_data", None)
+    if not callable(get_tile_data):
+        return {"failed": "this node's SDK has no board tiles", "code": "unsupported"}
+    uid = params.get("user_id")
+    set_current_user_id(uid)
+    try:
+        ri = RequestInformation(voice_command="", conversation_id="tile", user_id=uid)
+        data = get_tile_data(params.get("tile_id") or "", params.get("params") or {}, ri)
+    except Exception as exc:
+        print(f"sidecar: {cmd.command_name}: tile {params.get('tile_id')!r} failed: {exc}", file=sys.stderr)
+        return {"failed": str(exc) or type(exc).__name__, "code": "failed"}
+    finally:
+        set_current_user_id(None)
+    return {"data": data}
+
+
 # Deferred on_response_complete callables by token. Bounded: a token the agent never completes
 # (a crashed turn) must not pin a command's state forever.
 _PENDING: dict = {}
@@ -2383,6 +2407,8 @@ def main() -> None:
                 reply = {"id": msg_id, "result": user_secrets(commands, msg.get("params") or {})}
             elif method == "context_query":
                 reply = {"id": msg_id, "result": context_query(commands, msg.get("params") or {})}
+            elif method == "tile_data":
+                reply = {"id": msg_id, "result": tile_data(commands, msg.get("params") or {})}
             elif method == "playback_status":
                 reply = {"id": msg_id, "result": playback_status(commands, msg.get("params") or {})}
             elif method == "playback_control":

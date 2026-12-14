@@ -52,6 +52,11 @@ func TestCanPublish(t *testing.T) {
 		// A call plan lists each node's call_context providers (2026-11-05-call-plan-node-context).
 		{"jarvis/nodes/n1/context/operations/response/c1", true},
 		{"jarvis/nodes/n1/context/bogus/response/c1", false},
+		// A board's package tile asks a node for its data (docs/PACKAGE-TILES.md).
+		{"jarvis/nodes/n1/tiles/data/response/c1", true},
+		{"jarvis/nodes/n2/tiles/data/response/c1", false},
+		{"jarvis/nodes/n1/tiles/bogus/response/c1", false},
+		{"jarvis/nodes/n1/tiles/data", false},
 		{"jarvis/nodes/n1/command-data/get/response/", false},
 		{"jarvis/nodes/n1/command-data/get/response/c1/x", false},
 		{"jarvis/nodes/n1/command-data/get", false},

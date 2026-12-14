@@ -146,8 +146,9 @@ The broker is the URL from discovery or `JARVIS_MQTT_BROKER_URL`, default `mqtt:
 | 21 | `jarvis/nodes/{nid}/context/query` and `context/operations` (the call plan lists each node's `call_context` providers, then queries each by `command`) | CC→node | JSON incl. `correlation_id`, `operation`, `params`, `user_id`, optional `command` | **`…/context/{query,operations}/response/{correlation_id}`**; a call plan asks every live node in parallel within 5 s (`cc/nodecontext.go`) | 10 |
 | 22 | `jarvis/auth/{provider}/ready` | CC→**all nodes** | `{provider,node_id,session_id,user_id}` | node filters on `node_id`, pulls creds over HTTP | 07 |
 | 23 | `jarvis/nodes/{nid}/k2/reset` (jarvisd-only, decision 2026-12-06-k2-reset) | CC→node | `{request_id}` | node GETs `/nodes/{id}/k2/reset/{rid}`, deletes K2, POSTs the K2 ack; CC waits 15 s | 05 |
+| 24 | `jarvis/nodes/{nid}/tiles/data` (jarvisd-only, docs/PACKAGE-TILES.md) | CC→node | `{correlation_id,command_name,tile_id,params?,user_id?}` | **`…/tiles/data/response/{correlation_id}`**: `{ok:true,command_name,tile_id,data}` (the SDK's checked wire form) or `{ok:false,code,error}`, code ∈ `not_installed`, `unsupported`, `failed`; run as `user_id` (`nodesettings/tiles.go`) | 12 |
 
-Nodes publish **only** response topics (rows 20 and 21). Every other node→CC message goes over HTTP.
+Nodes publish **only** response topics (rows 20, 21 and 24). Every other node→CC message goes over HTTP.
 
 ---
 

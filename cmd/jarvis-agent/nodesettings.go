@@ -173,8 +173,13 @@ func wireNodeSettings(r *node.Runner, st *nodesettings.Store, tools node.Multi, 
 	if sc := liveSidecar(tools); sc != nil {
 		cx.Providers = sc
 	}
+	// Board tiles from packages (docs/PACKAGE-TILES.md): a tile's data, as the viewer.
+	tl := &nodesettings.Tiles{Store: st, Log: log}
+	if sc := liveSidecar(tools); sc != nil {
+		tl.Source = sc
+	}
 	r.Requests = map[string]func(context.Context, string, []byte) (string, []byte){
-		nodesettings.TopicCommandData: cd.Handle, nodesettings.TopicContext: cx.Handle}
+		nodesettings.TopicCommandData: cd.Handle, nodesettings.TopicContext: cx.Handle, nodesettings.TopicTiles: tl.Handle}
 	// The web's "Find ID" (docs/webapp/03 step 3): the owner's open tabs, matched here.
 	for _, t := range tools {
 		if bt, ok := t.(*browser.Tools); ok && bt.Hub != nil {

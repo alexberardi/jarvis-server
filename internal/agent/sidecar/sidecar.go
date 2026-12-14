@@ -453,6 +453,31 @@ func (s *Sidecar) ContextQuery(_ context.Context, command, operation string, par
 	return *res.Result, nil
 }
 
+// TileData runs a command's get_tile_data for one board tile as uid (nil: no user): the tile's
+// checked wire form, or a TileError (docs/PACKAGE-TILES.md). Any other error is the sidecar
+// failing.
+func (s *Sidecar) TileData(_ context.Context, command, tileID string, params json.RawMessage, uid *int64) (json.RawMessage, error) {
+	var who any // JSON null for no user
+	if uid != nil {
+		who = *uid
+	}
+	var res struct {
+		Data   json.RawMessage `json:"data"`
+		Failed *string         `json:"failed"`
+		Code   string          `json:"code"`
+	}
+	if err := s.roundTrip("tile_data", map[string]any{"command_name": command, "tile_id": tileID, "params": params, "user_id": who}, &res); err != nil {
+		return nil, err
+	}
+	if res.Failed != nil {
+		return nil, &nodesettings.TileError{Code: res.Code, Message: *res.Failed}
+	}
+	if len(res.Data) == 0 {
+		return nil, errors.New("tile_data: no result")
+	}
+	return res.Data, nil
+}
+
 // DueReminder is one reminder reminders_due found due and marked announced.
 type DueReminder struct {
 	ID     string `json:"id"`
