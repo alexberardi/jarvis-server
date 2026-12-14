@@ -467,18 +467,42 @@ func TestSinglePortSwitchBack(t *testing.T) {
 	}
 }
 
-// A public base URL is answered as entered: the path is the LAN side's.
+// A public base URL wins over the LAN one, with the mount prefix (the tunnel reaches the config port).
 func TestSinglePortPublicURLWins(t *testing.T) {
 	m, h := setupSinglePort(t, pconfig.ListenerConfig, pconfig.ListenerCC)
 	if _, err := m.SetPublicURL(context.Background(), "jarvis-command-center", "https://cc.example.io"); err != nil {
 		t.Fatal(err)
 	}
 	_, body := do(t, h, "GET", "/services/jarvis-command-center?style=external&remote_host=10.0.0.5", "")
-	if body["url"] != "https://cc.example.io:443" {
+	if body["url"] != "https://cc.example.io:443/cc" {
 		t.Fatalf("external: %v", body)
 	}
 	_, body = do(t, h, "GET", "/services/jarvis-command-center?style=remote&remote_host=10.0.0.5", "")
 	if body["url"] != "http://10.0.0.5:7700/cc" {
 		t.Fatalf("remote: %v", body)
+	}
+}
+
+// In single-port mode a mounted row's public URL keeps its prefix: the tunnel maps the public
+// hostname to the config port, where the listener is only reachable under that prefix.
+func TestSinglePortPublicURLKeepsPath(t *testing.T) {
+	m, h := setupSinglePort(t, allListeners()...)
+	m.MQTTPort = 1884
+	ctx := context.Background()
+	if err := m.syncSelf(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"jarvis-auth", "jarvis-config-service"} {
+		if _, err := m.SetPublicURL(ctx, name, "https://config.example.io"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, body := do(t, h, "GET", "/services?style=external", "")
+	got := services(body)
+	if u := got["jarvis-auth"]["url"]; u != "https://config.example.io:443/auth" {
+		t.Errorf("auth url = %v", u)
+	}
+	if u := got["jarvis-config-service"]["url"]; u != "https://config.example.io:443" {
+		t.Errorf("config url = %v", u)
 	}
 }

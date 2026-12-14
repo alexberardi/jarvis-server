@@ -68,7 +68,8 @@ func (s service) publicURL() (string, bool) {
 	if s.ExternalPort.Valid && s.ExternalPort.Int64 != 0 {
 		port = int(s.ExternalPort.Int64)
 	}
-	return fmt.Sprintf("%s://%s:%d", s.ExternalScheme.String, s.ExternalHost.String, port), true
+	// The prefix too: in single-port mode the tunnel reaches a mounted listener only under it.
+	return fmt.Sprintf("%s://%s:%d", s.ExternalScheme.String, s.ExternalHost.String, port) + s.Path.String, true
 }
 
 // publicDisplay is the public URL as the operator entered it (no default port), or "".
