@@ -50,6 +50,8 @@ Rules:
 - size is optional. device, scene, routine and room: "small" (default) or "wide". camera: "wide" (default) or "large". now_playing: "wide". heading: no size.
 - A tile that reads {"device": "<id>", "removed": true} points at something deleted: keep it unless asked to remove it.
 - Never invent a device, scene, camera, routine or room. If the user asks for something that isn't listed, leave it out and say so in reply.
+- If what the user names could be more than one listed item (two "Lamp"s, say), don't guess: leave it out and ask which in reply.
+- Add only what the user asked for; "everything in the kitchen" means what is listed in the Kitchen.
 - Group related tiles under headings when the board has more than a few tiles.
 
 Answer with JSON only: {"reply": "<one or two sentences to the user about what you did>", "board": <the whole board>}.`
@@ -60,9 +62,9 @@ var boardDraftSchema = json.RawMessage(`{"type":"object","properties":{"reply":{
 
 // BoardDraft is one answer of the builder.
 type BoardDraft struct {
-	Reply    string         `json:"reply"`
-	Document map[string]any `json:"document"`
-	Check    BoardCheck     `json:"check"`
+	Reply    string     `json:"reply"`
+	Document any        `json:"document"` // the model's board, or once it checks, the JSON tab's own form
+	Check    BoardCheck `json:"check"`
 }
 
 // catalogPrompt lists what a document can name, for the model.
@@ -161,6 +163,10 @@ func (m *Module) draftBoard(ctx context.Context, c *boardCatalog, current map[st
 		}
 		out = &BoardDraft{Reply: strings.TrimSpace(ans.Reply), Document: ans.Board, Check: c.check(ans.Board)}
 		if out.Check.OK {
+			// Hand back the board as the JSON tab writes it (rooms only where a name needs one),
+			// not the model's spelling of it; the tiles and their paths stay the same.
+			b := out.Check.Board
+			out.Document = c.document(&boardRow{name: b.Name, visibility: b.Visibility, tiles: b.Tiles})
 			break
 		}
 		var probs []string

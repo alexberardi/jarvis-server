@@ -48,7 +48,7 @@ func lastText(m llm.Message) string {
 func TestBoardDraftFixesWhatTheCheckFinds(t *testing.T) {
 	fake := &scriptLLM{answers: []string{
 		`{"reply": "Added the lamp.", "board": {"name": "Bedtime", "tiles": [{"device": "Lamp"}]}}`,
-		"```json\n" + `{"reply": "Added the bedroom lamp and the fan.", "board": {"name": "Bedtime", "tiles": [{"device": "Lamp", "room": "Bedroom"}, {"device": "Ceiling fan", "size": "wide"}]}}` + "\n```",
+		"```json\n" + `{"reply": "Added the bedroom lamp and the fan.", "board": {"name": "Bedtime", "tiles": [{"device": "Lamp", "room": "Bedroom"}, {"device": "Ceiling fan", "room": "Bedroom", "size": "wide"}]}}` + "\n```",
 	}}
 	e := newEnv(t, envOpts{configure: func(m *Module) { m.LLM = fake }})
 	tok := e.auth.addUser(5, boardHH, authn.RoleMember)
@@ -68,6 +68,10 @@ func TestBoardDraftFixesWhatTheCheckFinds(t *testing.T) {
 	if check["ok"] != true || asJSON(t, check["board"].(map[string]any)["tiles"]) !=
 		`[{"ref":"d-lamp-bed","size":"small","type":"device"},{"ref":"d-fan","size":"wide","type":"device"}]` {
 		t.Fatalf("check %v", check)
+	}
+	// The draft comes back as the JSON tab writes it: the fan needs no room, the lamp does.
+	if got := asJSON(t, r["document"]); got != `{"name":"Bedtime","tiles":[{"device":"Lamp","room":"Bedroom"},{"device":"Ceiling fan","size":"wide"}],"visibility":"household"}` {
+		t.Fatalf("document %s", got)
 	}
 	if len(fake.reqs) != 2 {
 		t.Fatalf("%d model calls, want the draft and one fix", len(fake.reqs))

@@ -128,7 +128,10 @@ The mobile app's first tab becomes **Home**. Each device chooses whether Home op
   - It runs on `boards.model`. The prompt holds the document format, the household's active devices, scenes, cameras, routines and rooms (up to 400 of each), and the board as it is.
   - Local engines are held to a `{reply, board}` schema. When the check finds problems, their paths and messages go back to the model, for up to 2 more rounds. The last draft comes back even with problems, and the editor underlines them.
   - A draft that leaves out `name` or `visibility` keeps the board's, so a dropped key never unshares a board.
-  - On the web, **Build** (next to Arrange) opens the chat above the JSON editor. Each answer replaces the editor's text (Ctrl+Z brings the old text back), and the next message revises whatever the editor holds then, your own edits included.
+  - A draft that checks comes back in the JSON tab's own form (rooms only where a name needs one), whatever the model wrote.
+  - The prompt tells the model to ask, not guess, when a name could be more than one item, and to add only what was asked.
+  - On the web, **Build** (next to Arrange) opens the chat in a sidebar, with **Preview** and **JSON** tabs beside it (stacked on a phone; the editor stays mounted, so its undo history survives a flip). Each answer replaces the editor's text (Ctrl+Z brings the old text back), and the next message revises whatever the editor holds then, your own edits included.
+  - Tried on prod's Gemma 4 26B-A4B (2026-12-13): 8 asks over 7 cases, all checked on the first round in 0.7–2.5 s. Not yet tried on a cloud model.
 - **Q21: the builder is build step 4, after the web basics** (see Build order).
 
 ## Data model

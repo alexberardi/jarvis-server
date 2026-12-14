@@ -57,6 +57,7 @@ test('favorites and a custom board are made, arranged and deleted', async ({ asU
   // The JSON tab: the board as text with names; the server's check underlines a misspelling,
   // and Save stores the checked board.
   await page.getByRole('button', { name: 'Build' }).click()
+  await page.getByRole('tab', { name: 'JSON' }).click()
   const editor = page.getByRole('textbox', { name: 'Board JSON' })
   await expect(editor).toContainText('"routine": "E2E movie night"')
   await expect(page.getByText('No problems: 2 tiles, ready to save.')).toBeVisible()
@@ -73,6 +74,8 @@ test('favorites and a custom board are made, arranged and deleted', async ({ asU
   await page.getByRole('button', { name: 'Send' }).click()
   await expect(page.getByText("Put movie night under a Tonight heading, with what's playing.")).toBeVisible()
   await expect(editor).toContainText('"heading": "Tonight"')
+  await page.getByRole('tab', { name: 'Preview' }).click()
+  await expect(page.getByRole('list', { name: 'Preview tiles' }).getByText('Tonight')).toBeVisible()
   await expect(page.getByText('No problems: 3 tiles, ready to save.')).toBeVisible()
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('button', { name: 'Build' })).toBeVisible()
