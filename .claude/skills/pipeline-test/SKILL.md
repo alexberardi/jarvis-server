@@ -78,9 +78,14 @@ each run's full log, model calls included. A file holds one scenario or an array
 - `args`: exact values on that call (numbers are compared after a JSON round trip).
   `args_match`: a regexp per arg. Both need `tool` or `server_tool`.
 - `any_tool`: one of these, node or server. `no_tool`: no node tool. `not_tool`: none of these.
+  `all_tools`: every one of these is called.
 - `not_call`: no call of this tool has these args, e.g. `{"tool": "desktop_open", "args_match": {"target": "(?i)type"}}`.
 - `reply` / `not_reply`: regexps on the spoken reply. `stop`: the final stop_reason.
   `max_seconds`: an upper bound on the turn's time.
+
+A turn's `edit_task` (a regexp on a task title) puts that task's Edit message from the Tasks API
+(as the primary member) before its `say`, as the Tasks page's Edit does
+(`scenarios/tasks_edit.json`).
 
 `tags` are labels only (e.g. `known-bug`). `"skip": "why"` reports a scenario without playing it.
 `"stt_vocabulary"` is the app names a desktop agent sends for whisper (§5). A desktop scenario

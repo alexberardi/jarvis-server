@@ -65,6 +65,18 @@ func parseISOInstant(s string, loc *time.Location) (time.Time, bool) {
 	return time.Time{}, false
 }
 
+var statedRepeatRE = regexp.MustCompile(`(?i)\b(every|daily|weekdays|weekends|weekly|monthly|hourly)\b`)
+
+// RecurrenceFrom is the repeat to build: recurrence as given, or else fire_at when it states
+// one. Models often put "every Monday at 9am" in fire_at and leave recurrence empty, which made
+// a one-off of a weekly errand.
+func RecurrenceFrom(fireAt, recurrence string) string {
+	if parse.PyStrip(recurrence) != "" || !statedRepeatRE.MatchString(fireAt) {
+		return recurrence
+	}
+	return fireAt
+}
+
 // ResolveFireAt is _resolve_fire_at: a natural phrase ("tomorrow at 9am", "friday at noon") or
 // an ISO instant, in the node's zone, to a UTC instant. ok=false: no day and no time.
 func ResolveFireAt(raw, tzName string, now time.Time) (time.Time, bool) {
@@ -264,6 +276,13 @@ func friendlyRecurrence(descriptor string) string {
 		return v
 	}
 	if strings.HasPrefix(d, "every") {
+		// "every monday at 9am" (a repeat said in fire_at): the time is said with "starting".
+		if i := strings.Index(d, " at "); i > 0 {
+			d = d[:i]
+		}
+		for _, w := range weekdayNames {
+			d = strings.ReplaceAll(d, w.name, strings.ToUpper(w.name[:1])+w.name[1:])
+		}
 		return d
 	}
 	return "on a repeating schedule"

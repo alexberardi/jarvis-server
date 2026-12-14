@@ -181,7 +181,7 @@ func sandboxDriver(name string) (*Driver, error) {
 		Voices:  &AdminVoice{AdminURL: env["SBX_ADMIN"], AuthURL: env["SBX_AUTH"], Email: env["SBX_EMAIL"], Password: env["SBX_PASSWORD"]},
 		// scripts/sandbox up --voice exports the stt model it set up.
 		VoiceReady: env["SBX_VOICE"] != "",
-		Desktop: &DesktopSetup{AuthURL: env["SBX_AUTH"], Email: env["SBX_EMAIL"], Password: env["SBX_PASSWORD"],
+		Desktop: &DesktopSetup{AuthURL: env["SBX_AUTH"], CCURL: env["SBX_CC"], Email: env["SBX_EMAIL"], Password: env["SBX_PASSWORD"],
 			StateFile: filepath.Join(dir, "desktop-node.json")},
 	}, nil
 }

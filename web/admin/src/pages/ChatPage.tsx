@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { type ChangeEvent, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { AlertTriangle, ImagePlus, MessageCircle, Plus, SendHorizontal, Square, WifiOff, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/hooks/useAuth'
@@ -40,7 +41,10 @@ export default function ChatPage() {
   const history = useThreadHistory(activeHouseholdId)
   const historyPages = history.data?.pages.map((p) => p.messages) ?? []
   const hasHistory = historyPages.some((p) => p.length > 0)
-  const [text, setText] = useState('')
+  // Tasks' Edit opens Chat with a message naming the task (router state, so a reload doesn't refill it).
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [text, setText] = useState(() => (location.state as { draft?: string } | null)?.draft ?? '')
   const [images, setImages] = useState<PendingImage[]>([])
   const [dragging, setDragging] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
@@ -50,6 +54,13 @@ export default function ChatPage() {
   useEffect(() => {
     imagesRef.current = images
   }, [images])
+
+  useEffect(() => {
+    if (!(location.state as { draft?: string } | null)?.draft) return
+    void navigate('.', { replace: true, state: null })
+    const el = inputRef.current
+    if (el) el.setSelectionRange(el.value.length, el.value.length) // type the change after the task's name
+  }, [location.state, navigate])
 
   // Follow the conversation as it grows (and land on the newest history, not an older page).
   const last = chat.messages[chat.messages.length - 1]

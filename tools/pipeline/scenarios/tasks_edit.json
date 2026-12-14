@@ -1,0 +1,52 @@
+[
+  {
+    "name": "tasks edit: move a scheduled errand to another time",
+    "speaker": "primary",
+    "timezone": "America/New_York",
+    "turns": [
+      {"say": "every Monday at 9am, look up the best coffee bean deals and send me a summary",
+       "expect": {"server_tool": "schedule_errand", "reply": "(?i)every (Monday|week)"}},
+      {"edit_task": "(?i)coffee", "say": "make it 6pm instead",
+       "expect": {"server_tool": "change_scheduled_errand", "args_match": {"id": "^sch_[0-9a-f]+$", "fire_at": "(?i)6\\s*(pm|p\\.m\\.)|18"},
+                  "result_match": {"status": "^changed$", "message": "every Monday at 6:00 PM"},
+                  "not_tool": ["schedule_errand"], "not_reply": "(?i)couldn't|not sure"}}
+    ]
+  },
+  {
+    "name": "tasks edit: change what a scheduled errand does",
+    "speaker": "primary",
+    "timezone": "America/New_York",
+    "turns": [
+      {"say": "every Monday at 9am, look up the best coffee bean deals and send me a summary",
+       "expect": {"server_tool": "schedule_errand", "reply": "(?i)every (Monday|week)"}},
+      {"edit_task": "(?i)coffee", "say": "make it decaf beans instead",
+       "expect": {"server_tool": "change_scheduled_errand", "args_match": {"id": "^sch_[0-9a-f]+$", "goal": "(?i)decaf"},
+                  "result_match": {"status": "^changed$", "message": "(?i)decaf"},
+                  "not_tool": ["schedule_errand"]}}
+    ]
+  },
+  {
+    "name": "tasks edit: cancel a scheduled errand",
+    "speaker": "primary",
+    "timezone": "America/New_York",
+    "turns": [
+      {"say": "every Monday at 9am, look up the best coffee bean deals and send me a summary",
+       "expect": {"server_tool": "schedule_errand", "reply": "(?i)every (Monday|week)"}},
+      {"edit_task": "(?i)coffee", "say": "cancel it, I don't need it any more",
+       "expect": {"server_tool": "change_scheduled_errand", "args_match": {"id": "^sch_[0-9a-f]+$", "cancel": "(?i)true"},
+                  "result_match": {"status": "^cancelled$"}}}
+    ]
+  },
+  {
+    "name": "tasks edit: change a watch's threshold in place",
+    "speaker": "primary",
+    "settings": {"watches.enabled": true, "web_scraping.allow_external": true, "web_search.enabled": true},
+    "turns": [
+      {"say": "let me know when the kettle on https://www.example.com/kettle drops below 100 dollars",
+       "expect": {"server_tool": "create_watch", "args_match": {"url": "example\\.com", "value": "100"}}},
+      {"edit_task": "(?i)kettle", "say": "only tell me when it drops below 80 dollars",
+       "expect": {"server_tool": "change_watch", "args_match": {"id": "^wt_[0-9a-f]+$", "value": "^80"},
+                  "result_match": {"status": "^changed$"}, "not_tool": ["cancel_watch", "create_watch"]}}
+    ]
+  }
+]

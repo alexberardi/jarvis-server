@@ -11,8 +11,9 @@ import (
 func TestServerToolGates(t *testing.T) {
 	all := []string{"cancel_watch", "create_watch", "deep_research", "forget", "get_ha_entities", "identify_speaker",
 		"list_scheduled_errands", "list_watches", "make_phone_call", "quick_search", "recall", "remember", "request_validation",
-		"run_errand", "schedule_errand"}
-	watch := []string{"create_watch", "list_watches", "cancel_watch"}
+		"run_errand", "schedule_errand", "change_scheduled_errand", "change_watch"}
+	watch := []string{"create_watch", "list_watches", "cancel_watch", "change_watch"}
+	cse := "change_scheduled_errand" // the Tasks page's Edit: any known speaker
 	base := []string{"answer_question", "make_phone_call", "run_errand", "schedule_errand", "list_scheduled_errands"}
 	cases := []struct {
 		g          ToolGates
@@ -20,20 +21,20 @@ func TestServerToolGates(t *testing.T) {
 		nativeDrop []string
 		watches    bool // the watch tools pass (otherwise they join nativeDrop)
 	}{
-		{ToolGates{}, base, []string{"deep_research", "quick_search", "remember", "forget", "recall"}, false},
-		{ToolGates{WebSearch: true}, append(append([]string{}, base...), "deep_research", "quick_search"), []string{"remember", "forget", "recall"}, false},
+		{ToolGates{}, base, []string{"deep_research", "quick_search", "remember", "forget", "recall", cse}, false},
+		{ToolGates{WebSearch: true}, append(append([]string{}, base...), "deep_research", "quick_search"), []string{"remember", "forget", "recall", cse}, false},
 		// Memory without a known speaker offers nothing (D21).
-		{ToolGates{MemoryEnabled: true, RecallEnabled: true}, base, []string{"deep_research", "quick_search", "remember", "forget", "recall"}, false},
-		{ToolGates{SpeakerKnown: true, MemoryEnabled: true}, append(append([]string{}, base...), "remember", "forget"), []string{"deep_research", "quick_search", "recall"}, false},
+		{ToolGates{MemoryEnabled: true, RecallEnabled: true}, base, []string{"deep_research", "quick_search", "remember", "forget", "recall", cse}, false},
+		{ToolGates{SpeakerKnown: true, MemoryEnabled: true}, append(append([]string{}, base...), "remember", "forget", cse), []string{"deep_research", "quick_search", "recall"}, false},
 		{ToolGates{WebSearch: true, SpeakerKnown: true, MemoryEnabled: true, RecallEnabled: true},
-			append(append([]string{}, base...), "deep_research", "quick_search", "remember", "forget", "recall"), nil, false},
+			append(append([]string{}, base...), "deep_research", "quick_search", "remember", "forget", "recall", cse), nil, false},
 		// Recall needs memory too.
-		{ToolGates{SpeakerKnown: true, RecallEnabled: true}, base, []string{"deep_research", "quick_search", "remember", "forget", "recall"}, false},
+		{ToolGates{SpeakerKnown: true, RecallEnabled: true}, append(append([]string{}, base...), cse), []string{"deep_research", "quick_search", "remember", "forget", "recall"}, false},
 		// Watches need watches on and a known speaker (A8); they follow recall.
-		{ToolGates{Watches: true}, base, []string{"deep_research", "quick_search", "remember", "forget", "recall"}, false},
-		{ToolGates{Watches: true, SpeakerKnown: true}, append(append([]string{}, base...), watch...), []string{"deep_research", "quick_search", "remember", "forget", "recall"}, true},
+		{ToolGates{Watches: true}, base, []string{"deep_research", "quick_search", "remember", "forget", "recall", cse}, false},
+		{ToolGates{Watches: true, SpeakerKnown: true}, append(append([]string{}, base...), append([]string{cse}, watch...)...), []string{"deep_research", "quick_search", "remember", "forget", "recall"}, true},
 		{ToolGates{WebSearch: true, SpeakerKnown: true, MemoryEnabled: true, RecallEnabled: true, Watches: true},
-			append(append([]string{}, base...), "deep_research", "quick_search", "remember", "forget", "recall", "create_watch", "list_watches", "cancel_watch"), nil, true},
+			append(append([]string{}, base...), "deep_research", "quick_search", "remember", "forget", "recall", cse, "create_watch", "list_watches", "cancel_watch", "change_watch"), nil, true},
 	}
 	for i, c := range cases {
 		if got := ServerToolNames(false, all, c.g); !reflect.DeepEqual(got, c.text) {

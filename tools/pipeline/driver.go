@@ -252,6 +252,15 @@ func (d *Driver) run(ctx context.Context, sc Scenario) (out ScenarioLog) {
 	for _, turn := range sc.Turns {
 		result := func(name string) any { return sc.resultFor(turn, name) }
 		var tl TurnLog
+		if turn.EditTask != "" {
+			prompt, err := d.taskEditPrompt(ctx, turn.EditTask)
+			if err != nil {
+				out.Pass = false
+				out.Turns = append(out.Turns, TurnLog{Say: turn.Say, Error: "edit_task: " + err.Error()})
+				break
+			}
+			turn.Say = prompt + turn.Say
+		}
 		if also != nil {
 			tl = d.heardByBoth(ctx, also, sc, out.ConversationID, alsoCID, nodeNames, turn.Say, turn.wire(), voiced, voice, speaker, result)
 		} else {

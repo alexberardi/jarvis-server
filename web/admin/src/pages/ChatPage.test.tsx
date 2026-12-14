@@ -43,12 +43,12 @@ const node = (node_id: string, online: boolean, room = node_id): NodeLiveness =>
   is_busy: false,
 })
 
-function renderPage() {
+function renderPage(draft?: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
       <AuthProvider>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={[{ pathname: '/', state: draft ? { draft } : null }]}>
           <ChatPage />
         </MemoryRouter>
       </AuthProvider>
@@ -82,6 +82,14 @@ beforeEach(() => {
 const picker = () => screen.getByLabelText('Device') as HTMLSelectElement
 
 describe('ChatPage', () => {
+  it("starts with Tasks' Edit message in the box, the caret after it", async () => {
+    const draft = 'Change my watch "Kettle price" (id wt_0123): '
+    renderPage(draft)
+    const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
+    expect(box.value).toBe(draft)
+    await waitFor(() => expect(box.selectionStart).toBe(draft.length))
+  })
+
   it('picks the primary node, lists the household with ?household_id= and warms up with its tools', async () => {
     renderPage()
     await waitFor(() => expect(picker().value).toBe('primary'))

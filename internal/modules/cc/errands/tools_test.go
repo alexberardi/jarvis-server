@@ -187,6 +187,12 @@ func TestScheduleErrandTool(t *testing.T) {
 	}
 	if got := call(`{"goal": "x", "fire_at": "sometime", "recurrence": "every 2 hours"}`); got != `{"status": "accepted", "message": "Okay — I'll do that every 2 hours, starting Wednesday at 12 PM. Each time, I'll send a plan to your phone to approve first."}` {
 		t.Fatal(got)
+	} // The repeat said only in fire_at, as Qwen 9B sends it, still repeats (it made a one-off).
+	n := len(sch.created)
+	got := call(`{"goal": "look up coffee deals", "fire_at": "every Monday at 9am"}`)
+	if c := sch.created[n]; c.Recurrence != `{"type": "cron", "cron": "0 9 * * 1"}` || c.FireAt.Format(time.RFC3339) != "2026-10-12T13:00:00Z" ||
+		!strings.Contains(got, "I'll do that every Monday, starting Monday at 9 AM.") {
+		t.Fatalf("stated in fire_at: %+v, %s", c, got)
 	}
 }
 

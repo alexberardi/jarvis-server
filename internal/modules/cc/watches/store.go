@@ -80,6 +80,31 @@ func (s *Store) Create(ctx context.Context, w Watch) (Watch, error) {
 	return w, nil
 }
 
+// Update stores a live watch's title, source, condition, cadence and fire policy (an edit: its
+// history and expiry stay). It validates first; false when there is no such live watch.
+func (s *Store) Update(ctx context.Context, w Watch) (bool, error) {
+	if err := w.Validate(); err != nil {
+		return false, err
+	}
+	src, err := json.Marshal(w.Source)
+	if err != nil {
+		return false, err
+	}
+	cond, err := json.Marshal(w.Condition)
+	if err != nil {
+		return false, err
+	}
+	res, err := s.DB.Write.ExecContext(ctx, `UPDATE cc_watches SET title = ?, source_spec = ?, condition = ?,
+		cadence_seconds = ?, fire_policy = ?, last_error = NULL, updated_at = ?
+		WHERE household_id = ? AND id = ? AND state IN ('active', 'paused')`,
+		w.Title, string(src), string(cond), w.CadenceSeconds, w.FirePolicy, fmtTime(s.now()), w.HouseholdID, w.ID)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
 // Get returns the household's watch, or nil, nil when it is missing or another household's.
 func (s *Store) Get(ctx context.Context, hh, id string) (*Watch, error) {
 	ws, err := s.query(ctx, `SELECT `+columns+` FROM cc_watches WHERE household_id = ? AND id = ?`, hh, id)

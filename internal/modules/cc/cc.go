@@ -475,6 +475,7 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	m.registerAutonomyAPI(mux) // the Autonomy page (PLAN.md P3)
 	// Boards: the Home screen's tiles (docs/BOARDS.md).
 	m.registerBoards(mux)
+	m.registerTasks(mux)  // the Tasks list (ALWAYS-ON.md G3)
 	m.registerThread(mux) // one thread per member (ALWAYS-ON.md G3)
 	// Taught workflows and recordings (docs/agent/COMPUTER_CONTROL.md, plan P3 piece 26).
 	m.registerWorkflows(mux)
