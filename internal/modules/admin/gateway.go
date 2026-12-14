@@ -267,6 +267,9 @@ var passRoutes = []passRoute{
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/autonomy/activity"),
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/boards"),
 	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/boards"),
+	// The board builder (BOARDS.md Q20): check a board as JSON, and a board as JSON with names.
+	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/boards/check"),
+	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/boards/{board_id}/document"),
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/boards/{board_id}"),
 	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/boards/{board_id}"),
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/board-selection"),

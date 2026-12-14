@@ -348,6 +348,19 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 	if code, out := call(t, "PUT", sa+h1+"/boards/"+bid, brd, bearer(a1)...); code != 200 {
 		t.Fatalf("admin edits a household board: %d %v", code, out)
 	}
+	// The board builder: checking a document reads the household's names, so only its members.
+	if code, out := call(t, "POST", sa+h1+"/boards/check", brd, bearer(m1)...); code != 200 {
+		t.Fatalf("member checks a board document: %d %v", code, out)
+	}
+	if code, out := call(t, "POST", sa+h2+"/boards/check", brd, bearer(m1)...); code != 403 {
+		t.Fatalf("member checks a document against another household: %d %v", code, out)
+	}
+	if code, out := call(t, "GET", sa+h1+"/boards/"+bid+"/document", nil, bearer(p1)...); code != 200 {
+		t.Fatalf("another member reads a household board's document: %d %v", code, out)
+	}
+	if code, out := call(t, "GET", sa+h2+"/boards/"+bid+"/document", nil, bearer(m1)...); code != 403 {
+		t.Fatalf("member reads a document through another household: %d %v", code, out)
+	}
 	if code, out := call(t, "PUT", sa+h2+"/board-selection", map[string]any{"board_id": "favorites"}, bearer(m1)...); code != 403 {
 		t.Fatalf("member picks a board in another household: %d %v", code, out)
 	}
