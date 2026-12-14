@@ -150,3 +150,58 @@ func TestBuiltinTileDeclarations(t *testing.T) {
 		t.Fatalf("tiles = %v, want %v", got, want)
 	}
 }
+
+// Reminders' "upcoming" is personal: the viewer's own and the unowned ones, soonest first (a
+// snoozed one at its snooze time), past five counted; an announced one is gone.
+func TestReminderTile(t *testing.T) {
+	r, now := newYorkReminder(t) // Tuesday 2026-10-27 noon
+	src := &TileSource{Tilers: []Tiler{r}}
+	ask := func(user *int64) map[string]any {
+		raw, err := src.TileData(context.Background(), "reminder", "upcoming", nil, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out map[string]any
+		_ = json.Unmarshal(raw, &out)
+		return out
+	}
+	if d := ask(nil); d["shape"] != "list" || d["empty"] != "No reminders" || len(d["rows"].([]any)) != 0 {
+		t.Fatalf("empty = %v", d)
+	}
+	me, other := int64(1), int64(2)
+	daily := "daily"
+	r.create("take the bins out", now.Add(30*time.Hour), &daily, &me) // tomorrow 6 PM
+	r.create("call mum", now.Add(2*time.Hour), nil, nil)              // today 2 PM, unowned
+	r.create("dentist", now.Add(3*time.Hour), nil, &other)
+	snoozed := r.create("water plants", now.Add(time.Hour), nil, &me) // 1 PM, snoozed to 4 PM
+	until := pyISO(now.Add(4 * time.Hour))
+	snoozed.SnoozeUntil = &until
+	r.save(snoozed)
+	done := r.create("old one", now.Add(time.Minute), nil, &me)
+	done.Announced = true
+	r.save(done)
+
+	d := ask(&me)
+	var got []string
+	for _, x := range d["rows"].([]any) {
+		m := x.(map[string]any)
+		got = append(got, fmt.Sprint(m["title"], " | ", m["subtitle"]))
+	}
+	want := "[Call mum | Today at 2:00 PM Water plants | Today at 4:00 PM Take the bins out | Tomorrow at 6:00 PM, daily]"
+	if fmt.Sprint(got) != want {
+		t.Fatalf("rows = %v\nwant %v", got, want)
+	}
+	if d := ask(&other); len(d["rows"].([]any)) != 2 {
+		t.Fatalf("other's rows = %v", d["rows"])
+	}
+	for i := range 5 {
+		r.create(fmt.Sprint("extra ", i), now.Add(time.Duration(50+i)*time.Hour), nil, &me)
+	}
+	if d := ask(&me); len(d["rows"].([]any)) != 5 || d["more"] != float64(3) {
+		t.Fatalf("more = %v", d)
+	}
+	decl := r.Available(context.Background())[0].Command["board_tiles"].([]any)[0].(map[string]any)
+	if decl["id"] != "upcoming" || decl["scope"] != "personal" || decl["per_node"] != true {
+		t.Fatalf("declaration = %v", decl)
+	}
+}
