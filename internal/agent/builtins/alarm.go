@@ -36,7 +36,9 @@ const (
 	DefaultSnooze = 9 * time.Minute
 )
 
-func (a *Alarm) Available(context.Context) []node.ToolDef { return []node.ToolDef{def(alarmName)} }
+func (a *Alarm) Available(context.Context) []node.ToolDef {
+	return []node.ToolDef{withTiles(def(alarmName), alarmTile)}
+}
 
 func (a *Alarm) now() time.Time {
 	if a.Now != nil {

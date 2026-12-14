@@ -25,7 +25,7 @@ type Shopping struct {
 const shoppingName = "shopping_list"
 
 func (s *Shopping) Available(context.Context) []node.ToolDef {
-	return []node.ToolDef{def(shoppingName)}
+	return []node.ToolDef{withTiles(def(shoppingName), shoppingTile)}
 }
 
 func (s *Shopping) now() time.Time {
