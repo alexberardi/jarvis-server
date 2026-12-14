@@ -265,6 +265,8 @@ type Module struct {
 
 	// tasks tracks fire-and-forget goroutines so shutdown waits for them (tasks.go, Wait).
 	tasks taskGroup
+	// tileRefreshes are the nodes being asked for their board tiles now (boards_package.go).
+	tileRefreshes sync.Map
 
 	// Autonomy (docs/autonomy/PLAN.md): the activity log and the rule policy (P1 fills Rules).
 	autonomy *policy.Store

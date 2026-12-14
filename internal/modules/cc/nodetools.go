@@ -158,5 +158,10 @@ func (m *Module) reportTools(ctx context.Context, nodeID string, timeout time.Du
 	m.bus.CommandWithID(nodeID, "report_tools", map[string]any{"reply_request_id": rid}, rid)
 	wctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	return m.bus.Await(wctx, rid)
+	raw, err := m.bus.Await(wctx, rid)
+	if err == nil {
+		// Every report keeps the node's board tiles current (PACKAGE-TILES.md P4).
+		m.recordTileReport(ctx, nodeID, raw)
+	}
+	return raw, err
 }

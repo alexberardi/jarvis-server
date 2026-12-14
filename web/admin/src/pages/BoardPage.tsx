@@ -221,7 +221,7 @@ interface ArrangeTileProps {
 function ArrangeTile({ tile, ctx, favorites, picked, target, onTap, onResize, onRemove, drag }: ArrangeTileProps) {
   const title = tileTitle(tile, ctx)
   // Favorites is all small tiles (Q6); a tile with one size has nothing to cycle.
-  const resizable = !favorites && TILE_SIZES[tile.type].length > 1
+  const resizable = !favorites && tile.type !== 'package' && TILE_SIZES[tile.type].length > 1
   const Resize = tile.size === TILE_SIZES[tile.type][0] ? Maximize2 : Minimize2
   // A heading is one row; a tile puts its controls under its name, so a small tile keeps the name's width.
   const row = tile.type === 'heading'

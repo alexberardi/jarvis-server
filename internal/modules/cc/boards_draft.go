@@ -40,7 +40,8 @@ const boardDraftSystem = `You build boards for a smart-home app. A board is a pa
   {"routine": "Good night", "size": "wide"},
   {"camera": "Nursery", "size": "large"},
   {"room": "Bedroom"},
-  {"now_playing": true}
+  {"now_playing": true},
+  {"tile": "weather.forecast", "params": {"location": "Boston"}, "size": "wide"}
 ]}
 
 Rules:
@@ -49,7 +50,8 @@ Rules:
 - Use names exactly as listed. Add "room" to a device, scene or camera only when two share a name.
 - size is optional. device, scene, routine and room: "small" (default) or "wide". camera: "wide" (default) or "large". now_playing: "wide". heading: no size.
 - A tile that reads {"device": "<id>", "removed": true} points at something deleted: keep it unless asked to remove it.
-- Never invent a device, scene, camera, routine or room. If the user asks for something that isn't listed, leave it out and say so in reply.
+- A package tile is {"tile": "<ref>"} with a ref from "Package tiles" below, its "params" (only the listed ones; a listed choice when it has choices; always the required ones) and a "size" from its sizes (the first is the default). A {"tile": ..., "removed": true} is a package that isn't installed now: keep it unless asked.
+- Never invent a device, scene, camera, routine, room or package tile. If the user asks for something that isn't listed, leave it out and say so in reply.
 - If what the user names could be more than one listed item (two "Lamp"s, say), don't guess: leave it out and ask which in reply.
 - Add only what the user asked for; "everything in the kitchen" means what is listed in the Kitchen.
 - Group related tiles under headings when the board has more than a few tiles.
@@ -110,6 +112,18 @@ func (c *boardCatalog) prompt() string {
 	list("Cameras", cameras, withRoom)
 	list("Routines", c.routines, name)
 	list("Rooms", c.rooms, name)
+	tiles := c.packagePrompt()
+	b.WriteString("\nPackage tiles (ref: title (shape; sizes; params)):\n")
+	if len(tiles) == 0 {
+		b.WriteString("(none)\n")
+	}
+	for i, s := range tiles {
+		if i == boardDraftCatalog {
+			fmt.Fprintf(&b, "(and %d more)\n", len(tiles)-i)
+			break
+		}
+		b.WriteString("- " + s + "\n")
+	}
 	return b.String()
 }
 

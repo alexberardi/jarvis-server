@@ -40,6 +40,9 @@ var boardTileSizes = map[string][]string{
 	"camera":      {"wide", "large"},
 	"now_playing": {"wide"},
 	"heading":     {"full"},
+	// A package tile's sizes are its shape's (boards_package.go); stored, any of these, so a
+	// tile whose shape changed keeps its size for a downgrade (P8).
+	packageTileType: {"small", "wide", "large"},
 }
 
 type boardTile struct {
@@ -47,6 +50,8 @@ type boardTile struct {
 	Size string `json:"size"`
 	Ref  string `json:"ref,omitempty"`
 	Text string `json:"text,omitempty"`
+	// Params are a package tile's settings (PACKAGE-TILES.md P7); no other tile has them.
+	Params map[string]any `json:"params,omitempty"`
 }
 
 type boardRow struct {
@@ -254,7 +259,18 @@ func checkBoardTile(t *boardTile, favorites bool) string {
 	case !slices.Contains(sizes, t.Size):
 		return t.Type + " tiles are " + strings.Join(sizes, " or ")
 	}
+	if t.Type != packageTileType {
+		t.Params = nil
+	}
 	switch t.Type {
+	case packageTileType:
+		t.Text = ""
+		if t.Ref == "" || len(t.Ref) > boardMaxRefLen || !strings.Contains(t.Ref, ".") {
+			return `a package tile's ref is "<command>.<tile>"`
+		}
+		if b, _ := json.Marshal(t.Params); len(b) > tileParamsMaxBytes {
+			return "a package tile's params are too long"
+		}
 	case "heading":
 		t.Ref, t.Text = "", strings.TrimSpace(t.Text)
 		if t.Text == "" || utf8.RuneCountInString(t.Text) > boardMaxNameLen {
