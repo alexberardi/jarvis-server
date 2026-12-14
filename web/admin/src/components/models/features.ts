@@ -55,6 +55,13 @@ const UNSORTED: Feature[] = [
     notice: (p) => `The text of the page or photo you are importing is sent to ${p}.`,
   },
   {
+    key: 'boards.model',
+    service: 'cc',
+    title: 'Board builder',
+    auto: 'live',
+    notice: (p) => `Your request and the names of your devices, rooms, scenes and routines are sent to ${p}.`,
+  },
+  {
     key: 'memory.model',
     service: 'cc',
     title: 'Memory',

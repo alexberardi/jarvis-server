@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { closeBrackets } from '@codemirror/autocomplete'
-import { completionKeymap } from '@codemirror/autocomplete'
+import { closeBrackets, completionKeymap } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { lintGutter } from '@codemirror/lint'
 import { EditorState } from '@codemirror/state'
@@ -18,18 +17,21 @@ interface Props {
   /** Each server check of the text; null while the text isn't a JSON object or the check failed. */
   onResult: (r: BoardCheck | null, error?: unknown) => void
   onChange?: (text: string) => void
+  /** A draft to put in place of the text (Jarvis's); a new object each time. Undo brings the old text back. */
+  replace?: { text: string }
 }
 
 /** BoardJsonEditor is the JSON tab's CodeMirror view (docs/BOARDS.md Q20). */
-export default function BoardJsonEditor({ hh, initial, catalog, onResult, onChange }: Props) {
+export default function BoardJsonEditor({ hh, initial, catalog, onResult, onChange, replace }: Props) {
   const host = useRef<HTMLDivElement>(null)
+  const view = useRef<EditorView | null>(null)
   const latest = useRef({ catalog, onResult, onChange })
   useEffect(() => {
     latest.current = { catalog, onResult, onChange }
   })
 
   useEffect(() => {
-    const view = new EditorView({
+    const v = new EditorView({
       parent: host.current!,
       state: EditorState.create({
         doc: initial,
@@ -52,10 +54,19 @@ export default function BoardJsonEditor({ hh, initial, catalog, onResult, onChan
         ],
       }),
     })
-    return () => view.destroy()
+    view.current = v
+    return () => {
+      v.destroy()
+      view.current = null
+    }
     // The editor owns its text once made: `initial` seeds it only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hh])
+
+  useEffect(() => {
+    const v = view.current
+    if (replace && v) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: replace.text } })
+  }, [replace])
 
   return <div ref={host} className="min-w-0" />
 }

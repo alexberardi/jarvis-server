@@ -1,12 +1,13 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { boardDocument, saveBoard, type Board, type BoardCheck, type BoardTile as Tile } from '@/api/boards'
+import { boardDocument, saveBoard, type Board, type BoardCheck, type BoardDocument, type BoardDraft, type BoardTile as Tile } from '@/api/boards'
 import { Button, ErrorState, PageHeader, Skeleton } from '@/components/ui'
 import { putBoardInCache } from '@/hooks/useBoards'
 import { tileSpan, type TileContext } from '@/lib/boards'
 import { errorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
+import BoardBuilderChat from './BoardBuilderChat'
 import BoardJsonEditor from './BoardJsonEditor'
 import BoardTile from './BoardTile'
 
@@ -23,6 +24,8 @@ export default function BoardJsonView({ hh, board, ctx, onClose }: { hh: string;
   const [result, setResult] = useState<Result | null>(null)
   const [preview, setPreview] = useState<Tile[]>(board.tiles)
   const [saving, setSaving] = useState(false)
+  const [replace, setReplace] = useState<{ text: string }>()
+  const text = useRef<string | null>(null)
   const check = result?.check
   const ready = !!check?.ok && !!check.board
 
@@ -30,6 +33,19 @@ export default function BoardJsonView({ hh, board, ctx, onClose }: { hh: string;
     setResult({ check: c, error })
     if (c?.ok && c.board) setPreview(c.board.tiles)
   }
+
+  // The chat revises what the editor holds now; text that isn't a JSON object sends no board.
+  const current = (): BoardDocument | null => {
+    const raw = text.current ?? (doc.data ? JSON.stringify(doc.data) : null)
+    if (raw == null) return null
+    try {
+      const v: unknown = JSON.parse(raw)
+      return v && typeof v === 'object' && !Array.isArray(v) ? (v as BoardDocument) : null
+    } catch {
+      return null
+    }
+  }
+  const onDraft = (d: BoardDraft) => setReplace({ text: JSON.stringify(d.document, null, 2) })
 
   const save = async () => {
     if (!check?.board) return
@@ -52,14 +68,16 @@ export default function BoardJsonView({ hh, board, ctx, onClose }: { hh: string;
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
-      <PageHeader title={board.name} description="Edit the board as JSON. Nothing changes until you save."
+      <PageHeader title={board.name} description="Ask Jarvis for changes or edit the JSON. Nothing changes until you save."
         actions={<><Button disabled={saving} onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!ready} loading={saving} onClick={() => void save()}>Save</Button></>} />
       {doc.isError ? <ErrorState title="Couldn't load the board's JSON" message={errorMessage(doc.error)} onRetry={() => doc.refetch()} />
         : doc.isPending ? <Skeleton className="h-64 w-full" />
         : (
           <div className="grid gap-6 lg:grid-cols-2">
-            <section aria-label="JSON" className="min-w-0 space-y-2">
-              <BoardJsonEditor hh={hh} initial={JSON.stringify(doc.data, null, 2)} catalog={ctx} onResult={onResult} />
+            <section aria-label="Builder" className="min-w-0 space-y-3">
+              <BoardBuilderChat hh={hh} current={current} onDraft={onDraft} />
+              <BoardJsonEditor hh={hh} initial={JSON.stringify(doc.data, null, 2)} catalog={ctx} onResult={onResult}
+                onChange={(t) => { text.current = t }} replace={replace} />
               <p role="status" className={cn('text-small', check && !check.ok ? 'text-danger' : 'text-text-muted')}>{status}</p>
               <p className="text-small text-text-muted">
                 Tiles name what they show, like <code>{'{"device": "Lamp"}'}</code>, and add <code>"room"</code> only when two have the same name.

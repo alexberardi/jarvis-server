@@ -1,6 +1,6 @@
 # Home screen and boards
 
-Status: spec, decided 2026-12-13 (Q1–Q21). Q6's column count and Q8d were confirmed on the prototype the same day (build step 0 done). Steps 1 and 2 are merged (jarvis-server #830, jarvis-node-mobile #200); step 3 (web) is built.
+Status: spec, decided 2026-12-13 (Q1–Q21). Q6's column count and Q8d were confirmed on the prototype the same day (build step 0 done). Steps 1 to 3 and 4a are merged (jarvis-server #830, #838, #840, #841; jarvis-node-mobile #200); step 4b is built.
 
 ## Summary
 
@@ -124,6 +124,11 @@ The mobile app's first tab becomes **Home**. Each device chooses whether Home op
   - A device tile takes any device; scene and camera tiles take only scenes and cameras.
   - Only the household's active devices, its routines and its rooms can be named.
   - `"removed": true` keeps a gone item's id as it is.
+- **The builder's chat (step 4b):** `POST …/household/{id}/boards/draft` takes `{messages, document?}` (up to 20 user and assistant turns, ending with the user's, and the editor's board) and answers `{reply, document, check}`. It saves nothing.
+  - It runs on `boards.model`. The prompt holds the document format, the household's active devices, scenes, cameras, routines and rooms (up to 400 of each), and the board as it is.
+  - Local engines are held to a `{reply, board}` schema. When the check finds problems, their paths and messages go back to the model, for up to 2 more rounds. The last draft comes back even with problems, and the editor underlines them.
+  - A draft that leaves out `name` or `visibility` keeps the board's, so a dropped key never unshares a board.
+  - On the web, **Build** (next to Arrange) opens the chat above the JSON editor. Each answer replaces the editor's text (Ctrl+Z brings the old text back), and the next message revises whatever the editor holds then, your own edits included.
 - **Q21: the builder is build step 4, after the web basics** (see Build order).
 
 ## Data model

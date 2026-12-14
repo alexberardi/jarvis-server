@@ -1,9 +1,11 @@
 // Boards on the web (docs/BOARDS.md): star a routine into Favorites, make a board from the menu,
-// add and arrange tiles, share it with the household, edit it as JSON, and delete it; each change checked on the
+// add and arrange tiles, share it with the household, build it with Jarvis and as JSON, and delete it; each change checked on the
 // server, which the phone reads too.
-import { must, newUser } from '../helpers/api'
+import { must, newUser, useScript } from '../helpers/api'
 import { env } from '../helpers/env'
 import { expect, sidebar, test } from '../helpers/fixtures'
+
+test.beforeAll(() => useScript('e2e/llm/web.json'))
 
 test('favorites and a custom board are made, arranged and deleted', async ({ asUser }) => {
   const u = await newUser('boards')
@@ -54,7 +56,7 @@ test('favorites and a custom board are made, arranged and deleted', async ({ asU
 
   // The JSON tab: the board as text with names; the server's check underlines a misspelling,
   // and Save stores the checked board.
-  await page.getByRole('button', { name: 'Edit as JSON' }).click()
+  await page.getByRole('button', { name: 'Build' }).click()
   const editor = page.getByRole('textbox', { name: 'Board JSON' })
   await expect(editor).toContainText('"routine": "E2E movie night"')
   await expect(page.getByText('No problems: 2 tiles, ready to save.')).toBeVisible()
@@ -66,10 +68,17 @@ test('favorites and a custom board are made, arranged and deleted', async ({ asU
   await page.keyboard.press('ControlOrMeta+a')
   await page.keyboard.insertText(JSON.stringify({ name: 'E2E evening', visibility: 'household', tiles: [{ routine: 'E2E movie night' }, { now_playing: true }] }))
   await expect(page.getByText('No problems: 2 tiles, ready to save.')).toBeVisible()
+  // Jarvis drafts the next version (the scripted model's board builder rule) into the editor.
+  await page.getByLabel('Ask Jarvis').fill('E2E board builder: movie night with a heading, wide')
+  await page.getByRole('button', { name: 'Send' }).click()
+  await expect(page.getByText("Put movie night under a Tonight heading, with what's playing.")).toBeVisible()
+  await expect(editor).toContainText('"heading": "Tonight"')
+  await expect(page.getByText('No problems: 3 tiles, ready to save.')).toBeVisible()
   await page.getByRole('button', { name: 'Save' }).click()
-  await expect(page.getByRole('button', { name: 'Edit as JSON' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Build' })).toBeVisible()
   expect((await boards()).find((b) => b.name === 'E2E evening').tiles).toEqual([
-    { type: 'routine', size: 'small', ref: routine.id },
+    { type: 'heading', size: 'full', text: 'Tonight' },
+    { type: 'routine', size: 'wide', ref: routine.id },
     { type: 'now_playing', size: 'wide' },
   ])
 

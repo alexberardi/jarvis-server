@@ -2,7 +2,7 @@ import { createElement, useState, type DragEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Braces, LayoutGrid, Lock, Maximize2, Minimize2, Pencil, Plus, Star, Trash2, Users, X } from 'lucide-react'
+import { LayoutGrid, Sparkles, Lock, Maximize2, Minimize2, Pencil, Plus, Star, Trash2, Users, X } from 'lucide-react'
 import { deleteBoard, FAVORITES_ID, moveTile, nextSize, saveBoard, TILE_SIZES, type Board, type BoardTile as Tile } from '@/api/boards'
 import { getDeviceConfig, listDeviceRooms, listDevices, type Device } from '@/api/devices'
 import { listRoutines } from '@/api/routines'
@@ -141,7 +141,7 @@ function BoardView({ hh, board }: { hh: string; board: Board }) {
         actions={arranging
           ? <><Button disabled={busy} onClick={cancel}>Cancel</Button><Button variant="primary" loading={busy} onClick={() => void done()}>Done</Button></>
           : board.can_edit && <>
-              {!favorites && <Button variant="ghost" icon={<Braces size={16} aria-hidden />} onClick={() => setJsonOpen(true)}>Edit as JSON</Button>}
+              {!favorites && <Button variant="ghost" icon={<Sparkles size={16} aria-hidden />} onClick={() => setJsonOpen(true)}>Build</Button>}
               <Button icon={<LayoutGrid size={16} aria-hidden />} onClick={() => setDraft({ name: board.name, visibility: board.visibility, tiles: board.tiles })}>Arrange</Button>
             </>} />
 

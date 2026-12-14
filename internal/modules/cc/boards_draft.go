@@ -1,0 +1,230 @@
+package cc
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/alexberardi/jarvis-server/internal/modules/llm"
+	"github.com/alexberardi/jarvis-server/internal/platform/authn"
+	"github.com/alexberardi/jarvis-server/internal/platform/httpx"
+)
+
+// The board builder's chat (docs/BOARDS.md Q16–Q19, step 4b): you describe a board, Jarvis
+// drafts it as a document (boards_doc.go) on the boards.model slot, and the server's own check
+// feeds its fixes, as the Forge's test install does for packages. It saves nothing: the editor
+// shows the draft, and Save stores it with the boards API.
+
+const (
+	// SettingBoardsModel is the slot the builder drafts on (auto: live, since you wait on it).
+	SettingBoardsModel = "boards.model"
+
+	boardDraftTimeout   = 90 * time.Second
+	boardDraftMaxTokens = 3000
+	boardDraftFixes     = 2 // extra rounds when the check finds problems
+	boardDraftTurns     = 20
+	boardDraftTurnLen   = 4000
+	boardDraftCatalog   = 400 // names per kind put in the prompt
+)
+
+const boardDraftSystem = `You build boards for a smart-home app. A board is a page of tiles, written as JSON:
+
+{"name": "Bedtime", "visibility": "private", "tiles": [
+  {"heading": "Bedroom"},
+  {"device": "Lamp", "room": "Bedroom"},
+  {"scene": "Movie time"},
+  {"routine": "Good night", "size": "wide"},
+  {"camera": "Nursery", "size": "large"},
+  {"room": "Bedroom"},
+  {"now_playing": true}
+]}
+
+Rules:
+- name: 1 to 60 characters. visibility: "private" (only the user) or "household" (everyone). Keep the current visibility unless asked.
+- Each tile has exactly one of: heading (its text), device, scene, camera, routine, room (names from the lists below), or now_playing (true).
+- Use names exactly as listed. Add "room" to a device, scene or camera only when two share a name.
+- size is optional. device, scene, routine and room: "small" (default) or "wide". camera: "wide" (default) or "large". now_playing: "wide". heading: no size.
+- A tile that reads {"device": "<id>", "removed": true} points at something deleted: keep it unless asked to remove it.
+- Never invent a device, scene, camera, routine or room. If the user asks for something that isn't listed, leave it out and say so in reply.
+- Group related tiles under headings when the board has more than a few tiles.
+
+Answer with JSON only: {"reply": "<one or two sentences to the user about what you did>", "board": <the whole board>}.`
+
+// boardDraftSchema holds a local engine's answer to {reply, board}.
+var boardDraftSchema = json.RawMessage(`{"type":"object","properties":{"reply":{"type":"string"},` +
+	`"board":{"type":"object"}},"required":["reply","board"]}`)
+
+// BoardDraft is one answer of the builder.
+type BoardDraft struct {
+	Reply    string         `json:"reply"`
+	Document map[string]any `json:"document"`
+	Check    BoardCheck     `json:"check"`
+}
+
+// catalogPrompt lists what a document can name, for the model.
+func (c *boardCatalog) prompt() string {
+	var b strings.Builder
+	list := func(title string, items []boardItem, line func(boardItem) string) {
+		fmt.Fprintf(&b, "\n%s:\n", title)
+		if len(items) == 0 {
+			b.WriteString("(none)\n")
+		}
+		for i, it := range items {
+			if i == boardDraftCatalog {
+				fmt.Fprintf(&b, "(and %d more)\n", len(items)-i)
+				break
+			}
+			b.WriteString("- " + line(it) + "\n")
+		}
+	}
+	var devices, scenes, cameras []boardItem
+	for _, d := range c.devices {
+		switch d.domain {
+		case "scene":
+			scenes = append(scenes, d)
+		case "camera":
+			cameras = append(cameras, d)
+		default:
+			devices = append(devices, d)
+		}
+	}
+	withRoom := func(it boardItem) string {
+		s := it.name
+		if it.domain != "" && it.domain != "scene" && it.domain != "camera" {
+			s += " (" + strings.ReplaceAll(it.domain, "_", " ") + ")"
+		}
+		if it.room != "" {
+			s += " in " + it.room
+		}
+		return s
+	}
+	name := func(it boardItem) string { return it.name }
+	list("Devices", devices, withRoom)
+	list("Scenes", scenes, withRoom)
+	list("Cameras", cameras, withRoom)
+	list("Routines", c.routines, name)
+	list("Rooms", c.rooms, name)
+	return b.String()
+}
+
+type boardDraftTurn struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+// draft asks the model for a board, then checks it and hands the problems back up to
+// boardDraftFixes times. The last draft comes back even with problems: the editor underlines them.
+func (m *Module) draftBoard(ctx context.Context, c *boardCatalog, current map[string]any, turns []boardDraftTurn) (*BoardDraft, error) {
+	ctx, cancel := context.WithTimeout(ctx, boardDraftTimeout)
+	defer cancel()
+	sys := boardDraftSystem + "\n\nWhat this household has:\n" + c.prompt()
+	if current != nil {
+		cur, _ := json.Marshal(current)
+		sys += "\nThe board as it is now (change it as asked; keep what wasn't mentioned):\n" + string(cur) + "\n"
+	}
+	msgs := []llm.Message{{Role: "system", Content: llm.TextContent(sys)}}
+	for _, t := range turns {
+		msgs = append(msgs, llm.Message{Role: t.Role, Content: llm.TextContent(t.Content)})
+	}
+	temp, maxTok, budget := 0.2, boardDraftMaxTokens, 0
+	label := m.featureSlot(ctx, SettingBoardsModel, llm.LabelLive)
+	var out *BoardDraft
+	for round := 0; round <= boardDraftFixes; round++ {
+		resp, err := m.LLM.Chat(ctx, llm.ChatRequest{Label: label, Messages: msgs, Temperature: &temp, MaxTokens: &maxTok,
+			ReasoningBudget: &budget, ResponseFormat: &llm.ResponseFormat{Type: llm.ResponseSchema, JSONSchema: boardDraftSchema}})
+		if err != nil {
+			if out != nil {
+				return out, nil // a fix round failed: the last draft still stands
+			}
+			return nil, err
+		}
+		var ans struct {
+			Reply string         `json:"reply"`
+			Board map[string]any `json:"board"`
+		}
+		if err := json.Unmarshal([]byte(unfence(resp.Content)), &ans); err != nil || ans.Board == nil {
+			if out != nil {
+				return out, nil
+			}
+			return nil, errors.New("the model's answer was not a board")
+		}
+		// A draft that leaves out the name or visibility keeps the board's: a dropped visibility
+		// would otherwise make a shared board private.
+		for _, k := range []string{"name", "visibility"} {
+			if _, has := ans.Board[k]; !has && current != nil && current[k] != nil {
+				ans.Board[k] = current[k]
+			}
+		}
+		out = &BoardDraft{Reply: strings.TrimSpace(ans.Reply), Document: ans.Board, Check: c.check(ans.Board)}
+		if out.Check.OK {
+			break
+		}
+		var probs []string
+		for _, e := range out.Check.Errors {
+			p, _ := json.Marshal(e.Path)
+			probs = append(probs, fmt.Sprintf("- at %s: %s", p, e.Message))
+		}
+		msgs = append(msgs,
+			llm.Message{Role: "assistant", Content: llm.TextContent(resp.Content)},
+			llm.Message{Role: "user", Content: llm.TextContent("The board check found these problems:\n" +
+				strings.Join(probs, "\n") + "\nAnswer again with the whole corrected board, in the same JSON form.")})
+	}
+	return out, nil
+}
+
+// handleDraftBoard is one turn of the builder's chat: {messages, document?} → {reply, document, check}.
+func (m *Module) handleDraftBoard(w http.ResponseWriter, r *http.Request, u authn.User) {
+	hh, _, ok := m.boardCaller(w, r, u)
+	if !ok {
+		return
+	}
+	var in struct {
+		Messages []boardDraftTurn `json:"messages"`
+		Document map[string]any   `json:"document"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4*boardMaxBodySize)).Decode(&in); err != nil {
+		validationError(w, "body: Input should be an object with messages and document")
+		return
+	}
+	if len(in.Messages) == 0 || len(in.Messages) > boardDraftTurns || in.Messages[len(in.Messages)-1].Role != "user" {
+		validationError(w, "body -> messages: 1 to 20 turns, ending with the user's")
+		return
+	}
+	for i, t := range in.Messages {
+		if (t.Role != "user" && t.Role != "assistant") || strings.TrimSpace(t.Content) == "" || len([]rune(t.Content)) > boardDraftTurnLen {
+			validationError(w, fmt.Sprintf("body -> messages -> %d: a user or assistant turn of 1 to 4000 characters", i))
+			return
+		}
+	}
+	if m.LLM == nil {
+		detail(w, http.StatusServiceUnavailable, "No model is set up to build boards")
+		return
+	}
+	c, err := m.loadBoardCatalog(r.Context(), hh)
+	if err != nil {
+		m.internalError(w, err)
+		return
+	}
+	d, err := m.draftBoard(r.Context(), c, in.Document, in.Messages)
+	if err != nil {
+		m.deps.Log.Warn("cc: board draft failed", "household", hh, "err", err)
+		detail(w, http.StatusBadGateway, "Jarvis couldn't draft the board: "+err.Error())
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, d)
+}
+
+// unfence drops a ```json fence a cloud model may wrap its answer in (local engines are held
+// to the schema).
+func unfence(s string) string {
+	s = strings.TrimSpace(s)
+	if !strings.HasPrefix(s, "```") {
+		return s
+	}
+	s = strings.TrimPrefix(s[strings.IndexByte(s+"\n", '\n'):], "\n")
+	return strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(s), "```"))
+}
