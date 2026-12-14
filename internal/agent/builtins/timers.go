@@ -36,7 +36,11 @@ var timerFastPaths = []struct {
 func (t *Timers) Available(context.Context) []node.ToolDef {
 	out := make([]node.ToolDef, 0, len(timerNames))
 	for _, n := range timerNames {
-		out = append(out, def(n))
+		d := def(n)
+		if n == "check_timers" {
+			d = withTiles(d, timersTile)
+		}
+		out = append(out, d)
 	}
 	return out
 }

@@ -24,7 +24,7 @@ type Todo struct {
 const todoName = "todo_list"
 
 func (t *Todo) Available(context.Context) []node.ToolDef {
-	return []node.ToolDef{withProposable(def(todoName), todoAddFromCall)}
+	return []node.ToolDef{withTiles(withProposable(def(todoName), todoAddFromCall), todoTile)}
 }
 
 // todoAddFromCall is add_item as a proposable action offered on a call's card: what the business
