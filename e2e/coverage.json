@@ -121,6 +121,7 @@
     "RootNavigator/HouseholdEdit": { "flows": [".maestro/household-edit.yaml", ".maestro/household-members.yaml", ".maestro/household-member-view.yaml", ".maestro/household-watches-errands.yaml"] },
     "RootNavigator/Settings": { "flows": [".maestro/settings.yaml", ".maestro/auth-roles.yaml", ".maestro/auth-logout.yaml"] },
     "RootNavigator/SignalAutomations": { "flows": [".maestro/signal-automations.yaml"] },
+    "RootNavigator/Tasks": { "flows": [".maestro/tasks.yaml"] },
     "RootNavigator/VoiceProfile": { "flows": [".maestro/voice-profile.yaml"] },
     "RoutinesStackNavigator/RoutineEdit": { "flows": [".maestro/routines.yaml", ".maestro/simple-routines.yaml"] },
     "RoutinesStackNavigator/RoutineList": { "flows": [".maestro/nav-tabs.yaml", ".maestro/simple-routines.yaml"] },

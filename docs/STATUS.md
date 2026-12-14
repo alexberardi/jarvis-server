@@ -225,9 +225,11 @@ Plan: [autonomy/PLAN.md](autonomy/PLAN.md). Merges into `main` as each phase is 
   target picker; mobile screens are P7.
 - [ ] **One thread and Tasks (G3)**: decided 2026-12-13
   ([decision](decisions/2026-12-13-one-thread.md), slices in
-  [ALWAYS-ON.md](autonomy/ALWAYS-ON.md#g3-one-thread-and-a-task-list)). Slices 1–3 merged
-  (#832, #833, #835); slice 4, the Tasks page with Edit in chat
-  ([decision](decisions/2026-12-13-tasks-edit-in-chat.md)), in review. Next: slice 5, mobile.
+  [ALWAYS-ON.md](autonomy/ALWAYS-ON.md#g3-one-thread-and-a-task-list)). Slices 1–4 merged
+  (#832, #833, #835, #837: the Tasks page with Edit in chat,
+  [decision](decisions/2026-12-13-tasks-edit-in-chat.md)); slice 5, the mobile chat's thread and
+  Tasks screen, in review (jarvis-node-mobile). Then: clearing the thread and its retention in
+  the UI, and new cards arriving live on Chat.
 
 ### Phase 0 checklist
 
