@@ -1,0 +1,86 @@
+import { apiClient } from './client'
+
+/**
+ * Boards (docs/BOARDS.md): pages of tiles, the same server data as the phone's Home. A board is
+ * an ordered list of sized tiles with no positions; the web flows it into as many columns as fit.
+ * Favorites is addressed by the id "favorites" and is created on the server by its first save.
+ */
+const base = (hh: string) => `/api/cc/api/v0/mobile/household/${encodeURIComponent(hh)}`
+
+export type TileType = 'device' | 'routine' | 'scene' | 'room' | 'camera' | 'now_playing' | 'heading'
+export type TileSize = 'small' | 'wide' | 'large' | 'full'
+
+export interface BoardTile {
+  type: TileType
+  size: TileSize
+  /** Device, routine or room id; absent for headings and now playing. */
+  ref?: string
+  /** Heading text. */
+  text?: string
+}
+
+export interface Board {
+  id: string
+  kind: 'favorites' | 'custom'
+  name: string
+  visibility: 'private' | 'household'
+  owner_user_id: number
+  can_edit: boolean
+  tiles: BoardTile[]
+  updated_at: string
+}
+
+export interface BoardList { boards: Board[]; last_board_id: string }
+export type BoardWrite = Pick<Board, 'name' | 'visibility' | 'tiles'>
+
+export const FAVORITES_ID = 'favorites'
+
+/** The sizes each tile type may take, first one the default; mirrors the server's boardTileSizes. */
+export const TILE_SIZES: Record<TileType, TileSize[]> = {
+  device: ['small', 'wide'],
+  routine: ['small', 'wide'],
+  scene: ['small', 'wide'],
+  room: ['small', 'wide'],
+  camera: ['wide', 'large'],
+  now_playing: ['wide'],
+  heading: ['full'],
+}
+
+export async function listBoards(hh: string): Promise<BoardList> {
+  return (await apiClient.get<BoardList>(`${base(hh)}/boards`)).data
+}
+export async function createBoard(hh: string, body: BoardWrite): Promise<Board> {
+  return (await apiClient.post<Board>(`${base(hh)}/boards`, body)).data
+}
+export async function saveBoard(hh: string, id: string, body: BoardWrite): Promise<Board> {
+  return (await apiClient.put<Board>(`${base(hh)}/boards/${encodeURIComponent(id)}`, body)).data
+}
+export async function deleteBoard(hh: string, id: string): Promise<void> {
+  await apiClient.delete(`${base(hh)}/boards/${encodeURIComponent(id)}`)
+}
+
+/** Moves tile `from` into tile `to`'s place, whichever direction it goes (Q8d). */
+export function moveTile<T>(tiles: T[], from: number, to: number): T[] {
+  if (from === to || from < 0 || to < 0 || from >= tiles.length || to >= tiles.length) return tiles
+  const next = tiles.slice()
+  const [t] = next.splice(from, 1)
+  next.splice(to, 0, t)
+  return next
+}
+
+/** The next size a tile can take, cycling. */
+export function nextSize(t: BoardTile): TileSize {
+  const sizes = TILE_SIZES[t.type]
+  return sizes[(sizes.indexOf(t.size) + 1) % sizes.length]
+}
+
+export type StarType = 'device' | 'routine' | 'scene'
+
+export const isStarred = (fav: Board | undefined, type: StarType, ref: string) =>
+  !!fav?.tiles.some((t) => t.type === type && t.ref === ref)
+
+/** Starring appends a small tile to Favorites; un-starring removes it. */
+export function withStar(tiles: BoardTile[], type: StarType, ref: string, on: boolean): BoardTile[] {
+  const rest = tiles.filter((t) => !(t.type === type && t.ref === ref))
+  return on ? [...rest, { type, size: 'small', ref }] : rest
+}

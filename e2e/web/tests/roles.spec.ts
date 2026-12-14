@@ -13,11 +13,15 @@ const MEMBER_PAGES = [
   { label: 'Now playing', path: '/now-playing' },
   { label: 'Add-ons', path: '/addons' },
   { label: 'Inbox', path: '/inbox' },
+  { label: 'Tasks', path: '/tasks' },
   { label: 'Recent commands', path: '/recent' },
   { label: 'Routines', path: '/routines' },
   { label: 'Memories', path: '/memories' },
   { label: 'Phonebook', path: '/phonebook' },
   { label: 'Household', path: '/household' },
+  { label: 'Autonomy', path: '/autonomy' },
+  // The Boards group: Favorites always, then the user's boards (none for the seeded users).
+  { label: 'Favorites', path: '/boards/favorites' },
 ]
 
 // label in the sidebar, path, the page's heading, and an API call the page makes (when one

@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'sonner'
 import RoutinesPage from './RoutinesPage'
 
-const api = vi.hoisted(() => ({ listRoutines: vi.fn(), runRoutineNow: vi.fn(), deleteRoutine: vi.fn(), getDeviceConfig: vi.fn(), listChatNodes: vi.fn() }))
+const api = vi.hoisted(() => ({ listBoards: vi.fn(), saveBoard: vi.fn(), listRoutines: vi.fn(), runRoutineNow: vi.fn(), deleteRoutine: vi.fn(), getDeviceConfig: vi.fn(), listChatNodes: vi.fn() }))
 vi.mock('@/api/routines', async (orig) => ({ ...(await orig<typeof import('@/api/routines')>()), listRoutines: api.listRoutines, runRoutineNow: api.runRoutineNow, deleteRoutine: api.deleteRoutine }))
 vi.mock('@/api/devices', async (orig) => ({ ...(await orig<typeof import('@/api/devices')>()), getDeviceConfig: api.getDeviceConfig }))
 vi.mock('@/api/chat', async (orig) => ({ ...(await orig<typeof import('@/api/chat')>()), listChatNodes: api.listChatNodes }))
+vi.mock('@/api/boards', async (orig) => ({ ...(await orig<typeof import('@/api/boards')>()), listBoards: api.listBoards, saveBoard: api.saveBoard }))
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ activeHouseholdId: 'h1' }) }))
 
 const morning = {
@@ -35,11 +36,22 @@ describe('RoutinesPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     api.listRoutines.mockResolvedValue([morning, lights])
+    api.listBoards.mockResolvedValue({ boards: [{ id: 'favorites', kind: 'favorites', name: 'Favorites', visibility: 'private', tiles: [] }], last_board_id: 'favorites' })
     api.getDeviceConfig.mockResolvedValue({ primary_node_id: 'kitchen', use_external_devices: false, nodes: [
       { node_id: 'kitchen', name: null, room: 'Kitchen', online: true },
       { node_id: 'office', name: 'Office PC', room: null, online: true },
     ] })
     api.listChatNodes.mockResolvedValue([{ node_id: 'kitchen', capabilities: { simple_routines: true } }, { node_id: 'office', capabilities: {} }])
+  })
+
+  it('stars a routine into Favorites', async () => {
+    api.saveBoard.mockResolvedValue({ id: 'favorites', kind: 'favorites', name: 'Favorites', visibility: 'private', tiles: [{ type: 'routine', size: 'small', ref: 'r1' }] })
+    renderPage()
+    const star = await screen.findByRole('button', { name: 'Add Good morning to Favorites' })
+    await waitFor(() => expect(star).toBeEnabled())
+    fireEvent.click(star)
+    await waitFor(() => expect(api.saveBoard).toHaveBeenCalledWith('h1', 'favorites', { name: 'Favorites', visibility: 'private', tiles: [{ type: 'routine', size: 'small', ref: 'r1' }] }))
+    expect(await screen.findByRole('button', { name: 'Remove Good morning from Favorites' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('lists routines with phrases, kind and schedule', async () => {

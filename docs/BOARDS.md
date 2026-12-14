@@ -1,6 +1,6 @@
 # Home screen and boards
 
-Status: spec, decided 2026-12-13 (Q1–Q21). Q6's column count and Q8d were confirmed on the prototype the same day (build step 0 done). Steps 1 and 2 are merged (jarvis-server #830, jarvis-node-mobile #200).
+Status: spec, decided 2026-12-13 (Q1–Q21). Q6's column count and Q8d were confirmed on the prototype the same day (build step 0 done). Steps 1 and 2 are merged (jarvis-server #830, jarvis-node-mobile #200); step 3 (web) is built.
 
 ## Summary
 
@@ -74,6 +74,7 @@ The mobile app's first tab becomes **Home**. Each device chooses whether Home op
 ### Web
 
 - **Q11: the web gets boards, with its own navigation:** each board (and Favorites) is its own entry in the menu. They use the same server data.
+- **The web has no long press and no device control panel.** A click does the tile's tap action (Q4). Where the phone opens the panel (locks, climate, devices with no on/off state), the web opens the device's dialog from Devices: status, name, room and pairing. A lock still never unlocks from a click.
 - **Q13: the web gets full board editing in v1**: create, rename, delete and set visibility, add, remove, reorder and resize tiles, and ★ on Devices and Routines. Boards are a power-user feature, so the web gets editing now and never lags behind the phone.
 
 ### Board builder (Q16–Q21)

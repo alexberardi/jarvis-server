@@ -8,6 +8,7 @@ import { Alert, Button, Card, EmptyState, ErrorState, Input, List, PageHeader, S
 import DeviceDiscovery from '@/components/devices/DeviceDiscovery'
 import DeviceDetails from '@/components/devices/DeviceDetails'
 import RoomsDialog from '@/components/devices/RoomsDialog'
+import StarButton from '@/components/boards/StarButton'
 import { errorMessage } from '@/lib/errors'
 
 export default function DevicesPage() {
@@ -63,7 +64,10 @@ function HouseholdDevices({ household, superuser }: { household: string; superus
               {saved && <ChevronRight size={18} className="shrink-0 text-text-muted" aria-hidden />}
             </>
             return <li key={saved?.id ?? d.entity_id}>{saved
-              ? <button type="button" aria-label={`Manage ${d.name}`} className="flex w-full items-center gap-3 px-4 py-4 hover:bg-surface-alt" onClick={() => setSelected(saved.id)}>{content}</button>
+              ? <div className="flex items-center hover:bg-surface-alt">
+                  <button type="button" aria-label={`Manage ${d.name}`} className="flex min-w-0 flex-1 items-center gap-3 py-4 pl-4" onClick={() => setSelected(saved.id)}>{content}</button>
+                  <span className="px-2"><StarButton hh={household} type={saved.domain === 'scene' ? 'scene' : 'device'} id={saved.id} name={saved.name} /></span>
+                </div>
               : <div className="flex items-center gap-3 px-4 py-4">{content}</div>}</li>
           })}</List>}
       </Card>

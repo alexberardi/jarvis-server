@@ -6,6 +6,7 @@ import AppShell from '@/components/layout/AppShell'
 import ToAdmin from '@/components/layout/ToAdmin'
 import AccountPage from '@/pages/AccountPage'
 import AddonsPage from '@/pages/AddonsPage'
+import BoardPage from '@/pages/BoardPage'
 import ChangePasswordPage from '@/pages/ChangePasswordPage'
 import ChatPage from '@/pages/ChatPage'
 import CameraAreasPage from '@/pages/CameraAreasPage'
@@ -100,6 +101,7 @@ export function shellRoutes() {
     <>
       <Route path="/" element={<HomeRedirect />} />
       <Route path="/chat" element={<ChatPage />} />
+      <Route path="/boards/:id" element={<BoardPage />} />
       <Route path="/devices" element={<DevicesPage />} />
       <Route path="/devices/:id/live" element={<CameraLivePage />} />
       <Route path="/devices/:id/areas" element={<CameraAreasPage />} />
