@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -28,13 +29,17 @@ func referPBX(t *testing.T, cfg func(*Config), respond func(req *sip.Request) in
 	u := startUA(t, c)
 	waitState(t, u, StateRegistered, 3*time.Second)
 	var pc *pbxCall
+	// The PBX's script (its NOTIFYs) can still be running when Transfer returns: wait for it
+	// before the test ends, so a NOTIFY it reports failing fails the test instead of panicking.
+	var script sync.WaitGroup
+	t.Cleanup(script.Wait)
 	ready := make(chan struct{})
 	p.setRefer(func(req *sip.Request, tx sip.ServerTransaction) {
 		<-ready
 		code := respond(req)
 		tx.Respond(sip.NewResponseFromRequest(req, code, statusText(code), nil))
 		if code == sip.StatusAccepted && after != nil {
-			go after(pc)
+			script.Go(func() { after(pc) })
 		}
 	})
 	pc = p.callUA(t, u)
