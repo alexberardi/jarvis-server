@@ -865,6 +865,9 @@ func chatComplete(ctx context.Context, base, model string, msgs []map[string]str
 		return "", err
 	}
 	hr.Header.Set("Content-Type", "application/json")
+	if k := os.Getenv("JARVIS_BENCH_LLM_KEY"); k != "" { // a model server started with an API key
+		hr.Header.Set("Authorization", "Bearer "+k)
+	}
 	resp, err := http.DefaultClient.Do(hr)
 	if err != nil {
 		return "", err
