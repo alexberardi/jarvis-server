@@ -1,7 +1,7 @@
 # Always-on Jarvis: catching up with Claude Duet and OpenAI dots (spec)
 
-Status: **specified, 2026-12-12.** Nothing here is built. Questions Q1–Q8 are decided (end of
-this file). Next: G1 + G2 on email and calendar.
+Status: **specified 2026-12-12; G1–G4 and G6 built.** Questions Q1–Q8 are decided (end of this
+file); G4 and G5 have their own decision records. Next: G5, Jarvis's own browser.
 
 Paths are relative to `internal/modules/cc/` unless they start with `internal/`, `web/` or `docs/`.
 
@@ -218,6 +218,18 @@ off.
   session stays in that profile. The model never sees the password. No password manager in v1.
 - Opt-in per household; warns about RAM on small servers. Bot walls hit this browser harder
   than a real one; the member's own browser stays the first choice when it's on.
+
+**Decided (2026-12-14, [decision](../decisions/2026-12-14-server-browser.md)):** a pinned
+chrome-headless-shell downloaded on opt-in (the distro's `chromium` on Linux ARM); one profile
+per member, started on demand and stopped after ~10 idle minutes; the member and household admins
+may watch and take over (the member sees who, and it's logged); a CAPTCHA pauses the errand and
+asks the member (an hour, then it stops); downloads go to the errand's inbox result (25 MB, 30
+days); a household admin turns it on, each member may opt out, and it warns below 8 GB of RAM.
+
+Slices: (1) jarvisd fetches and supervises Chromium, one profile per member, and browser
+errands run there when no computer with computer control is on; no live view yet. (2) Live view
+and take-over on the web, with the admin banner and log. (3) Sign-in and CAPTCHA hand-off, and
+downloads to the inbox. (4) The live view on mobile (node-mobile, batched).
 
 ### G6. Approvals you can see
 
