@@ -199,3 +199,31 @@ notification buttons**: a tap runs one of the command's `@callback`s on its node
    (jarvis-pantry#46) and the listing draws it as a board would, buttons inactive
    (jarvis-pantry-web#43). It is never sent to nodes or jarvisd. The weather tile has one
    (jarvis-cmd-meteo-weather#6).
+
+## Built-in commands' tiles
+
+Status: deciding (B1 decided 2026-12-14; B2 open).
+
+The node's built-in commands (`internal/agent/builtins/`) offer tiles too, through the same
+contract: each declares `board_tiles` in the schema `report_tools` already carries, and the
+node's tile handler (`nodesettings.Tiles`) answers a built-in's tile in Go before it asks the
+sidecar. jarvisd sees only `command.tile` refs, so boards, tile-data, the builder, the web and the
+phone need nothing new for it.
+
+- **B1: which built-ins** (user, 2026-12-14): every built-in a tile makes sense for. Of today's
+  built-ins that is five; first the four below, then reminders.
+
+  | Command | Tile | Shape |
+  | --- | --- | --- |
+  | `shopping_list` | the items, "and N more" | list |
+  | `todo_list` | open tasks | list |
+  | `set_timer` / `check_timers` | the running timers counting down; "No timers" when none | status |
+  | `alarm` | the next alarm ("6:30", "Tomorrow") | value |
+  | `reminder` (later) | upcoming reminders | list |
+
+  Device control and routines already have core tiles. Calculate, convert, chat, send link, the
+  exports and node have nothing to show.
+- **B2: which node a tile reads** (open). A built-in's data is in the node's own store
+  (`nodesettings.Store`): two nodes keep two shopping lists, two sets of timers and alarms.
+  jarvisd today asks any online node that reports the tile (P6), which is right for a package
+  that fetches the same data anywhere (weather) and wrong for these.
