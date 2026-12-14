@@ -207,7 +207,7 @@ notification buttons**: a tap runs one of the command's `@callback`s on its node
 
 ## Built-in commands' tiles
 
-Status: decided 2026-12-14 (B1, B2). Built: all four steps (step 4, reminders: #PR).
+Status: decided 2026-12-14 (B1, B2). Built: all four steps (#863, #864, #866; reminders #867).
 
 The node's built-in commands (`internal/agent/builtins/`) offer tiles too, through the same
 contract: each declares `board_tiles` in the schema `report_tools` already carries, and the
