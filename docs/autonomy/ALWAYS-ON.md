@@ -175,8 +175,9 @@ Each wake is one call on the `goals.model` slot (background by default; thinking
 member ends a goal early: a "done" with nothing from the member since the planner's last turn
 is a wait, so a page or note can't end it. Posts go through `notifyGated` to the member's thread
 and phone. The 30-day check has Keep going and Stop buttons. Tasks lists goals (kind `goal`)
-with Stop and Edit. `pipeline goals` (12 cases) on local Qwen 9B: 10/12, both misses an extra
-question or a "got it" message; `scenarios/goals.json` 3/3.
+with Stop and Edit. `pipeline goals` (12 cases): prod Gemma 26B 11/12 (its miss, a wake past
+the deadline, is capped to the deadline in code); local Qwen 9B 10/12, both misses an extra
+question or a "got it" message. `scenarios/goals.json` 3/3 on Qwen 9B.
 
 ### G5. Jarvis's own browser
 
