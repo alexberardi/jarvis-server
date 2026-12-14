@@ -173,21 +173,31 @@ func TestParseStepAndNextWake(t *testing.T) {
 func TestGuard(t *testing.T) {
 	now := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
 	asked := Goal{Progress: []Entry{{Kind: EntryAsk, Text: "budget?"}, {Kind: EntryNote, Text: "waiting"}}}
-	if s, why := Guard(asked, Step{Action: ActAsk, Message: "budget??", NextWakeHours: 24}, now, false); s.Action != ActWait || s.Message != "" || why == "" {
+	if s, why := Guard(asked, Step{Action: ActAsk, Message: "budget??", NextWakeHours: 24}, now, false, Work{}); s.Action != ActWait || s.Message != "" || why == "" {
 		t.Errorf("a second ask before an answer: %+v", s)
 	}
 	asked.Progress = append(asked.Progress, Entry{Kind: EntryMember, Text: "25k"})
-	if s, _ := Guard(asked, Step{Action: ActAsk, Message: "colour?", NextWakeHours: 24}, now, false); s.Action != ActAsk {
+	if s, _ := Guard(asked, Step{Action: ActAsk, Message: "colour?", NextWakeHours: 24}, now, false, Work{}); s.Action != ActAsk {
 		t.Errorf("an ask after the answer was dropped: %+v", s)
 	}
-	if s, _ := Guard(Goal{}, Step{Action: ActDone, Message: "done"}, now, false); s.Action != ActWait {
+	if s, _ := Guard(Goal{}, Step{Action: ActDone, Message: "done"}, now, false, Work{}); s.Action != ActWait {
 		t.Errorf("done without the member: %+v", s)
 	}
-	if s, _ := Guard(Goal{}, Step{Action: ActWait}, now, true); s.Action != ActDone {
+	if s, _ := Guard(Goal{}, Step{Action: ActWait}, now, true, Work{}); s.Action != ActDone {
 		t.Errorf("final: %+v", s)
 	}
+	running := Work{Errands: []Child{{Title: "Search", State: "running"}}}
+	if s, why := Guard(Goal{}, Step{Action: ActErrand, Task: "search again"}, now, false, running); s.Action != ActWait || s.Task != "" || why == "" {
+		t.Errorf("a second errand while one runs: %+v", s)
+	}
+	for _, st := range []string{"done", "failed", "cancelled", "expired", "partial"} {
+		w := Work{Errands: []Child{{Title: "Search", State: st}}}
+		if s, _ := Guard(Goal{}, Step{Action: ActErrand, Task: "search again"}, now, false, w); s.Action != ActErrand {
+			t.Errorf("an errand after one %s was dropped", st)
+		}
+	}
 	dl := now.Add(30 * time.Hour)
-	if s, _ := Guard(Goal{Deadline: &dl}, Step{Action: ActWait, NextWakeHours: 48}, now, false); s.NextWakeHours != 30 {
+	if s, _ := Guard(Goal{Deadline: &dl}, Step{Action: ActWait, NextWakeHours: 48}, now, false, Work{}); s.NextWakeHours != 30 {
 		t.Errorf("wake past the deadline: %+v", s)
 	}
 }

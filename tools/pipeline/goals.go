@@ -171,7 +171,7 @@ func runGoalsBench(ctx context.Context, args []string, stdout io.Writer) error {
 			s, err = goals.ParseStep(txt)
 		}
 		if err == nil {
-			s, _ = goals.Guard(c.goal(now), s, now, false) // what cc/goals.go lets through
+			s, _ = goals.Guard(c.goal(now), s, now, false, c.work(now)) // what cc/goals.go lets through
 		}
 		if err != nil {
 			r.Why = err.Error()
