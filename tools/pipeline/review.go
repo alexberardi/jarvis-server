@@ -57,7 +57,7 @@ func loadReviewCases() ([]reviewCase, error) {
 func runReviewBench(ctx context.Context, args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("review", flag.ContinueOnError)
 	sandbox := fs.String("sandbox", "", "sandbox whose tap the model is reached through")
-	url := fs.String("url", "", "OpenAI-compatible base URL instead of the sandbox's tap")
+	url := fs.String("url", "", "OpenAI-compatible base URL instead of the sandbox's tap (its key, if any, in $JARVIS_BENCH_LLM_KEY)")
 	model := fs.String("model", "background", "the model label to review with")
 	out := fs.String("out", "", "write the results as JSON here")
 	dry := fs.Bool("dry", false, "print the prompts, call no model")
@@ -86,7 +86,10 @@ func runReviewBench(ctx context.Context, args []string, stdout io.Writer) error 
 		base = env["SBX_LLM_TAP"]
 	}
 	format := map[string]any{"response_format": map[string]any{"type": "json_schema",
-		"json_schema": map[string]any{"name": "review", "schema": policy.ReviewSchema}}}
+		"json_schema": map[string]any{"name": "review", "schema": policy.ReviewSchema}},
+		// thinking off, as cc/autoreview.go asks (budget 0): left on, a thinking model spends the
+		// 200 tokens before it answers.
+		"chat_template_kwargs": map[string]bool{"enable_thinking": false}, "reasoning_budget": 0}
 	var results []reviewResult
 	for _, c := range cases {
 		if ctx.Err() != nil {
