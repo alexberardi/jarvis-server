@@ -48,6 +48,10 @@ func slotDefinitions() []settings.Definition {
 				"household's instructions before it runs on its own: auto (background), live, background or cloud "+
 				"(the optional cloud slot: the action and the request go to its provider). A \"no\" or a failure "+
 				"asks instead."),
+		llm.SlotSetting(SettingBoardsModel, "boards",
+			"Which model drafts a board in the board builder: auto (live), live, background or cloud (the "+
+				"optional cloud slot: your request and the names of your devices, rooms, scenes and routines go to its provider). "+
+				"You wait on it, so a slow slot is felt."),
 		llm.SlotSetting(SettingWorkflowsModel, "workflows",
 			"Which model learns a workflow from what you did: auto (background), live, background or cloud "+
 				"(the optional cloud slot: the steps and what they touched go to its provider)."),

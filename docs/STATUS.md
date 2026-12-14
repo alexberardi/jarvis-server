@@ -49,7 +49,7 @@ Next: full alarms. Spec and question queue: [ALARMS.md](ALARMS.md).
 
 ### Home screen and boards (2026-12-13)
 
-A configurable mobile Home (Chat or boards), favorites, custom boards shared per household, web boards. Decisions Q1–Q15 and the build order: [BOARDS.md](BOARDS.md). Prototype done (2 columns, Cancel in Arrange). Step 1 built: `cc_boards` and the `…/boards` API (`internal/modules/cc/boards.go`). Step 2, the mobile app, merged (jarvis-node-mobile #200, coverage entries #834). Step 3, web boards, built: a menu entry per board (`/boards/:id`), Arrange with drag and drop, ★ on Devices and Routines. Step 4a, the JSON tab: the check API and the CodeMirror editor with live preview. Next: step 4b (Jarvis drafts boards), the board builder (boards as JSON, drafted by Jarvis; Q16–Q21).
+A configurable mobile Home (Chat or boards), favorites, custom boards shared per household, web boards. Decisions Q1–Q15 and the build order: [BOARDS.md](BOARDS.md). Prototype done (2 columns, Cancel in Arrange). Step 1 built: `cc_boards` and the `…/boards` API (`internal/modules/cc/boards.go`). Step 2, the mobile app, merged (jarvis-node-mobile #200, coverage entries #834). Step 3, web boards, merged (#838): a menu entry per board (`/boards/:id`), Arrange with drag and drop, ★ on Devices and Routines. Step 4a, the JSON tab (#840, #841), and step 4b, Jarvis drafting boards in a chat on `boards.model`, are built. Nothing else is scheduled; chart tiles (Q17) come later.
 
 ### Touch display (2026-10-23)
 

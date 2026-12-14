@@ -5,11 +5,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import BoardPage from './BoardPage'
 
 const api = vi.hoisted(() => ({
-  listBoards: vi.fn(), saveBoard: vi.fn(), deleteBoard: vi.fn(), checkBoard: vi.fn(), boardDocument: vi.fn(),
+  listBoards: vi.fn(), saveBoard: vi.fn(), deleteBoard: vi.fn(), checkBoard: vi.fn(), boardDocument: vi.fn(), draftBoard: vi.fn(),
   getDeviceConfig: vi.fn(), listDevices: vi.fn(), listDeviceRooms: vi.fn(), getDeviceState: vi.fn(), controlDevice: vi.fn(),
   listRoutines: vi.fn(), runRoutineNow: vi.fn(),
 }))
-vi.mock('@/api/boards', async (orig) => ({ ...(await orig<typeof import('@/api/boards')>()), listBoards: api.listBoards, saveBoard: api.saveBoard, deleteBoard: api.deleteBoard, checkBoard: api.checkBoard, boardDocument: api.boardDocument }))
+vi.mock('@/api/boards', async (orig) => ({ ...(await orig<typeof import('@/api/boards')>()), listBoards: api.listBoards, saveBoard: api.saveBoard, deleteBoard: api.deleteBoard, checkBoard: api.checkBoard, boardDocument: api.boardDocument, draftBoard: api.draftBoard }))
 vi.mock('@/api/devices', async (orig) => ({ ...(await orig<typeof import('@/api/devices')>()),
   getDeviceConfig: api.getDeviceConfig, listDevices: api.listDevices, listDeviceRooms: api.listDeviceRooms, getDeviceState: api.getDeviceState, controlDevice: api.controlDevice }))
 vi.mock('@/api/routines', async (orig) => ({ ...(await orig<typeof import('@/api/routines')>()), listRoutines: api.listRoutines, runRoutineNow: api.runRoutineNow }))
@@ -121,7 +121,7 @@ describe('BoardPage', () => {
     await screen.findByRole('button', { name: 'Lamp, Off' })
     fireEvent.click(screen.getByRole('button', { name: 'Arrange' }))
     expect(screen.queryByRole('button', { name: 'Rename' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Edit as JSON' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Build' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Resize Lamp' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Remove Lamp' })).toBeInTheDocument()
   })
@@ -141,13 +141,34 @@ describe('BoardPage', () => {
     api.checkBoard.mockResolvedValue({ ok: true, board: checked, errors: [], resolved: [] })
     renderBoard()
     await screen.findByRole('button', { name: 'Lamp, Off' })
-    fireEvent.click(screen.getByRole('button', { name: 'Edit as JSON' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Build' }))
     expect(await screen.findByText(/"device": "Lamp"/)).toBeInTheDocument()
     await waitFor(() => expect(api.checkBoard).toHaveBeenCalledWith('h1', doc), { timeout: 3000 })
     expect(await screen.findByText('No problems: 1 tiles, ready to save.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(api.saveBoard).toHaveBeenCalledWith('h1', 'b1', checked))
-    expect(await screen.findByRole('button', { name: 'Edit as JSON' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Build' })).toBeInTheDocument()
+  })
+
+  it('asks Jarvis for a draft: it sends the editor’s board, the draft replaces the text, and Save saves it', async () => {
+    const doc = { name: 'Evening', visibility: 'private', tiles: [{ device: 'Lamp' }] }
+    api.boardDocument.mockResolvedValue(doc)
+    const drafted = { name: 'Evening', visibility: 'private', tiles: [{ heading: 'Downstairs' }, { device: 'Lamp' }] }
+    const checked = { name: 'Evening', visibility: 'private', tiles: [{ type: 'heading', size: 'full', text: 'Downstairs' }, { type: 'device', size: 'wide', ref: 'lamp' }] }
+    api.checkBoard.mockResolvedValue({ ok: true, board: checked, errors: [], resolved: [] })
+    api.draftBoard.mockResolvedValue({ reply: 'Put the lamp under a Downstairs heading.', document: drafted, check: { ok: true, board: checked, errors: [], resolved: [] } })
+    renderBoard()
+    await screen.findByRole('button', { name: 'Lamp, Off' })
+    fireEvent.click(screen.getByRole('button', { name: 'Build' }))
+    await screen.findByText(/"device": "Lamp"/)
+    fireEvent.change(screen.getByLabelText('Ask Jarvis'), { target: { value: 'add a Downstairs heading' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect(await screen.findByText('Put the lamp under a Downstairs heading.')).toBeInTheDocument()
+    expect(api.draftBoard).toHaveBeenCalledWith('h1', [{ role: 'user', content: 'add a Downstairs heading' }], doc, expect.any(AbortSignal))
+    // The editor now holds the draft: its check is of the drafted board.
+    await waitFor(() => expect(api.checkBoard).toHaveBeenLastCalledWith('h1', drafted), { timeout: 3000 })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.saveBoard).toHaveBeenCalledWith('h1', 'b1', checked))
   })
 
   it('keeps Save off while the check finds problems', async () => {
@@ -155,7 +176,7 @@ describe('BoardPage', () => {
     api.checkBoard.mockResolvedValue({ ok: false, board: null, errors: [{ path: ['tiles', 0, 'device'], message: 'no device called "Lampp" (did you mean Lamp?)' }], resolved: [] })
     renderBoard()
     await screen.findByRole('button', { name: 'Lamp, Off' })
-    fireEvent.click(screen.getByRole('button', { name: 'Edit as JSON' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Build' }))
     expect(await screen.findByText('1 problem, underlined in the text.', undefined, { timeout: 3000 })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))

@@ -1,6 +1,7 @@
 {
   "fallback": "Scripted model: no rule matched that.",
   "rules": [
+    {"match": "(?i)e2e board builder: movie night", "reply": "{\"reply\": \"Put movie night under a Tonight heading, with what's playing.\", \"board\": {\"name\": \"E2E evening\", \"visibility\": \"household\", \"tiles\": [{\"heading\": \"Tonight\"}, {\"routine\": \"E2E movie night\", \"size\": \"wide\"}, {\"now_playing\": true}]}}"},
     {
       "match": "(?i)add oat milk to the shopping list",
       "tool_calls": [{"name": "shopping_list", "arguments": {"action": "add", "items": ["oat milk"]}}]

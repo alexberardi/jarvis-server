@@ -355,6 +355,11 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 	if code, out := call(t, "POST", sa+h2+"/boards/check", brd, bearer(m1)...); code != 403 {
 		t.Fatalf("member checks a document against another household: %d %v", code, out)
 	}
+	// Drafting sends the household's names to a model: never through another household.
+	draft := map[string]any{"messages": []any{map[string]any{"role": "user", "content": "A board for the porch"}}}
+	if code, out := call(t, "POST", sa+h2+"/boards/draft", draft, bearer(m1)...); code != 403 {
+		t.Fatalf("member drafts a board against another household: %d %v", code, out)
+	}
 	if code, out := call(t, "GET", sa+h1+"/boards/"+bid+"/document", nil, bearer(p1)...); code != 200 {
 		t.Fatalf("another member reads a household board's document: %d %v", code, out)
 	}

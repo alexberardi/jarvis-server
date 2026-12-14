@@ -115,3 +115,19 @@ export async function checkBoard(hh: string, doc: BoardDocument, signal?: AbortS
 export async function boardDocument(hh: string, id: string): Promise<BoardDocument> {
   return (await apiClient.get<BoardDocument>(`${base(hh)}/boards/${encodeURIComponent(id)}/document`)).data
 }
+
+export interface BoardDraftTurn {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+export interface BoardDraft {
+  reply: string
+  document: BoardDocument
+  check: BoardCheck
+}
+
+/** draftBoard asks Jarvis for a board (on boards.model), starting from document; it saves nothing. */
+export async function draftBoard(hh: string, messages: BoardDraftTurn[], document?: BoardDocument, signal?: AbortSignal): Promise<BoardDraft> {
+  return (await apiClient.post<BoardDraft>(`${base(hh)}/boards/draft`, { messages, document }, { signal })).data
+}
