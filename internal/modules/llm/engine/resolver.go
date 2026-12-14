@@ -45,6 +45,8 @@ type Endpoint struct {
 	// APIKey goes in "Authorization: Bearer" (x-api-key for API=anthropic). Local llama-server engines get a random key per
 	// instance; whisper-server and the Python engines have none (they bind 127.0.0.1 only).
 	APIKey string `json:"-"`
+	// AppID: the remote is another jarvisd, so APIKey goes with it in X-Jarvis-App-Id/Key.
+	AppID string `json:"-"`
 	// Model is the name to send as the request's "model".
 	Model      string `json:"model"`
 	Vision     bool   `json:"vision"`
@@ -404,6 +406,7 @@ func describe(c LabelConfig) (ep Endpoint, local bool, err error) {
 				Reason: "the Anthropic API has no embeddings endpoint; use a local engine or an OpenAI-compatible remote (remote_api=openai)"}
 		}
 		ep.Remote, ep.BaseURL, ep.APIKey, ep.Model = true, NormalizeBaseURL(c.RemoteURL), c.RemoteAPIKey, c.RemoteModel
+		ep.AppID = c.RemoteAppID
 		ep.Vision, ep.FoldSystemMessages, ep.API = c.RemoteVision, c.FoldSystemMessages, api
 		ep.ThinkingControls = c.RemoteThinking && api != APIAnthropic
 		ep.TimeoutMS = c.RemoteTimeoutMS

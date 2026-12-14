@@ -30,6 +30,8 @@ const (
 type Endpoint struct {
 	BaseURL string
 	APIKey  string
+	// AppID: the remote is another jarvisd; APIKey is that app's key (X-Jarvis-App-Id/Key).
+	AppID string
 	// Model is sent as the request's "model" and listed by /v1/models.
 	Model string
 	// Vision: the engine has a projector (LD4). Embeddings: it serves /v1/embeddings.

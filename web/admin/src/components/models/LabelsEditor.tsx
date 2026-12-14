@@ -384,6 +384,20 @@ function EngineLabelCard({
                 className={inputClass}
               />
             </Field>
+            {!isSTT && (
+              <Field
+                label="App id"
+                htmlFor={id('remote_app_id')}
+                hint="Only when the remote is another Jarvis server: its app id; the API key is that app's key."
+              >
+                <input
+                  id={id('remote_app_id')}
+                  value={v('remote_app_id') ?? ''}
+                  onChange={(e) => set({ remote_app_id: e.target.value })}
+                  className={inputClass}
+                />
+              </Field>
+            )}
             {isLLM && (
               <label className="flex min-h-10 items-center gap-2 self-end text-small text-text">
                 <input type="checkbox" checked={v('remote_vision')} onChange={(e) => set({ remote_vision: e.target.checked })} />

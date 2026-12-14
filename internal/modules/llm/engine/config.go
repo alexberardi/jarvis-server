@@ -136,6 +136,9 @@ var fields = []field{
 	{name: "remote_model", typ: settings.String, def: "", desc: "Model name sent to the remote endpoint", only: []string{ModelLLM, ModelEmbedding, ModelSTT}, remote: true},
 	{name: "remote_api_key", typ: settings.String, def: "", desc: "API key for the remote endpoint", secret: true,
 		only: []string{ModelLLM, ModelEmbedding, ModelSTT}, remote: true},
+	{name: "remote_app_id", typ: settings.String, def: "",
+		desc: "For a remote that is another jarvisd: the app id its key belongs to (sent as X-Jarvis-App-Id/Key instead of a bearer token)",
+		only: []string{ModelLLM, ModelEmbedding}, remote: true},
 	{name: "remote_timeout_ms", typ: settings.Int, def: int64(8000),
 		desc: "How long one remote transcription may take, in milliseconds (a voice turn can't wait long)", only: []string{ModelSTT}},
 	{name: "fallback", typ: settings.String, def: FallbackOff,
@@ -380,6 +383,7 @@ type LabelConfig struct {
 	RemoteURL    string `json:"remote_url"`
 	RemoteModel  string `json:"remote_model"`
 	RemoteAPIKey string `json:"-"`
+	RemoteAppID  string `json:"remote_app_id,omitempty"`
 	RemoteVision bool   `json:"remote_vision"`
 	// RemoteThinking: the remote takes llama-server's thinking controls (remote_thinking).
 	RemoteThinking bool `json:"remote_thinking"`
@@ -513,6 +517,7 @@ func (s SettingsSource) label(ctx context.Context, label string, forceLocal bool
 		DirEngine: strings.ToLower(str("dir_engine")), DType: strings.ToLower(str("dtype")),
 		Quantization: strings.ToLower(str("quantization")),
 		RemoteURL:    str("remote_url"), RemoteModel: str("remote_model"), RemoteAPIKey: str("remote_api_key"),
+		RemoteAppID: str("remote_app_id"),
 	}
 	if has("gpu_memory_utilization") {
 		c.GPUMemory = s.Settings.Float(ctx, p+"gpu_memory_utilization", settings.Scope{})

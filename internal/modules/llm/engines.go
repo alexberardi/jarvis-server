@@ -30,7 +30,7 @@ func (s stackResolver) Resolve(ctx context.Context, label string) (Endpoint, err
 		per = ep.ContextLength / ep.Parallel
 	}
 	return Endpoint{
-		BaseURL: ep.BaseURL, APIKey: ep.APIKey, Model: ep.Model,
+		BaseURL: ep.BaseURL, APIKey: ep.APIKey, AppID: ep.AppID, Model: ep.Model,
 		Vision: ep.Vision, Embeddings: ep.Embeddings, ContextLength: per, Remote: ep.Remote,
 		FoldSystemMessages: ep.FoldSystemMessages, API: ep.API, NoReasoningBudget: ep.NoReasoningBudget,
 		ThinkingControls: ep.ThinkingControls, Grammar: enforcesSchema(ep),

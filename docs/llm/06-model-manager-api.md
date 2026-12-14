@@ -122,6 +122,7 @@ and background only):
 | `<p>.extra_args` | `""` | shell-quoted extra flags (after jarvisd's own, so a `--chat-template-file` here overrides the pinned one) |
 | `<p>.fold_system_messages` (llm) | `auto` | ID12: `auto` = the model's catalog flag (never for remote), `on`, `off`. When on, requests are folded for a strict chat template (04 §3.7) |
 | `<p>.remote_url`, `remote_model`, `remote_api_key` (secret), `remote_vision` (llm) | | LD2 remote endpoint |
+| `<p>.remote_app_id` (llm, embeddings) | `""` | The remote is another jarvisd: its app id. The key is that app's, and both go in `X-Jarvis-App-Id`/`X-Jarvis-App-Key` instead of a bearer token (its `/v1/chat/completions` and `/v1/embeddings` take app credentials). `remote_model` is then the slot to use there: `live` or `background` |
 | `<p>.remote_api` (llm, embeddings) | `auto` | The remote's dialect: `openai` (`/chat/completions`, `/embeddings`), `anthropic` (the Messages API, chat only) or `auto` = `anthropic` when `remote_url`'s host is `api.anthropic.com`, else `openai`. See "Anthropic remote" and "Gemini remote" below |
 
 **Anthropic remote** (`remote_api` = `anthropic`, `internal/modules/llm/anthropic.go`; the
