@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { deleteRoutine, listRoutines, runRoutineNow, type Routine } from '@/api/routines'
 import { Badge, Button, buttonStyles, Card, Dialog, EmptyState, ErrorState, List, PageHeader, Select, SkeletonList } from '@/components/ui'
 import { useRoutineNodes } from '@/components/routines/useRoutineNodes'
+import StarButton from '@/components/boards/StarButton'
 import { useAuth } from '@/hooks/useAuth'
 import { errorMessage } from '@/lib/errors'
 import { scheduleLabel } from '@/lib/routines/schedule'
@@ -120,10 +121,11 @@ export default function RoutinesPage() {
                     </span>
                   </span>
                   {/* Below the text on a phone (the name and phrases get the width), beside it from sm. */}
-                  <span className="ml-[30px] flex w-full shrink-0 gap-1 sm:ml-0 sm:w-auto">
+                  <span className="flex shrink-0 basis-full gap-1 pl-[30px] sm:basis-auto sm:pl-0">
                     <Button size="sm" icon={<Play size={14} aria-hidden />} loading={running === r.id} disabled={running !== null} aria-label={`Run now: ${r.name}`} onClick={() => startRun(r)}>
                       {running === r.id ? 'Running…' : 'Run'}
                     </Button>
+                    <StarButton hh={hh} type="routine" id={r.id} name={r.name} />
                     <Link to={`/routines/${encodeURIComponent(r.id)}`} className={buttonStyles({ size: 'icon', variant: 'ghost' })} aria-label={`Edit ${r.name}`}>
                       <Pencil size={16} aria-hidden />
                     </Link>

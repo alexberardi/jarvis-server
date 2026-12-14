@@ -1,0 +1,61 @@
+// Boards on the web (docs/BOARDS.md): star a routine into Favorites, make a board from the menu,
+// add and arrange tiles, share it with the household, and delete it; each change checked on the
+// server, which the phone reads too.
+import { must, newUser } from '../helpers/api'
+import { env } from '../helpers/env'
+import { expect, sidebar, test } from '../helpers/fixtures'
+
+test('favorites and a custom board are made, arranged and deleted', async ({ asUser }) => {
+  const u = await newUser('boards')
+  const cc = env('SBX_CC')
+  const routine = await must('POST', `${cc}/api/v0/households/${u.householdId}/routines`, { token: u.token, body: {
+    name: 'E2E movie night', mode: 'advanced', trigger_phrases: ['e2e movie night'], steps: [{ command: 'get_weather', label: 'get_weather', args: [] }],
+    response_instruction: '', response_length: 'short', schedule: null,
+  } })
+  const boards = async () => (await must('GET', `${cc}/api/v0/mobile/household/${u.householdId}/boards`, { token: u.token })).boards as any[]
+  const page = await asUser(u)
+
+  // ★ on Routines adds a tile to Favorites.
+  await page.goto('/routines')
+  await page.getByRole('button', { name: 'Add E2E movie night to Favorites' }).click()
+  await expect(page.getByRole('button', { name: 'Remove E2E movie night from Favorites' })).toBeVisible()
+  expect((await boards())[0].tiles).toEqual([{ type: 'routine', size: 'small', ref: routine.id }])
+  await sidebar(page).getByRole('link', { name: 'Favorites' }).click()
+  await expect(page.getByRole('button', { name: 'Run E2E movie night' })).toBeVisible()
+
+  // + New board opens it empty in Arrange.
+  await sidebar(page).getByRole('button', { name: 'New board' }).click()
+  await page.getByRole('dialog').getByLabel('Name').fill('E2E evening')
+  await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click()
+  await expect(page.getByRole('heading', { name: 'E2E evening' })).toBeVisible()
+  await expect(page.getByText('This board is empty')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Add tile' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Routine' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /E2E movie night/ }).click()
+  await page.getByRole('button', { name: 'Add tile' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Heading' }).click()
+  await page.getByRole('dialog').getByLabel('Heading').fill('Living room')
+  await page.getByRole('dialog').getByRole('button', { name: 'Add heading' }).click()
+  // The heading goes first: select it, then the tile whose place it takes.
+  await page.getByRole('button', { name: 'Move Living room', exact: true }).click()
+  await page.getByRole('button', { name: 'Move here, to E2E movie night' }).click()
+  await page.getByRole('button', { name: 'Resize E2E movie night', exact: true }).click()
+  await page.getByRole('button', { name: 'Only me' }).click()
+  await page.getByRole('button', { name: 'Done' }).click()
+
+  await expect(page.getByRole('heading', { name: 'Living room' })).toBeVisible()
+  const made = (await boards()).find((b) => b.name === 'E2E evening')
+  expect(made).toMatchObject({ visibility: 'household', tiles: [
+    { type: 'heading', size: 'full', text: 'Living room' },
+    { type: 'routine', size: 'wide', ref: routine.id },
+  ] })
+  await expect(sidebar(page).getByRole('link', { name: 'E2E evening' })).toHaveAttribute('aria-current', 'page')
+
+  await page.getByRole('button', { name: 'Arrange' }).click()
+  await page.getByRole('button', { name: 'Delete board' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete board' }).click()
+  await expect(page.getByRole('heading', { name: 'Favorites' })).toBeVisible()
+  await expect(sidebar(page).getByRole('link', { name: 'E2E evening' })).toHaveCount(0)
+  expect((await boards()).map((b) => b.name)).toEqual(['Favorites'])
+})

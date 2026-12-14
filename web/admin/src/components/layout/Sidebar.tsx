@@ -24,7 +24,14 @@ import {
   Store,
   Radio,
   Music,
+  Star,
+  LayoutGrid,
+  Plus,
 } from 'lucide-react'
+import { useState } from 'react'
+import { FAVORITES_ID } from '@/api/boards'
+import { useBoards } from '@/hooks/useBoards'
+import NewBoardDialog from '@/components/boards/NewBoardDialog'
 import { useAuth } from '@/hooks/useAuth'
 import { useInboxAlerts } from '@/hooks/useInbox'
 import { cn } from '@/lib/utils'
@@ -110,6 +117,34 @@ function NavItems({ items, onPick }: { items: NavItem[]; onPick: () => void }) {
   ))
 }
 
+/** Boards (docs/BOARDS.md Q11): Favorites and each board the user can see is its own entry. */
+function BoardsNav({ onPick }: { onPick: () => void }) {
+  const { activeHouseholdId: hh } = useAuth()
+  const boards = useBoards(hh)
+  const [creating, setCreating] = useState(false)
+  const items: NavItem[] = (boards.data?.boards ?? [{ id: FAVORITES_ID, name: 'Favorites' }]).map((b) => ({
+    label: b.name,
+    icon: b.id === FAVORITES_ID ? Star : LayoutGrid,
+    path: `/boards/${encodeURIComponent(b.id)}`,
+  }))
+  if (!hh) return null
+  return (
+    <>
+      <p className="px-3 pt-5 pb-1 text-caption tracking-wide text-text-muted uppercase">Boards</p>
+      <NavItems items={items} onPick={onPick} />
+      <button
+        type="button"
+        onClick={() => setCreating(true)}
+        className="flex min-h-9 w-full items-center gap-3 rounded-control px-3 py-2 text-small font-medium text-text-muted transition-colors duration-(--duration-hover) hover:bg-surface-alt hover:text-text max-md:min-h-11"
+      >
+        <Plus size={18} aria-hidden />
+        New board
+      </button>
+      {creating && <NewBoardDialog hh={hh} onClose={() => setCreating(false)} onCreated={onPick} />}
+    </>
+  )
+}
+
 interface SidebarProps {
   /** Below the md breakpoint the sidebar is an off-canvas drawer; this opens it. */
   open?: boolean
@@ -168,6 +203,7 @@ export default function Sidebar({ open = false, onClose }: SidebarProps) {
         <nav className="flex-1 space-y-0.5 overflow-y-auto p-2">
           <HouseholdSwitcher className="mb-2 w-full sm:hidden" />
           <NavItems items={member} onPick={close} />
+          {state.isAuthenticated && <BoardsNav onPick={close} />}
           {superuser && (
             <>
               <p className="px-3 pt-5 pb-1 text-caption tracking-wide text-text-muted uppercase">

@@ -8,6 +8,7 @@ const api = vi.hoisted(() => ({ getDeviceConfig: vi.fn(), listDevices: vi.fn(), 
 const auth = vi.hoisted(() => ({ activeHouseholdId: 'h1', state: { user: { id: 1, is_superuser: false } } }))
 vi.mock('@/api/devices', async (orig) => ({ ...(await orig<typeof import('@/api/devices')>()), ...api }))
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => auth }))
+vi.mock('@/api/boards', async (orig) => ({ ...(await orig<typeof import('@/api/boards')>()), listBoards: async () => ({ boards: [], last_board_id: 'favorites' }) }))
 
 const lamp = { id: 'd1', household_id: 'h1', entity_id: 'light.desk', name: 'Desk lamp', domain: 'light', protocol: 'demo', room_id: 'r1', room_name: 'Study', source: 'direct', is_controllable: true, supported_actions: [], node_id: 'n1' }
 const found = { entity_id: 'climate.hall', name: 'Hall thermostat', domain: 'climate', protocol: 'demo', already_registered: false, existing_device_id: null }

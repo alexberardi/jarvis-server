@@ -8,6 +8,7 @@ import AppShell from './AppShell'
 // The footer's system info needs the API; the drawer doesn't.
 vi.mock('@/hooks/useSystem', () => ({ useSystemInfo: () => ({ data: undefined }) }))
 vi.mock('@/hooks/useInbox', () => ({ useInboxAlerts: () => ({ data: 0 }) }))
+vi.mock('@/hooks/useBoards', () => ({ useBoards: () => ({ data: undefined }) }))
 
 function renderShell() {
   localStorage.setItem('jarvis-admin-theme', 'light')
