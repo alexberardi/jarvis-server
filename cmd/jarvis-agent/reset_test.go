@@ -58,7 +58,7 @@ func TestWirePiTasks(t *testing.T) {
 	if want := "config/push,factory-reset,k2/provision,k2/reset,routines/sync,settings/request"; strings.Join(topics, ",") != want {
 		t.Fatalf("topics = %v, want %s", topics, want)
 	}
-	if want := "command-data/+,context/+"; strings.Join(requests, ",") != want {
+	if want := "command-data/+,context/+,tiles/data"; strings.Join(requests, ",") != want {
 		t.Fatalf("requests = %v, want %s", requests, want)
 	}
 

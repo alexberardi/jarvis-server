@@ -124,6 +124,14 @@ func (l *Live) ContextQuery(ctx context.Context, command, operation string, para
 	return nodesettings.Object{}, ErrNoPackages
 }
 
+// TileData is Sidecar.TileData on the sidecar in service.
+func (l *Live) TileData(ctx context.Context, command, tileID string, params json.RawMessage, uid *int64) (json.RawMessage, error) {
+	if sc := l.Current(); sc != nil {
+		return sc.TileData(ctx, command, tileID, params, uid)
+	}
+	return nil, &nodesettings.TileError{Code: nodesettings.TileNotInstalled, Message: ErrNoPackages.Error()}
+}
+
 // Agents are the background agents of the sidecar in service; none without one.
 func (l *Live) Agents() []AgentDef {
 	if sc := l.Current(); sc != nil {

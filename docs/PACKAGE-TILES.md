@@ -133,6 +133,12 @@ notification buttons**: a tap runs one of the command's `@callback`s on its node
    `StatusTile`, `IJarvisCommand.board_tiles` and `tile_data`, the load-time check (P4).
 3. **Node** (Go agent and its Python sidecar): `board_tiles` in the `report_tools` answer, and a
    request that runs `tile_data` for a tile, its params and a member, like `callback`.
+   Built: `board_tiles` rides in each command's schema, which `report_tools` already sends
+   (`available_commands`); the request is MQTT request/response like a context query,
+   `jarvis/nodes/{id}/tiles/data` with `{correlation_id, command_name, tile_id, params,
+   user_id}`, answered on `…/response/{correlation_id}` with `{ok, data}` or `{ok: false, code,
+   error}` (`not_installed`, `unsupported`, `failed`), by `nodesettings.Tiles` and the sidecar's
+   `tile_data` (docs/cc/05-nodes.md row 24). jarvisd asks with `Bus.Request`.
 4. **jarvisd**: keep each node's last report; package tiles in the board catalog, the check and
    the builder (P7); a tile-data route with the cache and its refresh rules (P5, P6); a callback's
    result refreshing its tile (P1). New routes, so this step gets review.
