@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { LayoutGrid, Sparkles, Lock, Maximize2, Minimize2, Pencil, Plus, Star, Trash2, Users, X } from 'lucide-react'
-import { deleteBoard, FAVORITES_ID, getTileData, moveTile, nextSize, saveBoard, TILE_SIZES, type Board, type BoardTile as Tile } from '@/api/boards'
+import { deleteBoard, FAVORITES_ID, getTileData, moveTile, nextSize, saveBoard, TILE_SIZES, type Board, type BoardTile as Tile, type TileSize } from '@/api/boards'
 import { getDeviceConfig, listDeviceRooms, listDevices, type Device } from '@/api/devices'
 import { listRoutines } from '@/api/routines'
 import { Button, buttonStyles, Dialog, EmptyState, ErrorState, Input, PageHeader, SkeletonList } from '@/components/ui'
@@ -74,6 +74,9 @@ function BoardView({ hh, board }: { hh: string; board: Board }) {
     refetchInterval: (q) => (q.state.data?.some((e) => e.state === 'loading') ? 2_000 : TILE_POLL_MS),
   })
   const packages = new Map((tileData.data ?? []).map((e) => [e.index, e]))
+  // By ref, not index: Arrange moves tiles, and a tile's sizes are its declaration's.
+  const packageSizes = new Map((tileData.data ?? []).flatMap((e) => (e.sizes?.length ? [[e.ref, e.sizes] as const] : [])))
+  const sizesOf = (t: Tile) => (t.type === 'package' ? (t.ref ? packageSizes.get(t.ref) ?? [] : []) : TILE_SIZES[t.type])
   const refreshTiles = () => void qc.invalidateQueries({ queryKey: tileDataKey(hh, board.id) })
   const ctx: TileContext = {
     hh,
@@ -84,6 +87,7 @@ function BoardView({ hh, board }: { hh: string; board: Board }) {
     loaded: !config.isPending && (external || (!devices.isPending && !rooms.isPending)) && !routines.isPending,
     routineNode: config.data?.primary_node_id || null,
     openDevice: setDetails,
+    packageTitles: new Map((tileData.data ?? []).flatMap((e) => (e.title ? [[e.ref, e.title] as const] : []))),
   }
   const tiles = draft?.tiles ?? board.tiles
   const setTiles = (f: (t: Tile[]) => Tile[]) => setDraft((d) => d && { ...d, tiles: f(d.tiles) })
@@ -186,8 +190,8 @@ function BoardView({ hh, board }: { hh: string; board: Board }) {
               className={cn(tileSpan(t.type === 'package' && !arranging ? { ...t, size: packageSize(t, packages.get(i)) } : t), t.type === 'heading' && !arranging && 'self-end')}>
               {arranging ? (
                 <ArrangeTile tile={t} ctx={ctx} favorites={favorites} picked={picked === i} target={picked !== null && picked !== i}
-                  onTap={() => tapTile(i)}
-                  onResize={() => setTiles((ts) => ts.map((x, j) => (j === i ? { ...x, size: nextSize(x) } : x)))}
+                  sizes={sizesOf(t)} onTap={() => tapTile(i)}
+                  onResize={() => setTiles((ts) => ts.map((x, j) => (j === i ? { ...x, size: nextSize(x, sizesOf(x)) } : x)))}
                   onRemove={() => { setTiles((ts) => ts.filter((_, j) => j !== i)); setPicked(null) }}
                   drag={{ draggable: true, onDragStart: () => setDragFrom(i), onDragEnd: () => setDragFrom(null), onDragOver: (e: DragEvent) => e.preventDefault(), onDrop: (e: DragEvent) => drop(e, i) }} />
               ) : (
@@ -227,6 +231,8 @@ interface ArrangeTileProps {
   picked: boolean
   /** Another tile is picked: selecting this one moves it here. */
   target: boolean
+  /** The sizes it may take; a package tile's from its tile-data entry, none while unknown. */
+  sizes: TileSize[]
   onTap: () => void
   onResize: () => void
   onRemove: () => void
@@ -234,11 +240,11 @@ interface ArrangeTileProps {
 }
 
 /** In Arrange, a tile is a handle to move it, plus resize and remove. */
-function ArrangeTile({ tile, ctx, favorites, picked, target, onTap, onResize, onRemove, drag }: ArrangeTileProps) {
+function ArrangeTile({ tile, ctx, favorites, picked, target, sizes, onTap, onResize, onRemove, drag }: ArrangeTileProps) {
   const title = tileTitle(tile, ctx)
   // Favorites is all small tiles (Q6); a tile with one size has nothing to cycle.
-  const resizable = !favorites && tile.type !== 'package' && TILE_SIZES[tile.type].length > 1
-  const Resize = tile.size === TILE_SIZES[tile.type][0] ? Maximize2 : Minimize2
+  const resizable = !favorites && sizes.length > 1
+  const Resize = tile.size === sizes[0] ? Maximize2 : Minimize2
   // A heading is one row; a tile puts its controls under its name, so a small tile keeps the name's width.
   const row = tile.type === 'heading'
   return (

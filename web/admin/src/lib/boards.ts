@@ -90,6 +90,8 @@ export interface TileContext {
   /** The node a routine runs on (the household's primary; cc falls back when null). */
   routineNode: string | null
   openDevice: (d: Device) => void
+  /** Package tiles' titles by ref, from the board's tile-data. */
+  packageTitles?: Map<string, string>
 }
 
 export const stateKey = (hh: string, id: string) => ['devices', hh, id, 'state']
@@ -99,11 +101,11 @@ export const tileSpan = (t: Tile) =>
   t.size === 'full' ? 'col-span-full' : t.size === 'large' ? 'col-span-2 row-span-2 min-h-51' : t.size === 'wide' ? 'col-span-2' : ''
 
 /** How a tile reads in Arrange mode and in the Add tile list. */
-export function tileTitle(tile: Tile, ctx: Pick<TileContext, 'devices' | 'routines' | 'rooms'>): string {
+export function tileTitle(tile: Tile, ctx: Pick<TileContext, 'devices' | 'routines' | 'rooms' | 'packageTitles'>): string {
   switch (tile.type) {
     case 'heading': return tile.text ?? ''
     case 'now_playing': return 'Now playing'
-    case 'package': return tile.ref ?? 'Package tile'
+    case 'package': return ctx.packageTitles?.get(tile.ref ?? '') ?? tile.ref ?? 'Package tile'
     case 'routine': return ctx.routines.get(tile.ref ?? '')?.name ?? 'Removed'
     case 'room': return ctx.rooms.get(tile.ref ?? '')?.name ?? 'Removed'
     default: return ctx.devices.get(tile.ref ?? '')?.name ?? 'Removed'

@@ -108,6 +108,25 @@ describe('BoardPage', () => {
       await waitFor(() => expect(api.getTileData).toHaveBeenCalledTimes(2))
     })
 
+    it('resizes a package tile in Arrange through the sizes its tile-data gives', async () => {
+      api.listBoards.mockResolvedValue({ boards: [fav, pkgBoard], last_board_id: 'b1' })
+      api.getTileData.mockResolvedValue(entries)
+      renderBoard()
+      expect(await screen.findByText('72°')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Arrange' }))
+      // Moved first: sizes and titles follow the tile, not its place.
+      fireEvent.click(screen.getByRole('button', { name: 'Move Weather' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Move here, to Shopping list' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Resize Weather' }))
+      // No sizes in its entry: nothing to cycle.
+      expect(screen.queryByRole('button', { name: 'Resize Shopping list' })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+      await waitFor(() => expect(api.saveBoard.mock.calls[0][2].tiles.slice(0, 2)).toEqual([
+        { type: 'package', size: 'wide', ref: 'shopping.items' },
+        { type: 'package', size: 'wide', ref: 'weather.now', params: { location: 'Boston' } },
+      ]))
+    })
+
     it('shows a loading tile until its data comes', async () => {
       api.listBoards.mockResolvedValue({ boards: [fav, pkgBoard], last_board_id: 'b1' })
       api.getTileData.mockResolvedValue([{ index: 0, ref: 'weather.now', state: 'loading', command: 'weather', title: 'Weather' }])

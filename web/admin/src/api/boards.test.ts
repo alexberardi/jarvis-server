@@ -15,8 +15,13 @@ describe('board helpers', () => {
     expect(nextSize({ type: 'device', size: 'wide' })).toBe('small')
     expect(nextSize({ type: 'camera', size: 'wide' })).toBe('large')
     expect(nextSize({ type: 'now_playing', size: 'wide' })).toBe('wide')
-    // A package tile's sizes depend on its shape, which the web doesn't know yet: it keeps its size.
+    // A package tile's sizes come from its tile-data entry; without them it keeps its size.
     expect(nextSize({ type: 'package', size: 'small', ref: 'weather.now' })).toBe('small')
+    expect(nextSize({ type: 'package', size: 'small', ref: 'weather.now' }, ['small', 'wide'])).toBe('wide')
+    expect(nextSize({ type: 'package', size: 'wide', ref: 'weather.now' }, ['small', 'wide'])).toBe('small')
+    // A size the shape no longer allows (P8) moves to its first.
+    expect(nextSize({ type: 'package', size: 'small', ref: 'list.items' }, ['wide', 'large'])).toBe('wide')
+    expect(nextSize({ type: 'package', size: 'small', ref: 'x.y' }, ['wide'])).toBe('small')
   })
 
   it('stars by appending a small tile and un-stars by removing it', () => {
