@@ -472,6 +472,8 @@ export interface LabelConfig {
   remote_url: string
   remote_model: string
   remote_vision: boolean
+  /** For a remote that is another jarvisd: the app id its key belongs to. */
+  remote_app_id?: string
   /** API the remote speaks: auto (anthropic for api.anthropic.com, else openai), openai or anthropic. */
   remote_api?: string
   /** What remote_api resolves to for remote_url: openai or anthropic. */
@@ -553,6 +555,7 @@ export type LabelUpdate = Partial<{
   remote_url: string
   remote_model: string
   remote_api_key: string
+  remote_app_id: string
   remote_vision: boolean
   remote_api: string
   remote_timeout_ms: number

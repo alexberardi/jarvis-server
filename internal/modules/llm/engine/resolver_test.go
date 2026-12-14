@@ -289,6 +289,12 @@ func TestResolveStates(t *testing.T) {
 	if ep.API != APIOpenAI {
 		t.Fatalf("openai remote speaks %q", ep.API)
 	}
+	// Another jarvisd: its app id travels with the key.
+	g.src.set(LabelConfig{Label: LabelLive, Kind: KindLlama, Engine: ModeRemote, RemoteURL: "http://10.0.0.2:7700/v1",
+		RemoteModel: "live", RemoteAPIKey: "app-key", RemoteAppID: "staging"})
+	if ep, err = g.r.Resolve(ctx, LabelLive); err != nil || ep.AppID != "staging" || ep.APIKey != "app-key" {
+		t.Fatalf("jarvisd remote %+v %v", ep, err)
+	}
 
 	// Anthropic: picked from the host when remote_api is auto; the pasted /v1/messages is
 	// trimmed; embeddings can't use it.

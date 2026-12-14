@@ -284,6 +284,10 @@ func (s *Service) postOnce(ctx context.Context, ep Endpoint, path string, raw []
 		if ep.APIKey != "" {
 			req.Header.Set("x-api-key", ep.APIKey)
 		}
+	case ep.AppID != "":
+		// Another jarvisd's /v1 routes take app credentials, never a bearer token.
+		req.Header.Set("X-Jarvis-App-Id", ep.AppID)
+		req.Header.Set("X-Jarvis-App-Key", ep.APIKey)
 	case ep.APIKey != "":
 		req.Header.Set("Authorization", "Bearer "+ep.APIKey)
 	}

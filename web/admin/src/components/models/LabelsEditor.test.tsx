@@ -172,6 +172,26 @@ describe('LabelsEditor remote API', () => {
     fireEvent.click(within(card).getByRole('button', { name: 'Save' }))
     await vi.waitFor(() => expect(api.putLabels).toHaveBeenCalledWith({ live: { remote_api: 'openai' } }))
   })
+
+  it('saves the app id for a remote that is another jarvisd', async () => {
+    const live = status('live', '')
+    live.config = { ...live.config, engine: 'remote', remote_url: 'http://10.0.0.2:7700/v1', remote_api: 'openai' }
+    const labels: llm.LabelsResponse = {
+      labels: [live, status('background', '')],
+      voice: null,
+      engines: null,
+      proposal: {},
+      recommend: {},
+      warnings: null,
+    }
+    api.getLabels.mockResolvedValue(labels)
+    api.putLabels.mockResolvedValue(labels)
+    renderEditor()
+    const card = await screen.findByTestId('label-live')
+    fireEvent.change(within(card).getByLabelText('App id'), { target: { value: 'staging' } })
+    fireEvent.click(within(card).getByRole('button', { name: 'Save' }))
+    await vi.waitFor(() => expect(api.putLabels).toHaveBeenCalledWith({ live: { remote_app_id: 'staging' } }))
+  })
 })
 
 describe('GPU fault (prod outage 2026-10-10)', () => {
