@@ -55,4 +55,11 @@ describe('Tabs', () => {
     expect(onValueChange).toHaveBeenCalledWith('voice')
     expect(tab('General')).toHaveAttribute('aria-selected', 'true')
   })
+
+  it('keeps every panel mounted when asked, showing only the selected one', () => {
+    render(<Tabs label="Settings" tabs={tabs} defaultValue="general" keepMounted />)
+    fireEvent.click(tab('Voice'))
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('voice panel')
+    expect(screen.getByText('general panel', { exact: false }).closest('[role="tabpanel"]')).toHaveAttribute('hidden')
+  })
 })

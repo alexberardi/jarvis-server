@@ -18,13 +18,15 @@ interface TabsProps {
   defaultValue?: string
   onValueChange?: (id: string) => void
   className?: string
+  /** Keep every panel mounted, hiding the others: for panels that hold state, such as an editor. */
+  keepMounted?: boolean
 }
 
 /**
  * Tabs follows the ARIA tabs pattern: one tab stop (roving tabindex), arrow keys, Home and End
  * move and select. The selection changes colour only; the panel swaps at once.
  */
-export default function Tabs({ tabs, label, value, defaultValue, onValueChange, className }: TabsProps) {
+export default function Tabs({ tabs, label, value, defaultValue, onValueChange, className, keepMounted }: TabsProps) {
   const base = useId()
   const enabled = tabs.filter((t) => !t.disabled)
   const [inner, setInner] = useState(defaultValue ?? enabled[0]?.id)
@@ -87,17 +89,19 @@ export default function Tabs({ tabs, label, value, defaultValue, onValueChange, 
           )
         })}
       </div>
-      {current && (
+      {(keepMounted ? tabs : current ? [current] : []).map((t) => (
         <div
+          key={t.id}
           role="tabpanel"
-          id={`${base}-panel-${current.id}`}
-          aria-labelledby={`${base}-tab-${current.id}`}
+          id={`${base}-panel-${t.id}`}
+          aria-labelledby={`${base}-tab-${t.id}`}
+          hidden={t.id !== selected}
           tabIndex={0}
           className="pt-4"
         >
-          {current.content}
+          {t.content}
         </div>
-      )}
+      ))}
     </div>
   )
 }

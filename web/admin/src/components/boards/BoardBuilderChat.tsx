@@ -60,9 +60,9 @@ export default function BoardBuilderChat({ hh, current, onDraft }: Props) {
     <section aria-label="Build with Jarvis" className="flex min-w-0 flex-col gap-3 rounded-card bg-surface p-4">
       <h2 className="flex items-center gap-2 text-subheading"><Sparkles size={16} aria-hidden className="text-primary" />Build with Jarvis</h2>
       {turns.length === 0 ? (
-        <p className="text-small text-text-muted">Describe the board you want, like “a bedtime board with the bedroom lights, the fan and the nursery camera”. Jarvis writes it into the editor; ask again to change it.</p>
+        <p className="text-small text-text-muted">Describe the board you want, like “a bedtime board with the bedroom lights, the fan and the nursery camera”. Jarvis drafts it into the preview; ask again to change it, or edit the JSON yourself.</p>
       ) : (
-        <ol aria-label="Conversation" aria-live="polite" className="flex max-h-72 flex-col gap-2 overflow-y-auto">
+        <ol aria-label="Conversation" aria-live="polite" className="flex max-h-72 flex-col gap-2 overflow-y-auto lg:max-h-[calc(100dvh-20rem)]">
           {turns.map((t, i) => (
             <li key={i} className={cn('max-w-[85%] rounded-control px-3 py-2 text-small',
               t.role === 'user' ? 'self-end border border-primary/25 bg-primary-soft text-text' : 'self-start border border-border bg-surface-alt text-text')}>

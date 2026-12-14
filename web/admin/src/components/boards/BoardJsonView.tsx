@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { boardDocument, saveBoard, type Board, type BoardCheck, type BoardDocument, type BoardDraft, type BoardTile as Tile } from '@/api/boards'
-import { Button, ErrorState, PageHeader, Skeleton } from '@/components/ui'
+import { Button, ErrorState, PageHeader, Skeleton, Tabs } from '@/components/ui'
 import { putBoardInCache } from '@/hooks/useBoards'
 import { tileSpan, type TileContext } from '@/lib/boards'
 import { errorMessage } from '@/lib/errors'
@@ -73,27 +73,41 @@ export default function BoardJsonView({ hh, board, ctx, onClose }: { hh: string;
       {doc.isError ? <ErrorState title="Couldn't load the board's JSON" message={errorMessage(doc.error)} onRetry={() => doc.refetch()} />
         : doc.isPending ? <Skeleton className="h-64 w-full" />
         : (
-          <div className="grid gap-6 lg:grid-cols-2">
-            <section aria-label="Builder" className="min-w-0 space-y-3">
+          <div className="grid gap-6 lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]">
+            <div className="min-w-0 lg:sticky lg:top-4 lg:self-start">
               <BoardBuilderChat hh={hh} current={current} onDraft={onDraft} />
-              <BoardJsonEditor hh={hh} initial={JSON.stringify(doc.data, null, 2)} catalog={ctx} onResult={onResult}
-                onChange={(t) => { text.current = t }} replace={replace} />
+            </div>
+            <div className="min-w-0 space-y-2">
               <p role="status" className={cn('text-small', check && !check.ok ? 'text-danger' : 'text-text-muted')}>{status}</p>
-              <p className="text-small text-text-muted">
-                Tiles name what they show, like <code>{'{"device": "Lamp"}'}</code>, and add <code>"room"</code> only when two have the same name.
-                Press Ctrl+Space for names and sizes; hover a name to see what it points at.
-              </p>
-            </section>
-            <section aria-labelledby="board-json-preview" className="min-w-0 space-y-2">
-              <h2 id="board-json-preview" className="text-subheading text-text-muted">Preview{check && !check.ok ? ' (the last version without problems)' : ''}</h2>
-              {/* The preview only shows: its tiles don't act. */}
-              <ul inert aria-label="Preview tiles" className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3">
-                {preview.map((t, i) => (
-                  <li key={`${i}:${t.type}:${t.ref ?? t.text ?? ''}`} className={tileSpan(t)}><BoardTile tile={t} ctx={ctx} /></li>
-                ))}
-              </ul>
-              {preview.length === 0 && <p className="text-small text-text-muted">No tiles yet.</p>}
-            </section>
+              <Tabs label="Board" keepMounted tabs={[
+                {
+                  id: 'preview',
+                  label: 'Preview',
+                  content: <>
+                    {check && !check.ok && <p className="mb-3 text-small text-text-muted">The last version without problems.</p>}
+                    {/* The preview only shows: its tiles don't act. */}
+                    <ul inert aria-label="Preview tiles" className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3">
+                      {preview.map((t, i) => (
+                        <li key={`${i}:${t.type}:${t.ref ?? t.text ?? ''}`} className={tileSpan(t)}><BoardTile tile={t} ctx={ctx} /></li>
+                      ))}
+                    </ul>
+                    {preview.length === 0 && <p className="text-small text-text-muted">No tiles yet.</p>}
+                  </>,
+                },
+                {
+                  id: 'json',
+                  label: 'JSON',
+                  content: <div className="space-y-2">
+                    <BoardJsonEditor hh={hh} initial={JSON.stringify(doc.data, null, 2)} catalog={ctx} onResult={onResult}
+                      onChange={(t) => { text.current = t }} replace={replace} />
+                    <p className="text-small text-text-muted">
+                      Tiles name what they show, like <code>{'{"device": "Lamp"}'}</code>, and add <code>"room"</code> only when two have the same name.
+                      Press Ctrl+Space for names and sizes; hover a name to see what it points at.
+                    </p>
+                  </div>,
+                },
+              ]} />
+            </div>
           </div>
         )}
     </div>
