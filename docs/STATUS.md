@@ -214,13 +214,14 @@ Plan: [autonomy/PLAN.md](autonomy/PLAN.md). Merges into `main` as each phase is 
 - [ ] **P4** Watches v2: calendar/inbox, fuzzy conditions, home state via node `device.state` signals
   - Home rules (2026-11-23): spec, Q1–Q10 decided and a six-slice build plan in [autonomy/HOME-WATCHES.md](autonomy/HOME-WATCHES.md). Next: slice 1, the engine.
 - [ ] **P5** Goals: wake loop, child errands, budget, weekly card
-- [ ] **P6** Auto-review: a yes/no check before an action runs
+- [x] **P6** Auto-review: a yes/no check before an action runs
 - [ ] **P7** Mobile screens (node-mobile)
 - [ ] **Always-on** (catching up with Claude Duet and OpenAI dots): check-in, brief, one thread, server browser, MCP. Spec, Q1–Q8 decided: [autonomy/ALWAYS-ON.md](autonomy/ALWAYS-ON.md). G1+G2 slice 1 merged (jarvis-server#821, SDK#30, email#7, calendar#10; packages await Pantry resubmit). Triage suite: `pipeline checkin` (generated mailboxes; on prod's Gemma 26B 121/131 after the schema fix). Settings: the Household page's Check-in card (web). Next: a real run on a node, then G6 approvals; mobile settings later.
 - [ ] **Auto-review (P6)**: every errand step and "Just do it" trigger a rule allows gets one
   background yes/no check against what was asked and the household's `autonomy.instructions`;
   a "no" or a failure asks ([decision](decisions/2026-12-13-auto-review.md); `pipeline review`).
-  Admins write the rules on the Household page's Features card (web).
+  Admins write the rules on the Household page's Features card (web). Prod Gemma 26B, 2026-12-14:
+  29/30, no false allows.
 - [ ] **Autonomy page (P3)**: `/autonomy` lists the household's tool rules (admins add, change and
   remove them; members read) and the activity log (admins: everyone's; members: their own)
   ([decision](decisions/2026-12-13-autonomy-page.md)). Next: the watches list and a site/app
@@ -229,9 +230,13 @@ Plan: [autonomy/PLAN.md](autonomy/PLAN.md). Merges into `main` as each phase is 
   ([decision](decisions/2026-12-13-one-thread.md), slices in
   [ALWAYS-ON.md](autonomy/ALWAYS-ON.md#g3-one-thread-and-a-task-list)). Slices 1–4 merged
   (#832, #833, #835, #837: the Tasks page with Edit in chat,
-  [decision](decisions/2026-12-13-tasks-edit-in-chat.md)); slice 5, the mobile chat's thread and
-  Tasks screen, in review (jarvis-node-mobile). Then: clearing the thread and its retention in
-  the UI, and new cards arriving live on Chat.
+  [decision](decisions/2026-12-13-tasks-edit-in-chat.md)); slice 5 (mobile chat thread and Tasks,
+  node-mobile #201) and clearing/retention in the UI (#845, node-mobile #203) merged. Later: new
+  cards arriving live on Chat.
+- [ ] **Goals (G4, P5)**: decided 2026-12-14 ([decision](decisions/2026-12-14-goals.md), slices in
+  [ALWAYS-ON.md](autonomy/ALWAYS-ON.md#g4-goals-p5)): rows in Tasks, updates in the thread plus a
+  weekly card, the model picks the next wake, ends when met, at its deadline or after a 30-day
+  check. Next: slice 1.
 
 ### Phase 0 checklist
 

@@ -121,6 +121,9 @@ A watch is a **source** that publishes signals, a **condition** over those signa
 
 ### 3. Goals
 
+Updated 2026-12-14 ([decision](../decisions/2026-12-14-goals.md)): goals show in Tasks rather than
+an admin page, post to the member's thread, wake when the model says, and end on their own.
+
 A goal is a long-running objective that **owns errands and watches** and advances on wake-ups.
 
 - **Data:**

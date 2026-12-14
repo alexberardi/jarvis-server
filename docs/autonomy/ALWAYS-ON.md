@@ -138,11 +138,31 @@ Decided 2026-12-13 ([decision](../decisions/2026-12-13-one-thread.md)).
    nodes and are not listed yet.
 5. Mobile Chat and Tasks screens (node-mobile; batched, since every mobile merge ships).
 
-### G4. Goals (P5, already planned)
+### G4. Goals (P5)
 
 Long work that wakes itself: "find us a used minivan under $25k this month", "keep an eye on
 flight prices to Denver for March". The wake loop, child errands, a budget and a weekly card, as
-in [PLAN.md](PLAN.md) §3.
+in [PLAN.md](PLAN.md) §3, with the user's 2026-12-14 answers
+([decision](../decisions/2026-12-14-goals.md)):
+
+- Goals are rows in **Tasks**, with their errands and watches under them and a timeline when
+  opened.
+- A goal **posts to its member's thread** when something real happens, plus a weekly summary
+  card. Quiet wakes post nothing.
+- **The model picks the next wake**, from 1 hour to 1 week; a finished child errand wakes it
+  early. Budget: 5 errands a week, no calls, unless the member changes it.
+- **It ends** when met, at its deadline (with a summary), or when stopped. Without a deadline it
+  asks after 30 days and pauses if unanswered.
+
+**Slices:**
+
+1. The goal itself: `cc_goals`, `goals.enabled`, `set_goal` and the stop and change tools, the
+   wake loop with a planner that can note progress, ask, or end the goal, thread posts, and
+   goals in the Tasks API. A `pipeline goals` suite measures the planner.
+2. Goals act: proposing errands and watches (`goal_id` on both), the budget, and the early wake
+   when a child errand finishes.
+3. The weekly card, and goals with their children and timeline on the web Tasks page.
+4. Mobile Tasks (node-mobile; batched).
 
 ### G5. Jarvis's own browser
 
