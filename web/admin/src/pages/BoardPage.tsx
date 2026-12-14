@@ -3,12 +3,14 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { LayoutGrid, Sparkles, Lock, Maximize2, Minimize2, Pencil, Plus, Star, Trash2, Users, X } from 'lucide-react'
-import { deleteBoard, FAVORITES_ID, moveTile, nextSize, saveBoard, TILE_SIZES, type Board, type BoardTile as Tile } from '@/api/boards'
+import { deleteBoard, FAVORITES_ID, getTileData, moveTile, nextSize, saveBoard, TILE_SIZES, type Board, type BoardTile as Tile } from '@/api/boards'
 import { getDeviceConfig, listDeviceRooms, listDevices, type Device } from '@/api/devices'
 import { listRoutines } from '@/api/routines'
 import { Button, buttonStyles, Dialog, EmptyState, ErrorState, Input, PageHeader, SkeletonList } from '@/components/ui'
 import BoardTile from '@/components/boards/BoardTile'
-import { tileIcon, tileSpan, tileTitle, type TileContext } from '@/lib/boards'
+import PackageTile from '@/components/boards/PackageTile'
+import { TILE_POLL_MS, tileIcon, tileSpan, tileTitle, type TileContext } from '@/lib/boards'
+import { packageSize, tileDataKey } from '@/lib/packageTiles'
 import AddTileDialog from '@/components/boards/AddTileDialog'
 import BoardJsonView from '@/components/boards/BoardJsonView'
 import DeviceDetails from '@/components/devices/DeviceDetails'
@@ -62,6 +64,17 @@ function BoardView({ hh, board }: { hh: string; board: Board }) {
   const rooms = useQuery({ queryKey: ['devices', hh, 'rooms'], queryFn: ({ signal }) => listDeviceRooms(hh, signal), enabled: !!config.data && !external, retry: false })
   const routines = useQuery({ queryKey: ['routines', hh, 'list'], queryFn: () => listRoutines(hh), retry: false })
   const arranging = draft !== null
+  // The board's package tiles' data (docs/PACKAGE-TILES.md P5): one request for all of them, asked
+  // again soon while any is still loading, else at the tiles' usual poll.
+  const tileData = useQuery({
+    queryKey: tileDataKey(hh, board.id),
+    queryFn: ({ signal }) => getTileData(hh, board.id, signal),
+    enabled: !arranging && board.tiles.some((t) => t.type === 'package'),
+    retry: false,
+    refetchInterval: (q) => (q.state.data?.some((e) => e.state === 'loading') ? 2_000 : TILE_POLL_MS),
+  })
+  const packages = new Map((tileData.data ?? []).map((e) => [e.index, e]))
+  const refreshTiles = () => void qc.invalidateQueries({ queryKey: tileDataKey(hh, board.id) })
   const ctx: TileContext = {
     hh,
     live: !arranging,
@@ -169,7 +182,8 @@ function BoardView({ hh, board }: { hh: string; board: Board }) {
       ) : (
         <ul aria-label={`${board.name} tiles`} className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3">
           {tiles.map((t, i) => (
-            <li key={`${i}:${t.type}:${t.ref ?? t.text ?? ''}`} className={cn(tileSpan(t), t.type === 'heading' && !arranging && 'self-end')}>
+            <li key={`${i}:${t.type}:${t.ref ?? t.text ?? ''}`}
+              className={cn(tileSpan(t.type === 'package' && !arranging ? { ...t, size: packageSize(t, packages.get(i)) } : t), t.type === 'heading' && !arranging && 'self-end')}>
               {arranging ? (
                 <ArrangeTile tile={t} ctx={ctx} favorites={favorites} picked={picked === i} target={picked !== null && picked !== i}
                   onTap={() => tapTile(i)}
@@ -177,7 +191,9 @@ function BoardView({ hh, board }: { hh: string; board: Board }) {
                   onRemove={() => { setTiles((ts) => ts.filter((_, j) => j !== i)); setPicked(null) }}
                   drag={{ draggable: true, onDragStart: () => setDragFrom(i), onDragEnd: () => setDragFrom(null), onDragOver: (e: DragEvent) => e.preventDefault(), onDrop: (e: DragEvent) => drop(e, i) }} />
               ) : (
-                <BoardTile tile={t} ctx={ctx} onRemove={board.can_edit ? removeRemoved(i) : undefined} />
+                t.type === 'package'
+                  ? <PackageTile tile={t} entry={packages.get(i)} refresh={refreshTiles} />
+                  : <BoardTile tile={t} ctx={ctx} onRemove={board.can_edit ? removeRemoved(i) : undefined} />
               )}
             </li>
           ))}

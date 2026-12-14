@@ -102,7 +102,7 @@ func (m *Module) tileData(ctx context.Context, hh string, uid int64, t boardTile
 		}
 		return map[string]any{"state": tileNotInstalled, "command": cmd}, nil
 	}
-	base := map[string]any{"command": p.Command, "title": p.Title, "shape": p.Shape}
+	base := map[string]any{"command": p.Command, "title": p.Title, "shape": p.Shape, "sizes": p.Sizes}
 	var problem string
 	if !p.checkParams(t.Params, func(msg string, _ ...any) {
 		if problem == "" {
@@ -136,6 +136,9 @@ func (m *Module) tileData(ctx context.Context, hh string, uid int64, t boardTile
 		if row.data.Valid {
 			base["data"] = json.RawMessage(row.data.String)
 		}
+	}
+	if row != nil && row.node.Valid {
+		base["node_id"] = row.node.String // where its buttons' callbacks run (P1)
 	}
 	if node == nil {
 		// The node it last came from, else one that reports it (P5, P6).

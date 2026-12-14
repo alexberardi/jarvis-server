@@ -150,8 +150,9 @@ notification buttons**: a tap runs one of the command's `@callback`s on its node
      `"removed": true` and is kept, and the builder lists the package tiles
      (`boards_package.go`). The web shows a package tile as "Not available yet" until step 5.
    - **4b (built):** `GET …/household/{id}/boards/{board_id}/tile-data` (any member who can see
-     the board) answers `{tiles: [{index, ref, state, command, title?, shape?, data?, as_of?,
-     node_name?, error?}]}` for the board's package tiles, from `cc_tile_data` at once. `state` is
+     the board) answers `{tiles: [{index, ref, state, command, title?, shape?, sizes?, data?, as_of?,
+     node_id?, node_name?, error?}]}` for the board's package tiles, from `cc_tile_data` at once
+     (`node_id`: the node the data came from, where its buttons run). `state` is
      `ready`, `loading` (no data yet), `offline` (no node with the tile online: the last data and
      the node it came from), `not_installed` or `error` (the tile is gone, its params no longer
      fit, or `tile_data` failed; the last data is kept). Params come from the stored board,
@@ -166,6 +167,15 @@ notification buttons**: a tap runs one of the command's `@callback`s on its node
      the refresh time rules. Not done: a callback's result carrying the tile's new data (P1's
      "saves a second fetch"); the fetch it saves is one per tile.
 5. **Web**: the three shapes, their buttons, the stale, offline and error states.
+   Built: `PackageTile` (`web/admin/src/components/boards/`) draws value, list, status and a
+   notice; buttons send the callback to the tile's `node_id` and ask for the board's tile data
+   again; a countdown counts down in the browser and asks once at zero; offline shows the last data
+   "as of" with its buttons off, or "Not available: <node> is offline"; not installed and "This
+   tile isn't working" (with the package's reason) never offer to remove the tile. BoardPage asks
+   `tile-data` once per board (every 15 s, every 2 s while a tile is loading), and a size the
+   shape no longer allows renders at the shape's default. Package icons (MaterialCommunityIcons
+   names) map to the nearest lucide icon (`lib/packageTiles.ts`). Not done: resizing a package
+   tile in Arrange; a risky callback asking first (notification buttons on the web don't either).
 6. **Mobile**: the same.
 7. **A first package with tiles**, to prove it end to end (the shopping list or a weather package),
    and the Pantry listing section (P8).

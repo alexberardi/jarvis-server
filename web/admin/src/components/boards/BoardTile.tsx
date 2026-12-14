@@ -184,8 +184,8 @@ function RemovedTile({ tile, onRemove }: { tile: Tile; onRemove?: () => void }) 
 export default function BoardTile({ tile, ctx, onRemove }: { tile: Tile; ctx: TileContext; onRemove?: () => void }) {
   if (tile.type === 'heading') return <h2 className="px-1 pt-3 text-subheading text-text-muted">{tile.text}</h2>
   if (tile.type === 'now_playing') return <NowPlayingTile ctx={ctx} />
-  // A package's tile (docs/PACKAGE-TILES.md); its data and shapes come in a later step.
-  if (tile.type === 'package') return <div className={frame()}><Body icon={Puzzle} title={tile.ref ?? 'Package tile'} sub="Not available yet" /></div>
+  // A package's tile in a board preview (the builder); on a board, BoardPage draws PackageTile.
+  if (tile.type === 'package') return <div className={frame()}><Body icon={Puzzle} title={tile.ref ?? 'Package tile'} sub="Package tile" /></div>
   const ref = tile.ref ?? ''
   if (tile.type === 'routine') {
     const r = ctx.routines.get(ref)

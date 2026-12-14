@@ -80,7 +80,8 @@ func TestTileDataFetchedAndCached(t *testing.T) {
 	got := te.get(te.tok)
 	items := got["shopping.items"]
 	if items["state"] != tileReady || items["data"].(map[string]any)["rows"].([]any)[0].(map[string]any)["title"] != "Milk" ||
-		items["title"] != "Shopping list" || items["shape"] != "list" || items["as_of"] == nil {
+		items["title"] != "Shopping list" || items["shape"] != "list" || items["as_of"] == nil || items["node_id"] != "n1" ||
+		len(items["sizes"].([]any)) != 2 {
 		t.Fatalf("cached: %v", items)
 	}
 	if te.node.count() != 2 {

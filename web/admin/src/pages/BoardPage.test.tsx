@@ -7,9 +7,10 @@ import BoardPage from './BoardPage'
 const api = vi.hoisted(() => ({
   listBoards: vi.fn(), saveBoard: vi.fn(), deleteBoard: vi.fn(), checkBoard: vi.fn(), boardDocument: vi.fn(), draftBoard: vi.fn(),
   getDeviceConfig: vi.fn(), listDevices: vi.fn(), listDeviceRooms: vi.fn(), getDeviceState: vi.fn(), controlDevice: vi.fn(),
-  listRoutines: vi.fn(), runRoutineNow: vi.fn(),
+  listRoutines: vi.fn(), runRoutineNow: vi.fn(), getTileData: vi.fn(), sendCallback: vi.fn(), callbackStatus: vi.fn(),
 }))
-vi.mock('@/api/boards', async (orig) => ({ ...(await orig<typeof import('@/api/boards')>()), listBoards: api.listBoards, saveBoard: api.saveBoard, deleteBoard: api.deleteBoard, checkBoard: api.checkBoard, boardDocument: api.boardDocument, draftBoard: api.draftBoard }))
+vi.mock('@/api/boards', async (orig) => ({ ...(await orig<typeof import('@/api/boards')>()), listBoards: api.listBoards, saveBoard: api.saveBoard, deleteBoard: api.deleteBoard, checkBoard: api.checkBoard, boardDocument: api.boardDocument, draftBoard: api.draftBoard, getTileData: api.getTileData }))
+vi.mock('@/api/callbacks', async (orig) => ({ ...(await orig<typeof import('@/api/callbacks')>()), sendCallback: api.sendCallback, callbackStatus: api.callbackStatus }))
 vi.mock('@/api/devices', async (orig) => ({ ...(await orig<typeof import('@/api/devices')>()),
   getDeviceConfig: api.getDeviceConfig, listDevices: api.listDevices, listDeviceRooms: api.listDeviceRooms, getDeviceState: api.getDeviceState, controlDevice: api.controlDevice }))
 vi.mock('@/api/routines', async (orig) => ({ ...(await orig<typeof import('@/api/routines')>()), listRoutines: api.listRoutines, runRoutineNow: api.runRoutineNow }))
@@ -59,12 +60,60 @@ describe('BoardPage', () => {
     await waitFor(() => expect(api.controlDevice).toHaveBeenCalledWith('h1', 'lamp', 'turn_on', undefined, expect.anything()))
   })
 
-  it("shows a package tile as not available yet, never as Removed", async () => {
-    api.listBoards.mockResolvedValue({ boards: [fav, board({ tiles: [{ type: 'package', size: 'wide', ref: 'weather.forecast', params: { location: 'Boston' } }] })], last_board_id: 'b1' })
-    renderBoard()
-    expect(await screen.findByText('weather.forecast')).toBeInTheDocument()
-    expect(screen.getByText('Not available yet')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Removed. Remove this tile' })).not.toBeInTheDocument()
+  describe('package tiles', () => {
+    const pkgBoard = board({ tiles: [
+      { type: 'package', size: 'small', ref: 'weather.now', params: { location: 'Boston' } },
+      { type: 'package', size: 'wide', ref: 'shopping.items' },
+      { type: 'package', size: 'small', ref: 'laundry.dryer' },
+      { type: 'package', size: 'wide', ref: 'mail.inbox' },
+      { type: 'package', size: 'wide', ref: 'printer.ink' },
+    ] })
+    const entries = [
+      { index: 0, ref: 'weather.now', state: 'ready', command: 'weather', title: 'Weather', shape: 'value', sizes: ['small', 'wide'], node_id: 'n1', as_of: '2026-12-14T14:14:00.000Z',
+        data: { shape: 'value', value: '72°', label: 'Sunny', icon: 'weather-sunny', buttons: [] } },
+      { index: 1, ref: 'shopping.items', state: 'ready', command: 'shopping', title: 'Shopping list', shape: 'list', node_id: 'n1',
+        data: { shape: 'list', rows: [{ title: 'Milk' }, { title: 'Eggs', subtitle: '12' }], more: 3, buttons: [{ id: 'clear', label: 'Clear list', command: 'shopping', callback: 'clear', data: { list: 'g' } }] } },
+      { index: 2, ref: 'laundry.dryer', state: 'offline', command: 'laundry', title: 'Dryer', node_name: 'Kitchen Pi', as_of: '2026-12-14T14:14:00.000Z',
+        data: { shape: 'status', title: 'Dryer', status: 'Drying', progress: 0.4, buttons: [{ id: 'stop', label: 'Stop', command: 'laundry', callback: 'stop', data: {} }] } },
+      { index: 3, ref: 'mail.inbox', state: 'not_installed', command: 'mail' },
+      { index: 4, ref: 'printer.ink', state: 'error', command: 'printer', title: 'Ink', error: 'printer not found' },
+    ]
+
+    it('shows each shape and state, never as Removed', async () => {
+      api.listBoards.mockResolvedValue({ boards: [fav, pkgBoard], last_board_id: 'b1' })
+      api.getTileData.mockResolvedValue(entries)
+      renderBoard()
+      expect(await screen.findByText('72°')).toBeInTheDocument()
+      expect(screen.getByText('Sunny')).toBeInTheDocument()
+      expect(screen.getByText('Eggs')).toBeInTheDocument()
+      expect(screen.getByText('and 3 more')).toBeInTheDocument()
+      expect(screen.getByRole('progressbar', { name: 'Dryer' })).toHaveAttribute('aria-valuenow', '40')
+      expect(screen.getByText(/Kitchen Pi is offline/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled() // offline: buttons off (P5)
+      expect(screen.getByRole('group', { name: 'Mail: Not installed' })).toBeInTheDocument()
+      expect(screen.getByText("This tile isn't working")).toBeInTheDocument()
+      expect(screen.getByText('printer not found')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Removed. Remove this tile' })).not.toBeInTheDocument()
+      expect(api.getTileData).toHaveBeenCalledWith('h1', 'b1', expect.anything())
+    })
+
+    it("runs a button's callback on the tile's node, then asks for the tile again", async () => {
+      api.listBoards.mockResolvedValue({ boards: [fav, pkgBoard], last_board_id: 'b1' })
+      api.getTileData.mockResolvedValue(entries)
+      api.sendCallback.mockResolvedValue({ id: 'job1', status: 'pending' })
+      api.callbackStatus.mockResolvedValue({ id: 'job1', status: 'completed', navigation_type: 'stack', completed_at: null, error_message: null, context_data: null })
+      renderBoard()
+      fireEvent.click(await screen.findByRole('button', { name: 'Clear list' }))
+      await waitFor(() => expect(api.sendCallback).toHaveBeenCalledWith({ command_name: 'shopping', callback_name: 'clear', data: { list: 'g' }, target_node_id: 'n1', navigation_type: 'stack' }))
+      await waitFor(() => expect(api.getTileData).toHaveBeenCalledTimes(2))
+    })
+
+    it('shows a loading tile until its data comes', async () => {
+      api.listBoards.mockResolvedValue({ boards: [fav, pkgBoard], last_board_id: 'b1' })
+      api.getTileData.mockResolvedValue([{ index: 0, ref: 'weather.now', state: 'loading', command: 'weather', title: 'Weather' }])
+      renderBoard()
+      expect(await screen.findByRole('status', { name: 'Weather: loading' })).toBeInTheDocument()
+    })
   })
 
   it('removes a tile whose device is gone, for an editor', async () => {
