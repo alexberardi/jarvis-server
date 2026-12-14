@@ -1,0 +1,142 @@
+# Package tiles: board tiles from commands
+
+Status: spec, decided 2026-12-13 (P1–P8). Not built.
+
+## Summary
+
+A command (`IJarvisCommand`, jarvis-command-sdk) can offer tiles for boards
+([BOARDS.md](BOARDS.md)): a forecast from a weather package, today's events from a calendar,
+the shopping list, "Dryer: 12 min left" from a laundry package. Today a board shows only devices,
+scenes, cameras, routines, rooms, headings and now playing, so a household without devices has
+almost nothing to put on one.
+
+A package tile sends **data in a shape core owns**, never UI. The web and the phone render each
+shape themselves, as they do for `RecordSummary` (the data browser's rows) and the now-playing
+contract, and as BOARDS.md Q17 decided for charts. A tile can carry **buttons that work like
+notification buttons**: a tap runs one of the command's `@callback`s on its node.
+
+## What exists today
+
+- **Notification buttons.** A command attaches `interactive_elements` to an inbox item:
+  `{id, label, sublabel?, kind?, command, callback, data, navigation_type?}`
+  (`jarvis_command_sdk/inbox.py`). A tap is `POST …/callbacks`; jarvisd queues a node-plane job,
+  sends the node an MQTT `callback` command, and the node runs the command's
+  `@callback(name)` method `(self, data, request_info) -> CommandResponse`, then posts the result
+  (`internal/modules/cc/callbacks.go`). `navigation_type` `stack` polls for the result and shows
+  it in place; `new_notification` reports it as a new inbox item.
+- **Declared, client-rendered shapes.** `display_summary(record) -> RecordSummary` (icon, title,
+  subtitle) for the data browser; `IJarvisButton` (`button_text`, `button_type`, `button_icon`).
+- **Proposable actions and `is_risky`**, which decide when an action asks first.
+- **Boards** store tiles as `{type, size, ref?, text?}`; the board builder resolves names to ids
+  from a catalog of the household's devices, routines and rooms (BOARDS.md Q16–Q21).
+- Commands run on nodes: the Go agent's Python sidecar (the Python node is deprecated for new
+  features).
+
+## Decisions
+
+- **P1: a package tile can carry buttons, and they work like notification buttons** (user,
+  2026-12-13). Each button is an `interactive_elements` entry naming one of the tile's command's
+  `@callback`s; a tap goes through the existing `POST …/callbacks` path. On a tile:
+  - the person who taps is the one acting: on a shared board the callback runs as the viewer,
+    with the viewer's `request_info`, never the board owner's;
+  - a callback on a risky command (`is_risky`) asks first, as it does from a notification;
+  - after a tap the tile shows its new data. A callback's result may carry the tile's updated
+    data, which saves a second fetch.
+- **P2: each tile declares whether its data is the household's or personal, and a personal tile
+  always shows the viewer's own data** (user, 2026-12-13). Household tiles (weather, the shopping
+  list, the dryer) are the same for everyone. A personal tile (a member's calendar or mail) may go
+  on a shared board: each member sees their own, and a member who hasn't connected the account
+  sees a short "Connect your calendar" note, never another member's data. Its buttons act on the
+  viewer's account too. jarvisd asks for a personal tile's data with the viewer's identity and
+  never serves one member's personal tile data to another (it caches per member).
+- **P3: v1 has three shapes, `value`, `list` and `status`** (user, 2026-12-13). Each is rendered by
+  the web and the phone; a package fills one in and never draws its own UI.
+
+  | Shape | Shows | Examples | Sizes |
+  | --- | --- | --- | --- |
+  | `value` | icon, one large value, label, optional secondary text | "72° Sunny, H 78 L 61"; "3 packages arriving" | small, wide |
+  | `list` | up to 5 rows (icon, title, subtitle, as `RecordSummary`) and "and N more" | today's events, the shopping list, deliveries | wide, large |
+  | `status` | title, status line, optional progress (0–1) or countdown | "Dryer: 12 min left", "Printer: 40%" | small, wide |
+
+  - Each tile carries at most 2 buttons (P1); longer actions belong in the chat.
+  - Icons use the vocabulary `IJarvisButton` and `RecordSummary` already use.
+  - A countdown is an end time, not minutes left, so the app counts down without refetching.
+  - Later: `chart` (the series format from BOARDS.md Q17 and a chart library in both apps) and
+    `image` (blob handling and a size budget).
+- **P4: a command declares its tiles in a `board_tiles` property, and returns their data from
+  `tile_data`** (user, 2026-12-13).
+  - `board_tiles` lists `BoardTile` entries: `id` (unique within the command), `title`, a one-line
+    `description` for the builder, `shape`, `sizes`, `scope` (`household` or `personal`, P2) and
+    `params`, which reuse `IJarvisParameter` with its choices (a weather `location`, a `list_name`).
+  - `tile_data(tile_id, params, request_info)` returns a `ValueTile`, `ListTile` or `StatusTile`,
+    with up to 2 buttons in the `interactive_elements` shape.
+  - The SDK checks the declaration when the package loads (a size the shape doesn't allow, a
+    duplicate id, more than 2 buttons), so the author sees the error at once.
+  - The node adds `board_tiles` to its `report_tools` answer; jarvisd keeps the last report per
+    node and command, so the catalog, the check and the builder work while the node is offline.
+    Only fetching data needs the node.
+  - Older nodes report no tiles and older servers ignore the field; it is an SDK minor version.
+- **P5: tiles declare how long their data stays fresh; jarvisd caches it and fetches only for
+  boards someone is looking at** (user, 2026-12-13).
+  - `refresh_seconds` per tile: default 15 minutes, at least 60 seconds.
+  - jarvisd caches tile data in the database by command, tile and params, plus the member for a
+    personal tile (P2), so a restart or upgrade never blanks a board.
+  - Opening a board returns the cached data at once; data older than its refresh time is fetched
+    again in the background, one fetch per cache entry at a time however many people look. The
+    apps poll boards as they do today and pick up the new data.
+  - Nothing is polled in the background: a tile nobody is looking at costs nothing.
+  - A tile refreshes early after a tap on one of its buttons (the callback's result carries the
+    new data, P1) and once when a countdown reaches zero ("Dryer done" without push).
+  - An offline node: the last data, marked "as of 2:14 PM", with its buttons disabled; no data
+    yet: "Not available: Kitchen Pi is offline".
+  - Later: push, a package sending new data when something changes (a new node-to-server path).
+- **P6: each fetch picks the node with jarvisd's existing rule** (user, 2026-12-13): online nodes
+  that report the command, then the household's primary node among them, then the most recently
+  seen (`pickNodeBy`, as smart-home protocols do). A stored tile names no node, so a board
+  survives a node being replaced. A personal tile is fetched with the viewer's identity; a node
+  without the viewer's account answers with the "Connect your …" note (P2). With no such node
+  online, the tile shows P5's offline state, naming the node it last came from. Later, if a
+  package needs one particular node (a printer's computer), a tile can take a `node` param.
+- **P7: a package tile is stored as `{type: "package", size, ref: "<command>.<tile id>", params}`
+  and written in board JSON as `{"tile": "weather.forecast", "params": {...}, "size": "wide"}`**
+  (user, 2026-12-13).
+  - `params` is the one new optional field on a stored tile; the tile list stays generic.
+  - The JSON names the stable id, not the title (two packages can both have a "Forecast");
+    completion and hover show the title and package ("Forecast, Weather").
+  - Params sit inside `params`, so a package's param can never collide with `size` or `room`.
+  - The check validates params against the declared `IJarvisParameter`s (required, type,
+    choices, with "did you mean" for a misspelt choice) and the size against the shape.
+  - **First, a mobile guard.** Today the phone renders a tile type it doesn't know as a device
+    tile, "Removed", with a delete action. Before any package tile can exist, a mobile PR makes an
+    unknown type render as "Needs a newer app" with no delete, so phones have it by the time
+    package tiles ship.
+
+- **P8: a package tile that stops working shows an error; nothing removes it** (user, 2026-12-13).
+  - The package uninstalled from every node: "Weather isn't installed". A tile id that is gone
+    after an update, a param that is no longer valid, or `tile_data` failing: "This tile isn't
+    working (Weather 1.4)", with the reason when the package gave one. There is no special delete
+    action: Arrange removes any tile, as always.
+  - jarvisd tells "not installed" from "offline" by the last report it kept (P4): an offline
+    node's tiles show P5's offline state.
+  - A stored size the tile's new shape doesn't allow renders at the shape's default size; the
+    stored board is not rewritten, so a downgrade puts it back.
+  - Any change to a package's tiles bumps the package's version, as any user-facing change does.
+  - Pantry: the listing shows a "Board tiles" section (title, shape, household or personal) from
+    the same `board_tiles` declaration, and the SDK's load-time check (P4) runs in the store's
+    review, so a broken declaration fails review rather than someone's board.
+
+## Build order
+
+1. **Mobile guard** (jarvis-node-mobile): a tile type the app doesn't know renders as "Needs a
+   newer app" with no delete action (P7). Ships to testers on merge, ahead of everything else.
+2. **SDK** (jarvis-command-sdk, minor version): `BoardTile`, `ValueTile`, `ListTile`,
+   `StatusTile`, `IJarvisCommand.board_tiles` and `tile_data`, the load-time check (P4).
+3. **Node** (Go agent and its Python sidecar): `board_tiles` in the `report_tools` answer, and a
+   request that runs `tile_data` for a tile, its params and a member, like `callback`.
+4. **jarvisd**: keep each node's last report; package tiles in the board catalog, the check and
+   the builder (P7); a tile-data route with the cache and its refresh rules (P5, P6); a callback's
+   result refreshing its tile (P1). New routes, so this step gets review.
+5. **Web**: the three shapes, their buttons, the stale, offline and error states.
+6. **Mobile**: the same.
+7. **A first package with tiles**, to prove it end to end (the shopping list or a weather package),
+   and the Pantry listing section (P8).
