@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, Check, Clapperboard, Film, User } from 'lucide-react'
 import { toast } from 'sonner'
-import { callbackStatus, failureMessage, normalizeInteractiveElements, sendCallback } from '@/api/callbacks'
+import { normalizeInteractiveElements, sendCallback } from '@/api/callbacks'
+import { awaitCallback } from '@/lib/awaitCallback'
 import type { InteractiveElement } from '@/api/callbacks'
 import type { InboxItem } from '@/api/inbox'
 import { Button, Card, Input } from '@/components/ui'
@@ -11,9 +12,6 @@ import { errorMessage } from '@/lib/errors'
 import { isExpiryError, parseExpiresAt, parseInboxEditors, type EditorField } from '@/lib/inbox/editors'
 import { cn } from '@/lib/utils'
 
-// A tap is watched until its job finishes, as mobile does, so a failure shows instead of a tick.
-const POLL_MS = 1000
-const POLL_TIMEOUT_MS = 30_000
 // A server-plane tap may rewrite this card in place (a re-plan bumps metadata.revision).
 const REFRESH_MS = 1500
 const REFRESH_ATTEMPTS = 20
@@ -91,7 +89,7 @@ export default function InboxCardActions({ item, refresh }: Props) {
         navigation_type: el.navigation_type ?? 'new_notification',
         ...(server ? { household_id: item.household_id } : { target_node_id: nodeId as string }),
       })
-      const outcome = await awaitOutcome(job.id)
+      const outcome = await awaitCallback(job.id)
       if (!mounted.current) return
       if (outcome) {
         setFailed((s) => new Set(s).add(el.id))
@@ -216,12 +214,3 @@ function without(s: Set<string>, id: string): Set<string> {
 }
 
 /** awaitOutcome polls a job until it leaves pending: the failure message, or null (done, or still running at the timeout). */
-async function awaitOutcome(jobId: string): Promise<string | null> {
-  const started = Date.now()
-  for (;;) {
-    const s = await callbackStatus(jobId).catch(() => null) // a failed poll is retried until the timeout
-    if (s && s.status !== 'pending') return s.status === 'completed' ? null : failureMessage(s)
-    if (Date.now() - started >= POLL_TIMEOUT_MS) return null
-    await sleep(POLL_MS)
-  }
-}

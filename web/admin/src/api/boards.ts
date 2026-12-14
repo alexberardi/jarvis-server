@@ -50,6 +50,62 @@ export const TILE_SIZES: Record<TileType, TileSize[]> = {
   package: ['wide', 'small', 'large'],
 }
 
+/** A tile button (docs/PACKAGE-TILES.md P1): a notification button's interactive_elements entry. */
+export interface TileButton {
+  id: string
+  label: string
+  command: string
+  callback: string
+  data: Record<string, unknown>
+  sublabel?: string
+}
+
+/** A package tile's data, in the shape core owns (P3); `notice` replaces the shape's fields. */
+export interface PackageTileData {
+  shape: 'value' | 'list' | 'status'
+  buttons?: TileButton[]
+  notice?: string
+  icon?: string
+  // value
+  value?: string
+  label?: string
+  detail?: string
+  // list
+  rows?: { title: string; subtitle?: string; icon?: string }[]
+  more?: number
+  empty?: string
+  // status
+  title?: string
+  status?: string
+  progress?: number
+  ends_at?: string
+}
+
+export type PackageTileState = 'ready' | 'loading' | 'offline' | 'not_installed' | 'error'
+
+/** One package tile's state on a board, from GET …/boards/{id}/tile-data (P5, P8). */
+export interface PackageTileEntry {
+  index: number
+  ref: string
+  state: PackageTileState
+  command: string
+  title?: string
+  shape?: PackageTileData['shape']
+  sizes?: TileSize[]
+  data?: PackageTileData
+  /** When the data was fetched. */
+  as_of?: string
+  /** The node the data came from; a button's callback runs there. */
+  node_id?: string
+  /** Offline: the node it last came from. */
+  node_name?: string | null
+  error?: string
+}
+
+export async function getTileData(hh: string, boardId: string, signal?: AbortSignal): Promise<PackageTileEntry[]> {
+  return (await apiClient.get<{ tiles: PackageTileEntry[] }>(`${base(hh)}/boards/${encodeURIComponent(boardId)}/tile-data`, { signal })).data.tiles
+}
+
 export async function listBoards(hh: string): Promise<BoardList> {
   return (await apiClient.get<BoardList>(`${base(hh)}/boards`)).data
 }
