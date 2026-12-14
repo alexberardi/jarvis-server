@@ -42,6 +42,12 @@
       "reply": "Sorry, I could not save that."
     },
     {
+      "match": "(?i)make it a goal to find an e2e minivan",
+      "tool_calls": [{"name": "set_goal", "arguments": {"title": "E2E minivan", "objective": "find a used e2e minivan under $25k"}}]
+    },
+    {"after_tool": "set_goal", "match": "\"status\":\\s*\"set\"", "reply": "Okay, it's a goal. I'll message you when there's news."},
+    {"after_tool": "set_goal", "reply": "Sorry, I could not set that goal."},
+    {
       "match": "(?i)tell me when my e2e dentist appointment comes up",
       "tool_calls": [{"name": "create_watch", "arguments": {"title": "E2E dentist appointment", "source": "signal",
         "signal_kind": "appt.upcoming", "field": "title", "op": "contains", "value": "dentist"}}]

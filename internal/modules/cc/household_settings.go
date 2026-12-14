@@ -67,6 +67,7 @@ var householdControllable = []householdSetting{
 	{key: settingPantryEnabled, typ: "bool"},
 	{key: settingPantryDefaultBundle, typ: "string"},  // the admin Store's default bundle
 	{key: settingWatchesEnabled, typ: "bool"},         // A8: watches (autonomy P2)
+	{key: settingGoalsEnabled, typ: "bool"},           // A8: goals (ALWAYS-ON.md G4)
 	{key: errands.SettingAutonomous, typ: "bool"},     // A1: household rules may run background errands
 	{key: settingAutonomyInstructions, typ: "string"}, // P6: what auto-review checks actions against
 	{key: settingRecordingRetention, typ: "int"},      // plan P3 piece 27: the Recordings page

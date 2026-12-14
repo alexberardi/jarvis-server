@@ -164,6 +164,20 @@ in [PLAN.md](PLAN.md) §3, with the user's 2026-12-14 answers
 3. The weekly card, and goals with their children and timeline on the web Tasks page.
 4. Mobile Tasks (node-mobile; batched).
 
+**As built (slice 1, 2026-12-14).** `cc_goals` holds the goal, its budget and its own log
+(`progress`, the newest 100 entries: the planner's notes, what it asked and told, what the member
+said). `set_goal`, `list_goals` and `change_goal` (a note, a new objective or deadline, or pause,
+resume, stop) are offered with `goals.enabled` on (Household page, Features) and a known
+speaker; a repeated `set_goal` for a live goal of the same title adds its words to that goal. The
+first wake is two minutes after it is set, and a member's note or change wakes it a minute later.
+Each wake is one call on the `goals.model` slot (background by default; thinking off;
+`goals.PlannerSchema`) answering wait, ask, update or done with the next wake in hours. Only the
+member ends a goal early: a "done" with nothing from the member since the planner's last turn
+is a wait, so a page or note can't end it. Posts go through `notifyGated` to the member's thread
+and phone. The 30-day check has Keep going and Stop buttons. Tasks lists goals (kind `goal`)
+with Stop and Edit. `pipeline goals` (12 cases) on local Qwen 9B: 10/12, both misses an extra
+question or a "got it" message; `scenarios/goals.json` 3/3.
+
 ### G5. Jarvis's own browser
 
 jarvisd supervises a headless Chromium (as it supervises llama-server) with its own profile,

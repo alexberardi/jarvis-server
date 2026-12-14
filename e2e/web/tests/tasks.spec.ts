@@ -48,3 +48,29 @@ test('a scheduled errand is listed; Edit opens Chat with it; Stop cancels it', a
   const left = await must('GET', `${env('SBX_CC')}/api/v0/mobile/household/${u.householdId}/schedules`, { token: u.token })
   expect(left.schedules).toEqual([])
 })
+
+// Goals (ALWAYS-ON.md G4, decision 2026-12-14-goals): a goal set in chat is a Tasks row, and
+// Stop ends it on the server.
+test('a goal set in chat is listed; Stop ends it', async ({ asUser }) => {
+  const u = await newUser('goals')
+  await provisionNode(u.token, u.householdId, { id: unique('kitchen'), name: 'Kitchen', room: 'kitchen' })
+  await must('PUT', `${env('SBX_CC')}/api/v0/mobile/household/${u.householdId}/settings/goals.enabled`, {
+    token: u.token,
+    body: { value: true },
+  })
+  const page = await asUser(u)
+  await page.goto('/chat')
+  await page.getByLabel('Message').fill('make it a goal to find an e2e minivan')
+  await page.getByRole('button', { name: 'Send' }).click()
+  await expect(page.locator('[data-role="assistant"]').last()).toContainText("Okay, it's a goal.")
+
+  await sidebar(page).getByRole('link', { name: 'Tasks' }).click()
+  const now = page.getByRole('region', { name: 'Now' })
+  await expect(now.getByText('E2E minivan')).toBeVisible()
+  await expect(now.getByText(/Working on it/)).toBeVisible()
+  await now.getByRole('button', { name: 'Stop: E2E minivan' }).click()
+  await page.getByRole('dialog', { name: 'Stop this goal?' }).getByRole('button', { name: 'Stop goal' }).click()
+  await expect(page.getByRole('region', { name: 'Done this week' }).getByText('E2E minivan')).toBeVisible()
+  const left = await must('GET', `${env('SBX_CC')}/api/v0/mobile/household/${u.householdId}/tasks`, { token: u.token })
+  expect(left.tasks.map((t: { kind: string; status: string }) => `${t.kind}:${t.status}`)).toEqual(['goal:done'])
+})

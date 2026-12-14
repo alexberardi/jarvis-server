@@ -97,6 +97,13 @@ const UNSORTED: Feature[] = [
     notice: (p) => `New mail and calendar items of everyone with the check-in on are sent to ${p} every hour.`,
   },
   {
+    key: 'goals.model',
+    service: 'cc',
+    title: 'Goals',
+    auto: 'background',
+    notice: (p) => `Each time a member's goal wakes, the goal and its log are sent to ${p}.`,
+  },
+  {
     key: 'review.model',
     service: 'cc',
     title: 'Auto-review',

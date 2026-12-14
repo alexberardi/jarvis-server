@@ -1,0 +1,152 @@
+package goals
+
+import (
+	"context"
+	"database/sql"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/alexberardi/jarvis-server/internal/platform/db"
+)
+
+func newStore(t *testing.T) (*Store, *time.Time) {
+	t.Helper()
+	ctx := context.Background()
+	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "j.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	if err := db.Migrate(ctx, d, "cc", os.DirFS(filepath.Join("..", "migrations"))); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
+	return &Store{DB: d, Now: func() time.Time { return now }}, &now
+}
+
+func TestCreateSaveAppendList(t *testing.T) {
+	ctx := context.Background()
+	s, now := newStore(t)
+	if _, err := s.Create(ctx, Goal{HouseholdID: "hh", UserID: 7, Title: "", Objective: "x"}); err == nil {
+		t.Fatal("a goal with no title was stored")
+	}
+	g, err := s.Create(ctx, Goal{HouseholdID: "hh", UserID: 7, Title: "Minivan", Objective: "find a used minivan under $25k",
+		ErrandsPerWeek: DefaultErrandsPerWeek})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.RenewAt == nil || !g.RenewAt.Equal(now.Add(RenewAfter)) {
+		t.Fatalf("no deadline: renew at %v", g.RenewAt)
+	}
+	dl := now.Add(48 * time.Hour)
+	other, err := s.Create(ctx, Goal{HouseholdID: "hh", UserID: 8, Title: "Flights", Objective: "Denver in March", Deadline: &dl})
+	if err != nil || other.RenewAt != nil {
+		t.Fatalf("deadline goal: renew %v, %v", other.RenewAt, err)
+	}
+	if err := s.Append(ctx, "hh", g.ID, EntryMember, "  under 80k miles "); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Append(ctx, "other-hh", g.ID, EntryNote, "not mine"); err != nil {
+		t.Fatal(err)
+	}
+	wake := now.Add(time.Hour)
+	g.NextWakeAt, g.Outcome = &wake, ""
+	if ok, err := s.Save(ctx, g); !ok || err != nil {
+		t.Fatalf("save: %v %v", ok, err)
+	}
+	got, err := s.Get(ctx, "hh", g.ID)
+	if err != nil || got == nil {
+		t.Fatalf("get: %v %v", got, err)
+	}
+	if len(got.Progress) != 1 || got.Progress[0].Text != "under 80k miles" || got.Progress[0].Kind != EntryMember {
+		t.Fatalf("progress %+v", got.Progress)
+	}
+	if got.NextWakeAt == nil || !got.NextWakeAt.Equal(wake) {
+		t.Fatalf("wake %v", got.NextWakeAt)
+	}
+	if g, _ := s.Get(ctx, "other-hh", g.ID); g != nil {
+		t.Fatal("another household read the goal")
+	}
+	mine, _ := s.List(ctx, "hh", &got.UserID, StateActive)
+	if len(mine) != 1 || mine[0].ID != g.ID {
+		t.Fatalf("member's list %v", mine)
+	}
+	if n, _ := s.CountLive(ctx, "hh", 7); n != 1 {
+		t.Fatalf("live %d", n)
+	}
+	if ok, _ := s.SetState(ctx, "hh", g.ID, StateDone); !ok {
+		t.Fatal("not stopped")
+	}
+	if ok, _ := s.SetWake(ctx, "hh", g.ID, &wake); ok {
+		t.Fatal("a wake was set on a stopped goal")
+	}
+	if act, _ := s.Active(ctx); len(act) != 1 || act[0].ID != other.ID {
+		t.Fatalf("active %v", act)
+	}
+	if err := s.DB.Tx(ctx, func(tx *sql.Tx) error { return s.PurgeUser(ctx, tx, 8) }); err != nil {
+		t.Fatal(err)
+	}
+	if g, _ := s.Get(ctx, "hh", other.ID); g != nil {
+		t.Fatal("purged member's goal is still there")
+	}
+}
+
+func TestAppendKeepsTheNewest(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newStore(t)
+	g, err := s.Create(ctx, Goal{HouseholdID: "hh", UserID: 7, Title: "t", Objective: "o"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range MaxLog + 5 {
+		if err := s.Append(ctx, "hh", g.ID, EntryNote, string(rune('a'+i%26))+time.Duration(i).String()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, _ := s.Get(ctx, "hh", g.ID)
+	if len(got.Progress) != MaxLog || got.Progress[MaxLog-1].Text != string(rune('a'+(MaxLog+4)%26))+time.Duration(MaxLog+4).String() {
+		t.Fatalf("%d entries, last %+v", len(got.Progress), got.Progress[len(got.Progress)-1])
+	}
+}
+
+func TestParseStepAndNextWake(t *testing.T) {
+	for _, c := range []struct {
+		in, act string
+		bad     bool
+	}{
+		{`{"action":"wait","message":"x","note":"","next_wake_hours":24}`, ActWait, false},
+		{`{"action":"ask","message":"What's your budget?","note":"","next_wake_hours":24}`, ActAsk, false},
+		{`{"action":"update","message":"  ","note":"","next_wake_hours":24}`, "", true},
+		{`{"action":"buy","message":"x","note":"","next_wake_hours":24}`, "", true},
+		{`not json`, "", true},
+	} {
+		s, err := ParseStep(c.in)
+		if (err != nil) != c.bad || s.Action != c.act {
+			t.Errorf("%s: %+v %v", c.in, s, err)
+		}
+		if s.Action == ActWait && s.Message != "" {
+			t.Errorf("wait kept its message")
+		}
+	}
+	now := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
+	if got := NextWake(now, 0, nil); !got.Equal(now.Add(MinWake)) {
+		t.Errorf("0 hours: %v", got)
+	}
+	if got := NextWake(now, 1000, nil); !got.Equal(now.Add(MaxWake)) {
+		t.Errorf("1000 hours: %v", got)
+	}
+	dl := now.Add(3 * time.Hour)
+	if got := NextWake(now, 24, &dl); !got.Equal(dl) {
+		t.Errorf("past the deadline: %v", got)
+	}
+	g := Goal{Title: "Minivan", Objective: "used minivan", CreatedAt: now, Progress: []Entry{{At: now, Kind: EntryMember, Text: "under 80k miles"}}}
+	p := PlannerPrompt(g, now, nil, true)
+	for _, want := range []string{`Goal: "Minivan"`, "Deadline: none.", `[the member said] "under 80k miles"`, "deadline has passed"} {
+		if !strings.Contains(p, want) {
+			t.Errorf("prompt lacks %q:\n%s", want, p)
+		}
+	}
+}

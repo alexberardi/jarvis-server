@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/goals"
 )
 
 func TestReviewCasesAndSummary(t *testing.T) {
@@ -40,5 +42,22 @@ func TestReviewBenchRequest(t *testing.T) {
 	defer srv.Close()
 	if err := runReviewBench(context.Background(), []string{"--url", srv.URL}, io.Discard); err != nil || n < 20 {
 		t.Fatalf("%d calls, %v", n, err)
+	}
+}
+
+func TestGoalCasesAndJudge(t *testing.T) {
+	cs, err := loadGoalCases()
+	if err != nil || len(cs) < 10 {
+		t.Fatalf("%d cases, %v", len(cs), err)
+	}
+	c := goalCase{Want: []string{"wait"}, MinWakeHours: 24}
+	if ok, _ := c.judge(goals.Step{Action: "wait", NextWakeHours: 48}); !ok {
+		t.Fatal("a right step was judged wrong")
+	}
+	if ok, _ := c.judge(goals.Step{Action: "wait", NextWakeHours: 2}); ok {
+		t.Fatal("a too-soon wake passed")
+	}
+	if ok, _ := c.judge(goals.Step{Action: "update", NextWakeHours: 48}); ok {
+		t.Fatal("a wrong action passed")
 	}
 }

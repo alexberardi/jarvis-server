@@ -90,7 +90,8 @@ describe('HouseholdSettings', () => {
     await waitFor(() => expect(watches).toBeEnabled())
     expect(watches).not.toBeChecked()
     expect(errands).not.toBeChecked()
-    expect(screen.getAllByText(/Off by default/)).toHaveLength(4)
+    expect(screen.getByRole('switch', { name: 'Goals' })).not.toBeChecked()
+    expect(screen.getAllByText(/Off by default/)).toHaveLength(5) // web search, Pantry, watches, goals, errand autonomy
     expect(screen.getAllByText(/On by default/)).toHaveLength(2)
     expect(screen.queryByText(/Only a household admin can change/)).toBeNull()
 

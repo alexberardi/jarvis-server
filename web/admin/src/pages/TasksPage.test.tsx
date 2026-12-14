@@ -97,6 +97,25 @@ describe('TasksPage', () => {
     expect(api.stopTask).toHaveBeenCalledWith('h1', 'watch', 'wt_1')
   })
 
+  it('a goal is a row with its own Stop confirm', async () => {
+    const minivan = task({
+      id: 'gl_1',
+      kind: 'goal',
+      title: 'Used minivan',
+      detail: "Working on it. What's your budget?",
+      edit_prompt: 'Change my goal "Used minivan" (id gl_1): ',
+    })
+    api.listTasks.mockResolvedValue({ tasks: [minivan], can_see_household: false })
+    api.stopTask.mockResolvedValue({ message: "Stopped. Jarvis won't work on it any more." })
+    renderPage()
+    expect(await screen.findByText("Working on it. What's your budget?")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Stop: Used minivan' }))
+    const dialog = screen.getByRole('dialog')
+    expect(dialog).toHaveTextContent('Stop this goal?')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Stop goal' }))
+    await vi.waitFor(() => expect(api.stopTask).toHaveBeenCalledWith('h1', 'goal', 'gl_1'))
+  })
+
   it("an admin switches to the household's tasks, each named with its owner", async () => {
     api.listTasks.mockImplementation(async (_hh: string, scope: string) =>
       scope === 'household'

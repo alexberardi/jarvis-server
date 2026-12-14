@@ -264,6 +264,7 @@ func (m *Module) warmup(ctx context.Context, n *nodeCtx, req startRequest) (*con
 		MemoryEnabled: m.householdBool(ctx, settingMemoryEnabled, hh),
 		RecallEnabled: m.householdBool(ctx, settingRecallEnabled, hh),
 		Watches:       m.householdBool(ctx, settingWatchesEnabled, hh),
+		Goals:         m.householdBool(ctx, settingGoalsEnabled, hh),
 		Computers:     m.hasComputer(ctx, hh),
 		Workflows:     m.hasWorkflows(ctx, hh),
 		Devices:       agentsHaveDevices(conv.agents),
