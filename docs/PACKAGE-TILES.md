@@ -202,7 +202,7 @@ notification buttons**: a tap runs one of the command's `@callback`s on its node
 
 ## Built-in commands' tiles
 
-Status: deciding (B1 decided 2026-12-14; B2 open).
+Status: decided 2026-12-14 (B1, B2). Not built.
 
 The node's built-in commands (`internal/agent/builtins/`) offer tiles too, through the same
 contract: each declares `board_tiles` in the schema `report_tools` already carries, and the
@@ -223,7 +223,26 @@ phone need nothing new for it.
 
   Device control and routines already have core tiles. Calculate, convert, chat, send link, the
   exports and node have nothing to show.
-- **B2: which node a tile reads** (open). A built-in's data is in the node's own store
-  (`nodesettings.Store`): two nodes keep two shopping lists, two sets of timers and alarms.
-  jarvisd today asks any online node that reports the tile (P6), which is right for a package
-  that fetches the same data anywhere (weather) and wrong for these.
+- **B2: which node a tile reads** (user, 2026-12-14): the tile remembers its node. A built-in's
+  data is in the node's own store (`nodesettings.Store`): two nodes keep two shopping lists, two
+  sets of timers and alarms, so asking any node that reports the tile (P6) would show a different
+  list on each refresh.
+  - A tile declaration says its data is the node's own: `"per_node": true` in its `board_tiles`
+    entry (the built-ins set it; packages don't, and keep P6).
+  - A stored board tile may carry `node` (a node id in the household). A per-node tile asks only
+    its `node`, or the household's primary node (`primary_node_id`, the one routines use) when it
+    has none; that node offline is P5's offline state, never another node's data.
+  - Web and phone pick the node in Arrange (default: the primary node). The builder may set it.
+  - No buttons on built-in tiles at first (cancel a timer, clear checked items); they follow once
+    the tiles work, as `@callback`s do for packages (P1).
+
+### Build order (built-ins)
+
+1. **Node**: `shopping_list`, `todo_list`, the timers and `alarm` declare `board_tiles` with
+   `per_node` in `report_tools`, and `nodesettings.Tiles` answers them in Go (the same wire
+   shapes and failures), falling back to the sidecar for every other command.
+2. **jarvisd**: keep `per_node` from the report; a board tile's optional `node` (checked: a node
+   of the household); tile-data asks a per-node tile's node (or the primary), and caches its data
+   per node.
+3. **Web and phone**: the node picker in Arrange, and the node's name on an offline tile.
+4. **Reminders**, then any later built-in a tile makes sense for (B1).
