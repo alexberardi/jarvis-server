@@ -130,7 +130,11 @@ func (m *Module) tileData(ctx context.Context, hh string, uid int64, t boardTile
 	if p.PerNode {
 		// One node's own data (B2): never another node's when that one is down.
 		target := tileNode(t, primary, candidates)
-		base["per_node"], base["node"] = true, target
+		offering := make([]string, len(candidates)) // the picker's choices
+		for i, n := range candidates {
+			offering[i] = n.nodeID
+		}
+		base["per_node"], base["node"], base["nodes"] = true, target, offering
 		key += " n" + target
 		candidates = slices.DeleteFunc(candidates, func(n *nodeRow) bool { return n.nodeID != target })
 		if len(candidates) == 0 {

@@ -155,11 +155,12 @@ notification buttons**: a tap runs one of the command's `@callback`s on its node
      (`boards_package.go`). The web shows a package tile as "Not available yet" until step 5.
    - **4b (built):** `GET …/household/{id}/boards/{board_id}/tile-data` (any member who can see
      the board) answers `{tiles: [{index, ref, state, command, title?, shape?, sizes?, data?, as_of?,
-     node_id?, node_name?, error?, per_node?, node?}]}` for the board's package tiles, from
+     node_id?, node_name?, error?, per_node?, node?, nodes?}]}` for the board's package tiles, from
      `cc_tile_data` at once (`node_id`: the node the data came from, where its buttons run). A
      `per_node` tile (a built-in's, B2) reads only `node`: the stored tile's `node`, else the
      primary node when it offers the tile, else the oldest node that does; it is cached per node
-     and is `offline` when that node is, never answered by another. A stored package tile's
+     and is `offline` when that node is, never answered by another; `nodes` are the household's
+     active nodes offering it (the apps' choices). A stored package tile's
      `node` must be an active node of the household (checked on save). `state` is
      `ready`, `loading` (no data yet), `offline` (no node with the tile online: the last data and
      the node it came from), `not_installed` or `error` (the tile is gone, its params no longer
