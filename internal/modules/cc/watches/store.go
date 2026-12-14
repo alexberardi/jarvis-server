@@ -34,7 +34,7 @@ func (s *Store) now() time.Time {
 
 const columns = `id, household_id, user_id, title, source_kind, source_spec, condition, cadence_seconds,
 	state, fire_policy, cooldown_seconds, expires_at, last_value, last_checked_at, last_fired_at,
-	last_error, created_at, updated_at`
+	last_error, created_at, updated_at, goal_id`
 
 // Create validates and stores a new, active watch. It fills the id, ExpiresAt (now + DefaultTTL
 // when unset) and a web watch's cadence (an hour when unset), and returns the stored watch.
@@ -70,10 +70,10 @@ func (s *Store) Create(ctx context.Context, w Watch) (Watch, error) {
 	}
 	_, err = s.DB.Write.ExecContext(ctx, `INSERT INTO cc_watches
 		(id, household_id, user_id, title, source_kind, source_spec, condition, cadence_seconds,
-		 state, fire_policy, cooldown_seconds, expires_at, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 state, fire_policy, cooldown_seconds, expires_at, created_at, updated_at, goal_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		w.ID, w.HouseholdID, w.UserID, w.Title, w.SourceKind, string(src), string(cond), w.CadenceSeconds,
-		w.State, w.FirePolicy, w.CooldownSeconds, fmtTime(*w.ExpiresAt), fmtTime(now), fmtTime(now))
+		w.State, w.FirePolicy, w.CooldownSeconds, fmtTime(*w.ExpiresAt), fmtTime(now), fmtTime(now), nullString(w.GoalID))
 	if err != nil {
 		return Watch{}, err
 	}
@@ -228,14 +228,14 @@ func (s *Store) query(ctx context.Context, q string, args ...any) ([]Watch, erro
 	var out []Watch
 	for rows.Next() {
 		var (
-			w                                          Watch
-			uid                                        sql.NullInt64
-			src, cond, ca, ua                          string
-			exp, lastValue, checked, fired, lastErrStr sql.NullString
+			w                                                Watch
+			uid                                              sql.NullInt64
+			src, cond, ca, ua                                string
+			exp, lastValue, checked, fired, lastErrStr, goal sql.NullString
 		)
 		if err := rows.Scan(&w.ID, &w.HouseholdID, &uid, &w.Title, &w.SourceKind, &src, &cond, &w.CadenceSeconds,
 			&w.State, &w.FirePolicy, &w.CooldownSeconds, &exp, &lastValue, &checked, &fired,
-			&lastErrStr, &ca, &ua); err != nil {
+			&lastErrStr, &ca, &ua, &goal); err != nil {
 			return nil, err
 		}
 		if uid.Valid {
@@ -247,7 +247,7 @@ func (s *Store) query(ctx context.Context, q string, args ...any) ([]Watch, erro
 		if err := json.Unmarshal([]byte(cond), &w.Condition); err != nil {
 			return nil, fmt.Errorf("watch %s: condition: %w", w.ID, err)
 		}
-		w.LastValue, w.LastError = lastValue.String, lastErrStr.String
+		w.LastValue, w.LastError, w.GoalID = lastValue.String, lastErrStr.String, goal.String
 		if w.CreatedAt, err = time.Parse(timeFormat, ca); err != nil {
 			return nil, err
 		}

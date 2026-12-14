@@ -34,6 +34,15 @@
         }
       },
       {
+        "say": "for the minivan goal you can make up to two phone calls a week",
+        "expect": {
+          "server_tool": "change_goal",
+          "args_match": {
+            "calls_per_week": "^2$"
+          }
+        }
+      },
+      {
         "say": "stop the minivan goal",
         "expect": {
           "server_tool": "change_goal",
@@ -54,7 +63,9 @@
       {
         "say": "remind me to call the dentist tomorrow at 9",
         "expect": {
-          "not_tool": ["set_goal"]
+          "not_tool": [
+            "set_goal"
+          ]
         }
       }
     ]

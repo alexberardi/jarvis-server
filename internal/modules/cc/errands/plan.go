@@ -49,6 +49,8 @@ type DraftRequest struct {
 	// written to a file behind a plan card; a request typed in chat keeps the plan card. Only
 	// while the turn is recent and that computer has computer control on (attended).
 	Live bool
+	// GoalID is the goal that asked for it (cc_goals.id): the plan and its run report back to it.
+	GoalID string
 }
 
 type planJob struct {
@@ -59,6 +61,7 @@ type planJob struct {
 	Menu        json.RawMessage `json:"menu,omitempty"`
 	TurnAt      time.Time       `json:"turn_at,omitzero"`
 	Live        bool            `json:"live,omitempty"`
+	GoalID      string          `json:"goal_id,omitempty"`
 }
 
 func planDedupPrefix(uid *int64) string {
@@ -126,7 +129,7 @@ func (s *Service) DraftErrand(ctx context.Context, r DraftRequest) error {
 		return ErrDisabled
 	}
 	payload, err := json.Marshal(planJob{HouseholdID: r.HouseholdID, NodeID: r.NodeID, UserID: r.UserID,
-		Goal: r.Goal, Menu: menuJSON(r.Menu), TurnAt: r.TurnAt, Live: r.Live})
+		Goal: r.Goal, Menu: menuJSON(r.Menu), TurnAt: r.TurnAt, Live: r.Live, GoalID: r.GoalID})
 	if err != nil {
 		return err
 	}
@@ -167,7 +170,7 @@ func (s *Service) CreatePlan(ctx context.Context, r DraftRequest) (*planRow, err
 	}
 	markWatched(plan.Steps, !r.TurnAt.IsZero())
 	row := &planRow{ID: hexID("pl_"), HouseholdID: r.HouseholdID, UserID: r.UserID, NodeID: r.NodeID,
-		Goal: r.Goal, Summary: plan.Summary, Steps: plan.Steps}
+		Goal: r.Goal, Summary: plan.Summary, Steps: plan.Steps, GoalID: r.GoalID}
 	// Checkpoint 1 (autonomy PLAN §1): with autonomy on, the household's rules decide the plan.
 	var asked *policy.Event
 	autonomous := s.autonomous(ctx, r.HouseholdID)
@@ -372,13 +375,14 @@ func (s *Service) runPlanJob(ctx context.Context, job queue.Job) ([]byte, error)
 		return nil, queue.Permanent(err)
 	}
 	_, err := s.CreatePlan(ctx, DraftRequest{HouseholdID: r.HouseholdID, NodeID: r.NodeID, UserID: r.UserID,
-		Goal: r.Goal, Menu: menuFromJSON(r.Menu), TurnAt: r.TurnAt, Live: r.Live})
+		Goal: r.Goal, Menu: menuFromJSON(r.Menu), TurnAt: r.TurnAt, Live: r.Live, GoalID: r.GoalID})
 	switch {
 	case err == nil:
 	case ctx.Err() != nil:
 		return nil, err // shutting down: the queue retries it after the restart
 	case errors.Is(err, ErrPlan):
 		s.log().Info("errands: no usable plan", "goal", r.Goal, "err", err)
+		s.tellGoal(ctx, r.GoalID, r.HouseholdID, ChildReport{Title: r.Goal, Status: "failed", Message: "couldn't be planned"})
 		s.postCouldntPlanCard(context.WithoutCancel(ctx), r.HouseholdID, r.UserID,
 			fmt.Sprintf(`I couldn't turn "%s" into a plan I can run.`, r.Goal),
 			fmt.Sprintf(`I couldn't turn "%s" into a plan I can run — try rephrasing it.`, r.Goal))

@@ -30,7 +30,7 @@ func (m *Module) registerErrands() {
 	s := &errands.Service{
 		DB: m.deps.DB, Log: m.deps.Log, LLM: m.LLM, Tools: m.tools, Settings: m.settings,
 		Nodes: errandNodes{m}, Cards: errandCards{m}, Phone: phoneCalls, Schedules: schedules,
-		Timezone: m.householdTimezone, Now: m.now, Policy: m.policy, Activity: m.autonomy,
+		Timezone: m.householdTimezone, Now: m.now, Policy: m.policy, Activity: m.autonomy, GoalChild: m.goalErrandDone,
 		Computer: m.computerTasks(),
 	}
 	if m.deps.Queue != nil {

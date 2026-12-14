@@ -106,6 +106,9 @@ func (m *Module) fireWatch(ctx context.Context, w watches.Watch, prev string, ob
 	if state == watches.StateDone {
 		m.disarmWatch(ctx, w.ID)
 	}
+	if w.GoalID != "" {
+		m.goalHeard(ctx, w.HouseholdID, w.GoalID, "Watch “"+w.Title+"”: "+summary)
+	}
 	m.recordAutonomy(ctx, policy.Event{HouseholdID: w.HouseholdID, UserID: w.UserID, Source: policy.SourceWatch, SourceID: w.ID,
 		Effect: policy.Allow, Outcome: policy.OutcomeFired, Reason: "the watch's condition was met",
 		Detail: map[string]any{"value": obs.Value, "previous": prev}})

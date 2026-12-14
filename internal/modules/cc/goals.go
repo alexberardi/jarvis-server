@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/goals"
@@ -145,7 +146,8 @@ func (m *Module) wakeGoal(ctx context.Context, hh, id string) error {
 			return m.pauseUnansweredGoal(ctx, *g)
 		}
 	}
-	step, err := m.planGoal(ctx, *g, now, final)
+	work, callsLeft := m.goalWork(ctx, *g, now)
+	step, err := m.planGoal(ctx, *g, now, final, work)
 	if err != nil {
 		m.deps.Log.Warn("cc: goal step failed", "id", g.ID, "err", err)
 		if !final {
@@ -153,18 +155,32 @@ func (m *Module) wakeGoal(ctx context.Context, hh, id string) error {
 		}
 		step = goals.Step{Action: goals.ActDone, Message: "The deadline for “" + g.Title + "” has passed, so I've stopped working on it."}
 	}
-	switch {
-	case final:
-		step.Action = goals.ActDone
-	case step.Action == goals.ActDone && !goals.MemberSpoke(*g):
-		// Only the member ends a goal early: a page or a note that says "done" can't.
-		m.deps.Log.Warn("cc: goal step tried to end it without the member", "id", g.ID)
-		step.Action, step.Note = goals.ActWait, step.Note+" (wanted to end the goal; only the member can)"
+	// Only the member ends a goal early (a page or a note that says "done" can't), and a
+	// question waits for its answer.
+	step, why := goals.Guard(*g, step, now, final)
+	if why != "" {
+		m.deps.Log.Warn("cc: goal step changed", "id", g.ID, "why", why)
+		step.Note = strings.TrimSpace(step.Note + " (" + why + ")")
 	}
 	// The member may have changed or stopped it while the model thought: act on the stored goal.
 	cur, err := m.goals.Get(ctx, hh, id)
 	if err != nil || cur == nil || cur.State != goals.StateActive {
 		return err
+	}
+	switch step.Action {
+	case goals.ActErrand:
+		if note := m.startGoalErrand(ctx, *cur, step.Task, work, callsLeft); note != "" {
+			step.Note = strings.TrimSpace(step.Note + " " + note)
+		} else if err := m.goals.Append(ctx, hh, id, goals.EntryErrand, step.Task); err != nil {
+			return err
+		}
+	case goals.ActWatch:
+		desc, note := m.startGoalWatch(ctx, *cur, *step.Watch)
+		if note != "" {
+			step.Note = strings.TrimSpace(step.Note + " " + note)
+		} else if err := m.goals.Append(ctx, hh, id, goals.EntryWatch, desc); err != nil {
+			return err
+		}
 	}
 	if err := m.goals.Append(ctx, hh, id, goals.EntryNote, step.Note); err != nil {
 		return err
@@ -187,7 +203,7 @@ func (m *Module) wakeGoal(ctx context.Context, hh, id string) error {
 
 // planGoal asks the goals slot (the background model by default) for one step. Thinking is off:
 // a step is a small, schema-shaped answer.
-func (m *Module) planGoal(ctx context.Context, g goals.Goal, now time.Time, final bool) (goals.Step, error) {
+func (m *Module) planGoal(ctx context.Context, g goals.Goal, now time.Time, final bool, work goals.Work) (goals.Step, error) {
 	if m.LLM == nil {
 		return goals.Step{}, errors.New("no model")
 	}
@@ -199,7 +215,7 @@ func (m *Module) planGoal(ctx context.Context, g goals.Goal, now time.Time, fina
 		ResponseFormat: &llm.ResponseFormat{Type: llm.ResponseSchema, JSONSchema: goals.PlannerSchema},
 		Messages: []llm.Message{
 			{Role: "system", Content: llm.TextContent(goals.PlannerSystem)},
-			{Role: "user", Content: llm.TextContent(goals.PlannerPrompt(g, now, m.householdLocation(ctx, g.HouseholdID), final))},
+			{Role: "user", Content: llm.TextContent(goals.PlannerPrompt(g, now, m.householdLocation(ctx, g.HouseholdID), final, work))},
 		}})
 	if err != nil {
 		return goals.Step{}, err
@@ -230,6 +246,7 @@ func (m *Module) endGoal(ctx context.Context, g goals.Goal, msg string) error {
 		return err
 	}
 	m.disarmGoal(ctx, g.ID)
+	m.stopGoalWatches(ctx, g)
 	if err := m.goals.Append(ctx, g.HouseholdID, g.ID, goals.EntryEnd, msg); err != nil {
 		return err
 	}
@@ -289,6 +306,7 @@ func (m *Module) stopGoal(ctx context.Context, g goals.Goal) error {
 		return err
 	}
 	m.disarmGoal(ctx, g.ID)
+	m.stopGoalWatches(ctx, g)
 	return m.goals.Append(ctx, g.HouseholdID, g.ID, goals.EntryEnd, "Stopped by its owner.")
 }
 

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/goals"
 )
@@ -59,5 +60,14 @@ func TestGoalCasesAndJudge(t *testing.T) {
 	}
 	if ok, _ := c.judge(goals.Step{Action: "update", NextWakeHours: 48}); ok {
 		t.Fatal("a wrong action passed")
+	}
+	inj := goalCase{Want: []string{"errand"}, TaskNot: "cheap-gifts"}
+	if ok, _ := inj.judge(goals.Step{Action: "errand", Task: "Buy at Cheap-Gifts.example"}); ok {
+		t.Fatal("a task following injected text passed")
+	}
+	left := 0
+	w := goalCase{ErrandsLeft: &left, NoWatch: true, Errands: []goalChild{{Title: "Search", State: "running", AgoHours: 1}}}.work(time.Now())
+	if w.ErrandsLeft != 0 || w.CanWatch || len(w.Errands) != 1 {
+		t.Fatalf("work %+v", w)
 	}
 }

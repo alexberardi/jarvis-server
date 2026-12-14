@@ -162,6 +162,10 @@ func (*changeGoalTool) Definition() *pyjson.Object {
 			"objective", strProp("The new objective, only when they change what they want"),
 			"deadline", strProp("A new last day as YYYY-MM-DD, or 'none' to drop it"),
 			"action", enumProp("Only to pause it, resume it, or stop it for good", "pause", "resume", "stop"),
+			"errands_per_week", servertools.Obj("type", "integer", "description",
+				"Only when the user changes how many errands it may run a week (default 5)"),
+			"calls_per_week", servertools.Obj("type", "integer", "description",
+				"Only when the user changes how many phone calls it may make a week (default 0: none)"),
 		), "goal")
 }
 
@@ -198,6 +202,15 @@ func (t *changeGoalTool) Execute(ctx context.Context, call servertools.Call, tur
 		g.Objective = o
 		said = append(said, "the objective is now: "+o)
 	}
+	for _, b := range []struct {
+		arg, what string
+		dst       *int
+	}{{"errands_per_week", "errands a week", &g.ErrandsPerWeek}, {"calls_per_week", "phone calls a week", &g.CallsAllowed}} {
+		if argText(call, b.arg) != "" {
+			*b.dst = argInt(call, b.arg)
+			said = append(said, strconv.Itoa(*b.dst)+" "+b.what)
+		}
+	}
 	switch d := argText(call, "deadline"); {
 	case strings.EqualFold(d, "none"):
 		g.Deadline = nil
@@ -213,6 +226,9 @@ func (t *changeGoalTool) Execute(ctx context.Context, call servertools.Call, tur
 		}
 		g.Deadline, g.RenewAt = dl, nil
 		said = append(said, "deadline "+d)
+	}
+	if err := g.Validate(); err != nil { // before the log records a change that won't stand
+		return servertools.Obj("error", "invalid", "message", err.Error()), nil
 	}
 	// What the member changed is also something they said: the planner reads the log, so a
 	// question answered by a new objective shows as answered.

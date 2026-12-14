@@ -2,6 +2,7 @@ package errands
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -1065,6 +1066,11 @@ func (s *Service) finish(ctx context.Context, w *workflowRow, agg Aggregate) {
 		s.log().Error("errands: persist terminal state", "workflow", w.ID, "err", err)
 	}
 	s.log().Info("errands: run complete", "workflow", w.ID, "status", agg.Status)
+	var goalID sql.NullString
+	if err := s.DB.Read.QueryRowContext(ctx, `SELECT goal_id FROM cc_errand_plans WHERE workflow_id = ?`, w.ID).Scan(&goalID); err == nil {
+		s.tellGoal(ctx, goalID.String, w.HouseholdID, ChildReport{Title: w.DisplayTitle(), Status: agg.Status,
+			Message: firstNonEmpty(agg.Answer, cardSummary(agg), agg.Message)})
+	}
 }
 
 // suspend persists the wait and schedules what resolves it: the checkpoint replan (approval)
