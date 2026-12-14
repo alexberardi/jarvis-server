@@ -133,9 +133,11 @@ describe('BoardPage', () => {
         { node_id: 'n2', name: 'Office desktop', room: 'office', online: true },
       ] })
       api.listBoards.mockResolvedValue({ boards: [fav, pkgBoard], last_board_id: 'b1' })
-      api.getTileData.mockResolvedValue(entries.map((e) => (e.ref === 'shopping.items' ? { ...e, per_node: true, node: 'n1' } : e)))
+      api.getTileData.mockResolvedValue(entries.map((e) => (e.ref === 'shopping.items' ? { ...e, per_node: true, node: 'n1', nodes: ['n1', 'n2'] } : e)))
       renderBoard()
       expect(await screen.findByText('72°')).toBeInTheDocument()
+      // Two nodes offer it: its title names the one it reads.
+      expect(screen.getByText('Shopping list · Kitchen Pi')).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Arrange' }))
       const pick = await screen.findByRole('combobox', { name: 'Shopping list: node' })
       expect(screen.getByRole('option', { name: 'Default (Kitchen Pi)' })).toBeInTheDocument()
@@ -146,10 +148,13 @@ describe('BoardPage', () => {
       await waitFor(() => expect(api.saveBoard.mock.calls[0][2].tiles[1]).toEqual({ type: 'package', size: 'wide', ref: 'shopping.items', node: 'n2' }))
     })
 
-    it('offers no node choice in a household with one node', async () => {
-      api.getDeviceConfig.mockResolvedValue({ primary_node_id: 'n1', use_external_devices: false, nodes: [{ node_id: 'n1', name: 'Kitchen Pi', room: 'kitchen', online: true }] })
+    it('offers no node choice when one node offers the tile', async () => {
+      api.getDeviceConfig.mockResolvedValue({ primary_node_id: 'n1', use_external_devices: false, nodes: [
+        { node_id: 'n1', name: 'Kitchen Pi', room: 'kitchen', online: true },
+        { node_id: 'n3', name: 'Garage Pi', room: 'garage', online: true },
+      ] })
       api.listBoards.mockResolvedValue({ boards: [fav, pkgBoard], last_board_id: 'b1' })
-      api.getTileData.mockResolvedValue(entries.map((e) => (e.ref === 'shopping.items' ? { ...e, per_node: true, node: 'n1' } : e)))
+      api.getTileData.mockResolvedValue(entries.map((e) => (e.ref === 'shopping.items' ? { ...e, per_node: true, node: 'n1', nodes: ['n1'] } : e)))
       renderBoard()
       expect(await screen.findByText('72°')).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Arrange' }))

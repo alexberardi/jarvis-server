@@ -3,6 +3,7 @@ package cc
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -305,6 +306,9 @@ func TestTileDataPerNode(t *testing.T) {
 	got := get()
 	if got[0]["node"] != "n1" || rows(got[0]) != "from n1" || got[1]["node"] != "n2" || rows(got[1]) != "from n2" || got[0]["per_node"] != true {
 		t.Fatalf("no primary: %v", got)
+	}
+	if fmt.Sprint(got[0]["nodes"]) != "[n1 n2]" {
+		t.Fatalf("offering nodes: %v", got[0]["nodes"])
 	}
 	e.m.settings.Set(context.Background(), settingPrimaryNode, "n2", scopeHN(boardHH, ""))
 	get()

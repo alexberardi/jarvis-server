@@ -81,7 +81,7 @@ function Shape({ title, data, onCountdownEnd }: { title: string; data: PackageTi
   if (data.notice) {
     return (
       <div className="flex flex-col gap-1">
-        <span className="truncate text-small text-text-muted">{title}</span>
+        <span className="truncate text-small text-text-muted" title={title}>{title}</span>
         <p className="text-body">{data.notice}</p>
       </div>
     )
@@ -90,7 +90,7 @@ function Shape({ title, data, onCountdownEnd }: { title: string; data: PackageTi
     const rows = data.rows ?? []
     return (
       <div className="flex min-w-0 flex-col gap-1.5">
-        <span className="truncate text-small text-text-muted">{title}</span>
+        <span className="truncate text-small text-text-muted" title={title}>{title}</span>
         {rows.length === 0 ? (
           <p className="text-body text-text-muted">{data.empty || 'Nothing here'}</p>
         ) : (

@@ -106,6 +106,8 @@ export interface PackageTileEntry {
   per_node?: boolean
   /** A per-node tile's node: the stored one, else the default jarvisd picked. */
   node?: string
+  /** A per-node tile's choices: the household's active nodes that offer it. */
+  nodes?: string[]
 }
 
 export async function getTileData(hh: string, boardId: string, signal?: AbortSignal): Promise<PackageTileEntry[]> {

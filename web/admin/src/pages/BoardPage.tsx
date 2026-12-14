@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { LayoutGrid, Sparkles, Lock, Maximize2, Minimize2, Pencil, Plus, Star, Trash2, Users, X } from 'lucide-react'
-import { deleteBoard, FAVORITES_ID, getTileData, moveTile, nextSize, saveBoard, TILE_SIZES, type Board, type BoardTile as Tile, type TileSize } from '@/api/boards'
+import { deleteBoard, FAVORITES_ID, getTileData, moveTile, nextSize, saveBoard, TILE_SIZES, type Board, type BoardTile as Tile, type PackageTileEntry, type TileSize } from '@/api/boards'
 import { deviceNodeName, getDeviceConfig, listDeviceRooms, listDevices, type Device } from '@/api/devices'
 import { listRoutines } from '@/api/routines'
 import { Button, buttonStyles, Dialog, EmptyState, ErrorState, Input, PageHeader, Select, SkeletonList } from '@/components/ui'
@@ -76,18 +76,32 @@ function BoardView({ hh, board }: { hh: string; board: Board }) {
   const packages = new Map((tileData.data ?? []).map((e) => [e.index, e]))
   // By ref, not index: Arrange moves tiles, and a tile's sizes are its declaration's.
   const packageSizes = new Map((tileData.data ?? []).flatMap((e) => (e.sizes?.length ? [[e.ref, e.sizes] as const] : [])))
-  // A per-node tile (a built-in's, B2) picks its node in Arrange; with one node there is no choice.
-  const perNode = new Map((tileData.data ?? []).flatMap((e) => (e.per_node ? [[e.ref, e.node] as const] : [])))
+  // A per-node tile (a built-in's, B2) reads one node: Arrange picks it among the nodes offering
+  // it, and with two or more its name follows the tile's title.
   const householdNodes = config.data?.nodes ?? []
   const nodeName = (id?: string) => {
     const n = householdNodes.find((x) => x.node_id === id)
     return n ? deviceNodeName(n) : undefined
   }
+  const perNode = new Map<string, { offering: string[]; fallback?: string }>()
+  for (const e of tileData.data ?? []) {
+    if (!e.per_node) continue
+    const p = perNode.get(e.ref) ?? { offering: e.nodes ?? [] }
+    // The default is what a tile with no node of its own reads.
+    if (!board.tiles[e.index]?.node) p.fallback = e.node
+    perNode.set(e.ref, p)
+  }
   const nodeOptions = (t: Tile) => {
-    if (t.type !== 'package' || !t.ref || !perNode.has(t.ref) || householdNodes.length < 2) return undefined
-    const def = t.node ? undefined : nodeName(perNode.get(t.ref))
+    const p = t.type === 'package' && t.ref ? perNode.get(t.ref) : undefined
+    if (!p || (p.offering.length < 2 && !t.node)) return undefined
+    const def = nodeName(p.fallback)
+    const ids = t.node && !p.offering.includes(t.node) ? [...p.offering, t.node] : p.offering
     return [{ value: '', label: def ? `Default (${def})` : 'Default' },
-      ...householdNodes.map((n) => ({ value: n.node_id, label: deviceNodeName(n) }))]
+      ...ids.map((id) => ({ value: id, label: nodeName(id) ?? id.slice(0, 8) }))]
+  }
+  const titled = (e?: PackageTileEntry) => {
+    const name = e?.per_node && (e.nodes?.length ?? 0) > 1 ? nodeName(e.node) : undefined
+    return e && name && e.title ? { ...e, title: `${e.title} · ${name}` } : e
   }
   const sizesOf = (t: Tile) => (t.type === 'package' ? (t.ref ? packageSizes.get(t.ref) ?? [] : []) : TILE_SIZES[t.type])
   const refreshTiles = () => void qc.invalidateQueries({ queryKey: tileDataKey(hh, board.id) })
@@ -210,7 +224,7 @@ function BoardView({ hh, board }: { hh: string; board: Board }) {
                   drag={{ draggable: true, onDragStart: () => setDragFrom(i), onDragEnd: () => setDragFrom(null), onDragOver: (e: DragEvent) => e.preventDefault(), onDrop: (e: DragEvent) => drop(e, i) }} />
               ) : (
                 t.type === 'package'
-                  ? <PackageTile tile={t} entry={packages.get(i)} refresh={refreshTiles} />
+                  ? <PackageTile tile={t} entry={titled(packages.get(i))} refresh={refreshTiles} />
                   : <BoardTile tile={t} ctx={ctx} onRemove={board.can_edit ? removeRemoved(i) : undefined} />
               )}
             </li>
