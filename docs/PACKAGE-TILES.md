@@ -180,5 +180,10 @@ notification buttons**: a tap runs one of the command's `@callback`s on its node
    names) map to the nearest lucide icon (`lib/packageTiles.ts`). Not done: resizing a package
    tile in Arrange.
 6. **Mobile**: the same.
+   Built (jarvis-node-mobile#205): `PackageTile` (`src/components/boards/`) draws the shapes, the
+   notice, the buttons and the states as the web does, with the packages' MaterialCommunityIcons
+   names as they are. BoardsScreen asks `tile-data` once per board while Home shows (15 s, 2 s
+   while a tile is loading, never in Arrange). Not done, as on the web: resizing a package tile in
+   Arrange.
 7. **A first package with tiles**, to prove it end to end (the shopping list or a weather package),
    and the Pantry listing section (P8).
