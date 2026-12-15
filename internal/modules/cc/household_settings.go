@@ -68,6 +68,7 @@ var householdControllable = []householdSetting{
 	{key: settingPantryDefaultBundle, typ: "string"},  // the admin Store's default bundle
 	{key: settingWatchesEnabled, typ: "bool"},         // A8: watches (autonomy P2)
 	{key: settingGoalsEnabled, typ: "bool"},           // A8: goals (ALWAYS-ON.md G4)
+	{key: settingServerBrowser, typ: "bool"},          // ALWAYS-ON.md G5: Jarvis's own browser
 	{key: errands.SettingAutonomous, typ: "bool"},     // A1: household rules may run background errands
 	{key: settingAutonomyInstructions, typ: "string"}, // P6: what auto-review checks actions against
 	{key: settingRecordingRetention, typ: "int"},      // plan P3 piece 27: the Recordings page
@@ -265,6 +266,9 @@ func (m *Module) handlePutHouseholdSetting(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	m.deps.Log.Info("cc: household setting changed", "household", hh, "key", key, "by", u.ID)
+	if key == settingServerBrowser && coerced == true {
+		m.fetchChromium(ctx)
+	}
 	out := pyjson.NewObject()
 	out.Set("success", true)
 	out.Set("key", key)

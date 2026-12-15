@@ -224,6 +224,9 @@ func modules(env config.Env) []module.Module {
 	cc.LiveModelTraits = llm.LiveModelTraits
 	// Porch-feed decodes camera video with the ffmpeg the llm module's engine store holds.
 	cc.FFmpeg = llm.FFmpegPath
+	// Jarvis's own browser runs the chrome-headless-shell the same engine store fetches.
+	cc.Chromium = llm.ChromiumPath
+	cc.FetchChromium = llm.FetchChromium
 	cc.DetectorModel = func(ctx context.Context) (string, bool) { return llm.ModelPath(ctx, "detector") }
 	cc.FaceModels = func(ctx context.Context) (string, string, bool) {
 		d, ok := llm.ModelPath(ctx, "face_detector")

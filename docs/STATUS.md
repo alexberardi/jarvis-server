@@ -243,7 +243,9 @@ Plan: [autonomy/PLAN.md](autonomy/PLAN.md). Merges into `main` as each phase is 
 - [ ] **Jarvis's own browser (G5)**: decided 2026-12-14
   ([decision](decisions/2026-12-14-server-browser.md), slices in
   [ALWAYS-ON.md](autonomy/ALWAYS-ON.md#g5-jarviss-own-browser)). Next: slice 1, jarvisd
-  fetches and supervises Chromium with a profile per member.
+  fetches and supervises Chromium with a profile per member. Q7 (sandbox: AppArmor profile via
+  `doctor --fix`, no sandbox no browser) decided. Slice 1a (the browser itself, the switch, the
+  doctor check) in review; next 1b, errands on it.
 
 ### Phase 0 checklist
 

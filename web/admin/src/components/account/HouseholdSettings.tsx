@@ -36,6 +36,12 @@ const SWITCHES = [
     on: false,
   },
   {
+    key: 'browser.enabled',
+    label: "Jarvis's own browser",
+    help: "Lets members' errands browse on the server when none of their computers can, each in their own browser. Downloads Chromium (130 MB) and uses about 300 MB of memory per member while browsing, which can slow a server with less than 8 GB.",
+    on: false,
+  },
+  {
     key: 'errands.autonomous_enabled',
     label: 'Errand autonomy',
     help: "Lets the household's rules run background errands without asking first.",
