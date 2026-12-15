@@ -346,6 +346,7 @@ of apps without writing packages. Off by default; secrets stay per member.
    **Decided: a warning:** the connectors page says when the household's model is below the 26B
    class and the member has many tools on. A relevance cap only if real use shows the need.
 9. **Where it's set up:** the web first, the phone in a later slice?
+   **Decided: web and phone together** in the first release of connectors.
 10. **Private addresses:** jarvisd's outbound guard lets its browser reach public addresses only.
     May an MCP server be on localhost or the LAN (a self-hosted one), and for whom?
 11. **Sign-in without OAuth:** self-hosted servers often use a fixed API key header or nothing.
