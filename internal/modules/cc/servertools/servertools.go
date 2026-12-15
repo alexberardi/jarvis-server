@@ -136,6 +136,9 @@ func RunsWithoutConfirmation(t ServerTool) bool {
 type Registry struct {
 	mu    sync.RWMutex
 	tools map[string]ServerTool
+	// Dynamic resolves a name no tool is registered under (a member's MCP connector tools,
+	// which differ per speaker). Set before use; nil: none. Names never lists them.
+	Dynamic func(name string) (ServerTool, bool)
 }
 
 // NewRegistry returns an empty registry.
@@ -153,6 +156,9 @@ func (r *Registry) Get(name string) (ServerTool, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	t, ok := r.tools[name]
+	if !ok && r.Dynamic != nil {
+		return r.Dynamic(name)
+	}
 	return t, ok
 }
 

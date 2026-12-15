@@ -249,6 +249,11 @@ Plan: [autonomy/PLAN.md](autonomy/PLAN.md). Merges into `main` as each phase is 
   (#879). Slice 3a (the sign-in and robot-check hand-off) merged (#883). 3b (downloads to the
   inbox) merged (#885, #886). Slice 4 (Watch on the card, the phone's live view and files)
   merged 2026-12-15 (#887, jarvis-node-mobile#212). Not yet tried on iOS.
+- [ ] **Connectors through MCP (G7)**: decided 2026-12-15
+  ([decision](decisions/2026-12-15-mcp-connectors.md)). Slice 1 (the server: connectors per
+  member, an API key or no sign-in, tool switches, tools in chat, desktop voice and errands)
+  in review. Next: shared-node voice and the check-in, then OAuth (slice 2), then the web and
+  phone screens together (slice 3).
 
 ### Phase 0 checklist
 
