@@ -227,9 +227,19 @@ asks the member (an hour, then it stops); downloads go to the errand's inbox res
 days); a household admin turns it on, each member may opt out, and it warns below 8 GB of RAM.
 
 Slices: (1) jarvisd fetches and supervises Chromium, one profile per member, and browser
-errands run there when no computer with computer control is on; no live view yet. (2) Live view
+errands run there when no computer with computer control is on; no live view yet. Built in two
+PRs: 1a the browser itself, 1b errands on it. (2) Live view
 and take-over on the web, with the admin banner and log. (3) Sign-in and CAPTCHA hand-off, and
 downloads to the inbox. (4) The live view on mobile (node-mobile, batched).
+
+**As built (slice 1a, 2026-12-14).** `browser.enabled` (Household → Features, admins) starts the
+download of the pinned chrome-headless-shell (`engine.KindChromium`, every server platform but
+Intel Macs; `browser.chromium_path` overrides). `cc/serverbrowser` runs one per member on demand
+(profile `<home>/browser/profiles/<user id>`, owner-only), driven over `--remote-debugging-pipe`
+so no other process can attach, stopped after 10 idle minutes and with jarvisd. Where Chromium
+says it has no usable sandbox it refuses (`ErrNoSandbox`) unless `browser.allow_no_sandbox`;
+`jarvisd doctor` checks and `--fix` writes `/etc/apparmor.d/jarvisd-chrome-headless-shell`.
+Not yet on Windows servers (Go can't hand Chromium the pipe there). Nothing uses it until 1b.
 
 ### G6. Approvals you can see
 

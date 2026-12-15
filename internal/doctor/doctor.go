@@ -29,8 +29,8 @@ const (
 )
 
 // Check is one finding. Fix, when set, is what to run or do about it. FixCmds are the same
-// commands as argv lists (without sudo), for `jarvisd doctor --fix` and the installers;
-// only the firewall checks set them.
+// commands as argv lists (without sudo), for `jarvisd doctor --fix` and the installers: the
+// firewall checks and the browser sandbox's AppArmor profile set them.
 type Check struct {
 	Name    string     `json:"name"`
 	Status  Status     `json:"status"`
@@ -143,6 +143,7 @@ func Run(ctx context.Context, o Options) []Check {
 	out = append(out, firewall(ctx, o)...)
 	out = append(out, osChecks(ctx, o)...)
 	out = append(out, permissions(o.Home)...)
+	out = append(out, chromiumSandbox(ctx, o)...)
 	out = append(out, legacy(ctx, o, portsHeld)...)
 	out = append(out, mqttAnonymous(o.MQTTAnonymous))
 	return out

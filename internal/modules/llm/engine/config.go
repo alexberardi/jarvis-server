@@ -256,6 +256,8 @@ func BaseURLKey(k Kind) string {
 		return KeyWhisperBaseURL
 	case KindFFmpeg:
 		return KeyFFmpegBaseURL
+	case KindChromium:
+		return KeyChromiumBaseURL
 	}
 	return ""
 }
@@ -268,6 +270,8 @@ func PathKey(k Kind) string {
 		return KeyWhisperPath
 	case KindFFmpeg:
 		return KeyFFmpegPath
+	case KindChromium:
+		return KeyChromiumPath
 	}
 	return ""
 }
@@ -329,6 +333,10 @@ func SettingDefinitions() []settings.Definition {
 			Description: "Camera video decoder (ffmpeg) release download base URL"},
 		settings.Definition{Key: KeyFFmpegPath, Category: "engine.downloads", Type: settings.String, Default: "",
 			Description: "Use this ffmpeg binary to decode camera video instead of the downloaded build"},
+		settings.Definition{Key: KeyChromiumBaseURL, Category: "engine.downloads", Type: settings.String, Default: Releases[KindChromium].DefaultBaseURL,
+			Description: "Jarvis's own browser (chrome-headless-shell) download base URL"},
+		settings.Definition{Key: KeyChromiumPath, Category: "engine.downloads", Type: settings.String, Default: "",
+			Description: "Use this Chromium or chrome-headless-shell for Jarvis's own browser instead of the downloaded build"},
 	)
 	return out
 }

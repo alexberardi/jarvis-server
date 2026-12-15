@@ -18,6 +18,7 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/phone"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/policy"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/prompts"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/serverbrowser"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/servertools"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/watches"
 	"github.com/alexberardi/jarvis-server/internal/modules/llm"
@@ -62,7 +63,7 @@ func Definitions() []settings.Definition {
 		voiceDefinitions(prompts.DefaultPersona), followUpGateDefinitions(), packageDefinitions(), smartHomeDefinitions(),
 		memoryDefinitions(), signalDefinitions(), phone.Definitions(), errands.Definitions(), slotDefinitions(),
 		householdSettingDefinitions(), compactionDefinitions(), watchDefinitions(), goalDefinitions(),
-		recordingDefinitions(), computerDefinitions(), cameraTurnDefinitions(), porchDefinitions(), doorDefinitions())))
+		recordingDefinitions(), computerDefinitions(), serverBrowserDefinitions(), cameraTurnDefinitions(), porchDefinitions(), doorDefinitions())))
 }
 
 func nodeDefinitions() []settings.Definition {
@@ -154,6 +155,10 @@ type Module struct {
 	// FFmpeg is the ffmpeg porch-feed decodes camera video with (llm.Module.FFmpegPath); nil or
 	// false: porch-feed stays off.
 	FFmpeg func() (string, bool)
+	// Chromium is the chrome-headless-shell Jarvis's own browser runs (llm.Module.ChromiumPath);
+	// FetchChromium queues its download (llm.Module.FetchChromium). Nil: no server browser.
+	Chromium      func() (string, bool)
+	FetchChromium func(context.Context) error
 	// DetectorModel is the detector model file porch feed finds people and vehicles with
 	// (llm.Module.ModelPath "detector"); nil or false: no detection, so no porch-feed sessions
 	// (docs/cc/porch-feed.md D5).
@@ -249,14 +254,15 @@ type Module struct {
 	cmdData *schemaCache // command-data schema cache (doc 12, packages.go)
 	// pantryHTTP is the Forge share-code check's client (testinstall.go; legacy 10 s timeout).
 	pantryHTTP *http.Client
-	smart      *smartHome       // 5c smart home (smarthome.go)
-	cams       camLives         // live camera view (camera_live.go)
-	porch      porchSessions    // porch-feed's watching sessions (porch_session.go)
-	greets     doorGreets       // when each person was last greeted at a porch camera (porch_greet.go)
-	rt         *routineState    // 5c routines and errand schedules (routines.go)
-	sig        *signalState     // 5c signals, proposals and attention (signals.go)
-	phone      *phone.Service   // 5c phone calls (phone_wire.go)
-	errands    *errands.Service // 5c errands and workflows (errands.go)
+	smart      *smartHome          // 5c smart home (smarthome.go)
+	cams       camLives            // live camera view (camera_live.go)
+	porch      porchSessions       // porch-feed's watching sessions (porch_session.go)
+	browsers   *serverbrowser.Pool // Jarvis's own browser: one Chromium per member (server_browser.go)
+	greets     doorGreets          // when each person was last greeted at a porch camera (porch_greet.go)
+	rt         *routineState       // 5c routines and errand schedules (routines.go)
+	sig        *signalState        // 5c signals, proposals and attention (signals.go)
+	phone      *phone.Service      // 5c phone calls (phone_wire.go)
+	errands    *errands.Service    // 5c errands and workflows (errands.go)
 	// Chat-service channels (channels_wire.go).
 	channelStore *channels.Store
 	channelCodes *channels.Codes
@@ -580,6 +586,7 @@ func (m *Module) Start(ctx context.Context) error {
 		return err
 	}
 	m.startErrands(ctx)
+	m.startServerBrowser(ctx)
 	go m.runAdapterJobs(ctx)
 	if m.deps.Scheduler == nil {
 		return nil

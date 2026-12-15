@@ -347,6 +347,31 @@ func enforcesSchema(ep engine.Endpoint) bool {
 	return ep.Grammar || (ep.Remote && ep.ThinkingControls && ep.API != engine.APIAnthropic)
 }
 
+// ChromiumPath is the Chromium Jarvis's own browser runs (docs/decisions/2026-12-14-server-browser.md):
+// browser.chromium_path, else the installed chrome-headless-shell; false when there is neither.
+func (m *Module) ChromiumPath() (string, bool) {
+	if m.stack == nil || m.stack.Binaries == nil {
+		return "", false
+	}
+	return m.stack.Binaries.Path(engine.KindChromium, engine.FlavourCPU)
+}
+
+// FetchChromium queues the chrome-headless-shell download (deduplicated; a no-op once it is
+// installed or browser.chromium_path names one). A household switching the browser on calls it.
+func (m *Module) FetchChromium(ctx context.Context) error {
+	if _, ok := m.ChromiumPath(); ok {
+		return nil
+	}
+	if m.stack == nil || m.stack.Binaries == nil || m.deps.Queue == nil {
+		return errors.New("this server can't download engines")
+	}
+	if _, err := engine.AssetsFor(engine.KindChromium, m.stack.Binaries.Platform, engine.FlavourCPU); err != nil {
+		return err
+	}
+	_, err := engine.EnqueueFetch(ctx, m.deps.Queue, engine.KindChromium, engine.FlavourCPU)
+	return err
+}
+
 // FFmpegPath is the ffmpeg porch-feed decodes camera video with: cameras.ffmpeg_path, else the
 // installed build; false when there is neither.
 func (m *Module) FFmpegPath() (string, bool) {
