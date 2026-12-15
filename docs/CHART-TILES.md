@@ -1,6 +1,7 @@
 # Chart tiles
 
-Status: **spec decided** (C1-C12, 2026-12-15). Nothing is built yet; see **Build order**. The
+Status: **spec decided** (C1-C12, 2026-12-15). Step 0's spike passed (ECharts on the web and Android). Step 1 is
+in progress: package charts in the SDK (0.30.0) and on the web; the phone, Pantry and meteo follow. See **Build order**. The
 questions below are kept for their context; **Decided** supersedes them where they differ.
 
 ## Summary
