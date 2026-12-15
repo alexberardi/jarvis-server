@@ -332,6 +332,8 @@ of apps without writing packages. Off by default; secrets stay per member.
    **Decided: a switch per tool, all on** when a server is added; the member turns off any.
 5. **Asking first:** does a tool that changes something always ask (per Custom Rules, P6 check),
    and may the member let some run without asking? A server's own "read-only" labels are hints.
+   **Decided: live chat and voice turns never ask**, like built-in tools (the member is there).
+   Background work (errands, the check-in, watches, goals) follows Custom Rules as any tool does.
 6. **Where they work:** chat, voice, errands, the check-in: all, or some?
 7. **What they return is untrusted:** treated like a web page (it can't widen what the turn may
    do), as computer use's taint does?
