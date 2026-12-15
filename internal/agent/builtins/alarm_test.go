@@ -174,3 +174,38 @@ func TestAlarmSaveSkipsDeleted(t *testing.T) {
 		t.Fatal("a deleted alarm came back")
 	}
 }
+
+// D13: a ring posts a card with a push and Snooze/Stop, to the household or NOTIFICATION_USER,
+// unless the push is turned off; the buttons act only while that alarm rings.
+func TestAlarmRingCardAndItsButtons(t *testing.T) {
+	a := newYorkAlarm(t)
+	al := alarms.Alarm{ID: "alm_1", Time: "06:50", Label: "School run"}
+	card := a.RingCard(al)
+	if card["title"] != "Alarm: School run" || card["summary"] != "Ringing now (6:50 AM)" || card["target_type"] != "household" ||
+		card["create_push_notification"] != true || card["user_id"] != nil {
+		t.Fatalf("card %v", card)
+	}
+	els := card["metadata"].(map[string]any)["interactive_elements"].([]any)
+	if len(els) != 2 || els[0].(map[string]any)["callback"] != "snooze" || els[1].(map[string]any)["label"] != "Stop" {
+		t.Fatalf("buttons %v", els)
+	}
+	set := func(k, v, typ string) {
+		if err := a.Store.SetSecret(k, v, "integration", typ, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(alarmUserKey, "7", "user")
+	if c := a.RingCard(al); c["user_id"] != int64(7) || c["target_type"] != "user" {
+		t.Fatalf("to a member: %v", c)
+	}
+	set(alarmPushKey, "false", "bool")
+	if c := a.RingCard(al); c != nil {
+		t.Fatalf("push off: %v", c)
+	}
+
+	// Nothing ringing (no runner): the tap says so.
+	out, ok := a.Callback(map[string]any{"command_name": alarmName, "callback_name": "stop", "data": map[string]any{"alarm_id": "alm_1"}})
+	if !ok || out["success"] != false || out["error"] != "That alarm isn't ringing anymore." {
+		t.Fatalf("stop, nothing ringing: %v", out)
+	}
+}

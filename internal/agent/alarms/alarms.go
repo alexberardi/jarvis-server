@@ -204,6 +204,7 @@ type Runner struct {
 	wake    chan struct{}
 	mu      sync.Mutex
 	control chan Outcome // the ring going on, nil when none
+	ringing string       // its alarm's ID
 }
 
 func (r *Runner) init() { r.once.Do(func() { r.wake = make(chan struct{}, 1) }) }
@@ -250,6 +251,15 @@ func (r *Runner) Act(o Outcome) bool {
 	default: // one already waiting
 	}
 	return true
+}
+
+// ActOn is Act for alarm id only: false when another alarm, or none, rings (a stale tap on an
+// earlier ring's push, D13).
+func (r *Runner) ActOn(id string, o Outcome) bool {
+	r.mu.Lock()
+	ringing := r.control != nil && r.ringing == id
+	r.mu.Unlock()
+	return ringing && r.Act(o)
 }
 
 // Ringing reports whether an alarm is ringing now.
@@ -300,12 +310,12 @@ func (r *Runner) Run(ctx context.Context) {
 func (r *Runner) ring(ctx context.Context, a Alarm, at time.Time) {
 	ctl := make(chan Outcome, 1)
 	r.mu.Lock()
-	r.control = ctl
+	r.control, r.ringing = ctl, a.ID
 	r.mu.Unlock()
 	r.log().Info("alarms: ringing", "id", a.ID, "time", a.Time, "label", a.Label, "late", r.now().Sub(at).Round(time.Second))
 	out, err := r.Ring(ctx, a, ctl)
 	r.mu.Lock()
-	r.control = nil
+	r.control, r.ringing = nil, ""
 	r.mu.Unlock()
 	if err != nil {
 		if ctx.Err() != nil {

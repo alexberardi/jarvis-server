@@ -314,11 +314,28 @@ func (t *Timers) Callback(params map[string]any) (map[string]any, bool) {
 	return map[string]any{"success": true, "error": nil, "context_data": map[string]any{"message": "Timer cancelled."}}, true
 }
 
-// Callback is the next alarm's Skip (B4): skip skips data.alarm_id's next ring.
+// Callback is the next alarm's Skip (B4): skip skips data.alarm_id's next ring; and the ring
+// push's Snooze and Stop (D13), which act only while that alarm rings.
 func (a *Alarm) Callback(params map[string]any) (map[string]any, bool) {
-	_, id, out, ok := tileCallback(params, alarmName, map[string]string{"skip": "alarm_id"})
+	name, id, out, ok := tileCallback(params, alarmName, map[string]string{"skip": "alarm_id", "snooze": "alarm_id", "stop": "alarm_id"})
 	if !ok || out != nil {
 		return out, ok
+	}
+	if name != "skip" {
+		o, msg := alarms.Snoozed, fmt.Sprintf("Snoozed for %d minutes.", int(a.Snooze()/time.Minute))
+		if name == "stop" {
+			o, msg = alarms.Stopped, "Alarm stopped."
+		}
+		ok := a.Runner != nil && a.Runner.ActOn(id, o)
+		if !ok {
+			msg = "That alarm isn't ringing anymore."
+		}
+		// inbox is what the app's result screen shows after the card's tap (navigation "stack").
+		cd := map[string]any{"message": msg, "inbox": map[string]any{"title": msg, "body": ""}}
+		if !ok {
+			return map[string]any{"success": false, "error": msg, "context_data": cd}, true
+		}
+		return map[string]any{"success": true, "error": nil, "context_data": cd}, true
 	}
 	for _, al := range a.all() {
 		if al.ID == id {

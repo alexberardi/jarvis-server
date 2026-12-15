@@ -1,6 +1,6 @@
 # Alarms: wake-up alarms that ring until you stop them
 
-Status: **spec decided** (D1-D14, 2026-11-23 and 2026-12-09). Part 1, the ringer, is built (#712), and part 2, alarms as node data, too (#809). Of parts 3 and 4, D14's banner is built: a ringing alarm is a playback source with Stop and Snooze on the web's Now Playing and the touch display (the phone's banner follows in the app); see **Build order**. The
+Status: **spec decided** (D1-D14, 2026-11-23 and 2026-12-09). Part 1, the ringer, is built (#712), and part 2, alarms as node data, too (#809). Of parts 3 and 4, D14's banner is built: a ringing alarm is a playback source with Stop and Snooze on the web's Now Playing, the touch display and the app's banner (#884, mobile #211). D13's push is built too: each ring posts an inbox card with a push, whose Snooze and Stop are the alarm command's callbacks and act only while that alarm rings; `ALARM_PUSH_NOTIFICATIONS` (on unless turned off) and `NOTIFICATION_USER` are the node's settings; see **Build order**. The
 questions below are kept for their context; Decided supersedes them where they differ.
 
 ## Goal (user, 2026-11-15)

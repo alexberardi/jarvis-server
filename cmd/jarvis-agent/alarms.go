@@ -128,6 +128,9 @@ func startAlarms(ctx context.Context, al *builtins.Alarm, mic *voice.Mic, audio 
 				banner.rang(&a)
 				defer banner.rang(nil)
 			}
+			if card := al.RingCard(a); card != nil {
+				go ringPush(context.WithoutCancel(ctx), cc, card, a.ID, log)
+			}
 			vc := make(chan voice.RingAction, 1)
 			done := make(chan struct{})
 			defer close(done)
@@ -173,6 +176,19 @@ func startAlarms(ctx context.Context, al *builtins.Alarm, mic *voice.Mic, audio 
 	}
 	go r.Run(ctx)
 	return func(ctx context.Context, c *node.CC) { zone.refresh(ctx, c) }
+}
+
+// ringPush posts a ring's inbox card with its push (D13). With no connection there is no push:
+// the button and the ring itself still work (D1).
+func ringPush(ctx context.Context, cc func() *node.CC, card map[string]any, id string, log *slog.Logger) {
+	c := cc()
+	if c == nil {
+		log.Warn("alarms: no connection for the ring's push", "id", id)
+		return
+	}
+	if err := c.WithTimeout(10*time.Second).Do(ctx, http.MethodPost, "/api/v0/node/inbox-item", card, nil); err != nil {
+		log.Warn("alarms: ring push not sent", "id", id, "err", err)
+	}
 }
 
 // connectAlarms refreshes the zone on every connection (connected nil: no alarms).
