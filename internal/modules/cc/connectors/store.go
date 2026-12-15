@@ -137,6 +137,21 @@ func (s *Store) SetTools(ctx context.Context, hh string, uid int64, id string, t
 	return affected(res, err)
 }
 
+// SetSecret replaces one of the member's connectors' encrypted secret (a new or refreshed
+// sign-in) and clears its last error.
+func (s *Store) SetSecret(ctx context.Context, hh string, uid int64, id, enc string) error {
+	res, err := s.DB.Write.ExecContext(ctx, `UPDATE cc_connectors SET secret_enc = ?, last_error = '', updated_at = ?
+		WHERE id = ? AND household_id = ? AND user_id = ?`, enc, s.now().Format(stamp), id, hh, uid)
+	return affected(res, err)
+}
+
+// SetAuth changes how one of the member's connectors signs in.
+func (s *Store) SetAuth(ctx context.Context, hh string, uid int64, id, auth string) error {
+	res, err := s.DB.Write.ExecContext(ctx, `UPDATE cc_connectors SET auth = ?, updated_at = ?
+		WHERE id = ? AND household_id = ? AND user_id = ?`, auth, s.now().Format(stamp), id, hh, uid)
+	return affected(res, err)
+}
+
 // Delete removes one of the member's connectors.
 func (s *Store) Delete(ctx context.Context, hh string, uid int64, id string) error {
 	res, err := s.DB.Write.ExecContext(ctx, `DELETE FROM cc_connectors WHERE id = ? AND household_id = ? AND user_id = ?`,

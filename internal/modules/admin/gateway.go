@@ -287,11 +287,14 @@ var passRoutes = []passRoute{
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/server-browser"),
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/server-browser"),
 	// MCP connectors (ALWAYS-ON.md G7): each member's own.
+	// An MCP connector's OAuth sign-in comes back here (its state is the capability).
+	{pattern: "GET /api/cc/api/v0/connectors/oauth/callback", listener: pconfig.ListenerCC, strip: "/api/cc", tier: tierOpen},
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/connectors"),
 	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/connectors"),
 	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/connectors/{id}"),
 	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/connectors/{id}/refresh"),
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/connectors/{id}/tools"),
+	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/connectors/{id}/sign-in"),
 	// Its live view: cc lets in the errand's member and household admins only.
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/tasks/errand/{task_id}/live"),
 	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/tasks/errand/{task_id}/live"),
@@ -408,6 +411,7 @@ func pass(deps module.Deps, rt passRoute) http.Handler {
 				r2.Header.Del(h)
 			}
 		}
+		r2.Header.Set(httpx.GatewayPrefixHeader, rt.strip)
 		r2.URL.Path = rt.prefix + strings.TrimPrefix(r.URL.Path, rt.strip)
 		if r.URL.RawPath != "" {
 			r2.URL.RawPath = rt.prefix + strings.TrimPrefix(r.URL.RawPath, rt.strip)
