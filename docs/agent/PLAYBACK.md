@@ -73,7 +73,7 @@ One record per node, `null` when nothing plays:
 | `position`, `duration` | Seconds, with `updated_at`, so a viewer advances the position on its own clock between readings. |
 | `volume` | 0 to 100. |
 | `artwork` | A reference to the image the node serves, never a third-party URL handed to clients (P19). |
-| `actions` | What this source supports, from a fixed list: `play`, `pause`, `next`, `previous`, `seek`, `volume`, `shuffle`, `repeat`, plus `like` for a source with a library. Clients show only these. |
+| `actions` | What this source supports, from a fixed list: `play`, `pause`, `next`, `previous`, `seek`, `volume`, `shuffle`, `repeat`, plus `like` for a source with a library, and `stop` and `snooze` for a ringing source (the node's alarm, ALARMS.md D14), which clients show as labelled buttons. Clients show only these. |
 | `shuffle`, `repeat`, `liked`, `context` | Optional; present only when the source reports them. `context` is "playing from" (a playlist or album name). |
 
 ### SDK

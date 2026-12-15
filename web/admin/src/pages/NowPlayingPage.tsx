@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Heart, Music, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2 } from 'lucide-react'
+import { AlarmClock, Heart, Music, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { controlPlayback, fetchCover, getPlayback, type NodePlayback } from '@/api/playback'
 import { position } from '@/display/nowPlayingModel'
@@ -107,11 +107,14 @@ function Cover({ p }: { p: NodePlayback }) {
   if (!p.cover || !url)
     return (
       <span className={cn(box, 'flex items-center justify-center text-text-muted')} aria-hidden>
-        <Music size={32} />
+        {ringing(p) ? <AlarmClock size={32} /> : <Music size={32} />}
       </span>
     )
   return <img src={url} alt={p.state.media_album ? `Cover of ${p.state.media_album}` : 'Cover'} className={cn(box, 'object-cover')} />
 }
+
+// A ringing source (an alarm, ALARMS.md D14) offers stop and snooze, shown as labelled buttons.
+const ringing = (p: NodePlayback) => p.state.actions.includes('stop') || p.state.actions.includes('snooze')
 
 function PlayerCard({ p, busy, send }: { p: NodePlayback; busy: boolean; send: (c: Omit<Control, 'node_id'>) => void }) {
   const s = p.state
@@ -175,7 +178,21 @@ function PlayerCard({ p, busy, send }: { p: NodePlayback; busy: boolean; send: (
           </div>
         </div>
       )}
-      <div className="flex flex-wrap items-center justify-center gap-1">
+      {ringing(p) && (
+        <div className="flex flex-wrap justify-center gap-2">
+          {can('snooze') && (
+            <Button variant="secondary" disabled={busy} onClick={() => send({ action: 'snooze' })}>
+              Snooze
+            </Button>
+          )}
+          {can('stop') && (
+            <Button variant="primary" disabled={busy} onClick={() => send({ action: 'stop' })}>
+              Stop
+            </Button>
+          )}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center justify-center gap-1 empty:hidden">
         {s.shuffle !== undefined && can('shuffle') && (
           <Button
             size="icon"

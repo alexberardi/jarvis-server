@@ -1,6 +1,6 @@
 # Alarms: wake-up alarms that ring until you stop them
 
-Status: **spec decided** (D1-D14, 2026-11-23 and 2026-12-09). Part 1, the ringer, is built (#712); see **Build order**. The
+Status: **spec decided** (D1-D14, 2026-11-23 and 2026-12-09). Part 1, the ringer, is built (#712), and part 2, alarms as node data, too (#809). Of parts 3 and 4, D14's banner is built: a ringing alarm is a playback source with Stop and Snooze on the web's Now Playing and the touch display (the phone's banner follows in the app); see **Build order**. The
 questions below are kept for their context; Decided supersedes them where they differ.
 
 ## Goal (user, 2026-11-15)

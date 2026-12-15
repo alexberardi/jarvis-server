@@ -18,6 +18,10 @@ const ToolName = "playback_control"
 // Actions the tool takes: the SDK's PLAYBACK_ACTIONS plus status.
 var Actions = []string{"status", "play", "pause", "next", "previous", "volume", "seek", "shuffle", "repeat", "like"}
 
+// RingActions are a ringing source's controls (an alarm, ALARMS.md D14): the app's and the
+// display's buttons, not the tool's (voice stops an alarm in the ring's own gaps).
+var RingActions = []string{"stop", "snooze"}
+
 var spec = node.Spec{
 	Name: ToolName,
 	Description: "Control whatever is playing on this node, whichever app or service plays it: pause, resume (play), " +

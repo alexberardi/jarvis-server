@@ -126,7 +126,7 @@ func packageNames(live *sidecar.Live, list func() []packages.Installed) func(str
 
 // playbackSources lists the sources now: the sidecar's music commands (a package install swaps
 // it, so this is read per tick) and the display.
-func playbackSources(live *sidecar.Live, display *displaynode.Engine, names func(string) string) func() []playback.Source {
+func playbackSources(live *sidecar.Live, display *displaynode.Engine, alarm *alarmSource, names func(string) string) func() []playback.Source {
 	return func() []playback.Source {
 		var out []playback.Source
 		if live != nil {
@@ -136,6 +136,9 @@ func playbackSources(live *sidecar.Live, display *displaynode.Engine, names func
 		}
 		if display != nil {
 			out = append(out, displaySource{display})
+		}
+		if alarm != nil {
+			out = append(out, alarm)
 		}
 		return out
 	}

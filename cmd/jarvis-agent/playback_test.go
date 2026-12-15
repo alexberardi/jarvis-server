@@ -6,11 +6,13 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/alexberardi/jarvis-server/internal/agent/alarms"
 	"github.com/alexberardi/jarvis-server/internal/agent/node"
 	"github.com/alexberardi/jarvis-server/internal/agent/playback"
 )
@@ -182,5 +184,51 @@ func TestPlaybackReporterUploadsTheCoverOncePerTrack(t *testing.T) {
 	p.send(ctx, track("Three"))
 	if got := j.take(); len(got) != 2 || !strings.HasSuffix(got[0], " img3") {
 		t.Fatalf("retry = %q", got)
+	}
+}
+
+// A ringing alarm is the shown source at once, ahead of music, with Stop and Snooze; the app's
+// stop reaches the alarm runner, and the banner goes when the ring ends (ALARMS.md D14).
+func TestRingingAlarmIsAPlaybackSource(t *testing.T) {
+	clock := time.Date(2026, 11, 7, 6, 50, 0, 0, time.UTC)
+	music := &countingSource{}
+	al := &alarmSource{}
+	hub := &playback.Hub{Sources: func() []playback.Source { return []playback.Source{music, al} }, Now: func() time.Time { return clock }}
+	al.report = func(st *playback.State) { hub.Report(al, st) }
+	var acted []alarms.Outcome
+	al.setAct(func(o alarms.Outcome) bool { acted = append(acted, o); return true })
+	hub.Tick(context.Background())
+	if n := hub.Shown(); n == nil || n.Source == "alarm" {
+		t.Fatalf("before the ring: %+v", n)
+	}
+
+	clock = clock.Add(time.Second)
+	al.rang(&alarms.Alarm{ID: "a1", Time: "06:50", Label: "School run"})
+	n := hub.Shown()
+	if n == nil || n.Source != "alarm" || n.State.MediaTitle != "School run" || n.State.MediaArtist != "6:50 AM" ||
+		!slices.Equal(n.State.Actions, []string{"stop", "snooze"}) {
+		t.Fatalf("ringing: %+v", n)
+	}
+
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	rep := newPlaybackReporter(func() *node.CC { return nil }, nil, log)
+	verb := playbackVerb(hub, rep, func() time.Time { return clock }, log)
+	verb(context.Background(), nil, map[string]any{"action": "snooze"})
+	if n := hub.Shown(); n != nil && n.Source == "alarm" {
+		t.Fatalf("still shown after snooze: %+v", n)
+	}
+	clock = clock.Add(9 * time.Minute)
+	al.rang(&alarms.Alarm{ID: "a1", Time: "06:50", Label: "School run"}) // the snooze's ring
+	verb(context.Background(), nil, map[string]any{"action": "stop"})
+	if !slices.Equal(acted, []alarms.Outcome{alarms.Snoozed, alarms.Stopped}) {
+		t.Fatalf("acted: %v", acted)
+	}
+	if _, err := al.Control(context.Background(), "pause", nil); err == nil {
+		t.Fatal("an alarm took pause")
+	}
+
+	al.rang(nil)
+	if n := hub.Shown(); n != nil && n.Source == "alarm" {
+		t.Fatalf("after the ring: %+v", n)
 	}
 }

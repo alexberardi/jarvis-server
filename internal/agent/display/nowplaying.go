@@ -42,7 +42,7 @@ func (e *Engine) handleNowPlaying(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, map[string]any{"error": "Invalid request"})
 		return
 	}
-	if !slices.Contains(playback.Actions, body.Action) || body.Action == "status" {
+	if !slices.Contains(playback.Actions, body.Action) && !slices.Contains(playback.RingActions, body.Action) || body.Action == "status" {
 		w.WriteHeader(400)
 		WriteJSON(w, map[string]any{"error": "Unknown action"})
 		return
