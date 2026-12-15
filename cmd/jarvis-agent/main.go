@@ -860,7 +860,14 @@ func runAgent(ctx context.Context, args []string) error {
 	if tf.pkgs != nil {
 		listPkgs = tf.pkgs.List
 	}
-	hub := &playback.Hub{Sources: playbackSources(tf.live, displayEngine, packageNames(tf.live, listPkgs))}
+	var ringing *alarmSource // the ringing alarm, in the banner (ALARMS.md D14)
+	if tf.alarm != nil {
+		ringing = &alarmSource{}
+	}
+	hub := &playback.Hub{Sources: playbackSources(tf.live, displayEngine, ringing, packageNames(tf.live, listPkgs))}
+	if ringing != nil {
+		ringing.report = func(st *playback.State) { hub.Report(ringing, st) }
+	}
 	reporter := newPlaybackReporter(liveCC.Load, hub.Artwork, log)
 	logChange := logPlayback(log)
 	hub.OnChange = func(n *playback.Now) { logChange(n); reporter.update(n) }
@@ -909,7 +916,7 @@ func runAgent(ctx context.Context, args []string) error {
 		if tf.host != nil {
 			audio = tf.host.Audio
 		}
-		alarmsConnected = startAlarms(ctx, tf.alarm, mic, audio, filepath.Join(filepath.Dir(path), "timezone.json"), liveCC.Load, tilesChanged.Changed, log)
+		alarmsConnected = startAlarms(ctx, tf.alarm, mic, audio, filepath.Join(filepath.Dir(path), "timezone.json"), liveCC.Load, tilesChanged.Changed, ringing, log)
 	}
 	hd := openHat(hf, press, log)
 	defer hd.Close()

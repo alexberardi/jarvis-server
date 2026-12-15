@@ -194,3 +194,17 @@ func TestPlaybackCover(t *testing.T) {
 	e.advance(playbackTTL + time.Second)
 	get(member).want(404)
 }
+
+// A ringing alarm offers stop and snooze (ALARMS.md D14): a report may list them, and the app
+// may send them.
+func TestPlaybackStopAndSnooze(t *testing.T) {
+	e := newEnv(t)
+	member := e.auth.addUser(1, "hh1", authn.RoleMember)
+	kitchen := e.createNode("kitchen", "hh1")
+	rep := playingReport("Alarm")
+	rep["now"].(map[string]any)["state"].(map[string]any)["actions"] = []string{"stop", "snooze"}
+	e.do("POST", "/api/v0/node/playback", rep, kitchen.h()).want(200)
+	for _, a := range []string{"stop", "snooze"} { // past the action check, to the node's state
+		e.do("POST", "/api/v0/mobile/playback/control", map[string]any{"node_id": "kitchen", "action": a}, bearer(member)).detail(409, "Node is offline")
+	}
+}

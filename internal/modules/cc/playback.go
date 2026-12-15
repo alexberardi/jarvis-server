@@ -32,8 +32,9 @@ const (
 )
 
 var (
-	playbackStates  = []string{"playing", "paused", "idle"}
-	playbackActions = []string{"play", "pause", "next", "previous", "seek", "volume", "shuffle", "repeat", "like"}
+	playbackStates = []string{"playing", "paused", "idle"}
+	// stop and snooze: a ringing alarm's (ALARMS.md D14); any source may offer them.
+	playbackActions = []string{"play", "pause", "next", "previous", "seek", "volume", "shuffle", "repeat", "like", "stop", "snooze"}
 	coverTypes      = []string{"image/jpeg", "image/png", "image/webp"}
 )
 

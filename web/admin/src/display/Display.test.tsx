@@ -151,6 +151,18 @@ it('shows what plays, with only the actions the source lists', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
   await waitFor(() => expect(sent).toEqual([{ action: 'pause' }]))
 })
+it('a ringing alarm shows Ringing with Snooze and Stop (ALARMS.md D14)', async () => {
+  const sent: Record<string, unknown>[] = []
+  stubNowPlaying({ ...np({ media_title: 'School run', media_artist: '6:50 AM', media_album: '', actions: ['stop', 'snooze'], position: undefined, duration: undefined, volume: undefined }), source: 'alarm', name: 'Alarm' }, sent)
+  render(<ShowDisplay />)
+  const view = await screen.findByRole('region', { name: 'Now playing' })
+  expect(view).toHaveTextContent('Ringing')
+  expect(view).toHaveTextContent('School run')
+  expect(screen.queryByRole('button', { name: /Pause|Play/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Snooze' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+  await waitFor(() => expect(sent).toEqual([{ action: 'snooze' }, { action: 'stop' }]))
+})
 it('sends a slider once, when it is let go', async () => {
   const sent: Record<string, unknown>[] = []
   stubNowPlaying(np(), sent)

@@ -1,12 +1,16 @@
 import { useState } from 'react'
 import { type NowPlaying, type Send, position, trackKey } from './nowPlayingModel'
-import { Heart, Home, Music, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2 } from 'lucide-react'
+import { AlarmClock, Heart, Home, Music, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2 } from 'lucide-react'
+
+// A ringing source (an alarm, ALARMS.md D14) offers stop and snooze, shown as labelled buttons.
+const ringing = (n: NowPlaying) => n.state.actions.includes('stop') || n.state.actions.includes('snooze')
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
 function Cover({ n }: { n: NowPlaying }) {
   const key = trackKey(n)
   const [failed, setFailed] = useState('')
+  if (ringing(n)) return <div className="np-cover np-cover-blank" aria-hidden="true"><AlarmClock size={64} /></div>
   if (failed === key) return <div className="np-cover np-cover-blank" aria-hidden="true"><Music size={64} /></div>
   return <img className="np-cover" src={`/now-playing/cover?v=${encodeURIComponent(key)}`} alt={n.state.media_album ? `Cover of ${n.state.media_album}` : 'Cover'} onError={() => setFailed(key)} />
 }
@@ -28,7 +32,7 @@ export function NowPlayingView({ n, now, send, onHome }: { n: NowPlaying; now: D
   const repeatLabel = s.repeat === 'one' ? 'Repeat one' : s.repeat === 'all' ? 'Repeat all' : 'Repeat off'
   return <section className="now-playing" aria-label="Now playing">
     <div className="np-top">
-      <p className="np-from">{s.context ? <>Playing from <strong>{s.context}</strong></> : <>Playing on <strong>{n.name}</strong></>}</p>
+      <p className="np-from">{ringing(n) ? <strong>Ringing</strong> : s.context ? <>Playing from <strong>{s.context}</strong></> : <>Playing on <strong>{n.name}</strong></>}</p>
       <button onClick={onHome}><Home size={22} aria-hidden="true" />Back to home</button>
     </div>
     <div className="np-body">
@@ -43,6 +47,8 @@ export function NowPlayingView({ n, now, send, onHome }: { n: NowPlaying; now: D
           <div className="np-times"><span>{clock(at)}</span><span>{clock(s.duration)}</span></div>
         </div> : null}
         <div className="np-controls">
+          {can('snooze') && <button className="np-ring" onClick={() => send({ action: 'snooze' })}>Snooze</button>}
+          {can('stop') && <button className="np-ring np-play" onClick={() => send({ action: 'stop' })}>Stop</button>}
           {s.shuffle !== undefined && can('shuffle') && <button className="np-toggle" aria-label="Shuffle" aria-pressed={s.shuffle} onClick={() => send({ action: 'shuffle' })}><Shuffle size={26} aria-hidden="true" /></button>}
           {can('previous') && <button aria-label="Previous track" onClick={() => send({ action: 'previous' })}><SkipBack size={30} aria-hidden="true" /></button>}
           {(playing ? can('pause') : can('play')) && <button className="np-play" aria-label={playing ? 'Pause' : 'Play'} onClick={() => send({ action: playing ? 'pause' : 'play' })}>{playing ? <Pause size={40} aria-hidden="true" /> : <Play size={40} aria-hidden="true" />}</button>}
@@ -61,8 +67,8 @@ export function NowPlayingView({ n, now, send, onHome }: { n: NowPlaying; now: D
 // NowPlayingBar brings the view back on the other screens after Home.
 export function NowPlayingBar({ n, onOpen }: { n: NowPlaying; onOpen: () => void }) {
   return <button className="np-bar" onClick={onOpen}>
-    <Music size={20} aria-hidden="true" />
-    <span className="np-bar-text">{n.state.state === 'paused' ? 'Paused' : 'Now playing'}: <strong>{n.state.media_title || n.name}</strong>{n.state.media_artist && ` · ${n.state.media_artist}`}</span>
+    {ringing(n) ? <AlarmClock size={20} aria-hidden="true" /> : <Music size={20} aria-hidden="true" />}
+    <span className="np-bar-text">{ringing(n) ? 'Ringing' : n.state.state === 'paused' ? 'Paused' : 'Now playing'}: <strong>{n.state.media_title || n.name}</strong>{n.state.media_artist && ` · ${n.state.media_artist}`}</span>
     <span className="np-bar-open">Open</span>
   </button>
 }
