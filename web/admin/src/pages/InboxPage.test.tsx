@@ -187,6 +187,39 @@ describe('InboxItemPage (detail)', () => {
     expect(api.fetchAttachment).toHaveBeenCalledWith('r1', 'a2')
   })
 
+  it('offers a file attachment to save under its name, loading it only when asked', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:file')
+    URL.revokeObjectURL = vi.fn()
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    api.getInboxItem.mockResolvedValue(
+      it1({
+        is_read: true,
+        attachments: [
+          { id: 'f1', mime: 'application/pdf', size: 2048, width: null, height: null, duration_ms: null, name: 'October statement.pdf' },
+          {
+            id: 'f2',
+            mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            size: 100,
+            width: null,
+            height: null,
+            duration_ms: null,
+          },
+        ],
+      }),
+    )
+    api.fetchAttachment.mockResolvedValue(new Blob(['%PDF']))
+    renderAt('/inbox/r1')
+    expect(await screen.findByText('October statement.pdf')).toBeInTheDocument()
+    expect(screen.getByText('PDF · 2.0 KB')).toBeInTheDocument()
+    expect(screen.getByText('Attachment 2.xlsx')).toBeInTheDocument()
+    expect(api.fetchAttachment).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Download October statement.pdf' }))
+    await vi.waitFor(() => expect(click).toHaveBeenCalled())
+    expect(api.fetchAttachment).toHaveBeenCalledWith('r1', 'f1')
+    expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe('October statement.pdf')
+    click.mockRestore()
+  })
+
   it('has no attachments section for an item without any', async () => {
     api.getInboxItem.mockResolvedValue(it1({ is_read: true }))
     renderAt('/inbox/r1')

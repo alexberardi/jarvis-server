@@ -390,6 +390,41 @@ func TestServerBrowserSignInHandOffExpires(t *testing.T) {
 	}
 }
 
+// What an errand downloaded in Jarvis's own browser is attached to its result (KeepDownloads),
+// with the note on what was left out.
+func TestServerBrowserDownloadsReachTheResult(t *testing.T) {
+	c := newComputerEnv(t)
+	c.s.Computer.Targets = func(context.Context, string, *int64) ([]string, string) {
+		return []string{computer.ServerBrowserNode}, ""
+	}
+	var kept []string
+	c.s.Computer.KeepDownloads = func(_ context.Context, hh string, uid int64, names []string) ([]string, string) {
+		kept = append(kept, fmt.Sprint(hh, uid, names))
+		return []string{"att-dl"}, "Left out setup.exe: not a document type Jarvis keeps."
+	}
+	c.comp.downloads = []computer.FileEntry{{Name: "statement.pdf", Bytes: 4096}, {Name: "setup.exe", Bytes: 2048}}
+	act := `{"thought": "x", "actions": [{"kind": "press", "ref": "e5", "intent": "Download the statement"}]}`
+	c.llm.say("computer", act, doneReply)
+	c.launchRun("wf_d", "errand", computerStep("download my statement"))
+	c.idle()
+	if w := c.wf("wf_d"); w.State != "done" {
+		t.Fatalf("state = %s %+v", w.State, w.Results)
+	}
+	if len(kept) != 1 || kept[0] != fmt.Sprint(hh, 7, []string{"setup.exe", "statement.pdf"}) {
+		t.Fatalf("kept = %v", kept)
+	}
+	var done Card
+	for _, cd := range c.cards.all() {
+		if strings.HasPrefix(cd.Title, "✅") {
+			done = cd
+		}
+	}
+	if len(done.AttachmentIDs) != 1 || done.AttachmentIDs[0] != "att-dl" ||
+		!strings.Contains(done.Body+done.Summary, "Left out setup.exe") {
+		t.Fatalf("completion card = %+v", done)
+	}
+}
+
 // parkOnCheckout runs a computer step to its checkout confirmation and returns the card.
 func (c *cenv) parkOnCheckout(kind string) Card {
 	c.t.Helper()

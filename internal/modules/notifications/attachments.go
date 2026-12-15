@@ -72,6 +72,8 @@ type Attachment struct {
 	Width      *int   `json:"width"`
 	Height     *int   `json:"height"`
 	DurationMS *int64 `json:"duration_ms"`
+	// Name is a file's name (UploadServerFile), served as a download; nil for media.
+	Name *string `json:"name,omitempty"`
 }
 
 // AttachmentError is a refused upload or claim; Status is the HTTP status to answer with.
@@ -179,16 +181,16 @@ func (m *Module) attachmentCaps(ctx context.Context) (perFile, perItem int64) {
 // application/octet-stream, must agree with it. The result's id goes in the item's
 // AttachmentIDs; an upload no item claims within an hour is swept.
 func (m *Module) UploadInboxAttachment(ctx context.Context, owner, householdID, contentType string, r io.Reader) (Attachment, error) {
-	return m.uploadAttachment(ctx, owner, householdID, contentType, r, false)
+	return m.uploadAttachment(ctx, owner, householdID, contentType, r, false, nil)
 }
 
 // UploadServerAttachment is UploadInboxAttachment for a file jarvisd made itself (an errand's
 // spreadsheet): an .xlsx workbook is allowed too. The upload routes never take one.
 func (m *Module) UploadServerAttachment(ctx context.Context, owner, householdID, contentType string, r io.Reader) (Attachment, error) {
-	return m.uploadAttachment(ctx, owner, householdID, contentType, r, true)
+	return m.uploadAttachment(ctx, owner, householdID, contentType, r, true, nil)
 }
 
-func (m *Module) uploadAttachment(ctx context.Context, owner, householdID, contentType string, r io.Reader, server bool) (Attachment, error) {
+func (m *Module) uploadAttachment(ctx context.Context, owner, householdID, contentType string, r io.Reader, server bool, file *fileUpload) (Attachment, error) {
 	if m.deps.Blobs == nil {
 		return Attachment{}, attachmentErr(http.StatusServiceUnavailable, "Attachments are not available on this server")
 	}
@@ -210,6 +212,12 @@ func (m *Module) uploadAttachment(ctx context.Context, owner, householdID, conte
 		return Attachment{}, attachmentErr(http.StatusRequestEntityTooLarge, "Attachment too large (the limit is %d bytes)", maxFile)
 	}
 	typ, ok := sniffMedia(head.b)
+	if file != nil {
+		typ, ok = file.typ.Mime, file.typ.fits(head.b, typ)
+		if !ok {
+			return Attachment{}, attachmentErr(http.StatusUnsupportedMediaType, "%s isn't what its name says it is", file.name)
+		}
+	}
 	if !ok && server && m.isWorkbook(ctx, tmp, head.b, n) {
 		typ, ok = XLSXMime, true
 	}
@@ -232,13 +240,20 @@ func (m *Module) uploadAttachment(ctx context.Context, owner, householdID, conte
 	if err := m.copyBlob(ctx, tmp, blobKey(hash), typ); err != nil {
 		return Attachment{}, err
 	}
-	var hh any
+	var hh, name, expires any
 	if householdID != "" {
 		hh = householdID
 	}
+	if file != nil {
+		a.Name, name = &file.name, file.name
+		if file.keep > 0 {
+			expires = ts(m.now().Add(file.keep))
+		}
+	}
 	if _, err := m.deps.DB.Write.ExecContext(ctx, `INSERT INTO notifications_inbox_attachments
-		(id, owner, household_id, sha256, mime, size, width, height, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, owner, hh, hash, typ, n, a.Width, a.Height, ts(m.now())); err != nil {
+		(id, owner, household_id, sha256, mime, size, width, height, name, expires_at, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, owner, hh, hash, typ, n, a.Width, a.Height, name, expires, ts(m.now())); err != nil {
 		return Attachment{}, err
 	}
 	m.deps.Log.Info("notifications: stored inbox attachment", "id", id, "mime", typ, "size", n, "owner", owner)
@@ -309,7 +324,7 @@ func loadAttachments(ctx context.Context, q querier, items []InboxItem) error {
 		idx[it.ID] = i
 		args = append(args, it.ID)
 	}
-	rows, err := q.QueryContext(ctx, `SELECT item_id, id, mime, size, width, height, duration_ms FROM notifications_inbox_attachments
+	rows, err := q.QueryContext(ctx, `SELECT item_id, id, mime, size, width, height, duration_ms, name FROM notifications_inbox_attachments
 		WHERE item_id IN (?`+strings.Repeat(", ?", len(args)-1)+`) ORDER BY item_id, position`, args...)
 	if err != nil {
 		return err
@@ -320,8 +335,12 @@ func loadAttachments(ctx context.Context, q querier, items []InboxItem) error {
 		var a Attachment
 		var w, h sql.NullInt64
 		var d sql.NullInt64
-		if err := rows.Scan(&item, &a.ID, &a.Mime, &a.Size, &w, &h, &d); err != nil {
+		var name sql.NullString
+		if err := rows.Scan(&item, &a.ID, &a.Mime, &a.Size, &w, &h, &d, &name); err != nil {
 			return err
+		}
+		if name.Valid {
+			a.Name = &name.String
 		}
 		if w.Valid && h.Valid {
 			wi, hi := int(w.Int64), int(h.Int64)
@@ -361,9 +380,10 @@ func (m *Module) handleGetAttachment(w http.ResponseWriter, r *http.Request, u a
 		return
 	}
 	var hash, typ string
-	err := m.deps.DB.Read.QueryRowContext(r.Context(), `SELECT sha256, mime FROM notifications_inbox_attachments
+	var name sql.NullString
+	err := m.deps.DB.Read.QueryRowContext(r.Context(), `SELECT sha256, mime, name FROM notifications_inbox_attachments
 		WHERE id = ? AND item_id IN (SELECT id FROM notifications_inbox_items WHERE id = ? AND `+visible+`)`,
-		r.PathValue("attachment_id"), r.PathValue("item_id"), u.HouseholdID, u.ID).Scan(&hash, &typ)
+		r.PathValue("attachment_id"), r.PathValue("item_id"), u.HouseholdID, u.ID).Scan(&hash, &typ, &name)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && m.deps.Blobs == nil {
 		httpx.Error(w, http.StatusNotFound, "Attachment not found")
 		return
@@ -386,6 +406,10 @@ func (m *Module) handleGetAttachment(w http.ResponseWriter, r *http.Request, u a
 	h.Set("Content-Type", typ)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Disposition", "inline")
+	if name.Valid {
+		// A file (a download), never opened in the page: saved under its name.
+		h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name.String}))
+	}
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	h.Set("Cache-Control", "private, max-age=86400")
 	h.Set("ETag", `"`+hash+`"`)
@@ -404,7 +428,8 @@ func (m *Module) SweepAttachments(ctx context.Context) (int, error) {
 	}
 	cutoff := m.now().Add(-attachmentGrace)
 	if _, err := m.deps.DB.Write.ExecContext(ctx, `DELETE FROM notifications_inbox_attachments
-		WHERE item_id IS NULL AND julianday(created_at) < julianday(?)`, ts(cutoff)); err != nil {
+		WHERE item_id IS NULL AND julianday(created_at) < julianday(?)
+		   OR expires_at IS NOT NULL AND julianday(expires_at) < julianday(?)`, ts(cutoff), ts(m.now())); err != nil {
 		return 0, err
 	}
 	// List before reading the references: a blob written after the list is not considered,

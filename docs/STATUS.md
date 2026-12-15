@@ -246,8 +246,8 @@ Plan: [autonomy/PLAN.md](autonomy/PLAN.md). Merges into `main` as each phase is 
   itself, the switch, the doctor check) merged (#868); 1b (browser errands run in it when no
   computer can, behind the SSRF proxy) merged (#873). A member's opt-out merged (#876).
   Slice 2 (the web live view: watch, take over, hand back; the admin banner and log) merged
-  (#879). Slice 3a (the sign-in and robot-check hand-off) in review. Next: 3b, downloads to the
-  inbox (attachments need any file type, a name, a download link on the web and 30-day expiry).
+  (#879). Slice 3a (the sign-in and robot-check hand-off) merged (#883). 3b (downloads to the
+  inbox) in review. Next: slice 4, mobile (live view, hand-off, file attachments), batched.
 
 ### Phase 0 checklist
 

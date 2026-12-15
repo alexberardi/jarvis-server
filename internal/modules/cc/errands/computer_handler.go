@@ -71,6 +71,10 @@ type ComputerTasks struct {
 	// source, its goal, the errand's goal) means it ("this page", "the open page"); ok false
 	// when none does (nil: never). A desktop task can't look at the browser itself.
 	OpenPage func(ctx context.Context, householdID, nodeID string, userID *int64, refs ...string) (src computer.Source, ok bool, err error)
+	// KeepDownloads attaches the files a run in Jarvis's own browser downloaded (names in its
+	// Downloads) to the errand's result in the inbox: their attachment ids, and a note for the
+	// result on any it left out (G5 decision 5; nil: they stay where they are).
+	KeepDownloads func(ctx context.Context, householdID string, userID int64, names []string) (ids []string, note string)
 }
 
 // computerEntry is computer_task in the planner's menu.
@@ -242,6 +246,17 @@ func (computerHandler) Run(ctx context.Context, s *Service, rc *runCtx, cmd stri
 				files[i] = f
 			}
 			res.Data = servertools.Obj("downloads", files)
+			if t.NodeID == computer.ServerBrowserNode && t.UserID != nil && s.Computer.KeepDownloads != nil {
+				ids, left := s.Computer.KeepDownloads(ctx, t.HouseholdID, *t.UserID, out.Downloads)
+				if len(ids) > 0 {
+					l := make([]any, len(ids))
+					for i, id := range ids {
+						l[i] = id
+					}
+					res.Data.Set("attachment_ids", l)
+				}
+				res.Message = strings.TrimSpace(res.Message + " " + left)
+			}
 		}
 		return res, nil
 	case computer.StateNeedsApproval:

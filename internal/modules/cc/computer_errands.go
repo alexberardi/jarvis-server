@@ -50,7 +50,7 @@ func (m *Module) computerTasks() *errands.ComputerTasks {
 	}
 	loop.Details = m.computerDetails
 	return &errands.ComputerTasks{Loop: loop, Targets: m.computerTargets, Taught: taughtWorkflows{m}, Source: m.computerSource,
-		OpenPage: m.computerOpenPage}
+		OpenPage: m.computerOpenPage, KeepDownloads: m.keepDownloads}
 }
 
 // computerTargets are the computers member uid's computer task may run on (computer control on),
@@ -374,8 +374,11 @@ func (e computerExec) Files(ctx context.Context, f computer.Files) (computer.Fil
 	if err != nil {
 		return computer.FileInfo{}, err
 	}
-	if run.NodeID == computer.ServerBrowserNode {
-		return computer.FileInfo{}, errNoServerFiles
+	if sr, ok, err := e.onServer(run); ok {
+		if err != nil {
+			return computer.FileInfo{}, err
+		}
+		return e.m.browserExec.Files(ctx, sr, f) // its Downloads only
 	}
 	out := errandNodes{e.m}.RunTool(ctx, run.NodeID, computeruse.ToolFiles,
 		toArgs(map[string]any{"run_id": f.RunID, "op": f.Op, "path": f.Path}), run.UserID, "", computerObserveTimeout)

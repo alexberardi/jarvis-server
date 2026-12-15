@@ -18,6 +18,8 @@ export interface InboxAttachment {
   width: number | null
   height: number | null
   duration_ms: number | null
+  /** A file's name (an errand's download): served as a file to save, not shown inline. */
+  name?: string
 }
 
 export interface InboxItem {

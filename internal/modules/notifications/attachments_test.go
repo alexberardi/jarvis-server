@@ -349,3 +349,51 @@ func TestInboxSpreadsheetAttachment(t *testing.T) {
 		t.Fatalf("png: %+v %v", p, err)
 	}
 }
+
+// An errand's download (UploadServerFile): only the allowed document types, whose content is
+// what the name says; kept under its name, served as a download, and swept when it expires.
+func TestInboxFileAttachment(t *testing.T) {
+	e := setup(t)
+	pdf := []byte("%PDF-1.7\n1 0 obj << >> endobj\n%%EOF\n")
+	a, err := e.m.UploadServerFile(e.ctx, "server:errands", "hh1", "statements/October statement.pdf", bytes.NewReader(pdf), 30*24*time.Hour)
+	if err != nil || a.Mime != "application/pdf" || a.Name == nil || *a.Name != "October statement.pdf" {
+		t.Fatalf("pdf: %+v %v", a, err)
+	}
+	csv, err := e.m.UploadServerFile(e.ctx, "server:errands", "hh1", "orders.csv", strings.NewReader("date,total\n2026-12-01,€12.50\n"), 0)
+	if err != nil || csv.Mime != "text/csv" {
+		t.Fatalf("csv: %+v %v", csv, err)
+	}
+	it, err := e.m.CreateInboxItem(e.ctx, nil, NewInboxItem{HouseholdID: "hh1", Title: "t", Category: "c", SourceService: "x",
+		AttachmentOwner: "server:errands", AttachmentIDs: []string{a.ID, csv.ID}})
+	if err != nil || len(it.Attachments) != 2 || it.Attachments[0].Name == nil || *it.Attachments[0].Name != "October statement.pdf" {
+		t.Fatalf("claim: %+v %v", it, err)
+	}
+	rec := e.raw(t, "GET", "/api/v0/inbox/"+it.ID+"/attachments/"+a.ID, "", nil, userH(t, 1, "hh1")...)
+	if rec.Code != 200 || !bytes.Equal(rec.Body.Bytes(), pdf) || rec.Header().Get("Content-Type") != "application/pdf" ||
+		rec.Header().Get("Content-Disposition") != `attachment; filename="October statement.pdf"` {
+		t.Fatalf("download: %d %v", rec.Code, rec.Header())
+	}
+
+	for name, body := range map[string][]byte{
+		"setup.exe":   []byte("MZ\x90\x00"),                 // not a document type
+		"invoice.pdf": []byte("MZ\x90\x00 not a pdf"),       // an installer named like a PDF
+		"notes.txt":   []byte("binary\x00\x01\x02"),         // not text
+		"report.docx": []byte("%PDF-1.7 a pdf in disguise"), // not a zip
+	} {
+		if _, err := e.m.UploadServerFile(e.ctx, "server:errands", "hh1", name, bytes.NewReader(body), 0); !IsAttachmentError(err) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	// After 30 days the download goes; the item and the CSV (kept with it) stay.
+	e.m.now = func() time.Time { return time.Now().Add(31 * 24 * time.Hour) }
+	if _, err := e.m.SweepAttachments(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if rec := e.raw(t, "GET", "/api/v0/inbox/"+it.ID+"/attachments/"+a.ID, "", nil, userH(t, 1, "hh1")...); rec.Code != 404 {
+		t.Fatalf("expired download: %d", rec.Code)
+	}
+	if rec := e.raw(t, "GET", "/api/v0/inbox/"+it.ID+"/attachments/"+csv.ID, "", nil, userH(t, 1, "hh1")...); rec.Code != 200 {
+		t.Fatalf("kept csv: %d", rec.Code)
+	}
+}
