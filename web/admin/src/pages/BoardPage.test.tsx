@@ -251,6 +251,31 @@ describe('BoardPage', () => {
     expect(await screen.findByRole('button', { name: 'Arrange' })).toBeInTheDocument()
   })
 
+  it('renames a tile on this board only (Q22), and clearing the name brings its own back', async () => {
+    api.saveBoard.mockImplementation(async (_hh, _id, body) => ({ ...evening, ...body }))
+    renderBoard()
+    await screen.findByRole('button', { name: 'Lamp, Off' })
+    fireEvent.click(screen.getByRole('button', { name: 'Arrange' }))
+    expect(screen.queryByRole('button', { name: 'Rename Downstairs' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Lamp' }))
+    const dialog = screen.getByRole('dialog', { name: 'Rename tile' })
+    expect(within(dialog).getByText('On this board only. Leave it empty to show “Lamp”.')).toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText('Name on this board'), { target: { value: " Kids' lamp " } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rename' }))
+    expect(screen.getByRole('button', { name: "Move Kids' lamp" })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(api.saveBoard).toHaveBeenCalledWith('h1', 'b1', expect.objectContaining({
+      tiles: [evening.tiles[0], { type: 'device', size: 'small', ref: 'lamp', title: "Kids' lamp" }, evening.tiles[2], evening.tiles[3]],
+    })))
+    expect(await screen.findByRole('button', { name: "Kids' lamp, Off" })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Arrange' }))
+    fireEvent.click(screen.getByRole('button', { name: "Rename Kids' lamp" }))
+    fireEvent.change(screen.getByLabelText('Name on this board'), { target: { value: '  ' } })
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Rename tile' })).getByRole('button', { name: 'Rename' }))
+    expect(screen.getByRole('button', { name: 'Move Lamp' })).toBeInTheDocument()
+  })
+
   it('Cancel discards changes; on a board just made it deletes it', async () => {
     renderBoard()
     await screen.findByRole('button', { name: 'Lamp, Off' })

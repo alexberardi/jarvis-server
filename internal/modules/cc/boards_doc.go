@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -177,7 +178,35 @@ func (c *boardCatalog) check(doc map[string]any) BoardCheck {
 	return out
 }
 
+// checkTile reads one tile; "title" (Q22; not on a heading or now playing) is read here for every type.
 func (c *boardCatalog) checkTile(t map[string]any, i int, bad func(string, ...any), resolved *[]BoardResolved) (boardTile, bool) {
+	raw, titled := t["title"]
+	if titled {
+		t = maps.Clone(t)
+		delete(t, "title")
+	}
+	tile, ok := c.checkTileBody(t, i, bad, resolved)
+	if titled {
+		s, isText := raw.(string)
+		s = strings.TrimSpace(s)
+		switch {
+		case tile.Type == "heading":
+			bad(`a heading is its own text; it has no "title"`, "tiles", i, "title")
+			ok = false
+		case tile.Type == "now_playing":
+			bad(`now playing shows what's playing; it has no "title"`, "tiles", i, "title")
+			ok = false
+		case !isText || utf8.RuneCountInString(s) > boardMaxNameLen:
+			bad(`"title" renames the tile on this board: text of up to 60 characters`, "tiles", i, "title")
+			ok = false
+		default:
+			tile.Title = s
+		}
+	}
+	return tile, ok
+}
+
+func (c *boardCatalog) checkTileBody(t map[string]any, i int, bad func(string, ...any), resolved *[]BoardResolved) (boardTile, bool) {
 	if _, ok := t["tile"]; ok {
 		return c.checkPackageTile(t, i, bad, resolved)
 	}
@@ -363,51 +392,58 @@ func runeDistance(a, b []rune) int {
 func (c *boardCatalog) document(b *boardRow) boardDocument {
 	doc := boardDocument{Name: b.name, Visibility: b.visibility, Tiles: make([]map[string]any, 0, len(b.tiles))}
 	for _, t := range b.tiles {
-		if t.Type == packageTileType {
-			doc.Tiles = append(doc.Tiles, c.packageDocument(t))
-			continue
-		}
-		out := map[string]any{}
-		switch t.Type {
-		case "heading":
-			out["heading"] = t.Text
-		case "now_playing":
-			out["now_playing"] = true
-		default:
-			cands := c.candidates(t.Type)
-			i := slices.IndexFunc(cands, func(it boardItem) bool { return it.id == t.Ref })
-			if i < 0 {
-				out[t.Type], out["removed"] = t.Ref, true
-				break
-			}
-			it, same := cands[i], 0
-			for _, o := range cands {
-				if strings.EqualFold(strings.TrimSpace(o.name), strings.TrimSpace(it.name)) {
-					same++
-				}
-			}
-			out[t.Type] = it.name
-			if same > 1 {
-				// A name the room doesn't settle either (two "Lamp"s in one room) stays an id.
-				inRoom := 0
-				for _, o := range cands {
-					if strings.EqualFold(strings.TrimSpace(o.name), strings.TrimSpace(it.name)) && strings.EqualFold(o.room, it.room) {
-						inRoom++
-					}
-				}
-				if it.room != "" && inRoom == 1 && t.Type != "routine" && t.Type != "room" {
-					out["room"] = it.room
-				} else {
-					out[t.Type] = it.id
-				}
-			}
-		}
-		if t.Size != boardTileSizes[t.Type][0] {
-			out["size"] = t.Size
+		out := c.tileDocument(t)
+		if t.Title != "" {
+			out["title"] = t.Title
 		}
 		doc.Tiles = append(doc.Tiles, out)
 	}
 	return doc
+}
+
+func (c *boardCatalog) tileDocument(t boardTile) map[string]any {
+	if t.Type == packageTileType {
+		return c.packageDocument(t)
+	}
+	out := map[string]any{}
+	switch t.Type {
+	case "heading":
+		out["heading"] = t.Text
+	case "now_playing":
+		out["now_playing"] = true
+	default:
+		cands := c.candidates(t.Type)
+		i := slices.IndexFunc(cands, func(it boardItem) bool { return it.id == t.Ref })
+		if i < 0 {
+			out[t.Type], out["removed"] = t.Ref, true
+			break
+		}
+		it, same := cands[i], 0
+		for _, o := range cands {
+			if strings.EqualFold(strings.TrimSpace(o.name), strings.TrimSpace(it.name)) {
+				same++
+			}
+		}
+		out[t.Type] = it.name
+		if same > 1 {
+			// A name the room doesn't settle either (two "Lamp"s in one room) stays an id.
+			inRoom := 0
+			for _, o := range cands {
+				if strings.EqualFold(strings.TrimSpace(o.name), strings.TrimSpace(it.name)) && strings.EqualFold(o.room, it.room) {
+					inRoom++
+				}
+			}
+			if it.room != "" && inRoom == 1 && t.Type != "routine" && t.Type != "room" {
+				out["room"] = it.room
+			} else {
+				out[t.Type] = it.id
+			}
+		}
+	}
+	if t.Size != boardTileSizes[t.Type][0] {
+		out["size"] = t.Size
+	}
+	return out
 }
 
 // handleCheckBoard checks a document (the request body) and resolves it to a board. It saves

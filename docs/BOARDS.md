@@ -60,6 +60,12 @@ The mobile app's first tab becomes **Home**. Each device chooses whether Home op
   - Favorites is built in: it cannot be renamed, deleted or shared, and removing one of its tiles un-stars that item.
   - Boards cannot be duplicated.
 - **Q12: the name is "board".** It avoids Home Assistant's dashboard, view, panel, card and section, and Jarvis's own "Home" (a household).
+- **Q22: a tile can be renamed on its board** (user, 2026-12-15), so two tiles of the same thing read apart (a forecast for Boston and one for Miami) or a device reads as the household calls it ("Kids' lamp").
+  - Every tile but a heading (its text is its name) and now playing (it shows what's playing).
+  - The name is optional, 1 to 60 characters; empty shows the tile's own name. It changes this board only: the device, routine or package keeps its name everywhere else.
+  - It replaces the tile's own name on the tile, in Arrange and for screen readers. A tile whose item is gone still reads "Removed".
+  - Renamed in Arrange (a pencil on the tile) and in the board's JSON as `"title"`.
+  - Chosen over a per-chart detail line from the package (CHART-TILES.md): it works for every tile, not only charts.
 - **Q15: a board is "Only me" or "Household"**, and that can be changed at any time.
   - Only its owner or a household admin can edit a board, change its visibility or delete it.
   - Other members see and use a Household board.
@@ -148,7 +154,7 @@ A board is stored as an **ordered list of tiles, each with a size**, with no x/y
 | `kind` | `favorites` (one per user per household, created on first star) or `custom` |
 | `name` | Fixed for `favorites` |
 | `visibility` | `private` or `household`; always `private` for `favorites` |
-| `tiles` | Ordered JSON list: `{type, size, ref}`, where `ref` is a device id, routine id, room id or heading text |
+| `tiles` | Ordered JSON list: `{type, size, ref}`, where `ref` is a device id, routine id, room id or heading text; optional `title` (Q22) |
 | `updated_at` | |
 
 The last-picked board is one per-user-per-household field. Starring is "append a tile to my Favorites board"; un-starring removes it. Tiles whose device, routine or room no longer exists render as "Removed" with a delete action, and the server does not cascade. (Confirmed by the user.)

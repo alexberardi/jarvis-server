@@ -21,6 +21,8 @@ export interface BoardTile {
   params?: Record<string, unknown>
   /** The node a per-node package tile reads (a built-in's, B2); absent: the default node. */
   node?: string
+  /** The tile's name on this board (BOARDS.md Q22); absent: its own. Never on headings or now playing. */
+  title?: string
 }
 
 export interface Board {
