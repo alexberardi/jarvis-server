@@ -314,6 +314,23 @@ An MCP client in jarvisd: a member adds a remote MCP server (OAuth) or a local o
 appear as tools, governed by Custom Rules like any other. The cheap way to reach the long tail
 of apps without writing packages. Off by default; secrets stay per member.
 
+**Questions (asked one at a time, 2026-12-15; answers go to a decision record):**
+
+1. **Which servers:** remote MCP servers only (an address and a sign-in), or also local ones
+   (a command jarvisd starts on the server)? Recommended: remote only at first.
+2. **Where the sign-in lives:** jarvisd calls the servers, so it holds each member's tokens
+   (encrypted at rest, never sent to clients), unlike node secrets, which only the phone can
+   decrypt (K2). Is that acceptable, or should connections run on a node?
+3. **Who adds one:** each member for themselves, or also a household admin for everyone?
+4. **Which tools the model sees:** every tool a server offers, or the ones the member turns on?
+5. **Asking first:** does a tool that changes something always ask (per Custom Rules, P6 check),
+   and may the member let some run without asking? A server's own "read-only" labels are hints.
+6. **Where they work:** chat, voice, errands, the check-in: all, or some?
+7. **What they return is untrusted:** treated like a web page (it can't widen what the turn may
+   do), as computer use's taint does?
+8. **Small models:** a cap on tools offered, a warning, or nothing?
+9. **Where it's set up:** the web first, the phone in a later slice?
+
 ### G8. Memory from sources
 
 The check-in may save a memory from what it read ("Sam's school pickup moved to 3:15 on
