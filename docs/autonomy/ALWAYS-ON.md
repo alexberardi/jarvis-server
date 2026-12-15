@@ -329,6 +329,7 @@ of apps without writing packages. Off by default; secrets stay per member.
    **Decided: each member, their own only:** a connector acts only for the member who added it.
    Household-wide connectors are a later option.
 4. **Which tools the model sees:** every tool a server offers, or the ones the member turns on?
+   **Decided: a switch per tool, all on** when a server is added; the member turns off any.
 5. **Asking first:** does a tool that changes something always ask (per Custom Rules, P6 check),
    and may the member let some run without asking? A server's own "read-only" labels are hints.
 6. **Where they work:** chat, voice, errands, the check-in: all, or some?
