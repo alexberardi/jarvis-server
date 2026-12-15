@@ -34,7 +34,7 @@ type piSetupHooks struct {
 var piSetup = piSetupHooks{
 	wifi: func() (provisioning.WiFi, error) { return provisioning.NewNetworkManager("wlan0") },
 	hat: func(hf *hatFlags, log *slog.Logger) (*hat.LEDs, func()) {
-		hd := openHat(hf, nil, log)
+		hd := openHat(hf, nil, nil, log)
 		if hd == nil {
 			return nil, nil
 		}

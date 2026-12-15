@@ -13,6 +13,8 @@ const (
 	HoldForPoweroff   = 3 * time.Second       // hold this long: power off
 	Debounce          = 50 * time.Millisecond // gpiozero bounce_time
 	ButtonGPIO        = 17                    // the HAT's user button, active low with pull-up
+	// DoublePress is how long a press waits for a second one while an alarm rings (ALARMS.md D7).
+	DoublePress = 400 * time.Millisecond
 )
 
 // Button is the HAT button's behaviour, fed with press and release edges: a short press (under
@@ -27,6 +29,18 @@ type Button struct {
 	Log          *slog.Logger
 	// WarnAfter and HoldAfter default to ShutdownWarningAt and HoldForPoweroff (tests shorten them).
 	WarnAfter, HoldAfter time.Duration
+
+	// While Ringing reports an alarm ringing (D7), a press is the alarm's instead: one press
+	// calls OnRingPress(false) (snooze) once DoubleWindow (DoublePress) passes with no second,
+	// a second press within it OnRingPress(true) (stop). Holding then neither warns nor powers
+	// off, so a sleepy hold can't turn the node off. Nil Ringing: never.
+	Ringing      func() bool
+	OnRingPress  func(double bool) // run on its own goroutine
+	DoubleWindow time.Duration
+
+	ringPress bool        // the press going on started while ringing
+	waiting   *time.Timer // a ring press waiting for its second
+	gen       int         // bumped when a waiting press is overtaken, so its timer does nothing
 
 	mu      sync.Mutex
 	pressed bool
@@ -66,6 +80,9 @@ func (b *Button) Edge(pressed bool) {
 	b.pressed = pressed
 	if pressed {
 		b.at, b.held = now, false
+		if b.ringPress = b.waiting != nil || (b.Ringing != nil && b.Ringing()); b.ringPress {
+			return
+		}
 		b.warn = b.afterFunc(cmp.Or(b.WarnAfter, ShutdownWarningAt), func() {
 			if b.LEDs != nil {
 				b.LEDs.SetTransient(ShutdownWarning)
@@ -73,6 +90,10 @@ func (b *Button) Edge(pressed bool) {
 		})
 		b.hold = b.afterFunc(cmp.Or(b.HoldAfter, HoldForPoweroff), b.onHold)
 		b.debug("hat: button pressed")
+		return
+	}
+	if b.ringPress {
+		b.ringPressedLocked()
 		return
 	}
 	held := now.Sub(b.at)
@@ -87,6 +108,37 @@ func (b *Button) Edge(pressed bool) {
 	if f := b.OnShortPress; f != nil {
 		go f()
 	}
+}
+
+// ringPressedLocked is a ring press's release: the second of a double stops, else it waits for
+// one.
+func (b *Button) ringPressedLocked() {
+	b.ringPress = false
+	f := b.OnRingPress
+	if b.waiting != nil {
+		b.waiting.Stop()
+		b.waiting = nil
+		b.gen++
+		b.debug("hat: button double press while ringing")
+		if f != nil {
+			go f(true)
+		}
+		return
+	}
+	gen := b.gen
+	b.waiting = b.afterFunc(cmp.Or(b.DoubleWindow, DoublePress), func() {
+		b.mu.Lock()
+		if b.gen != gen || b.waiting == nil {
+			b.mu.Unlock()
+			return
+		}
+		b.waiting = nil
+		b.mu.Unlock()
+		b.debug("hat: button press while ringing")
+		if f != nil {
+			f(false)
+		}
+	})
 }
 
 func (b *Button) onHold() {
@@ -109,12 +161,12 @@ func (b *Button) onHold() {
 }
 
 func (b *Button) stopTimersLocked() {
-	for _, t := range []*time.Timer{b.warn, b.hold} {
+	for _, t := range []*time.Timer{b.warn, b.hold, b.waiting} {
 		if t != nil {
 			t.Stop()
 		}
 	}
-	b.warn, b.hold = nil, nil
+	b.warn, b.hold, b.waiting = nil, nil, nil
 }
 
 // Close stops any pending hold.
