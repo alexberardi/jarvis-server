@@ -322,15 +322,20 @@ func (a *Alarm) Callback(params map[string]any) (map[string]any, bool) {
 		return out, ok
 	}
 	if name != "skip" {
-		o, msg := alarms.Snoozed, "Snoozed."
+		o, msg := alarms.Snoozed, fmt.Sprintf("Snoozed for %d minutes.", int(a.Snooze()/time.Minute))
 		if name == "stop" {
 			o, msg = alarms.Stopped, "Alarm stopped."
 		}
-		if a.Runner == nil || !a.Runner.ActOn(id, o) {
-			return map[string]any{"success": false, "error": "That alarm isn't ringing anymore.",
-				"context_data": map[string]any{"message": "That alarm isn't ringing anymore."}}, true
+		ok := a.Runner != nil && a.Runner.ActOn(id, o)
+		if !ok {
+			msg = "That alarm isn't ringing anymore."
 		}
-		return map[string]any{"success": true, "error": nil, "context_data": map[string]any{"message": msg}}, true
+		// inbox is what the app's result screen shows after the card's tap (navigation "stack").
+		cd := map[string]any{"message": msg, "inbox": map[string]any{"title": msg, "body": ""}}
+		if !ok {
+			return map[string]any{"success": false, "error": msg, "context_data": cd}, true
+		}
+		return map[string]any{"success": true, "error": nil, "context_data": cd}, true
 	}
 	for _, al := range a.all() {
 		if al.ID == id {

@@ -479,7 +479,8 @@ func (a *Alarm) RingCard(al alarms.Alarm) map[string]any {
 		title = "Alarm: " + al.Label
 	}
 	data := map[string]any{"alarm_id": al.ID}
-	card := map[string]any{"title": title, "summary": "Ringing now (" + spoken(al.Time) + ")", "category": "alarm",
+	summary := "Ringing now (" + spoken(al.Time) + ")"
+	card := map[string]any{"title": title, "summary": summary, "body": summary, "category": "alarm",
 		"create_push_notification": true, "target_type": "household", "dedupe_key": "alarm:" + al.ID + ":" + a.now().UTC().Format(time.RFC3339),
 		"metadata": map[string]any{"interactive_elements": []any{
 			tileButton("snooze", "Snooze", alarmName, "snooze", data),
