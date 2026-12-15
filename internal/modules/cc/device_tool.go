@@ -10,7 +10,7 @@ import (
 
 // control_device as a server tool (#512, decision 2026-10-23-device-tool-server-side.md):
 // chat and voice device control for conversations whose node offers no control_device client
-// tool of its own — the Go Pi node (packages.PiBuiltins skips the Python builtin) and the
+// tool of its own — the Go Pi node (no Python built-ins; its control_device is this tool) and the
 // desktop agents. Offered exactly when the conversation's device list renders
 // (prompts.ToolGates.Devices over the agents payload, after warmup's cc_devices fallback); a
 // node that reports its own control_device keeps it (warmup drops the server copy, so the
