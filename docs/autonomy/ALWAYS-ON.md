@@ -314,7 +314,8 @@ An MCP client in jarvisd: a member adds a remote MCP server (OAuth) or a local o
 appear as tools, governed by Custom Rules like any other. The cheap way to reach the long tail
 of apps without writing packages. Off by default; secrets stay per member.
 
-**Questions (asked one at a time, 2026-12-15; answers go to a decision record):**
+**Questions (asked one at a time, 2026-12-15; all decided:
+[decision](../decisions/2026-12-15-mcp-connectors.md)):**
 
 1. **Which servers:** remote MCP servers only (an address and a sign-in), or also local ones
    (a command jarvisd starts on the server)? Recommended: remote only at first.
@@ -353,6 +354,7 @@ of apps without writing packages. Off by default; secrets stay per member.
     address.
 11. **Sign-in without OAuth:** self-hosted servers often use a fixed API key header or nothing.
     Allow those, besides OAuth?
+    **Decided: OAuth, an API key header, or none.** Keys are stored like tokens (Q2).
 
 ### G8. Memory from sources
 
