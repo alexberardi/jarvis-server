@@ -54,18 +54,26 @@ func (m *Module) handleVerifyApproval(w http.ResponseWriter, r *http.Request, n 
 	if !b.done(w) {
 		return
 	}
-	now := dbTime(m.now())
-	res, err := m.deps.DB.Write.ExecContext(r.Context(), `UPDATE cc_computer_approvals SET used_at = ?
-		WHERE token = ? AND digest = ? AND node_id = ? AND household_id = ? AND used_at IS NULL AND expires_at > ?`,
-		now, r.PathValue("token"), digest, n.ID, n.HouseholdID, now)
+	valid, err := m.spendApproval(r.Context(), n.HouseholdID, n.ID, r.PathValue("token"), digest)
 	if err != nil {
 		m.writeErr(w, err)
 		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"valid": valid})
+}
+
+// spendApproval uses up token when it was minted for nodeID in hh with digest and hasn't expired.
+func (m *Module) spendApproval(ctx context.Context, hh, nodeID, token, digest string) (bool, error) {
+	if digest == "" {
+		return false, nil
+	}
+	now := dbTime(m.now())
+	res, err := m.deps.DB.Write.ExecContext(ctx, `UPDATE cc_computer_approvals SET used_at = ?
+		WHERE token = ? AND digest = ? AND node_id = ? AND household_id = ? AND used_at IS NULL AND expires_at > ?`,
+		now, token, digest, nodeID, hh, now)
+	if err != nil {
+		return false, err
 	}
 	nr, err := res.RowsAffected()
-	if err != nil {
-		m.writeErr(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"valid": nr == 1 && digest != ""})
+	return nr == 1, err
 }

@@ -70,40 +70,12 @@ func (t *Tools) snapshot(ctx context.Context, args, extra map[string]any, max in
 	if err := decode(res, &s); err != nil || s.Gen <= 0 {
 		return computeruse.Snapshot{}, nil, fmt.Errorf("the extension's snapshot is malformed: %v", cmpErr(err, "no gen"))
 	}
-	if len(s.Elements) > max {
-		s.Elements = s.Elements[:max]
-	}
-	for i := range s.Elements {
-		e := &s.Elements[i]
-		e.Name = clipRunes(e.Name, snapshotNameMax)
-		e.Value = clipRunes(e.Value, snapshotNameMax)
-		e.Context = clipRunes(e.Context, computeruse.ContextMax)
-		if !computeruse.ValidPosition(e.Position) {
-			e.Position = ""
-		}
-		if len(e.Target) > computeruse.TargetMax {
-			e.Target = "" // a cut URL would point somewhere else
-		}
-		if secretField(*e) {
-			e.Value = "" // never, even from an extension that sent it
-		}
-	}
+	computeruse.CleanSnapshot(&s, max)
 	return s, res, nil
 }
 
-// secretField is snapCollect's secret(): a password, hidden, card or one-time-code field,
-// whose value a snapshot never carries.
-func secretField(e computeruse.SnapElement) bool {
-	if e.Element().Secure || strings.EqualFold(e.Type, "hidden") {
-		return true
-	}
-	for _, a := range strings.Fields(strings.ToLower(e.Autocomplete)) {
-		if strings.HasPrefix(a, "cc-") || a == "one-time-code" {
-			return true
-		}
-	}
-	return false
-}
+// secretField is snapCollect's secret() (computeruse.SecretField).
+func secretField(e computeruse.SnapElement) bool { return computeruse.SecretField(e) }
 
 // Act does op on the element ref ("e12") of snapshot gen in tab. value is set_value's text,
 // select's option label or check's state ("false" unchecks); keys are the keys op's.

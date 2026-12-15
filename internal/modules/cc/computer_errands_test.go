@@ -5,12 +5,14 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/alexberardi/jarvis-server/internal/computeruse"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/computer"
+	"github.com/alexberardi/jarvis-server/internal/platform/settings"
 )
 
 // computerAgent is an agent answering the computer tools: reply maps a tool call to its output.
@@ -161,6 +163,25 @@ func TestComputerTargetsForErrands(t *testing.T) {
 	ve.setComputerControl("on")
 	if ids, off := ve.m.computerTargets(ctx, voiceHH); len(ids) != 1 || ids[0] != ve.node.id || off != "" {
 		t.Fatalf("on: %v %q", ids, off)
+	}
+	// With Jarvis's own browser on (and downloaded), errands browse there too; desktop tasks
+	// still need the computer (the errand step drops it for them).
+	if err := ve.m.settings.Set(ctx, settingServerBrowser, true, settings.Scope{HouseholdID: voiceHH}); err != nil {
+		t.Fatal(err)
+	}
+	if ids, _ := ve.m.computerTargets(ctx, voiceHH); len(ids) != 1 {
+		t.Fatalf("Chromium not downloaded yet: %v", ids)
+	}
+	ve.m.Chromium = func() (string, bool) { return "/x/chrome-headless-shell", true }
+	if ids, _ := ve.m.computerTargets(ctx, voiceHH); !slices.Contains(ids, computer.ServerBrowserNode) || !slices.Contains(ids, ve.node.id) {
+		t.Fatalf("with the server browser: %v", ids)
+	}
+	ve.setComputerControl("off")
+	if ids, off := ve.m.computerTargets(ctx, voiceHH); len(ids) != 1 || ids[0] != computer.ServerBrowserNode || off != "" {
+		t.Fatalf("only the server browser: %v %q", ids, off)
+	}
+	if msg := ve.m.computerControlOff(ctx, voiceHH, "order me a phone case"); msg != "" {
+		t.Fatalf("refused with the server browser on: %q", msg)
 	}
 	// The errand planner offers computer_task only now.
 	menu := ve.m.errands.FullMenu(ctx, nil, voiceHH, nil)

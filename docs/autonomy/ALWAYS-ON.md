@@ -239,7 +239,18 @@ Intel Macs; `browser.chromium_path` overrides). `cc/serverbrowser` runs one per 
 so no other process can attach, stopped after 10 idle minutes and with jarvisd. Where Chromium
 says it has no usable sandbox it refuses (`ErrNoSandbox`) unless `browser.allow_no_sandbox`;
 `jarvisd doctor` checks and `--fix` writes `/etc/apparmor.d/jarvisd-chrome-headless-shell`.
-Not yet on Windows servers (Go can't hand Chromium the pipe there). Nothing uses it until 1b.
+Not yet on Windows servers (Go can't hand Chromium the pipe there).
+
+**As built (slice 1b).** With the switch on and Chromium downloaded, `computerTargets` lists
+`computer.ServerBrowserNode` after the connected computers and before those asleep or off; the
+errand step never gives it a desktop task or a taught workflow's replay. `computerExec` hands
+such runs to `serverbrowser.Executor`: a tab per run in the member's browser, the extension's
+own page functions (`serverbrowser/page.js`, a verbatim copy `TestPageScriptMatchesTheExtension`
+keeps in step) in an isolated world, the agent's rules (`computeruse.CheckBrowserStep`, shared
+with the agent now) and approvals bound to the server browser. Every connection the browser
+makes goes through a loopback proxy that dials with jarvisd's SSRF guard, so its pages can't
+reach the LAN or the server's own services. Limits: the main frame only (a form in an iframe
+isn't listed); no files (computer_files fails); the member opt-out is still to come.
 
 ### G6. Approvals you can see
 

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,7 +45,10 @@ type Config struct {
 	// NoSandbox reports whether a superuser allowed running without Chromium's sandbox where it
 	// can't run (browser.allow_no_sandbox). Nil: never.
 	NoSandbox func() bool
-	Log       *slog.Logger
+	// Dial is the only way the browsers reach the network (jarvisd's SSRF guard: public
+	// addresses only). Required: without it no browser starts.
+	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
+	Log  *slog.Logger
 }
 
 // Pool is the running browsers, one per member.
@@ -54,6 +58,7 @@ type Pool struct {
 
 	mu     sync.Mutex
 	open   map[int64]*Browser
+	proxy  *proxy
 	closed bool
 }
 
@@ -184,15 +189,24 @@ func (p *Pool) Close() {
 	p.closed = true
 	open := p.open
 	p.open = map[int64]*Browser{}
+	px := p.proxy
+	p.proxy = nil
 	p.mu.Unlock()
+	if px != nil {
+		px.close()
+	}
 	for _, b := range open {
 		b.proc.stop()
 	}
 }
 
-// args are Chromium's flags for a member's profile. No --no-sandbox unless noSandbox.
-func args(profile string, noSandbox bool) []string {
+// args are Chromium's flags for a member's profile, its network through proxyAddr. No
+// --no-sandbox unless noSandbox.
+func args(profile, proxyAddr string, noSandbox bool) []string {
 	a := []string{
+		"--proxy-server=http://" + proxyAddr,
+		"--proxy-bypass-list=<-loopback>", // loopback through the proxy too (which refuses it)
+		"--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
 		"--remote-debugging-pipe",
 		"--user-data-dir=" + profile,
 		"--no-first-run",
@@ -226,6 +240,16 @@ func (p *Pool) start(ctx context.Context, userID int64) (*Browser, error) {
 	if !ok {
 		return nil, ErrNoChromium
 	}
+	if p.cfg.Dial == nil {
+		return nil, errors.New("serverbrowser: no network guard")
+	}
+	if p.proxy == nil {
+		px, err := startProxy(p.cfg.Dial, p.cfg.Log)
+		if err != nil {
+			return nil, fmt.Errorf("serverbrowser: proxy: %w", err)
+		}
+		p.proxy = px
+	}
 	profile := filepath.Join(p.cfg.Dir, strconv.FormatInt(userID, 10))
 	if err := os.MkdirAll(profile, 0o700); err != nil {
 		return nil, fmt.Errorf("serverbrowser: profile: %w", err)
@@ -252,7 +276,7 @@ func (p *Pool) start(ctx context.Context, userID int64) (*Browser, error) {
 // launch starts Chromium and waits for it to answer Browser.getVersion; on failure it returns
 // what Chromium printed.
 func (p *Pool) launch(ctx context.Context, bin, profile string, userID int64, noSandbox bool) (*Browser, string, error) {
-	proc, conn, err := startProcess(bin, args(profile, noSandbox))
+	proc, conn, err := startProcess(bin, args(profile, p.proxy.addr(), noSandbox))
 	if err != nil {
 		return nil, "", err
 	}

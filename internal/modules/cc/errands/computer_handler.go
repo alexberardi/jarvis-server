@@ -161,6 +161,13 @@ func (computerHandler) Run(ctx context.Context, s *Service, rc *runCtx, cmd stri
 		return failed("I couldn't load the computer task: " + err.Error())
 	default:
 		ids, off := s.Computer.Targets(ctx, rc.householdID)
+		if replay || t.Target.Kind == "desktop" {
+			// Jarvis's own browser does browser tasks only; a taught workflow was taught on a computer.
+			ids = slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return id == computer.ServerBrowserNode })
+			if len(ids) == 0 && off == "" {
+				off = "That needs one of your computers with computer control on; Jarvis's own browser only browses websites."
+			}
+		}
 		if len(ids) == 0 {
 			return failed(firstNonEmpty(off, "There's no computer with computer control on."))
 		}

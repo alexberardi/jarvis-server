@@ -145,12 +145,12 @@ func (f *Fetcher) timeout() time.Duration {
 	return DefaultTimeout
 }
 
-// Client builds a per-call client: no automatic redirects (Do walks and re-validates each
-// hop), and a dialer that refuses a disallowed connected address.
-func (f *Fetcher) Client() *http.Client {
-	timeout := f.timeout()
-	dialer := &net.Dialer{
-		Timeout: timeout,
+// Dialer refuses to connect to a disallowed address: the address it actually connects to, after
+// resolving, so a name that resolves to a public address and then a private one (DNS rebinding)
+// is still refused.
+func (f *Fetcher) Dialer() *net.Dialer {
+	return &net.Dialer{
+		Timeout: f.timeout(),
 		Control: func(_, address string, _ syscall.RawConn) error {
 			host, _, err := net.SplitHostPort(address)
 			if err != nil {
@@ -163,6 +163,13 @@ func (f *Fetcher) Client() *http.Client {
 			return nil
 		},
 	}
+}
+
+// Client builds a per-call client: no automatic redirects (Do walks and re-validates each
+// hop), and a dialer that refuses a disallowed connected address.
+func (f *Fetcher) Client() *http.Client {
+	timeout := f.timeout()
+	dialer := f.Dialer()
 	return &http.Client{
 		Timeout: timeout,
 		Transport: &http.Transport{

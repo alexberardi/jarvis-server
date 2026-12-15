@@ -2,7 +2,12 @@ package cc
 
 import (
 	"context"
+	"errors"
 	"testing"
+
+	"github.com/alexberardi/jarvis-server/internal/computeruse"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/computer"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/serverbrowser"
 
 	"github.com/alexberardi/jarvis-server/internal/platform/authn"
 	"github.com/alexberardi/jarvis-server/internal/platform/settings"
@@ -37,5 +42,47 @@ func TestServerBrowserSwitch(t *testing.T) {
 	// The pool is up with the module, and refuses a browser while Chromium isn't installed.
 	if e.m.browsers == nil {
 		t.Fatal("no browser pool")
+	}
+}
+
+// A run in Jarvis's own browser never goes to a node: the executor runs it here (here without
+// Chromium installed), it has no files, and its approvals are the server browser's own.
+func TestServerBrowserRunsStayOnTheServer(t *testing.T) {
+	agent := &computerAgent{reply: func(string, map[string]any, int) string { return `{"success": true}` }}
+	e := newEnv(t, envOpts{configure: func(m *Module) { m.Publisher = agent; agent.m = m }})
+	ctx := context.Background()
+	store := &computer.Store{DB: e.m.deps.DB}
+	uid := int64(5)
+	run, err := store.Create(ctx, computer.Run{HouseholdID: "hh-1", UserID: &uid, NodeID: computer.ServerBrowserNode,
+		WorkflowID: "wf_1", Goal: "buy", Target: "browser"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ex := computerExec{m: e.m, store: store}
+	tgt := computeruse.Target{Kind: "browser", Site: "shop.example"}
+	if _, err := ex.Observe(ctx, computer.Observe{RunID: run.ID, Target: tgt, Snapshot: true}); !errors.Is(err, serverbrowser.ErrNoChromium) {
+		t.Fatalf("observe: %v", err)
+	}
+	if _, err := ex.Act(ctx, computer.Batch{RunID: run.ID, Target: tgt, Actions: []computeruse.Action{{Kind: "wait", Intent: "w", MS: 1}}}); !errors.Is(err, serverbrowser.ErrNoChromium) {
+		t.Fatalf("act: %v", err)
+	}
+	if _, err := ex.Files(ctx, computer.Files{RunID: run.ID, Op: "list"}); !errors.Is(err, errNoServerFiles) {
+		t.Fatalf("files: %v", err)
+	}
+	ex.Stop(ctx, run.ID)
+	if len(agent.sent()) != 0 {
+		t.Fatalf("sent to a node: %v", agent.sent())
+	}
+
+	// A token minted for the run is spent by the server browser, once, and no node can use it.
+	tok, err := computerApprovals{e.m}.Mint(ctx, "hh-1", run.NodeID, run.ID, "d1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := e.m.spendApproval(ctx, "hh-1", "node-1", tok, "d1"); ok {
+		t.Fatal("a node spent the server browser's token")
+	}
+	if !e.m.browserExec.Verify(ctx, "hh-1", tok, "d1") || e.m.browserExec.Verify(ctx, "hh-1", tok, "d1") {
+		t.Fatal("the server browser's token isn't single use")
 	}
 }
