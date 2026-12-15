@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, ExternalLink, Trash2 } from 'lucide-react'
+import { ArrowLeft, ExternalLink, MonitorPlay, Trash2 } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { confirmationOf, deleteItem, getInboxItem, markRead, sourcesOf } from '@/api/inbox'
@@ -106,6 +106,7 @@ export default function InboxItemPage() {
   const listOk = list && !('invalid' in list) ? list : null
   const ran = parseRanCard(m)
   const watch = parseWatchAlert(m)
+  const liveErrand = m.live_view === true && typeof m.workflow_id === 'string' ? m.workflow_id : null
   const stats = typeof m.elapsed_seconds === 'number' || typeof m.elapsed_seconds === 'string'
 
   return (
@@ -163,6 +164,18 @@ export default function InboxItemPage() {
             <Card className="text-body text-text md:p-6">
               <Markdown>{item.body || item.summary}</Markdown>
             </Card>
+          )}
+          {liveErrand && (
+            // An errand paused in Jarvis's own browser: its live view, to take over and hand back.
+            <Button
+              size="sm"
+              icon={<MonitorPlay size={16} aria-hidden />}
+              onClick={() => navigate(`/tasks/errand/${encodeURIComponent(liveErrand)}/live`, {
+                  state: { title: item.title, handOff: typeof m.hand_off === 'string' ? m.hand_off : undefined },
+                })}
+            >
+              Watch
+            </Button>
           )}
           <InboxCardActions key={item.id} item={item} refresh={() => q.refetch().then((r) => r.data)} />
         </>

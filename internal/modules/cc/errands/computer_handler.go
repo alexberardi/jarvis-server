@@ -503,14 +503,18 @@ func (s *Service) postComputerCard(ctx context.Context, w *workflowRow, i int, c
 		if cw.HandOff != "" {
 			what := handOffAsks[cw.HandOff]
 			title = handOffTitlePrefix + label
-			summary = firstNonEmpty(cw.Site, "The site") + " " + what + "."
-			body = summary + " Open the errand's live view in **Tasks**, tap **Take over** and do it there, then " +
+			md["hand_off"] = firstNonEmpty(cw.Site, "The site") + " " + what // the live view's Paused line
+			summary = md["hand_off"].(string) + "."
+			body = summary + " Tap **Watch** to open the errand's live view, **Take over** and do it there, then " +
 				"**Hand back** and Jarvis carries on. Jarvis doesn't keep what you type; the site may keep you " +
 				"signed in to Jarvis's browser, as any browser would. If nobody does it within an hour, the errand stops."
 		} else if cw.ServerBrowser {
 			summary = pausedBrowserText
-			body = pausedBrowserText + " Hand it back in its live view (Tasks), or tap **Continue**, and Jarvis carries on; " +
+			body = pausedBrowserText + " Hand it back in its live view (**Watch**), or tap **Continue**, and Jarvis carries on; " +
 				"**Stop** ends the errand here."
+		}
+		if cw.ServerBrowser {
+			md["live_view"] = true // the apps offer Watch: the errand's page in Jarvis's browser
 		}
 		md["interactive_elements"] = []any{
 			element("continue-step", "Continue", CallbackAnswerStep, ident()),

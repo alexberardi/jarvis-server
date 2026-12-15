@@ -36,7 +36,7 @@ func TestPausedParksWithCard(t *testing.T) {
 		t.Fatalf("cards = %v", c.cards.titles())
 	}
 	if !strings.Contains(card.Summary, "Paused because you used the computer") ||
-		!strings.Contains(card.Body, "Paused because you used the computer") || strings.Contains(card.Body, "answer") {
+		!strings.Contains(card.Body, "Paused because you used the computer") || strings.Contains(card.Body, "answer") || card.Metadata["live_view"] != nil {
 		t.Fatalf("card = %q / %q", card.Summary, card.Body)
 	}
 	if _, ok := card.Metadata["editable_fields"]; ok {
