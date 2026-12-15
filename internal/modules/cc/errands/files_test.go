@@ -56,7 +56,7 @@ func TestPlannerOffersFileToolsWithComputer(t *testing.T) {
 		t.Fatal("the website and budget rules aren't after the decomposition rule")
 	}
 
-	c.s.Computer.Targets = func(context.Context, string) ([]string, string) { return nil, "Computer control is off." }
+	c.s.Computer.Targets = func(context.Context, string, *int64) ([]string, string) { return nil, "Computer control is off." }
 	if got := names(); got != "" {
 		t.Fatalf("offered without a computer: %s", got)
 	}

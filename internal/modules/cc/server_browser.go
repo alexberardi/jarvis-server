@@ -2,10 +2,14 @@ package cc
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
 	"path/filepath"
 
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/computer"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/serverbrowser"
+	"github.com/alexberardi/jarvis-server/internal/platform/authn"
+	"github.com/alexberardi/jarvis-server/internal/platform/httpx"
 	"github.com/alexberardi/jarvis-server/internal/platform/settings"
 	"github.com/alexberardi/jarvis-server/internal/platform/ssrf"
 )
@@ -17,12 +21,15 @@ import (
 const (
 	settingServerBrowser    = "browser.enabled"
 	settingBrowserNoSandbox = "browser.allow_no_sandbox"
+	settingBrowserMine      = "browser.member_enabled" // per member (settings.Scope{UserID}): every household
 )
 
 func serverBrowserDefinitions() []settings.Definition {
 	return []settings.Definition{
 		{Key: settingServerBrowser, Category: "browser", Type: settings.Bool, Default: false,
 			Description: "Let Jarvis browse on the server for members' errands when none of their computers can (needs about 300 MB of memory per member while it runs)."},
+		{Key: settingBrowserMine, Category: "browser", Type: settings.Bool, Default: true,
+			Description: "Per member: let this member's errands use Jarvis's own browser when the household has it on."},
 		{Key: settingBrowserNoSandbox, Category: "browser", Type: settings.Bool, Default: false,
 			Description: "Run Jarvis's own browser without Chromium's sandbox where the server can't provide it (containers). A web page that exploits Chromium could then reach Jarvis's data: only for a server that browses nothing you don't trust."},
 	}
@@ -58,6 +65,51 @@ func (m *Module) serverBrowserOn(ctx context.Context, hh string) bool {
 	}
 	_, ok := m.Chromium()
 	return ok
+}
+
+// serverBrowserFor is serverBrowserOn for member uid's errands: also not switched off by the
+// member (decision 6). A nil uid is an errand nobody owns.
+func (m *Module) serverBrowserFor(ctx context.Context, hh string, uid *int64) bool {
+	return m.serverBrowserOn(ctx, hh) && (uid == nil || m.settings.Bool(ctx, settingBrowserMine, settings.Scope{UserID: *uid}))
+}
+
+func (m *Module) registerServerBrowser(mux *http.ServeMux) {
+	const path = "/api/v0/mobile/household/{household_id}/server-browser"
+	mux.HandleFunc("GET "+path, m.user(m.handleGetServerBrowser))
+	mux.HandleFunc("PUT "+path, m.user(m.handlePutServerBrowser))
+}
+
+// GET …/server-browser: whether the household has Jarvis's own browser on, and whether the
+// caller lets their errands use it.
+func (m *Module) handleGetServerBrowser(w http.ResponseWriter, r *http.Request, u authn.User) {
+	hh, ok := m.threadCaller(w, r, u)
+	if !ok {
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"household_on": m.settings.Bool(r.Context(), settingServerBrowser, settings.Scope{HouseholdID: hh}),
+		"use":          m.settings.Bool(r.Context(), settingBrowserMine, settings.Scope{UserID: u.ID}),
+	})
+}
+
+// PUT …/server-browser {"use": bool}: the caller switches it on or off for their own errands,
+// in every household.
+func (m *Module) handlePutServerBrowser(w http.ResponseWriter, r *http.Request, u authn.User) {
+	if _, ok := m.threadCaller(w, r, u); !ok {
+		return
+	}
+	var body struct {
+		Use *bool `json:"use"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&body); err != nil || body.Use == nil {
+		detail(w, http.StatusBadRequest, "use: required")
+		return
+	}
+	if err := m.settings.Set(r.Context(), settingBrowserMine, *body.Use, settings.Scope{UserID: u.ID}); err != nil {
+		m.internalError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"use": *body.Use})
 }
 
 // fetchChromium starts the chrome-headless-shell download, when a household turns the browser on.

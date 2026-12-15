@@ -153,15 +153,15 @@ func TestComputerExecOverTheBus(t *testing.T) {
 func TestComputerTargetsForErrands(t *testing.T) {
 	ve := newVoiceEnv(t, "")
 	ctx := context.Background()
-	if ids, off := ve.m.computerTargets(ctx, voiceHH); len(ids) != 0 || !strings.Contains(off, "Jarvis Automation agent") {
+	if ids, off := ve.m.computerTargets(ctx, voiceHH, nil); len(ids) != 0 || !strings.Contains(off, "Jarvis Automation agent") {
 		t.Fatalf("no computers: %v %q", ids, off)
 	}
 	ve.setComputerControl("off")
-	if ids, off := ve.m.computerTargets(ctx, voiceHH); len(ids) != 0 || !strings.HasPrefix(off, "Computer control is off.") {
+	if ids, off := ve.m.computerTargets(ctx, voiceHH, nil); len(ids) != 0 || !strings.HasPrefix(off, "Computer control is off.") {
 		t.Fatalf("off: %v %q", ids, off)
 	}
 	ve.setComputerControl("on")
-	if ids, off := ve.m.computerTargets(ctx, voiceHH); len(ids) != 1 || ids[0] != ve.node.id || off != "" {
+	if ids, off := ve.m.computerTargets(ctx, voiceHH, nil); len(ids) != 1 || ids[0] != ve.node.id || off != "" {
 		t.Fatalf("on: %v %q", ids, off)
 	}
 	// With Jarvis's own browser on (and downloaded), errands browse there too; desktop tasks
@@ -169,24 +169,41 @@ func TestComputerTargetsForErrands(t *testing.T) {
 	if err := ve.m.settings.Set(ctx, settingServerBrowser, true, settings.Scope{HouseholdID: voiceHH}); err != nil {
 		t.Fatal(err)
 	}
-	if ids, _ := ve.m.computerTargets(ctx, voiceHH); len(ids) != 1 {
+	if ids, _ := ve.m.computerTargets(ctx, voiceHH, nil); len(ids) != 1 {
 		t.Fatalf("Chromium not downloaded yet: %v", ids)
 	}
 	ve.m.Chromium = func() (string, bool) { return "/x/chrome-headless-shell", true }
-	if ids, _ := ve.m.computerTargets(ctx, voiceHH); !slices.Contains(ids, computer.ServerBrowserNode) || !slices.Contains(ids, ve.node.id) {
+	if ids, _ := ve.m.computerTargets(ctx, voiceHH, nil); !slices.Contains(ids, computer.ServerBrowserNode) || !slices.Contains(ids, ve.node.id) {
 		t.Fatalf("with the server browser: %v", ids)
 	}
 	ve.setComputerControl("off")
-	if ids, off := ve.m.computerTargets(ctx, voiceHH); len(ids) != 1 || ids[0] != computer.ServerBrowserNode || off != "" {
+	if ids, off := ve.m.computerTargets(ctx, voiceHH, nil); len(ids) != 1 || ids[0] != computer.ServerBrowserNode || off != "" {
 		t.Fatalf("only the server browser: %v %q", ids, off)
 	}
-	if msg := ve.m.computerControlOff(ctx, voiceHH, "order me a phone case"); msg != "" {
+	if msg := ve.m.computerControlOff(ctx, voiceHH, nil, "order me a phone case"); msg != "" {
 		t.Fatalf("refused with the server browser on: %q", msg)
 	}
 	// The errand planner offers computer_task only now.
 	menu := ve.m.errands.FullMenu(ctx, nil, voiceHH, nil)
 	if menu[len(menu)-1].Command != "computer_task" {
 		t.Fatalf("menu = %+v", menu)
+	}
+	// A member who switched it off for their errands (decision 6) is told so; others still use it.
+	uid, other := int64(7), int64(8)
+	if err := ve.m.settings.Set(ctx, settingBrowserMine, false, settings.Scope{UserID: uid}); err != nil {
+		t.Fatal(err)
+	}
+	if ids, off := ve.m.computerTargets(ctx, voiceHH, &uid); len(ids) != 0 || !strings.HasSuffix(off, "in Account.") {
+		t.Fatalf("opted out: %v %q", ids, off)
+	}
+	if msg := ve.m.computerControlOff(ctx, voiceHH, &uid, "order me a phone case"); msg == "" {
+		t.Fatal("opted out: not refused")
+	}
+	if ids, _ := ve.m.computerTargets(ctx, voiceHH, &other); len(ids) != 1 {
+		t.Fatalf("another member: %v", ids)
+	}
+	if menu := ve.m.errands.FullMenu(ctx, nil, voiceHH, &uid); menu[len(menu)-1].Command == "computer_task" {
+		t.Fatal("opted out: computer_task offered")
 	}
 }
 

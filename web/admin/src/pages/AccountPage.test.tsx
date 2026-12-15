@@ -22,6 +22,10 @@ vi.mock('@/api/thread', () => ({
   clearThread: vi.fn(),
   setThreadRetention: vi.fn(),
 }))
+vi.mock('@/api/serverBrowser', () => ({
+  getServerBrowser: vi.fn().mockResolvedValue({ household_on: false, use: true }),
+  setServerBrowser: vi.fn(),
+}))
 
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })

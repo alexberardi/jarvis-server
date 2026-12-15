@@ -138,7 +138,7 @@ func newComputerEnv(t *testing.T) *cenv {
 		}}}
 	e.s.Computer = &ComputerTasks{
 		Loop:    &computer.Loop{LLM: e.llm, Exec: c.comp, Policy: e.policy, Audit: e.act, Store: c.runs, Approvals: c.appr},
-		Targets: func(context.Context, string) ([]string, string) { return []string{"comp-1"}, "" },
+		Targets: func(context.Context, string, *int64) ([]string, string) { return []string{"comp-1"}, "" },
 	}
 	// The household allows the shop; paying asks (the defaults).
 	e.policy.set(policy.ToolComputerTask+"|"+policy.TargetSite+shopSite, policy.Verdict{Effect: policy.Allow, Reason: "computer task default (site:)"})
@@ -230,7 +230,7 @@ func TestPlannerOffersComputerTask(t *testing.T) {
 	// Without a computer with computer control on, it isn't offered.
 	// Without a computer with computer control on, it isn't offered, and the browser's own
 	// commands are (a website task through computer_task never mixes with them).
-	c.s.Computer.Targets = func(context.Context, string) ([]string, string) { return nil, "Computer control is off." }
+	c.s.Computer.Targets = func(context.Context, string, *int64) ([]string, string) { return nil, "Computer control is off." }
 	names = nil
 	for _, m := range c.s.FullMenu(ctx, node, hh, ptr(7)) {
 		if m.Command == policy.ToolComputerTask || computeruse.IsInternalTool(m.Command) {
@@ -288,7 +288,7 @@ func TestComputerStepCheckFails(t *testing.T) {
 
 func TestComputerStepNoComputerFails(t *testing.T) {
 	c := newComputerEnv(t)
-	c.s.Computer.Targets = func(context.Context, string) ([]string, string) { return nil, "Computer control is off." }
+	c.s.Computer.Targets = func(context.Context, string, *int64) ([]string, string) { return nil, "Computer control is off." }
 	c.launchRun("wf_c", "errand", computerStep("find a blue mug"))
 	c.idle()
 	w := c.wf("wf_c")
@@ -301,7 +301,9 @@ func TestComputerStepNoComputerFails(t *testing.T) {
 // doesn't run at all.
 func TestComputerStepServerBrowser(t *testing.T) {
 	c := newComputerEnv(t)
-	c.s.Computer.Targets = func(context.Context, string) ([]string, string) { return []string{computer.ServerBrowserNode}, "" }
+	c.s.Computer.Targets = func(context.Context, string, *int64) ([]string, string) {
+		return []string{computer.ServerBrowserNode}, ""
+	}
 	c.llm.say("computer", doneReply)
 	c.launchRun("wf_c", "errand", computerStep("find a blue mug"))
 	c.idle()

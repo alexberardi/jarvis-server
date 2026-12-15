@@ -53,18 +53,18 @@ func (m *Module) computerTasks() *errands.ComputerTasks {
 		OpenPage: m.computerOpenPage}
 }
 
-// computerTargets are the computers a computer task may run on (computer control on), or why
-// there are none.
-func (m *Module) computerTargets(ctx context.Context, hh string) ([]string, string) {
+// computerTargets are the computers member uid's computer task may run on (computer control on),
+// or why there are none.
+func (m *Module) computerTargets(ctx context.Context, hh string, uid *int64) ([]string, string) {
 	cc, err := m.computerControl(ctx, hh)
 	if err != nil {
 		m.deps.Log.Warn("cc: computer control lookup", "household", hh, "err", err)
 		return nil, "I couldn't check which computers I can use."
 	}
-	if ids := cc.targetsWith(m.serverBrowserOn(ctx, hh)); len(ids) > 0 {
+	if ids := cc.targetsWith(m.serverBrowserFor(ctx, hh, uid)); len(ids) > 0 {
 		return ids, ""
 	}
-	return nil, cc.offMessage()
+	return nil, m.offMessage(ctx, cc, hh)
 }
 
 // computerDefinitions are the computer task settings the loop and the errand step read.

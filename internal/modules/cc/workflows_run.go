@@ -168,7 +168,7 @@ func (m *Module) startReplay(ctx context.Context, hh string, uid *int64, nodeID 
 	if !wf.Proven && !watched {
 		return "", &replayRefusal{"unproven", errands.UnprovenRefusal(wf.Name), http.StatusConflict}
 	}
-	if ids, off := m.computerTargets(ctx, hh); len(ids) == 0 {
+	if ids, off := m.computerTargets(ctx, hh, uid); len(ids) == 0 {
 		return "", &replayRefusal{"computer_control_off", firstNonEmptyStr(off, "There's no computer with computer control on."), http.StatusConflict}
 	}
 	s := m.errands
