@@ -4,6 +4,7 @@ import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/compon
 import * as echarts from 'echarts/core'
 import { SVGRenderer } from 'echarts/renderers'
 import { chartOption, type ChartData, type ChartTheme } from '@/lib/chartOption'
+import { cn } from '@/lib/utils'
 
 echarts.use([SVGRenderer, LineChart, BarChart, GridComponent, LegendComponent, TooltipComponent])
 
@@ -22,7 +23,8 @@ function readTheme(): ChartTheme {
  * phone uses too. Loaded only on boards that show a chart (PackageTile lazy-loads it). The
  * label is the chart's text summary; the drawing itself is hidden from screen readers.
  */
-export default function ChartView({ data, label }: { data: ChartData; label: string }) {
+// A large tile draws a taller chart, as on the phone (240 vs 170).
+export default function ChartView({ data, label, large = false }: { data: ChartData; label: string; large?: boolean }) {
   const el = useRef<HTMLDivElement>(null)
   const [theme, setTheme] = useState(readTheme)
   useEffect(() => {
@@ -44,8 +46,8 @@ export default function ChartView({ data, label }: { data: ChartData; label: str
     chart.current?.setOption(chartOption(data, theme), { notMerge: true })
   }, [data, theme])
   return (
-    <div role="img" aria-label={label} className="min-h-40 w-full flex-1">
-      <div ref={el} aria-hidden className="h-full min-h-40 w-full" />
+    <div role="img" aria-label={label} className={cn('w-full flex-1', large ? 'min-h-60' : 'min-h-40')}>
+      <div ref={el} aria-hidden className={cn('h-full w-full', large ? 'min-h-60' : 'min-h-40')} />
     </div>
   )
 }

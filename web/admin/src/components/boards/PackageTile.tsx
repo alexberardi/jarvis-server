@@ -54,7 +54,7 @@ export default function PackageTile({ tile, entry, refresh }: Props) {
   const data = entry.data as PackageTileData
   return (
     <div className={cn(box, 'justify-between')} aria-label={offline ? `${title}, offline` : title} role="group">
-      <Shape title={title} data={data} onCountdownEnd={refresh} act={{ nodeId: entry.node_id, disabled: offline, refresh, risky: entry.risky, title: name }} />
+      <Shape title={title} data={data} onCountdownEnd={refresh} act={{ nodeId: entry.node_id, disabled: offline, refresh, risky: entry.risky, title: name, large: tile.size === 'large' }} />
       {offline && (
         <p className="flex gap-1.5 text-caption text-text-muted">
           <CloudOff size={14} aria-hidden className="mt-px shrink-0" />
@@ -93,6 +93,8 @@ interface Act {
   risky?: boolean
   /** The command's name, for that question ("Shopping list asks before it acts"). */
   title: string
+  /** The tile is large: a chart draws taller. */
+  large?: boolean
 }
 
 function Shape({ title, data, onCountdownEnd, act }: { title: string; data: PackageTileData; onCountdownEnd: () => void; act: Act }) {
@@ -117,7 +119,7 @@ function Shape({ title, data, onCountdownEnd, act }: { title: string; data: Pack
       <div className="flex min-h-0 flex-1 flex-col gap-1">
         <span className="truncate text-subheading" title={title}>{title}</span>
         <Suspense fallback={<div className="min-h-40 flex-1" />}>
-          <ChartView data={data} label={chartSummary(title, data)} />
+          <ChartView data={data} label={chartSummary(title, data)} large={act.large} />
         </Suspense>
       </div>
     )
