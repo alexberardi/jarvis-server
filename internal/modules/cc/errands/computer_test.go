@@ -343,8 +343,8 @@ func TestServerBrowserTakeOverHandBack(t *testing.T) {
 	c.launchRun("wf_b", "errand", computerStep("find a blue mug"))
 	c.idle()
 	card, ok := c.cardTitled(pausedTitlePrefix)
-	if !ok || card.Summary != pausedBrowserText || !strings.Contains(card.Body, "live view") {
-		t.Fatalf("card = %q / %q (%v)", card.Summary, card.Body, c.cards.titles())
+	if !ok || card.Summary != pausedBrowserText || !strings.Contains(card.Body, "live view") || card.Metadata["live_view"] != true {
+		t.Fatalf("card = %q / %q %v (%v)", card.Summary, card.Body, card.Metadata["live_view"], c.cards.titles())
 	}
 	if ok, err := c.s.ContinuePaused(ctx, "hh-other", "wf_b"); ok || err != nil {
 		t.Fatalf("another household: %v %v", ok, err)
@@ -376,8 +376,9 @@ func TestServerBrowserSignInHandOffExpires(t *testing.T) {
 	c.launchRun("wf_s", "errand", computerStep("find a blue mug"))
 	c.idle()
 	card, ok := c.cardTitled(handOffTitlePrefix)
-	if !ok || card.Summary != shopSite+" wants you to sign in." || !strings.Contains(card.Body, "**Take over**") ||
-		!strings.Contains(card.Body, "within an hour") {
+	if !ok || card.Summary != shopSite+" wants you to sign in." || !strings.Contains(card.Body, "**Watch**") ||
+		!strings.Contains(card.Body, "within an hour") || card.Metadata["live_view"] != true ||
+		card.Metadata["hand_off"] != shopSite+" wants you to sign in" {
 		t.Fatalf("card = %q / %q (%v)", card.Summary, card.Body, c.cards.titles())
 	}
 	if up, _ := c.cards.update("item-1"); !strings.Contains(fmt.Sprint(up.Metadata["steps"]), "Paused: "+shopSite+" wants you to sign in. Take it over in its live view") {

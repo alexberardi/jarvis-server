@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from '@/auth/AuthContext'
 import type { InboxItem } from '@/api/inbox'
@@ -44,6 +44,11 @@ const it1 = (over: Partial<InboxItem> = {}): InboxItem => ({
   ...over,
 })
 
+function LiveStub() {
+  const s = useLocation().state as { handOff?: string } | null
+  return <p>live view: {s?.handOff}</p>
+}
+
 function renderAt(path: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -54,6 +59,7 @@ function renderAt(path: string) {
           <Routes>
             <Route path="/inbox" element={<InboxPage />} />
             <Route path="/inbox/:id" element={<InboxItemPage />} />
+            <Route path="/tasks/errand/:id/live" element={<LiveStub />} />
           </Routes>
         </MemoryRouter>
       </AuthProvider>
@@ -218,6 +224,22 @@ describe('InboxItemPage (detail)', () => {
     expect(api.fetchAttachment).toHaveBeenCalledWith('r1', 'f1')
     expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe('October statement.pdf')
     click.mockRestore()
+  })
+
+  it('opens the live view of an errand paused in Jarvis’s own browser', async () => {
+    api.getInboxItem.mockResolvedValue(
+      it1({ is_read: true, metadata: { live_view: true, workflow_id: 'wf_1', hand_off: 'shop.example wants you to sign in' } }),
+    )
+    renderAt('/inbox/r1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Watch' }))
+    expect(await screen.findByText('live view: shop.example wants you to sign in')).toBeInTheDocument()
+  })
+
+  it('offers no live view for other items', async () => {
+    api.getInboxItem.mockResolvedValue(it1({ is_read: true, metadata: { workflow_id: 'wf_1' } }))
+    renderAt('/inbox/r1')
+    await screen.findByRole('heading', { name: 'Findings' })
+    expect(screen.queryByRole('button', { name: 'Watch' })).toBeNull()
   })
 
   it('has no attachments section for an item without any', async () => {
