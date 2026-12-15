@@ -205,3 +205,84 @@ func TestReminderTile(t *testing.T) {
 		t.Fatalf("declaration = %v", decl)
 	}
 }
+
+// B4: each built-in tile's buttons run its own callbacks, and the tile shows the result.
+func TestBuiltinTileButtons(t *testing.T) {
+	st, err := nodesettings.OpenStore(t.TempDir(), "n1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	shop := &Shopping{Store: st}
+	todo := &Todo{Store: st}
+	svc := &timers.Service{Path: filepath.Join(t.TempDir(), "timers.json")}
+	tm := &Timers{Service: svc, Store: st}
+	al := newYorkAlarm(t) // Monday 22:00
+	src := &TileSource{Tilers: []Tiler{shop, todo, tm, al}}
+	type callbacker interface {
+		Callback(map[string]any) (map[string]any, bool)
+	}
+	// tap sends a button as the app does (POST …/callbacks, then the node's callback params).
+	tap := func(c callbacker, b any) map[string]any {
+		t.Helper()
+		m := b.(map[string]any)
+		out, ok := c.Callback(map[string]any{"command_name": m["command"], "callback_name": m["callback"], "data": m["data"]})
+		if !ok {
+			t.Fatalf("%v not handled", m)
+		}
+		if out["success"] != true {
+			t.Fatalf("%v: %v", m, out)
+		}
+		return out
+	}
+	button := func(d map[string]any) any { return d["buttons"].([]any)[0] }
+	rowButton := func(d map[string]any, i int) any {
+		return d["rows"].([]any)[i].(map[string]any)["buttons"].([]any)[0]
+	}
+
+	shop.add([]string{"milk", "eggs"}, nil, false)
+	d := tileJSON(t, src, "shopping_list", "items")
+	if b := rowButton(d, 1).(map[string]any); b["label"] != "Bought" || fmt.Sprint(b["data"]) != "map[item:milk]" {
+		t.Fatalf("milk's button = %v", b)
+	}
+	tap(shop, rowButton(d, 1))
+	if rows := tileJSON(t, src, "shopping_list", "items")["rows"].([]any); len(rows) != 1 || rows[0].(map[string]any)["title"] != "Eggs" {
+		t.Fatalf("after Bought: %v", rows)
+	}
+
+	todo.add([]string{"call the plumber", "water plants"}, nil)
+	tap(todo, rowButton(tileJSON(t, src, "todo_list", "tasks"), 0))
+	if rows := tileJSON(t, src, "todo_list", "tasks")["rows"].([]any); len(rows) != 1 || rows[0].(map[string]any)["title"] != "water plants" {
+		t.Fatalf("after Done: %v", rows)
+	}
+
+	if _, err := svc.Set(300, nil); err != nil {
+		t.Fatal(err)
+	}
+	tap(tm, button(tileJSON(t, src, "check_timers", "running")))
+	if d := tileJSON(t, src, "check_timers", "running"); d["status"] != "None running" || len(d["buttons"].([]any)) != 0 {
+		t.Fatalf("after Cancel: %v", d)
+	}
+
+	say(t, al, map[string]any{"action": "set", "time": "6:50", "days": []any{"weekdays"}})
+	tap(al, button(tileJSON(t, src, "alarm", "next")))
+	if d := tileJSON(t, src, "alarm", "next"); d["value"] != "6:50 AM" || d["label"] != "Wednesday" {
+		t.Fatalf("after Skip: %v", d) // Tuesday's ring skipped
+	}
+
+	// Refused: another command's (not handled), a callback it doesn't have, no value, turned off.
+	if _, ok := shop.Callback(map[string]any{"command_name": "todo_list", "callback_name": "check_off"}); ok {
+		t.Fatal("shopping answered the to-do list's callback")
+	}
+	for _, p := range []map[string]any{
+		{"command_name": "shopping_list", "callback_name": "delete_all", "data": map[string]any{"item": "eggs"}},
+		{"command_name": "shopping_list", "callback_name": "check_off", "data": map[string]any{}},
+		{"command_name": "shopping_list", "callback_name": "check_off", "data": map[string]any{"item": "eggs"}, "enabled": false},
+	} {
+		if out, ok := shop.Callback(p); !ok || out["success"] != false {
+			t.Fatalf("%v = %v", p, out)
+		}
+	}
+	if out, _ := tm.Callback(map[string]any{"command_name": "check_timers", "callback_name": "cancel", "data": map[string]any{"timer_id": "gone"}}); out["success"] != false {
+		t.Fatalf("an ended timer = %v", out)
+	}
+}

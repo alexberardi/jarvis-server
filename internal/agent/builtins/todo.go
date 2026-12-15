@@ -41,7 +41,7 @@ var todoAddFromCall = map[string]any{
 	},
 }
 
-// Callback is add_item: one task from a confirmed card. handled is false for another command's.
+// Callback is add_item: one task from a confirmed card, or complete, the tile's Done. handled is false for another command's.
 // The list keys tasks by their text, so a repeated tap reports "already on it".
 func (t *Todo) Callback(params map[string]any) (map[string]any, bool) {
 	if params["command_name"] != todoName {
@@ -49,6 +49,13 @@ func (t *Todo) Callback(params map[string]any) (map[string]any, bool) {
 	}
 	if enabled, ok := params["enabled"].(bool); ok && !enabled {
 		return map[string]any{"success": false, "error": "Command '" + todoName + "' not found on this node"}, true
+	}
+	if params["callback_name"] == "complete" { // the tile's Done (B4)
+		_, task, out, _ := tileCallback(params, todoName, map[string]string{"complete": "task"})
+		if out != nil {
+			return out, true
+		}
+		return callbackResult(t.setCompleted([]string{task}, true)), true
 	}
 	if params["callback_name"] != "add_item" {
 		return map[string]any{"success": false, "error": "Callback '" + pyStr(params["callback_name"]) + "' not registered on '" + todoName + "'"}, true
