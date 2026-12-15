@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
@@ -16,6 +17,7 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/connectors"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/errands"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/servertools"
+	"github.com/alexberardi/jarvis-server/internal/modules/llm"
 	"github.com/alexberardi/jarvis-server/internal/modules/llm/pyjson"
 	"github.com/alexberardi/jarvis-server/internal/platform/authn"
 	"github.com/alexberardi/jarvis-server/internal/platform/httpx"
@@ -245,10 +247,33 @@ func (m *Module) handleListConnectors(w http.ResponseWriter, r *http.Request, u 
 		return
 	}
 	out := make([]map[string]any, 0, len(list))
+	on := 0
 	for _, c := range list {
 		out = append(out, connectorJSON(c))
+		for _, t := range c.Tools {
+			if !t.Off {
+				on++
+			}
+		}
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"connectors": out})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"connectors": out, "model_warning": m.connectorModelWarning(r.Context(), on)})
+}
+
+// connectorWarnTools is how many connector tools on a small model gets before the page warns (Q8).
+// shortcut: a guess, not measured; tune it (or add the relevance cap) when real use shows misses.
+const connectorWarnTools = 10
+
+// connectorModelWarning is the connectors page's warning (Q8): the chat model is known to be below
+// the 26B class and more than connectorWarnTools tools are on; "" otherwise (an unknown size too).
+func (m *Module) connectorModelWarning(ctx context.Context, on int) string {
+	if on <= connectorWarnTools {
+		return ""
+	}
+	ep, ok := m.endpoint(ctx, llm.LabelLive)
+	if !ok || computer.FitOf(ep.Model) != computer.FitSmall {
+		return ""
+	}
+	return fmt.Sprintf("You have %d connector tools on, and Jarvis answers with %s, a small model: with many tools it picks the wrong one more often. Turn off the ones you don't need, or choose a larger model (about 26B and up).", on, ep.Model)
 }
 
 // POST …/connectors {"name", "url", "key"?}: connects, lists the server's tools (all on, Q4)

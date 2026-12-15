@@ -390,6 +390,16 @@ private addresses; Q10 allows them, behind jarvisd's dial guard). **Not yet:** s
 client id registered by hand (no registration endpoint), and a sign-in that insists on an https
 callback without `oauth.external_url` set to one.
 
+**As built (slice 3, the screens).** The web's **Connectors** page (member nav, `/connectors`)
+and the phone's **Household › Connectors** tile list the member's own connectors with their
+address and sign-in state, add one (a name, the address, an optional API key), sign in (the web
+opens the provider in a new window and reloads the list when it closes; the phone uses the
+in-app browser session, which `jarvis://auth-complete` closes), refresh the tools, switch each
+tool and remove a connector. The list's `model_warning` (Q8) is set when the chat (live) model
+is known to be small (`computer.FitOf`, below the 20B line it uses) and more than 10 connector
+tools are on; a model whose size can't be told (a remote one named by a label) gets none, as
+the check-in does. Both apps show the server's text, so they agree.
+
 ### G8. Memory from sources
 
 The check-in may save a memory from what it read ("Sam's school pickup moved to 3:15 on
