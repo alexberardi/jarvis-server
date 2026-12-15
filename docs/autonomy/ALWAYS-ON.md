@@ -335,6 +335,8 @@ of apps without writing packages. Off by default; secrets stay per member.
    **Decided: live chat and voice turns never ask**, like built-in tools (the member is there).
    Background work (errands, the check-in, watches, goals) follows Custom Rules as any tool does.
 6. **Where they work:** chat, voice, errands, the check-in: all, or some?
+   **Decided: all four.** Voice offers a member's connectors only when Jarvis knows who is
+   speaking (a recognized voice or the node's owner); otherwise none.
 7. **What they return is untrusted:** treated like a web page (it can't widen what the turn may
    do), as computer use's taint does?
 8. **Small models:** a cap on tools offered, a warning, or nothing?
