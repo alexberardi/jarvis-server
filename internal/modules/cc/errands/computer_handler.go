@@ -58,8 +58,8 @@ const (
 type ComputerTasks struct {
 	Loop *computer.Loop
 	// Targets are the household's computers a computer task may run on (computer control on,
-	// the agent's computer tools), in preference order; off says why there are none, for the user.
-	Targets func(ctx context.Context, hh string) (nodeIDs []string, off string)
+	// the agent's computer tools) for userID's errands, in preference order; off says why there are none, for the user.
+	Targets func(ctx context.Context, hh string, userID *int64) (nodeIDs []string, off string)
 	// Taught are the saved workflows a step may replay (replay.go; nil: none).
 	Taught TaughtWorkflows
 	// Source reads the page a step works from: its address, or words to search for (nil: a
@@ -88,11 +88,11 @@ func computerEntry() MenuEntry {
 }
 
 // computerOffered reports whether the household has a computer a computer task can run on.
-func (s *Service) computerOffered(ctx context.Context, hh string) bool {
+func (s *Service) computerOffered(ctx context.Context, hh string, userID *int64) bool {
 	if s.Computer == nil || s.Computer.Loop == nil || s.Computer.Targets == nil {
 		return false
 	}
-	ids, _ := s.Computer.Targets(ctx, hh)
+	ids, _ := s.Computer.Targets(ctx, hh, userID)
 	return len(ids) > 0
 }
 
@@ -160,7 +160,7 @@ func (computerHandler) Run(ctx context.Context, s *Service, rc *runCtx, cmd stri
 	case err != nil && !errors.Is(err, computer.ErrNoRun):
 		return failed("I couldn't load the computer task: " + err.Error())
 	default:
-		ids, off := s.Computer.Targets(ctx, rc.householdID)
+		ids, off := s.Computer.Targets(ctx, rc.householdID, rc.userID)
 		if replay || t.Target.Kind == "desktop" {
 			// Jarvis's own browser does browser tasks only; a taught workflow was taught on a computer.
 			ids = slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return id == computer.ServerBrowserNode })
@@ -312,7 +312,7 @@ func (s *Service) attended(ctx context.Context, r DraftRequest) bool {
 	if r.TurnAt.IsZero() || s.now().Sub(r.TurnAt) > attendedTurn || s.Computer == nil || s.Computer.Targets == nil {
 		return false
 	}
-	ids, _ := s.Computer.Targets(ctx, r.HouseholdID)
+	ids, _ := s.Computer.Targets(ctx, r.HouseholdID, r.UserID)
 	return slices.Contains(ids, r.NodeID)
 }
 

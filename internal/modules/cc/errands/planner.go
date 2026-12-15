@@ -172,7 +172,7 @@ func (s *Service) enabledServerTools(ctx context.Context, hh string, speaker *in
 			names = append(names, "recall")
 		}
 	}
-	if s.computerOffered(ctx, hh) {
+	if s.computerOffered(ctx, hh, speaker) {
 		names = append(names, cmdReadFile, cmdWriteSheet, cmdWriteDoc)
 	}
 	out := names[:0]
@@ -247,7 +247,7 @@ func (s *Service) FullMenu(ctx context.Context, available []*pyjson.Object, hh s
 	for _, c := range server {
 		names[c.Command] = true
 	}
-	computer := s.computerOffered(ctx, hh)
+	computer := s.computerOffered(ctx, hh, speaker)
 	var out []MenuEntry
 	for _, c := range NodeMenu(available) {
 		if !names[c.Command] && !(computer && (strings.HasPrefix(c.Command, browserPrefix) || strings.HasPrefix(c.Command, desktopPrefix))) {

@@ -250,7 +250,14 @@ keeps in step) in an isolated world, the agent's rules (`computeruse.CheckBrowse
 with the agent now) and approvals bound to the server browser. Every connection the browser
 makes goes through a loopback proxy that dials with jarvisd's SSRF guard, so its pages can't
 reach the LAN or the server's own services. Limits: the main frame only (a form in an iframe
-isn't listed); no files (computer_files fails); the member opt-out is still to come.
+isn't listed); no files (computer_files fails).
+
+**As built (opt-out).** A member switches it off for their own errands on the Account page
+(`browser.member_enabled`, per member, every household; GET/PUT
+`/api/v0/mobile/household/{id}/server-browser`, the caller's own only). `computerTargets`, the
+errand planner's menu, the run_errand gate and the turn's hint all take the errand's member, so
+an opted-out member's errands use only their computers, and with none on they're told where to
+turn it back on.
 
 ### G6. Approvals you can see
 

@@ -130,10 +130,10 @@ func withoutComputerTools(tools, commands []*pyjson.Object, drop func(string) bo
 }
 
 // computerControlOff is offMessage when a request for goal needs a computer and no computer in
-// the household has the switch on, else "". With phone calls on, the errand planner may do it by
+// the household has the switch on (nor Jarvis's own browser, for member uid), else "". With phone calls on, the errand planner may do it by
 // phone instead (make_phone_call: "order a pie from Tony's"), so it is let through to the planner.
 // A failed lookup is logged and lets it through: the agent refuses on its own (C8).
-func (m *Module) computerControlOff(ctx context.Context, hh, goal string) string {
+func (m *Module) computerControlOff(ctx context.Context, hh string, uid *int64, goal string) string {
 	if !needsComputer(goal) || m.phoneCallsEnabled(ctx, hh) {
 		return ""
 	}
@@ -142,8 +142,17 @@ func (m *Module) computerControlOff(ctx context.Context, hh, goal string) string
 		m.deps.Log.Warn("cc: computer control lookup", "household", hh, "err", err)
 		return ""
 	}
-	if len(cc.on) > 0 || m.serverBrowserOn(ctx, hh) {
+	if len(cc.on) > 0 || m.serverBrowserFor(ctx, hh, uid) {
 		return ""
+	}
+	return m.offMessage(ctx, cc, hh)
+}
+
+// offMessage is cc.offMessage, telling a member who switched Jarvis's own browser off for their
+// errands that it would otherwise do.
+func (m *Module) offMessage(ctx context.Context, cc computerControl, hh string) string {
+	if m.serverBrowserOn(ctx, hh) {
+		return cc.offMessage() + " Or turn Jarvis's own browser back on for your errands, in Account."
 	}
 	return cc.offMessage()
 }
@@ -164,12 +173,16 @@ func (m *Module) computerControlHint(ctx context.Context, conv *conversation, ut
 	if !needsComputer(utterance) {
 		return ""
 	}
-	msg := m.computerControlOff(ctx, conv.householdID, utterance)
+	var uid *int64 // an unknown speaker's errand belongs to nobody
+	if conv.speakerID != 0 {
+		uid = &conv.speakerID
+	}
+	msg := m.computerControlOff(ctx, conv.householdID, uid, utterance)
 	if msg == "" {
 		if !conv.serverNames["run_errand"] {
 			return ""
 		}
-		if cc, err := m.computerControl(ctx, conv.householdID); err != nil || (len(cc.on) == 0 && !m.serverBrowserOn(ctx, conv.householdID)) {
+		if cc, err := m.computerControl(ctx, conv.householdID); err != nil || (len(cc.on) == 0 && !m.serverBrowserFor(ctx, conv.householdID, uid)) {
 			return ""
 		}
 		return computerOnHint

@@ -7,6 +7,7 @@ import (
 
 	"github.com/alexberardi/jarvis-server/internal/computeruse"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/computer"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/prompts"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/serverbrowser"
 
 	"github.com/alexberardi/jarvis-server/internal/platform/authn"
@@ -84,5 +85,27 @@ func TestServerBrowserRunsStayOnTheServer(t *testing.T) {
 	}
 	if !e.m.browserExec.Verify(ctx, "hh-1", tok, "d1") || e.m.browserExec.Verify(ctx, "hh-1", tok, "d1") {
 		t.Fatal("the server browser's token isn't single use")
+	}
+}
+
+// A member switches Jarvis's own browser off for their own errands only (decision 6).
+func TestServerBrowserMemberSwitch(t *testing.T) {
+	ce := newChatEnv(t, prompts.Qwen3_5_9B)
+	ctx := context.Background()
+	path := "/api/v0/mobile/household/" + voiceHH + "/server-browser"
+	if got := ce.do("GET", path, nil, bearer("tok-7")).want(200).json(); got["household_on"] != false || got["use"] != true {
+		t.Fatalf("default = %v", got)
+	}
+	ce.do("GET", "/api/v0/mobile/household/hh-other/server-browser", nil, bearer("tok-7")).detail(403, "Not a member of this household")
+	ce.do("PUT", path, map[string]any{}, bearer("tok-7")).detail(400, "use: required")
+	ce.do("PUT", path, map[string]any{"use": false}, bearer("tok-7")).want(200)
+	if ce.m.settings.Bool(ctx, settingBrowserMine, settings.Scope{UserID: 7}) || !ce.m.settings.Bool(ctx, settingBrowserMine, settings.Scope{UserID: 8}) {
+		t.Fatal("the switch isn't the caller's own")
+	}
+	if err := ce.m.settings.Set(ctx, settingServerBrowser, true, settings.Scope{HouseholdID: voiceHH}); err != nil {
+		t.Fatal(err)
+	}
+	if got := ce.do("GET", path, nil, bearer("tok-7")).want(200).json(); got["household_on"] != true || got["use"] != false {
+		t.Fatalf("after = %v", got)
 	}
 }

@@ -182,6 +182,8 @@ var wantTiers = map[string]tier{
 	"GET /api/cc/api/v0/mobile/household/{household_id}/thread":                       tierUser,
 	"DELETE /api/cc/api/v0/mobile/household/{household_id}/thread":                    tierUser,
 	"PUT /api/cc/api/v0/mobile/household/{household_id}/thread/retention":             tierUser,
+	"GET /api/cc/api/v0/mobile/household/{household_id}/server-browser":               tierUser,
+	"PUT /api/cc/api/v0/mobile/household/{household_id}/server-browser":               tierUser,
 	"GET /api/cc/api/v0/mobile/household/{household_id}/autonomy/activity":            tierUser,
 	"GET /api/cc/api/v0/mobile/playback":                                              tierUser,
 	"GET /api/cc/api/v0/mobile/playback/cover":                                        tierUser,
