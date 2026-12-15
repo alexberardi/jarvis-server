@@ -172,9 +172,14 @@ function DialogPanel({ open, onClose: close, title, description, children, foote
             </Button>
           )}
         </div>
-        <div data-dialog-body className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-5">
-          {children}
-        </div>
+        {children ? (
+          <div data-dialog-body className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-5">
+            {children}
+          </div>
+        ) : (
+          // A question with no body: the header's own spacing, not an empty band.
+          <div className="pb-4 md:pb-5" />
+        )}
         {footer && (
           <div className="flex flex-wrap justify-end gap-2 border-t border-border px-4 py-3 md:px-5">{footer}</div>
         )}

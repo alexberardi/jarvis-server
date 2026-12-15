@@ -383,3 +383,19 @@ func TestTilesChangedFetchesWhatSomeoneSees(t *testing.T) {
 	te.do("POST", "/api/v0/node/tiles-changed", map[string]any{"commands": many}, te.n1.h()).want(400)
 	te.do("POST", "/api/v0/node/tiles-changed", map[string]any{"commands": []any{"shopping"}}, nil).want(400) // no node key, as every /node route
 }
+
+// A risky command's tile says so, so the apps ask before running its buttons (P1); others don't.
+func TestTileDataSaysRisky(t *testing.T) {
+	te := newTileEnv(t)
+	got := te.get(te.tok)
+	if _, has := got["shopping.items"]["risky"]; has {
+		t.Fatalf("not risky: %v", got["shopping.items"])
+	}
+	rep := shoppingTiles()
+	rep["available_commands"].([]any)[0].(map[string]any)["is_risky"] = true
+	raw, _ := json.Marshal(rep)
+	te.m.recordTileReport(context.Background(), "n1", raw)
+	if got = te.get(te.tok); got["shopping.items"]["risky"] != true || got["shopping.count"]["risky"] != true {
+		t.Fatalf("risky: %v", got)
+	}
+}

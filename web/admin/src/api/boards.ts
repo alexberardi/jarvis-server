@@ -102,6 +102,8 @@ export interface PackageTileEntry {
   node_id?: string
   /** Offline: the node it last came from. */
   node_name?: string | null
+  /** The command is risky (is_risky): ask before running its buttons (P1). */
+  risky?: boolean
   error?: string
   /** The data is one node's own (a built-in's list, timers): it reads only `node`. */
   per_node?: boolean
