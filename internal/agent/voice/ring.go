@@ -5,13 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
+	"strconv"
+	"strings"
 	"time"
 )
 
 // An alarm rings between turns like a take (docs/ALARMS.md D1, D5): bursts of a synthesised
 // tone with a listening gap after each, starting quiet and ramping up, until it is stopped,
-// snoozed or the limit runs out. The gaps are where D6's voice controls will listen; for now
-// they only keep the microphone's queue drained and wait for a control.
+// snoozed or the limit runs out. With Listen, the gaps hear D6's voice controls: speech louder
+// than the room is recorded (no bursts meanwhile), transcribed by the server and matched
+// against the fixed words (RingWords); anything else, or no server, and it rings on.
 
 // RingAction ends a ring.
 type RingAction int
@@ -39,6 +43,10 @@ type Ring struct {
 	Limit   time.Duration     // how long it rings unanswered (D1: 4 minutes); 0 is DefaultRingLimit
 	Ramp    time.Duration     // from RingFloor to full over this long (D2); 0 is DefaultRingRamp
 	Control <-chan RingAction // stop or snooze from outside (button, app); read between bursts
+	Listen  bool              // D6: hear "stop", "snooze", "ten more minutes" in the gaps
+	// SnoozeFor, if set, gets a snooze length said aloud ("five more minutes"); untouched
+	// for a plain snooze, which is the alarm's own length.
+	SnoozeFor *time.Duration
 
 	cancel <-chan struct{} // Mic.Ring's ctx: the caller gave up
 }
@@ -113,12 +121,16 @@ func (p *Pipeline) ring(ctx context.Context, chunks <-chan []int16, r Ring) (Rin
 	cycles := int((limit + ringCycle - 1) / ringCycle)
 	p.Log.Info("voice: ringing", "limit", limit, "bursts", cycles)
 	p.cue(CueSpeaking, 0)
+	var room []float64 // the gaps' quiet levels: the room, for the speech threshold
 	for i := range cycles {
 		if err := p.play(chimeRate, 1, scaled(ringBurst, ringGain(i, ramp))); err != nil {
 			return 0, fmt.Errorf("ring: %w", err)
 		}
 		flush(chunks) // the burst, as heard by the microphone
-		for range ringGapChunks {
+		if p.listening != nil {
+			p.listening("ring")
+		}
+		for g := range ringGapChunks {
 			select {
 			case a := <-r.Control:
 				return a, nil
@@ -126,13 +138,90 @@ func (p *Pipeline) ring(ctx context.Context, chunks <-chan []int16, r Ring) (Rin
 				return 0, context.Canceled
 			default:
 			}
-			if _, err := recv(ctx, chunks, time.Second); err != nil {
+			c, err := recv(ctx, chunks, time.Second)
+			if err != nil {
 				if errors.Is(err, errChunkTimeout) {
 					return 0, errors.New("ring: no audio from the microphone for 1 s")
 				}
 				return 0, err
 			}
+			if !r.Listen || p.Server == nil {
+				continue
+			}
+			level := RMS(c)
+			// The first chunks may still hold the burst's echo: they only count as the room.
+			if g < ringEchoChunks || level < p.Cfg.Endpointing.Threshold(room) {
+				room = append(room[max(0, len(room)-ringRoomChunks+1):], level)
+				continue
+			}
+			if a, ok, err := p.ringHear(ctx, chunks, c, p.Cfg.Endpointing.Threshold(room), r); err != nil {
+				return 0, err
+			} else if ok {
+				return a, nil
+			}
+			break // rang on: the next burst
 		}
 	}
 	return RingTimeout, nil
+}
+
+const (
+	ringEchoChunks = 2  // 160 ms after a burst: its echo, never speech
+	ringRoomChunks = 60 // the room's level: the quiet gap chunks of the last few cycles
+)
+
+// ringHear records what was said in a gap, from its first loud chunk c until a pause (no
+// bursts meanwhile), and matches the transcript against the fixed words.
+func (p *Pipeline) ringHear(ctx context.Context, chunks <-chan []int16, c []int16, threshold float64, r Ring) (RingAction, bool, error) {
+	rec := Endpointing{SilenceSecs: 0.8, MinSecs: 0.8, MaxSecs: 5}.newRecorder(threshold)
+	for !rec.add(c) {
+		var err error
+		if c, err = recv(ctx, chunks, time.Second); err != nil {
+			return 0, false, err
+		}
+	}
+	// No conversation and no speaker audio: nobody is identified, no wake check runs.
+	hint := WithTranscribeHint(ctx, "Stop. Snooze. Turn it off. Ten more minutes.")
+	tr, err := p.Server.Transcribe(hint, wavBytes(Normalize(rec.pcm)), nil, "")
+	flush(chunks) // what was said while the server listened
+	if err != nil {
+		p.Log.Warn("voice: ring: not transcribed, ringing on", "err", err)
+		return 0, false, nil
+	}
+	a, snooze, ok := RingWords(tr.Text)
+	p.Log.Info("voice: ring: heard", "action", a, "matched", ok, "snooze_for", snooze)
+	if ok && snooze > 0 && r.SnoozeFor != nil {
+		*r.SnoozeFor = snooze
+	}
+	return a, ok, nil
+}
+
+var (
+	ringMinutes = regexp.MustCompile(`\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty) more minutes?\b`)
+	ringNumbers = map[string]int{"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
+		"nine": 9, "ten": 10, "fifteen": 15, "twenty": 20, "thirty": 30}
+	ringStop = regexp.MustCompile(`\b(stop|turn (it )?off|shut up)\b`)
+)
+
+// RingWords matches a transcript heard while ringing against D6's fixed words: "stop", "turn
+// it off", "shut up" stop it; "snooze" snoozes for the alarm's own length, and "five more
+// minutes" (1-60) for that long. Snooze wins over stop when both are said: the alarm comes back.
+func RingWords(text string) (a RingAction, snoozeFor time.Duration, ok bool) {
+	t := strings.ToLower(StripNonSpeech(text))
+	if m := ringMinutes.FindStringSubmatch(t); m != nil {
+		n, err := strconv.Atoi(m[1])
+		if err != nil {
+			n = ringNumbers[m[1]]
+		}
+		if n >= 1 && n <= 60 {
+			return RingSnooze, time.Duration(n) * time.Minute, true
+		}
+	}
+	if strings.Contains(t, "snooze") {
+		return RingSnooze, 0, true
+	}
+	if ringStop.MatchString(t) {
+		return RingStop, 0, true
+	}
+	return 0, 0, false
 }

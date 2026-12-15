@@ -203,8 +203,9 @@ type Runner struct {
 	once    sync.Once
 	wake    chan struct{}
 	mu      sync.Mutex
-	control chan Outcome // the ring going on, nil when none
-	ringing string       // its alarm's ID
+	control chan Outcome  // the ring going on, nil when none
+	ringing string        // its alarm's ID
+	snooze  time.Duration // this ring's snooze length when said aloud (D6); 0: Snooze()
 }
 
 func (r *Runner) init() { r.once.Do(func() { r.wake = make(chan struct{}, 1) }) }
@@ -262,6 +263,16 @@ func (r *Runner) ActOn(id string, o Outcome) bool {
 	return ringing && r.Act(o)
 }
 
+// SnoozeFor sets the ringing alarm's snooze to d instead of the default ("ten more minutes",
+// D6), for a Snoozed outcome that follows. Nothing ringing: no effect.
+func (r *Runner) SnoozeFor(d time.Duration) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.control != nil && d > 0 {
+		r.snooze = d
+	}
+}
+
 // Ringing reports whether an alarm is ringing now.
 func (r *Runner) Ringing() bool {
 	r.mu.Lock()
@@ -316,7 +327,12 @@ func (r *Runner) ring(ctx context.Context, a Alarm, at time.Time) {
 	out, err := r.Ring(ctx, a, ctl)
 	r.mu.Lock()
 	r.control, r.ringing = nil, ""
+	snooze := r.snooze
+	r.snooze = 0
 	r.mu.Unlock()
+	if snooze <= 0 {
+		snooze = r.Snooze()
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return // shutting down: it rings again within Grace of the restart
@@ -335,7 +351,7 @@ func (r *Runner) ring(ctx context.Context, a Alarm, at time.Time) {
 	}
 	a.SnoozeUntil = ""
 	if out == Snoozed {
-		a.SnoozeUntil = r.now().Add(r.Snooze()).UTC().Format(time.RFC3339)
+		a.SnoozeUntil = r.now().Add(snooze).UTC().Format(time.RFC3339)
 	} else if len(a.Days) == 0 {
 		a.Enabled = false // a one-time alarm is done
 	}

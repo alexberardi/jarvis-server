@@ -121,6 +121,7 @@ func startAlarms(ctx context.Context, al *builtins.Alarm, mic *voice.Mic, audio 
 		}
 		return ok
 	}
+	var runner *alarms.Runner // the Ring below reports a snooze length said aloud to it
 	r := &alarms.Runner{List: al.List, Save: save, Loc: zone.Loc, Snooze: al.Snooze, Log: log,
 		Ring: func(ctx context.Context, a alarms.Alarm, ctl <-chan alarms.Outcome) (alarms.Outcome, error) {
 			defer loudEnough(ctx, audio)()
@@ -141,7 +142,9 @@ func startAlarms(ctx context.Context, al *builtins.Alarm, mic *voice.Mic, audio 
 				case <-done:
 				}
 			}()
-			act, err := mic.Ring(ctx, voice.Ring{Limit: voice.DefaultRingLimit, Control: vc})
+			var snooze time.Duration
+			ring := voice.Ring{Limit: voice.DefaultRingLimit, Control: vc, Listen: true, SnoozeFor: &snooze}
+			act, err := mic.Ring(ctx, ring)
 			// At boot the voice loop may not have the microphone yet: wait for it, as long as
 			// a late alarm still rings (alarms.Grace).
 			for wait := time.Now().Add(alarms.Grace); errors.Is(err, voice.ErrMicUnavailable) && time.Now().Before(wait); {
@@ -150,10 +153,13 @@ func startAlarms(ctx context.Context, al *builtins.Alarm, mic *voice.Mic, audio 
 					return 0, ctx.Err()
 				case <-time.After(time.Second):
 				}
-				act, err = mic.Ring(ctx, voice.Ring{Limit: voice.DefaultRingLimit, Control: vc})
+				act, err = mic.Ring(ctx, ring)
 			}
 			if err != nil {
 				return 0, err
+			}
+			if act == voice.RingSnooze && snooze > 0 {
+				runner.SnoozeFor(snooze) // "ten more minutes" (D6)
 			}
 			return map[voice.RingAction]alarms.Outcome{voice.RingStop: alarms.Stopped, voice.RingSnooze: alarms.Snoozed,
 				voice.RingTimeout: alarms.TimedOut}[act], nil
@@ -171,6 +177,7 @@ func startAlarms(ctx context.Context, al *builtins.Alarm, mic *voice.Mic, audio 
 			}
 		}}
 	al.Runner = r
+	runner = r
 	if banner != nil {
 		banner.setAct(r.Act)
 	}
