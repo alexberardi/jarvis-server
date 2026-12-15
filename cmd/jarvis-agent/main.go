@@ -17,6 +17,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/alexberardi/jarvis-server/internal/agent/alarms"
 	"io"
 	"log/slog"
 	"maps"
@@ -918,7 +919,11 @@ func runAgent(ctx context.Context, args []string) error {
 		}
 		alarmsConnected = startAlarms(ctx, tf.alarm, mic, audio, filepath.Join(filepath.Dir(path), "timezone.json"), liveCC.Load, tilesChanged.Changed, ringing, log)
 	}
-	hd := openHat(hf, press, log)
+	var ring *alarms.Runner
+	if tf.alarm != nil {
+		ring = tf.alarm.Runner
+	}
+	hd := openHat(hf, press, ring, log)
 	defer hd.Close()
 	if hd != nil && tf.host != nil {
 		tf.host.Alerts.Watch(alertLED(hd.leds))

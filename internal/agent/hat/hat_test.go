@@ -351,3 +351,72 @@ func TestIdleDarkLightsOnlyWhileResponding(t *testing.T) {
 	l.SetIdleDark(false)
 	waitFor(t, "idle glow back", shows(s, Normal, 100))
 }
+
+const doubleAt = 60 * time.Millisecond
+
+// ringingButton is newTestButton with an alarm ringing (D7): ring presses report "snooze" or
+// "stop" on ev.
+func ringingButton(l *LEDs) (*Button, chan string, *timers, *time.Time) {
+	b, ev, ts, now := newTestButton(l)
+	b.DoubleWindow = doubleAt
+	b.Ringing = func() bool { return true }
+	b.OnRingPress = func(double bool) {
+		if double {
+			ev <- "stop"
+		} else {
+			ev <- "snooze"
+		}
+	}
+	return b, ev, ts, now
+}
+
+func press(b *Button, now *time.Time) {
+	b.Edge(true)
+	*now = now.Add(Debounce + 5*time.Millisecond)
+	b.Edge(false)
+	*now = now.Add(Debounce + 5*time.Millisecond)
+}
+
+func TestButtonRingingPressSnoozesAfterTheDoubleWindow(t *testing.T) {
+	b, ev, ts, now := ringingButton(nil)
+	press(b, now)
+	noEvent(t, ev) // waits for a second press
+	ts.fire(t, doubleAt)
+	expect(t, ev, "snooze")
+	noEvent(t, ev) // never also the normal short press
+}
+
+func TestButtonRingingDoublePressStops(t *testing.T) {
+	b, ev, ts, now := ringingButton(nil)
+	press(b, now)
+	press(b, now)
+	expect(t, ev, "stop")
+	ts.fire(t, doubleAt) // the first press's window, already overtaken
+	noEvent(t, ev)
+}
+
+func TestButtonRingingHoldNeitherWarnsNorPowersOff(t *testing.T) {
+	l := NewLEDs(&fakeStrip{}, quiet)
+	defer l.Close()
+	b, ev, ts, now := ringingButton(l)
+	b.Edge(true)
+	if _, ok := ts.fns[holdAt]; ok {
+		t.Fatal("a hold is scheduled while ringing")
+	}
+	*now = now.Add(5 * time.Second)
+	b.Edge(false)
+	if l.Current() == ShutdownWarning {
+		t.Fatal("shutdown warning while ringing")
+	}
+	ts.fire(t, doubleAt)
+	expect(t, ev, "snooze") // a long press still counts as one press
+	noEvent(t, ev)
+}
+
+func TestButtonNotRingingKeepsItsNormalJobs(t *testing.T) {
+	b, ev, _, now := ringingButton(nil)
+	b.Ringing = func() bool { return false }
+	press(b, now)
+	expect(t, ev, "short")
+	noEvent(t, ev)
+}

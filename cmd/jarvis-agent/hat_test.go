@@ -130,7 +130,7 @@ func TestOpenHatFallsBackToTheACTLED(t *testing.T) {
 	for _, mode := range []string{"auto", "on"} {
 		dir = fakeACT(t) // Close leaves "mmc0" in trigger, not the kernel's bracketed list
 		actDirs = []string{filepath.Join(dir, "missing"), dir}
-		hd := openHat(&hatFlags{mode: mode}, nil, log)
+		hd := openHat(&hatFlags{mode: mode}, nil, nil, log)
 		if hd == nil || !hd.act || hd.leds == nil || hd.button != nil {
 			t.Fatalf("--hat %s without the HAT: %+v, want the ACT LED alone", mode, hd)
 		}
@@ -142,14 +142,14 @@ func TestOpenHatFallsBackToTheACTLED(t *testing.T) {
 			t.Errorf("--hat %s: trigger after Close = %q, want mmc0 back", mode, b)
 		}
 	}
-	if hd := openHat(&hatFlags{mode: "off"}, nil, log); hd != nil {
+	if hd := openHat(&hatFlags{mode: "off"}, nil, nil, log); hd != nil {
 		t.Errorf("--hat off opened %+v", hd)
 	}
-	if hd := openHat(&hatFlags{mode: "bogus"}, nil, log); hd != nil {
+	if hd := openHat(&hatFlags{mode: "bogus"}, nil, nil, log); hd != nil {
 		t.Errorf("--hat bogus opened %+v", hd)
 	}
 	actDirs = []string{filepath.Join(dir, "missing")}
-	if hd := openHat(&hatFlags{mode: "auto"}, nil, log); hd != nil {
+	if hd := openHat(&hatFlags{mode: "auto"}, nil, nil, log); hd != nil {
 		t.Errorf("no HAT, no ACT LED: %+v", hd)
 	}
 }

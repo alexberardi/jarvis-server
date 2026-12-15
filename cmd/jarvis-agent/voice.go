@@ -256,7 +256,7 @@ func listen(ctx context.Context, args []string) error {
 	}
 	defer vs.close()
 	vs.cfg.Greeting = tf.pi
-	if hd := openHat(hf, nil, log); hd != nil {
+	if hd := openHat(hf, nil, nil, log); hd != nil {
 		defer hd.Close()
 		vs.addIndicator(&ledCue{leds: hd.leds, log: log})
 	}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/alexberardi/jarvis-server/internal/agent/alarms"
 	"log/slog"
 	"os/exec"
 	"sync"
@@ -53,10 +54,11 @@ var (
 	actDirs     = hat.ACTDirs
 )
 
-// openHat opens the LEDs and the button, whose short press runs press (nil: logged only). With
+// openHat opens the LEDs and the button, whose short press runs press (nil: logged only); while
+// ring's alarm rings (nil: no alarms), a press snoozes it and a double press stops it (D7). With
 // no HAT chain (absent, or its LEDs unusable) it falls back to the Pi's ACT LED (§3.11). It
 // returns nil (and logs why) when the HAT is off, or neither is usable: the agent runs without.
-func openHat(f *hatFlags, press func(leds *hat.LEDs), log *slog.Logger) *hatDevices {
+func openHat(f *hatFlags, press func(leds *hat.LEDs), ring *alarms.Runner, log *slog.Logger) *hatDevices {
 	switch f.mode {
 	case "off":
 		return nil
@@ -86,6 +88,13 @@ func openHat(f *hatFlags, press func(leds *hat.LEDs), log *slog.Logger) *hatDevi
 			}
 			press(h.leds)
 		}}
+	if ring != nil {
+		h.button.Ringing = ring.Ringing
+		h.button.OnRingPress = func(double bool) {
+			o := map[bool]alarms.Outcome{false: alarms.Snoozed, true: alarms.Stopped}[double]
+			log.Info("hat: alarm button", "stop", double, "acted", ring.Act(o))
+		}
+	}
 	if f.poweroff {
 		h.button.OnHold = func() {
 			if out, err := exec.Command("sudo", "-n", "systemctl", "poweroff").CombinedOutput(); err != nil {
