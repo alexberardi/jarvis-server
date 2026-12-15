@@ -356,6 +356,23 @@ of apps without writing packages. Off by default; secrets stay per member.
     Allow those, besides OAuth?
     **Decided: OAuth, an API key header, or none.** Keys are stored like tokens (Q2).
 
+**As built (slice 1, the server).** `cc_connectors` keeps each member's servers: the address, an
+API key (encrypted with cc's token cipher, never returned) or none, and the server's tools as last
+listed with the member's switches. Adding one connects over Streamable HTTP (the official
+`modelcontextprotocol/go-sdk`) and lists its tools; a server that can't be listed isn't saved.
+Routes are the member's own, under `/api/v0/mobile/household/{household_id}/connectors` (list,
+add, delete, `{id}/refresh`, `{id}/tools` to switch one). A tool is named `mcp_<slug>__<tool>`
+for the model and resolves per call against the speaker's own connectors, so another member's
+name runs nothing and an unknown speaker is refused. Outbound calls may reach the LAN and this
+computer (Q10), never link-local or multicast addresses, and follow no redirect. Results go back
+between the untrusted-page markers with a note that they are information, not instructions.
+Offered in chat and on a desktop agent (the speaker is known when the conversation starts) and
+to errand plans, where Custom Rules check them by name and a tool not marked read-only counts
+as risky. **Not yet:** a shared voice node (its speaker is known only after the tool list is
+fixed), the check-in, a turn flag that makes later risky actions ask (Q7 beyond the markers;
+nothing on the server tracks taint yet), OAuth (slice 2) and the screens with the small-model
+warning (slice 3).
+
 ### G8. Memory from sources
 
 The check-in may save a memory from what it read ("Sam's school pickup moved to 3:15 on

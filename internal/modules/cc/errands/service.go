@@ -160,6 +160,9 @@ type Service struct {
 	Policy interface {
 		Decide(ctx context.Context, hh string, a policy.Action) policy.Verdict
 	}
+	// Extra is more of the speaker's server tools for the menu (MCP connectors, ALWAYS-ON.md G7).
+	// Nil: none.
+	Extra func(ctx context.Context, hh string, speaker *int64) []MenuEntry
 	// Computer runs computer_task steps on the household's computers (computer_handler.go). Nil:
 	// computer_task is never offered and such a step fails.
 	Computer *ComputerTasks

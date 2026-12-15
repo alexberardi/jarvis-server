@@ -278,6 +278,15 @@ func (m *Module) warmup(ctx context.Context, n *nodeCtx, req startRequest) (*con
 
 	serverNames := m.gateErrandTools(ctx, hh, prompts.ServerToolNames(mode.Native(), m.tools.Names(), gates))
 	serverDefs := m.tools.Definitions(serverNames)
+	if uid := conv.chatUserID; mode.Native() {
+		// G7: a member's MCP connector tools, when the speaker is known now (chat, a desktop
+		// agent's owner). shortcut: a shared voice node learns its speaker after warmup, so it
+		// offers none yet; offer per-turn once the tool list can change mid-conversation.
+		if uid == 0 {
+			uid = conv.ownerUserID
+		}
+		serverDefs = append(serverDefs, m.connectorDefs(ctx, hh, uid)...)
+	}
 	conv.serverNames = map[string]bool{}
 	for _, d := range serverDefs {
 		conv.serverNames[toolName(d)] = true

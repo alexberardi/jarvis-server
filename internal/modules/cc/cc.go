@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/channels"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/connectors"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/errands"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/goals"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/phone"
@@ -290,6 +291,8 @@ type Module struct {
 	policy   *policy.Policy
 	watches  *watches.Store // watches (docs/autonomy/PLAN.md §2, watches.go)
 	goals    *goals.Store   // goals (ALWAYS-ON.md G4, goals.go)
+	// connectors: members' MCP servers (ALWAYS-ON.md G7, connectors.go).
+	connectors *connectors.Store
 
 	// 5d interactive callbacks (callbacks.go): the static server-callback map and result waiters.
 	cbOnce sync.Once
@@ -500,6 +503,8 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	m.registerThread(mux) // one thread per member (ALWAYS-ON.md G3)
 	m.registerServerBrowser(mux)
 	m.registerServerBrowserLive(mux)
+	m.registerConnectors() // MCP connectors (ALWAYS-ON.md G7)
+	m.registerConnectorRoutes(mux)
 	// Taught workflows and recordings (docs/agent/COMPUTER_CONTROL.md, plan P3 piece 26).
 	m.registerWorkflows(mux)
 	m.registerRecordings(mux)
@@ -642,6 +647,9 @@ func (m *Module) PurgeUser(ctx context.Context, tx *sql.Tx, userID int64) error 
 		if err := m.goals.PurgeUser(ctx, tx, userID); err != nil {
 			return err
 		}
+	}
+	if err := connectors.PurgeUser(ctx, tx, userID); err != nil {
+		return err
 	}
 	if m.autonomy != nil {
 		if err := m.autonomy.PurgeUser(ctx, tx, userID); err != nil {

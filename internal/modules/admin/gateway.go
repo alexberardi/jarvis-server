@@ -286,6 +286,12 @@ var passRoutes = []passRoute{
 	// Jarvis's own browser (ALWAYS-ON.md G5): cc reads and sets only the caller's own switch.
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/server-browser"),
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/server-browser"),
+	// MCP connectors (ALWAYS-ON.md G7): each member's own.
+	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/connectors"),
+	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/connectors"),
+	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/connectors/{id}"),
+	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/connectors/{id}/refresh"),
+	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/connectors/{id}/tools"),
 	// Its live view: cc lets in the errand's member and household admins only.
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/tasks/errand/{task_id}/live"),
 	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/tasks/errand/{task_id}/live"),
