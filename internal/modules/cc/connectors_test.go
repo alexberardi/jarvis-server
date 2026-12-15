@@ -13,6 +13,7 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/connectors"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/prompts"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/servertools"
+	"github.com/alexberardi/jarvis-server/internal/modules/llm"
 	"github.com/alexberardi/jarvis-server/internal/modules/llm/pyjson"
 )
 
@@ -138,5 +139,25 @@ func TestConnectorMenu(t *testing.T) {
 	}
 	if _, ok := ce.m.tools.Get("mcp_notes__lookup"); !ok || !connectors.IsAlias("mcp_notes__lookup") {
 		t.Fatal("the runner can't resolve the tool")
+	}
+}
+
+func TestConnectorModelWarning(t *testing.T) {
+	m := &Module{}
+	model := "qwen3.5-9b"
+	m.Endpoints = func(_ context.Context, label string) (llm.Endpoint, error) {
+		return llm.Endpoint{Model: model}, nil
+	}
+	ctx := context.Background()
+	if w := m.connectorModelWarning(ctx, connectorWarnTools); w != "" {
+		t.Fatalf("warned at the limit: %q", w)
+	}
+	if w := m.connectorModelWarning(ctx, connectorWarnTools+1); !strings.Contains(w, "qwen3.5-9b, a small model") {
+		t.Fatalf("no warning past the limit on a small model: %q", w)
+	}
+	for _, model = range []string{"gemma-4-26b-a4b", "my-local-model"} { // large, and a size Jarvis can't tell
+		if w := m.connectorModelWarning(ctx, 40); w != "" {
+			t.Fatalf("%s: warned: %q", model, w)
+		}
 	}
 }
