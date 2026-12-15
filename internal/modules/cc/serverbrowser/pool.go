@@ -38,6 +38,9 @@ var (
 type Config struct {
 	// Chromium is the binary (llm.Module.ChromiumPath); false when there is none.
 	Chromium func() (string, bool)
+	// AwaitChromium blocks while a Chromium download is under way (until it ends or ctx does), so
+	// a browser asked for right after the switch went on starts once it's there. Nil: no wait.
+	AwaitChromium func(ctx context.Context)
 	// Dir holds a profile directory per member, Dir/<user id> (owner-only).
 	Dir string
 	// Idle is how long a browser stays up unused (default DefaultIdle).
@@ -110,6 +113,9 @@ func (b *Browser) lastUsed() time.Time {
 func (p *Pool) Get(ctx context.Context, userID int64) (*Browser, error) {
 	if userID <= 0 {
 		return nil, errors.New("serverbrowser: a browser belongs to a member")
+	}
+	if p.cfg.AwaitChromium != nil {
+		p.cfg.AwaitChromium(ctx) // before the lock: a download must not hold up other members
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()

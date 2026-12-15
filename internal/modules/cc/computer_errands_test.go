@@ -172,6 +172,14 @@ func TestComputerTargetsForErrands(t *testing.T) {
 	if ids, _ := ve.m.computerTargets(ctx, voiceHH, nil); len(ids) != 1 {
 		t.Fatalf("Chromium not downloaded yet: %v", ids)
 	}
+	// While its download runs (just switched on), errands are planned with it: the step waits for
+	// it, so the first request after switching on doesn't plan without a browser.
+	ve.m.Chromium = func() (string, bool) { return "", false }
+	ve.m.FetchChromium = func(context.Context) error { return nil }
+	ve.m.fetchChromium(ctx)
+	if ids, _ := ve.m.computerTargets(ctx, voiceHH, nil); !slices.Contains(ids, computer.ServerBrowserNode) {
+		t.Fatalf("downloading: %v", ids)
+	}
 	ve.m.Chromium = func() (string, bool) { return "/x/chrome-headless-shell", true }
 	if ids, _ := ve.m.computerTargets(ctx, voiceHH, nil); !slices.Contains(ids, computer.ServerBrowserNode) || !slices.Contains(ids, ve.node.id) {
 		t.Fatalf("with the server browser: %v", ids)

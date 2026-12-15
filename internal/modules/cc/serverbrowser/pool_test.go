@@ -207,6 +207,24 @@ func TestPoolNoChromium(t *testing.T) {
 	}
 }
 
+// A browser asked for while Chromium is still downloading waits for it (AwaitChromium) instead of
+// failing the errand's first step.
+func TestPoolWaitsForChromium(t *testing.T) {
+	p := fakePool(t, "ok", false)
+	exe := p.cfg.Chromium
+	there := false
+	p.cfg.Chromium = func() (string, bool) {
+		if !there {
+			return "", false
+		}
+		return exe()
+	}
+	p.cfg.AwaitChromium = func(context.Context) { there = true }
+	if _, err := p.Get(context.Background(), 1); err != nil {
+		t.Fatalf("after waiting for Chromium: %v", err)
+	}
+}
+
 func TestPoolNeedsTheNetworkGuard(t *testing.T) {
 	p := fakePool(t, "ok", false)
 	p.cfg.Dial = nil
