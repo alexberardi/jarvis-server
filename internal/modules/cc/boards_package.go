@@ -34,6 +34,7 @@ var packageTileShapes = map[string][]string{
 	"value":  {"small", "wide"},
 	"list":   {"wide", "large"},
 	"status": {"small", "wide"},
+	"chart":  {"wide", "large"}, // docs/CHART-TILES.md C8
 }
 
 var packageTileID = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,39}$`)

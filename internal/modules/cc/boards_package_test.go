@@ -22,7 +22,7 @@ func shoppingTiles() map[string]any {
 				}},
 			map[string]any{"id": "count", "title": "Items to buy", "shape": "value", "sizes": []any{"small", "wide"},
 				"scope": "personal", "refresh_seconds": 900, "params": []any{}},
-			map[string]any{"id": "chart", "title": "Spending", "shape": "chart", "sizes": []any{"large"},
+			map[string]any{"id": "gauge", "title": "Spending", "shape": "gauge", "sizes": []any{"large"},
 				"scope": "household", "refresh_seconds": 900, "params": []any{}},
 		}},
 		map[string]any{"command_name": "get_weather"},
@@ -222,5 +222,17 @@ func TestPackageTilesInTheBuilderPrompt(t *testing.T) {
 		"shopping.count: Items to buy (value; sizes small, wide)"
 	if got != want {
 		t.Fatalf("prompt:\n%s\nwant\n%s", got, want)
+	}
+}
+
+// A chart tile (docs/CHART-TILES.md) is kept wide or large, never small (C8).
+func TestPackageTileChartShape(t *testing.T) {
+	tile := packageTile{Command: "weather", ID: "hourly", Title: "Hourly", Shape: "chart", Sizes: []string{"wide", "large"}, Scope: "household", Refresh: 900}
+	if !tile.valid() {
+		t.Fatal("a wide or large chart tile is refused")
+	}
+	tile.Sizes = []string{"small"}
+	if tile.valid() {
+		t.Fatal("a small chart tile is kept")
 	}
 }

@@ -40,7 +40,7 @@ var uvReleaseBase = "https://github.com/astral-sh/uv/releases/download/"
 // SDKRequirement is the jarvis-command-sdk every venv gets, pinned to a commit (the SDK isn't
 // on PyPI; CI's sidecar test installs the same tree). JARVIS_AGENT_SDK overrides it, e.g. with
 // a local checkout's path. Move it forward when the sidecar script needs a newer SDK.
-const SDKRequirement = "jarvis-command-sdk @ https://github.com/alexberardi/jarvis-command-sdk/archive/ae4d96a74f86245f9f7fcedfd48ba69fd5be752f.tar.gz"
+const SDKRequirement = "jarvis-command-sdk @ https://github.com/alexberardi/jarvis-command-sdk/archive/110f19a848ffdef2364d555c27972d229fa60bf4.tar.gz"
 
 // NodeCommandsRequirement is the Python node's commands, jarvis-node-setup pinned to a commit:
 // the source of the Go built-ins' tool definitions (sidecar TestDumpPythonBuiltins) and of

@@ -64,7 +64,7 @@ export interface TileButton {
 
 /** A package tile's data, in the shape core owns (P3); `notice` replaces the shape's fields. */
 export interface PackageTileData {
-  shape: 'value' | 'list' | 'status'
+  shape: 'value' | 'list' | 'status' | 'chart'
   buttons?: TileButton[]
   notice?: string
   icon?: string
@@ -82,6 +82,10 @@ export interface PackageTileData {
   status?: string
   progress?: number
   ends_at?: string
+  // chart (docs/CHART-TILES.md): ChartData's fields
+  kind?: string
+  unit?: string
+  series?: { label: string; points: [number, number | null][] }[]
 }
 
 export type PackageTileState = 'ready' | 'loading' | 'offline' | 'not_installed' | 'error'

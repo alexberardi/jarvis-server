@@ -14,6 +14,8 @@ vi.mock('@/api/callbacks', async (orig) => ({ ...(await orig<typeof import('@/ap
 vi.mock('@/api/devices', async (orig) => ({ ...(await orig<typeof import('@/api/devices')>()),
   getDeviceConfig: api.getDeviceConfig, listDevices: api.listDevices, listDeviceRooms: api.listDeviceRooms, getDeviceState: api.getDeviceState, controlDevice: api.controlDevice }))
 vi.mock('@/api/routines', async (orig) => ({ ...(await orig<typeof import('@/api/routines')>()), listRoutines: api.listRoutines, runRoutineNow: api.runRoutineNow }))
+// ECharts draws nothing in jsdom; the tile's label is what this page decides.
+vi.mock('@/components/boards/ChartView', () => ({ default: ({ label }: { label: string }) => <div role="img" aria-label={label} /> }))
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ activeHouseholdId: 'h1', state: { user: { id: 7 } } }) }))
 
 const device = (id: string, name: string, domain: string) => ({ id, name, domain, household_id: 'h1', room_id: 'k', room_name: 'Kitchen', is_controllable: true, supported_actions: null, source: 'direct', entity_id: id, protocol: null })
@@ -95,6 +97,23 @@ describe('BoardPage', () => {
       expect(screen.getByText('printer not found')).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Removed. Remove this tile' })).not.toBeInTheDocument()
       expect(api.getTileData).toHaveBeenCalledWith('h1', 'b1', expect.anything())
+    })
+
+    it('draws a chart tile with its summary, and asks for an update for a shape it does not know', async () => {
+      const t0 = Date.UTC(2026, 11, 15, 12)
+      api.listBoards.mockResolvedValue({ boards: [fav, board({ tiles: [
+        { type: 'package', size: 'wide', ref: 'weather.hourly' },
+        { type: 'package', size: 'wide', ref: 'weather.radar' },
+      ] })], last_board_id: 'b1' })
+      api.getTileData.mockResolvedValue([
+        { index: 0, ref: 'weather.hourly', state: 'ready', command: 'weather', title: 'Hourly forecast', shape: 'chart', node_id: 'n1',
+          data: { shape: 'chart', kind: 'line', unit: '°F', series: [{ label: 'Temperature', points: [[t0, 40], [t0 + 3_600_000, null], [t0 + 7_200_000, 44.5]] }], buttons: [] } },
+        { index: 1, ref: 'weather.radar', state: 'ready', command: 'weather', title: 'Radar', shape: 'chart', node_id: 'n1',
+          data: { shape: 'chart', kind: 'heatmap', unit: '', series: [{ label: 'Rain', points: [] }], buttons: [] } },
+      ])
+      renderBoard()
+      expect(await screen.findByRole('img', { name: 'Hourly forecast. Temperature: 40 to 44.5 °F, last 44.5 °F' })).toBeInTheDocument()
+      expect(screen.getByText('Update Jarvis to see this tile.')).toBeInTheDocument()
     })
 
     it("runs a button's callback on the tile's node, then asks for the tile again", async () => {

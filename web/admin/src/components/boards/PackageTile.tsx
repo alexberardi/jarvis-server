@@ -1,4 +1,4 @@
-import { createElement, useEffect, useState } from 'react'
+import { createElement, lazy, Suspense, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { CloudOff, TriangleAlert } from 'lucide-react'
 import type { BoardTile, PackageTileData, PackageTileEntry, TileButton } from '@/api/boards'
@@ -7,15 +7,22 @@ import { awaitCallback } from '@/lib/awaitCallback'
 import { Button, Dialog } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
 import { commandLabel, countdownText, packageIcon } from '@/lib/packageTiles'
+import { chartSummary, isChartData } from '@/lib/chartOption'
 import { formatServerTime } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
 /**
- * PackageTile is a package's board tile (docs/PACKAGE-TILES.md): its data in one of the three
- * shapes core owns (value, list, status, or a notice in their place), up to two buttons that run
+ * PackageTile is a package's board tile (docs/PACKAGE-TILES.md): its data in one of the four
+ * shapes core owns (value, list, status, chart, or a notice in their place), up to two buttons that run
  * the command's callbacks like a notification's (and up to two on each list row, B3), and the loading, offline, not installed and error
  * states (P5, P8). The data comes from the board's one tile-data query (BoardPage).
  */
+
+// ECharts loads only for boards that show a chart (docs/CHART-TILES.md C9).
+const ChartView = lazy(() => import('./ChartView'))
+
+/** The shapes this app draws; a newer server's or package's other shape asks for an update (C5). */
+const SHAPES = new Set(['value', 'list', 'status', 'chart'])
 
 const box = 'flex h-full min-h-24 w-full flex-col gap-2 rounded-card border border-border bg-surface p-3'
 
@@ -94,6 +101,24 @@ function Shape({ title, data, onCountdownEnd, act }: { title: string; data: Pack
       <div className="flex flex-col gap-1">
         <span className="truncate text-small text-text-muted" title={title}>{title}</span>
         <p className="text-body">{data.notice}</p>
+      </div>
+    )
+  }
+  if (!SHAPES.has(data.shape) || (data.shape === 'chart' && !isChartData(data))) {
+    return (
+      <div className="flex flex-col gap-1">
+        <span className="truncate text-small text-text-muted" title={title}>{title}</span>
+        <p className="text-body">Update Jarvis to see this tile.</p>
+      </div>
+    )
+  }
+  if (data.shape === 'chart' && isChartData(data)) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-1">
+        <span className="truncate text-subheading" title={title}>{title}</span>
+        <Suspense fallback={<div className="min-h-40 flex-1" />}>
+          <ChartView data={data} label={chartSummary(title, data)} />
+        </Suspense>
       </div>
     )
   }

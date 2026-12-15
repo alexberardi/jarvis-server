@@ -1,0 +1,51 @@
+import { useEffect, useRef, useState } from 'react'
+import { BarChart, LineChart } from 'echarts/charts'
+import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
+import * as echarts from 'echarts/core'
+import { SVGRenderer } from 'echarts/renderers'
+import { chartOption, type ChartData, type ChartTheme } from '@/lib/chartOption'
+
+echarts.use([SVGRenderer, LineChart, BarChart, GridComponent, LegendComponent, TooltipComponent])
+
+function readTheme(): ChartTheme {
+  const css = getComputedStyle(document.documentElement)
+  const v = (n: string) => css.getPropertyValue(n).trim()
+  return {
+    dark: document.documentElement.classList.contains('dark'),
+    text: v('--color-text'), muted: v('--color-text-muted'), grid: v('--color-border'), surface: v('--color-surface'),
+    fontFamily: getComputedStyle(document.body).fontFamily,
+  }
+}
+
+/**
+ * ChartView draws a chart tile with ECharts (docs/CHART-TILES.md C9), from the options the
+ * phone uses too. Loaded only on boards that show a chart (PackageTile lazy-loads it). The
+ * label is the chart's text summary; the drawing itself is hidden from screen readers.
+ */
+export default function ChartView({ data, label }: { data: ChartData; label: string }) {
+  const el = useRef<HTMLDivElement>(null)
+  const [theme, setTheme] = useState(readTheme)
+  useEffect(() => {
+    const mo = new MutationObserver(() => setTheme(readTheme()))
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+    return () => mo.disconnect()
+  }, [])
+  const chart = useRef<echarts.ECharts | null>(null)
+  // One chart per tile, made once; a poll's new data only updates it.
+  useEffect(() => {
+    if (!el.current) return
+    const c = echarts.init(el.current, undefined, { renderer: 'svg' })
+    chart.current = c
+    const ro = new ResizeObserver(() => c.resize())
+    ro.observe(el.current)
+    return () => { ro.disconnect(); c.dispose(); chart.current = null }
+  }, [])
+  useEffect(() => {
+    chart.current?.setOption(chartOption(data, theme), { notMerge: true })
+  }, [data, theme])
+  return (
+    <div role="img" aria-label={label} className="min-h-40 w-full flex-1">
+      <div ref={el} aria-hidden className="h-full min-h-40 w-full" />
+    </div>
+  )
+}
