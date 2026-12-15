@@ -123,6 +123,28 @@ describe('BoardPage', () => {
       expect(screen.getByRole('button', { name: 'Bought: Eggs' })).toBeEnabled()
     })
 
+    it("asks before a risky command's button runs, and Cancel sends nothing (P1)", async () => {
+      const unlock = { id: 'unlock', label: 'Unlock', command: 'shopping', callback: 'unlock', data: {} }
+      const risky = [{ ...entries[1], index: 0, risky: true, data: { shape: 'list', more: 0, buttons: [unlock],
+        rows: [{ title: 'Back door', buttons: [{ ...unlock, id: 'row-unlock', data: { door: 'back' } }] }] } }]
+      api.listBoards.mockResolvedValue({ boards: [fav, board({ tiles: [{ type: 'package', size: 'wide', ref: 'shopping.items' }] })], last_board_id: 'b1' })
+      api.getTileData.mockResolvedValue(risky)
+      api.sendCallback.mockResolvedValue({ id: 'job1', status: 'pending' })
+      api.callbackStatus.mockResolvedValue({ id: 'job1', status: 'completed', navigation_type: 'stack', completed_at: null, error_message: null, context_data: null })
+      renderBoard()
+      fireEvent.click(await screen.findByRole('button', { name: 'Unlock: Back door' }))
+      const ask = await screen.findByRole('dialog', { name: 'Unlock: Back door?' })
+      expect(ask).toHaveTextContent('Shopping asks before it acts.')
+      fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      expect(api.sendCallback).not.toHaveBeenCalled()
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Unlock' }).at(-1)!) // the tile's own
+      fireEvent.click(within(await screen.findByRole('dialog', { name: 'Unlock?' })).getByRole('button', { name: 'Unlock' }))
+      await waitFor(() => expect(api.sendCallback).toHaveBeenCalledWith({ command_name: 'shopping', callback_name: 'unlock', data: {}, target_node_id: 'n1', navigation_type: 'stack' }))
+      expect(api.sendCallback).toHaveBeenCalledTimes(1)
+    })
+
     it('resizes a package tile in Arrange through the sizes its tile-data gives', async () => {
       api.listBoards.mockResolvedValue({ boards: [fav, pkgBoard], last_board_id: 'b1' })
       api.getTileData.mockResolvedValue(entries)

@@ -110,6 +110,9 @@ func (m *Module) tileData(ctx context.Context, hh string, uid int64, t boardTile
 		return map[string]any{"state": tileNotInstalled, "command": cmd}, nil
 	}
 	base := map[string]any{"command": p.Command, "title": p.Title, "shape": p.Shape, "sizes": p.Sizes}
+	if p.IsRisky {
+		base["risky"] = true // the apps ask before running its buttons (P1)
+	}
 	var problem string
 	if !p.checkParams(t.Params, func(msg string, _ ...any) {
 		if problem == "" {

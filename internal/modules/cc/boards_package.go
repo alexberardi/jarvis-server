@@ -62,6 +62,8 @@ type packageTile struct {
 	// PerNode: the data is the node's own (a built-in's list, timers), so the tile reads one
 	// chosen node, never whichever is up (B2).
 	PerNode bool `json:"per_node,omitempty"`
+	// IsRisky is the command's is_risky: the apps ask before running its tile's buttons (P1).
+	IsRisky bool `json:"is_risky,omitempty"`
 }
 
 func (p packageTile) ref() string { return p.Command + "." + p.ID }
@@ -86,8 +88,9 @@ func (p *packageTile) valid() bool {
 func tileReportTiles(raw json.RawMessage) ([]packageTile, bool) {
 	var rep struct {
 		Commands []struct {
-			Name  string        `json:"command_name"`
-			Tiles []packageTile `json:"board_tiles"`
+			Name    string        `json:"command_name"`
+			IsRisky bool          `json:"is_risky"`
+			Tiles   []packageTile `json:"board_tiles"`
 		} `json:"available_commands"`
 	}
 	if json.Unmarshal(raw, &rep) != nil {
@@ -96,7 +99,7 @@ func tileReportTiles(raw json.RawMessage) ([]packageTile, bool) {
 	out := []packageTile{}
 	for _, c := range rep.Commands {
 		for _, t := range c.Tiles {
-			t.Command = c.Name
+			t.Command, t.IsRisky = c.Name, c.IsRisky
 			if t.valid() && len(out) < tilesPerNode {
 				out = append(out, t)
 			}

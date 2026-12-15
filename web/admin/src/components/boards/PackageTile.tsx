@@ -4,7 +4,7 @@ import { CloudOff, TriangleAlert } from 'lucide-react'
 import type { BoardTile, PackageTileData, PackageTileEntry, TileButton } from '@/api/boards'
 import { sendCallback } from '@/api/callbacks'
 import { awaitCallback } from '@/lib/awaitCallback'
-import { Button } from '@/components/ui'
+import { Button, Dialog } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
 import { commandLabel, countdownText, packageIcon } from '@/lib/packageTiles'
 import { formatServerTime } from '@/lib/time'
@@ -47,14 +47,14 @@ export default function PackageTile({ tile, entry, refresh }: Props) {
   const data = entry.data as PackageTileData
   return (
     <div className={cn(box, 'justify-between')} aria-label={offline ? `${title}, offline` : title} role="group">
-      <Shape title={title} data={data} onCountdownEnd={refresh} act={{ nodeId: entry.node_id, disabled: offline, refresh }} />
+      <Shape title={title} data={data} onCountdownEnd={refresh} act={{ nodeId: entry.node_id, disabled: offline, refresh, risky: entry.risky, title: name }} />
       {offline && (
         <p className="flex gap-1.5 text-caption text-text-muted">
           <CloudOff size={14} aria-hidden className="mt-px shrink-0" />
           <span className="line-clamp-3 min-w-0 break-words">As of {formatServerTime(entry.as_of, { hour: 'numeric', minute: '2-digit' })}, {node} is offline</span>
         </p>
       )}
-      {!!data.buttons?.length && <Buttons buttons={data.buttons} act={{ nodeId: entry.node_id, disabled: offline, refresh }} />}
+      {!!data.buttons?.length && <Buttons buttons={data.buttons} act={{ nodeId: entry.node_id, disabled: offline, refresh, risky: entry.risky, title: name }} />}
     </div>
   )
 }
@@ -82,6 +82,10 @@ interface Act {
   nodeId?: string
   disabled: boolean
   refresh: () => void
+  /** The command is risky: a tap asks first (P1). */
+  risky?: boolean
+  /** The command's name, for that question ("Shopping list asks before it acts"). */
+  title: string
 }
 
 function Shape({ title, data, onCountdownEnd, act }: { title: string; data: PackageTileData; onCountdownEnd: () => void; act: Act }) {
@@ -189,8 +193,9 @@ function Buttons({ buttons, act, variant = 'secondary', about, onDone }: {
   about?: string
   onDone?: () => void
 }) {
-  const { nodeId, disabled, refresh } = act
+  const { nodeId, disabled, refresh, risky, title } = act
   const [pending, setPending] = useState<string | null>(null)
+  const [asking, setAsking] = useState<TileButton | null>(null)
   const tap = async (b: TileButton) => {
     if (!nodeId) return
     setPending(b.id)
@@ -213,10 +218,24 @@ function Buttons({ buttons, act, variant = 'secondary', about, onDone }: {
     <div className={cn('flex gap-2', about ? 'shrink-0' : 'flex-wrap')}>
       {buttons.slice(0, 2).map((b) => (
         <Button key={b.id} size="sm" variant={variant} disabled={disabled || !nodeId || (pending !== null && pending !== b.id)} loading={pending === b.id}
-          title={b.sublabel} aria-label={about ? `${b.label}: ${about}` : undefined} onClick={() => void tap(b)}>
+          title={b.sublabel} aria-label={about ? `${b.label}: ${about}` : undefined} aria-haspopup={risky ? 'dialog' : undefined}
+          onClick={() => (risky ? setAsking(b) : void tap(b))}>
           {b.label}
         </Button>
       ))}
+      {risky && (
+        <Dialog open={asking !== null} onClose={() => setAsking(null)}
+          title={asking ? `${asking.label}${about ? `: ${about}` : ''}?` : ''}
+          description={`${title} asks before it acts.`}
+          footer={
+            <>
+              <Button onClick={() => setAsking(null)}>Cancel</Button>
+              <Button variant="primary" onClick={() => { const b = asking; setAsking(null); if (b) void tap(b) }}>
+                {asking?.label}
+              </Button>
+            </>
+          } />
+      )}
     </div>
   )
 }

@@ -40,10 +40,12 @@ notification buttons**: a tap runs one of the command's `@callback`s on its node
   `@callback`s; a tap goes through the existing `POST …/callbacks` path. On a tile:
   - the person who taps is the one acting: on a shared board the callback runs as the viewer,
     with the viewer's `request_info`, never the board owner's;
-  - a callback runs without asking first, even on a risky command (`is_risky`); notification
-    buttons on the web don't ask either (user, 2026-12-14, replacing "asks first"). A confirm
-    can come later without a wire change to packages: `tile-data` would carry the command's
-    `is_risky` and the clients would ask before sending;
+  - a callback runs without asking first, except on a risky command (`is_risky`): notification
+    buttons on the web don't ask either (user, 2026-12-14, replacing "asks first"), and the
+    confirm for risky commands followed the same day with no wire change to packages. jarvisd
+    keeps `is_risky` with each reported tile and `tile-data` answers `risky: true`; the web and
+    the phone then ask before any of the tile's buttons, a row's too, runs ("Bought: Oat milk?",
+    "Shopping list asks before it acts.", Cancel or the button's label);
   - after a tap the tile shows its new data. A callback's result may carry the tile's updated
     data, which saves a second fetch.
 - **P2: each tile declares whether its data is the household's or personal, and a personal tile
@@ -180,7 +182,7 @@ notification buttons**: a tap runs one of the command's `@callback`s on its node
      (`boards_package.go`). The web shows a package tile as "Not available yet" until step 5.
    - **4b (built):** `GET …/household/{id}/boards/{board_id}/tile-data` (any member who can see
      the board) answers `{tiles: [{index, ref, state, command, title?, shape?, sizes?, data?, as_of?,
-     node_id?, node_name?, error?, per_node?, node?, nodes?}]}` for the board's package tiles, from
+     node_id?, node_name?, error?, per_node?, node?, nodes?, risky?}]}` for the board's package tiles, from
      `cc_tile_data` at once (`node_id`: the node the data came from, where its buttons run). A
      `per_node` tile (a built-in's, B2) reads only `node`: the stored tile's `node`, else the
      primary node when it offers the tile, else the oldest node that does; it is cached per node
