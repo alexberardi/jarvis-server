@@ -318,10 +318,13 @@ of apps without writing packages. Off by default; secrets stay per member.
 
 1. **Which servers:** remote MCP servers only (an address and a sign-in), or also local ones
    (a command jarvisd starts on the server)? Recommended: remote only at first.
-   **Decided: remote only.** Local servers are a later, separate decision.
+   **Decided: remote only.** Local servers are a later, separate decision. "Remote" means reached
+   over HTTP at an address, which may be the same machine on another port or the LAN: a server
+   the user runs themselves, which jarvisd connects to but doesn't start or manage.
 2. **Where the sign-in lives:** jarvisd calls the servers, so it holds each member's tokens
    (encrypted at rest, never sent to clients), unlike node secrets, which only the phone can
    decrypt (K2). Is that acceptable, or should connections run on a node?
+   **Decided: jarvisd holds them**, encrypted at rest, per member, never returned to clients.
 3. **Who adds one:** each member for themselves, or also a household admin for everyone?
 4. **Which tools the model sees:** every tool a server offers, or the ones the member turns on?
 5. **Asking first:** does a tool that changes something always ask (per Custom Rules, P6 check),
@@ -331,6 +334,10 @@ of apps without writing packages. Off by default; secrets stay per member.
    do), as computer use's taint does?
 8. **Small models:** a cap on tools offered, a warning, or nothing?
 9. **Where it's set up:** the web first, the phone in a later slice?
+10. **Private addresses:** jarvisd's outbound guard lets its browser reach public addresses only.
+    May an MCP server be on localhost or the LAN (a self-hosted one), and for whom?
+11. **Sign-in without OAuth:** self-hosted servers often use a fixed API key header or nothing.
+    Allow those, besides OAuth?
 
 ### G8. Memory from sources
 
