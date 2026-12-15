@@ -75,6 +75,7 @@ type tab struct {
 	captures int
 	loaded   chan struct{}
 	live     live // under Executor.mu (live.go)
+	run      Run  // the run the tab is for, set when its browser opens
 }
 
 func (e *Executor) tabFor(id string) *tab {
@@ -98,6 +99,7 @@ func (e *Executor) browser(ctx context.Context, r Run, t *tab) error {
 	if err != nil {
 		return err
 	}
+	t.run = r
 	if t.b == b && t.session != "" {
 		return nil
 	}
@@ -337,6 +339,12 @@ func (e *Executor) Observe(ctx context.Context, r Run, o computer.Observe) (comp
 	}
 	if err := e.eval(ctx, t, "extractText("+jsArgs(pageTextChars)+")", &text); err == nil {
 		obs.Text = computeruse.Defang(text.Text) // best effort, as on the agent
+	}
+	var robot struct {
+		Captcha bool `json:"captcha"`
+	}
+	if err := e.eval(ctx, t, "robotCheck()", &robot); err == nil && robot.Captcha {
+		obs.HandOff = computer.HandOffCaptcha
 	}
 	if o.Screenshot {
 		var shot struct {

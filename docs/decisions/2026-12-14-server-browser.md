@@ -35,6 +35,11 @@
    without the sandbox install-wide (`browser.allow_no_sandbox`, with a warning). Never
    `--no-sandbox` by default.
 
+8. **Which downloads reach the inbox (Q8, asked while building slice 3):** common documents:
+   PDF, CSV and plain text, Word/Excel/PowerPoint, OpenDocument, images and zip. Anything else
+   (installers, scripts) is left out, and the result says so. A download is always served as a
+   file to save, never opened in the page.
+
 Unchanged from ALWAYS-ON.md G5: the model never sees a password (sign-in hand-off through the
 live view); no password manager in v1; the browser is driven by the same element layer as the
 extension, and its steps follow the existing browser rules (confirm by risk, Custom Rules,

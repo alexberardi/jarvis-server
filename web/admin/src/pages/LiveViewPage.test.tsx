@@ -14,9 +14,9 @@ vi.mock('sonner', () => ({ toast }))
 let emit: (e: LiveEvent) => void = () => {}
 let finish: () => void = () => {}
 
-function renderPage() {
+function renderPage(handOff?: string) {
   render(
-    <MemoryRouter initialEntries={[{ pathname: '/tasks/errand/wf_1/live', state: { title: 'Find a kettle' } }]}>
+    <MemoryRouter initialEntries={[{ pathname: '/tasks/errand/wf_1/live', state: { title: 'Find a kettle', handOff } }]}>
       <Routes>
         <Route path="/tasks/errand/:id/live" element={<LiveViewPage />} />
       </Routes>
@@ -80,4 +80,22 @@ it('says when the errand closed its page', async () => {
   act(() => emit({ kind: 'end' }))
   expect(screen.getByText('The errand closed its page')).toBeInTheDocument()
   finish()
+})
+
+it('says what the errand waits for, until it is handed back', async () => {
+  renderPage('shop.example.com wants you to sign in')
+  act(() => {
+    emit({ kind: 'frame', jpeg: 'AAAA', width: 800, height: 600 })
+    emit({ kind: 'state', watchers: [sam], held_by: null })
+  })
+  const waiting = 'Paused: shop.example.com wants you to sign in. Take over, do it in the page, then hand it back and Jarvis carries on.'
+  expect(screen.getByText(waiting)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Take over' }))
+  act(() => emit({ kind: 'state', watchers: [sam], held_by: sam }))
+  api.liveControl.mockResolvedValue({ resumed: true })
+  fireEvent.click(await screen.findByRole('button', { name: 'Hand back' }))
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Handed back. Jarvis carries on.'))
+  act(() => emit({ kind: 'state', watchers: [sam], held_by: null }))
+  expect(screen.queryByText(waiting)).not.toBeInTheDocument()
+  expect(screen.getByText('Jarvis is working. Take over to use the page yourself: Jarvis pauses at its next step.')).toBeInTheDocument()
 })

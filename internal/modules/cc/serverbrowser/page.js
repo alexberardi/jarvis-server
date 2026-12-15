@@ -345,6 +345,14 @@ function actDo(gen, n, op, value, keys, submit) {
   return { done: op, submitted };
 }
 
+// robotCheck is whether the page shows a CAPTCHA (reCAPTCHA, hCaptcha, Cloudflare's Turnstile or
+// its "Just a moment" interstitial): Jarvis's own browser hands those to the member.
+function robotCheck() {
+  const sel = 'iframe[src*="recaptcha"], iframe[src*="hcaptcha.com"], iframe[src*="challenges.cloudflare.com"], ' +
+    '.g-recaptcha, .h-captcha, .cf-turnstile, #challenge-form, #cf-challenge-running';
+  return { captcha: !!document.querySelector(sel) };
+}
+
 // extractText returns the page's visible text, main content first, never form-field values.
 function extractText(maxChars) {
   const SKIP = new Set(["script", "style", "noscript", "template", "svg", "canvas", "iframe", "object", "embed",

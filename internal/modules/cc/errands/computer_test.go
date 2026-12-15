@@ -3,6 +3,7 @@ package errands
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -360,6 +361,32 @@ func TestServerBrowserTakeOverHandBack(t *testing.T) {
 	}
 	if b := c.comp.acted(); len(b) != 2 || !b[1].Resume {
 		t.Fatalf("batches = %+v", b)
+	}
+}
+
+// A site that wants the member to sign in, in Jarvis's own browser: the errand parks on a card
+// that sends them to the live view, and stops when nobody did it within the hour.
+func TestServerBrowserSignInHandOffExpires(t *testing.T) {
+	c := newComputerEnv(t)
+	c.s.Computer.Targets = func(context.Context, string, *int64) ([]string, string) {
+		return []string{computer.ServerBrowserNode}, ""
+	}
+	c.s.HandOffDeadline = 50 * time.Millisecond
+	c.llm.say("computer", `{"thought": "x", "ask": "Please log in.", "reason": "login_needed"}`)
+	c.launchRun("wf_s", "errand", computerStep("find a blue mug"))
+	c.idle()
+	card, ok := c.cardTitled(handOffTitlePrefix)
+	if !ok || card.Summary != shopSite+" wants you to sign in." || !strings.Contains(card.Body, "**Take over**") ||
+		!strings.Contains(card.Body, "within an hour") {
+		t.Fatalf("card = %q / %q (%v)", card.Summary, card.Body, c.cards.titles())
+	}
+	if up, _ := c.cards.update("item-1"); !strings.Contains(fmt.Sprint(up.Metadata["steps"]), "Paused: "+shopSite+" wants you to sign in. Take it over in its live view") {
+		t.Errorf("progress card while waiting = %#v", up.Metadata["steps"])
+	}
+	c.waitFor("errand stopped", func() bool { return c.wfState("wf_s") == "failed" })
+	w := c.wf("wf_s")
+	if last := w.Results[len(w.Results)-1]; last.Error != shopSite+" wants you to sign in, and nobody did it within an hour" {
+		t.Fatalf("results = %+v", w.Results)
 	}
 }
 

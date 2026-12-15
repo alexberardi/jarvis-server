@@ -77,6 +77,21 @@ func latest[T any](ch chan T, v T) {
 func (e *Executor) Watch(ctx context.Context, runID string, v Viewer) (*Watch, error) {
 	e.mu.Lock()
 	t := e.runs[runID]
+	e.mu.Unlock()
+	if t != nil {
+		// A run waiting on its member (a sign-in, up to an hour) outlives its idle browser:
+		// watching opens it again, on the errand's page.
+		t.mu.Lock()
+		var err error
+		if t.url != "" {
+			err = e.browser(ctx, t.run, t)
+		}
+		t.mu.Unlock()
+		if err != nil {
+			return nil, err
+		}
+	}
+	e.mu.Lock()
 	if t == nil || t.session == "" {
 		e.mu.Unlock()
 		return nil, ErrNotLive

@@ -23,7 +23,10 @@ const NAMED_KEYS = new Set(['Enter', 'Backspace', 'Tab', 'Escape', 'Delete', 'Ar
  */
 export default function LiveViewPage() {
   const { id = '' } = useParams()
-  const title = (useLocation().state as { title?: string } | null)?.title
+  const from = useLocation().state as { title?: string; handOff?: string } | null
+  const title = from?.title
+  // What the errand waits on the member for (a sign-in, a robot check), until they hand it back.
+  const [handOff, setHandOff] = useState(from?.handOff)
   const { activeHouseholdId: hh, state: auth } = useAuth()
   const me = auth.user?.id
   const [frame, setFrame] = useState<Frame | null>(null)
@@ -93,6 +96,7 @@ export default function LiveViewPage() {
         screen.current?.focus()
         toast.success('You have control. Jarvis waits at its next step.')
       } else {
+        setHandOff(undefined)
         toast.success(r.resumed ? 'Handed back. Jarvis carries on.' : 'Handed back.')
       }
     } catch (err) {
@@ -134,7 +138,9 @@ export default function LiveViewPage() {
     ? mine
       ? 'You have control. Click and type in the page; Jarvis waits until you hand it back.'
       : `${holder.name} has taken it over. Jarvis waits until they hand it back.`
-    : 'Jarvis is working. Take over to use the page yourself: Jarvis pauses at its next step.'
+    : handOff
+      ? `Paused: ${handOff}. Take over, do it in the page, then hand it back and Jarvis carries on.`
+      : 'Jarvis is working. Take over to use the page yourself: Jarvis pauses at its next step.'
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">

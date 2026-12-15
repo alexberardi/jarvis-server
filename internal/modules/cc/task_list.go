@@ -66,6 +66,9 @@ type taskView struct {
 	// admins watching it (G5 decision 3: the member sees who).
 	Live      bool     `json:"live,omitempty"`
 	WatchedBy []string `json:"watched_by,omitempty"`
+	// HandOff: what the errand waits on its member to do in its live view ("example.com wants you
+	// to sign in").
+	HandOff string `json:"hand_off,omitempty"`
 }
 
 type timelineEntry struct {
@@ -234,13 +237,17 @@ func (m *Module) errandTasks(ctx context.Context, hh string, only *int64) ([]tas
 		switch state {
 		case "running":
 			t.Status, t.Detail = taskStatusActive, "Running"
-			t.Live, t.WatchedBy = m.liveErrand(ctx, t.ID)
+			t.Live, t.WatchedBy, _ = m.liveErrand(ctx, t.ID)
 		case "waiting":
 			t.Status = taskStatusWaiting
-			t.Live, t.WatchedBy = m.liveErrand(ctx, t.ID)
+			var handOff string
+			t.Live, t.WatchedBy, handOff = m.liveErrand(ctx, t.ID)
 			switch on {
 			case "approval":
-				t.Detail = "Waiting for you to approve a step"
+				t.Detail, t.HandOff = "Waiting for you to approve a step", handOff
+				if handOff != "" {
+					t.Detail = "Paused: " + handOff + ". Take it over in its live view"
+				}
 			case "phone_call":
 				t.Detail = "Waiting on a phone call"
 			case "timer":

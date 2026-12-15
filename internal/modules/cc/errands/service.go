@@ -178,6 +178,7 @@ type Service struct {
 	MenuTimeout      time.Duration // report_tools wait (10 s)
 	DraftTTL         time.Duration // 24 h (D40 Q6)
 	ApprovalDeadline time.Duration // 24 h (D14)
+	HandOffDeadline  time.Duration // a sign-in or robot check handed to the member: 1 h (G5 decision 4)
 	PhoneDeadline    time.Duration // 60 min from confirm (D40 Q6)
 	// PlannerThinkTimeout overrides errands.planner_think_seconds (0 = the setting; <0 = none).
 	PlannerThinkTimeout time.Duration
@@ -216,6 +217,9 @@ func (s *Service) defaults() {
 	}
 	if s.ApprovalDeadline <= 0 {
 		s.ApprovalDeadline = 24 * time.Hour
+	}
+	if s.HandOffDeadline <= 0 {
+		s.HandOffDeadline = time.Hour
 	}
 	if s.PhoneDeadline <= 0 {
 		s.PhoneDeadline = 60 * time.Minute

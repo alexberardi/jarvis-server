@@ -41,9 +41,10 @@ const (
 	questionTitlePrefix = "❓ Errand question: "
 	progressTitlePrefix = "🖥️ Errand: "
 
-	pausedTitlePrefix = "⏸️ Paused: "
-	pausedText        = "Paused because you used the computer."
-	pausedBrowserText = "Paused while you use Jarvis's browser."
+	pausedTitlePrefix  = "⏸️ Paused: "
+	pausedText         = "Paused because you used the computer."
+	pausedBrowserText  = "Paused while you use Jarvis's browser."
+	handOffTitlePrefix = "🔑 Needs you: "
 
 	// attendedTurn is how recent a turn on a computer must be for a desktop task started from it
 	// to run on its own (C9).
@@ -250,7 +251,7 @@ func (computerHandler) Run(ctx context.Context, s *Service, rc *runCtx, cmd stri
 		return Result{}, &Suspend{Cursor: i, Kind: signalApproval, Confirm: true, Computer: &computerWait{Ask: out.Ask}}
 	case computer.StatePaused:
 		return Result{}, &Suspend{Cursor: i, Kind: signalApproval, Confirm: true, Computer: &computerWait{Paused: true,
-			ServerBrowser: t.NodeID == computer.ServerBrowserNode}}
+			ServerBrowser: t.NodeID == computer.ServerBrowserNode, HandOff: out.HandOff, Site: out.Site}}
 	case computer.StateStopped:
 		return Result{Command: cmd, Label: label, Error: firstNonEmpty(out.Summary, "Stopped."), stopped: true}, nil
 	}
@@ -267,7 +268,14 @@ type computerWait struct {
 	Paused   bool
 	// ServerBrowser: paused in Jarvis's own browser, taken over in its live view.
 	ServerBrowser bool
+	// HandOff: paused for the member to sign in or do a robot check on Site there
+	// (computer.HandOffSignIn); it stops after HandOffDeadline.
+	HandOff, Site string
 }
+
+// handOffAsks are what a hand-off's card says the site wants.
+var handOffAsks = map[string]string{computer.HandOffSignIn: "wants you to sign in",
+	computer.HandOffCaptcha: "wants to check you're not a robot"}
 
 // hasDesktopStep reports whether a plan has a computer task in a desktop app.
 func hasDesktopStep(steps []Step) bool {
@@ -477,7 +485,14 @@ func (s *Service) postComputerCard(ctx context.Context, w *workflowRow, i int, c
 	case cw.Paused:
 		title, summary = pausedTitlePrefix+label, pausedText
 		body = pausedText + " Tap **Continue** when it's free and Jarvis carries on, or **Stop** to end the errand here."
-		if cw.ServerBrowser {
+		if cw.HandOff != "" {
+			what := handOffAsks[cw.HandOff]
+			title = handOffTitlePrefix + label
+			summary = firstNonEmpty(cw.Site, "The site") + " " + what + "."
+			body = summary + " Open the errand's live view in **Tasks**, tap **Take over** and do it there, then " +
+				"**Hand back** and Jarvis carries on. Jarvis doesn't keep what you type; the site may keep you " +
+				"signed in to Jarvis's browser, as any browser would. If nobody does it within an hour, the errand stops."
+		} else if cw.ServerBrowser {
 			summary = pausedBrowserText
 			body = pausedBrowserText + " Hand it back in its live view (Tasks), or tap **Continue**, and Jarvis carries on; " +
 				"**Stop** ends the errand here."
@@ -593,6 +608,9 @@ func (s *Service) computerProgress(ctx context.Context, w *workflowRow, i int, s
 		line = "Paused in " + where + " while you use the computer"
 		if run.NodeID == computer.ServerBrowserNode {
 			line = "Paused in " + where + " while you use Jarvis's browser"
+		}
+		if l := HandOffLine(run); l != "" {
+			line = l
 		}
 	}
 	return line, intents, true
@@ -711,6 +729,36 @@ func planLines(steps []Step, at int) string {
 		}
 	}
 	return b.String()
+}
+
+// HandOffAsk is what a run paused on a hand-off waits for ("example.com wants you to sign in");
+// "" when it isn't one.
+func HandOffAsk(run *computer.Run) string {
+	reason, site := computer.HandOffOf(run)
+	if reason == "" {
+		return ""
+	}
+	return firstNonEmpty(site, "the site") + " " + handOffAsks[reason]
+}
+
+// HandOffLine is HandOffAsk as a progress line; "" when the run isn't on a hand-off.
+func HandOffLine(run *computer.Run) string {
+	if ask := HandOffAsk(run); ask != "" {
+		return "Paused: " + ask + ". Take it over in its live view"
+	}
+	return ""
+}
+
+// handOffAt is the hand-off (computer.HandOffOf) errand id's computer step i is paused on.
+func (s *Service) handOffAt(ctx context.Context, id string, i int) (reason, site string) {
+	if s.Computer == nil || s.Computer.Loop == nil || s.Computer.Loop.Store == nil {
+		return "", ""
+	}
+	run, err := s.Computer.Loop.Store.ForStep(ctx, id, i)
+	if err != nil {
+		return "", ""
+	}
+	return computer.HandOffOf(run)
 }
 
 // ContinuePaused carries on errand id's computer step paused for the user (the live view's Hand

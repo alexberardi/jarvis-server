@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -146,4 +147,66 @@ func waitState(t *testing.T, ctx context.Context, w *Watch, ok func(LiveState) b
 			t.Fatal("state never came")
 		}
 	}
+}
+
+// TestHandOffInRealChromium: a page with a robot check reads as one, a plain page doesn't, and a
+// run waiting on its member outlives its idle browser: watching opens it again on the page.
+func TestHandOffInRealChromium(t *testing.T) {
+	bin := os.Getenv("JARVIS_TEST_CHROMIUM")
+	if bin == "" {
+		t.Skip("JARVIS_TEST_CHROMIUM is unset")
+	}
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/check" {
+			fmt.Fprint(w, `<html><body><form><div class="g-recaptcha" data-sitekey="x"></div><button>Go</button></form></body></html>`)
+			return
+		}
+		fmt.Fprint(w, shopPage)
+	}))
+	defer site.Close()
+	p := NewPool(Config{
+		Chromium:  func() (string, bool) { return bin, true },
+		Dir:       t.TempDir(),
+		NoSandbox: func() bool { return os.Getenv("JARVIS_TEST_CHROMIUM_NO_SANDBOX") == "1" },
+		Dial:      (&net.Dialer{}).DialContext,
+	})
+	defer p.Close()
+	e := &Executor{Pool: p}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	tgt := computeruse.Target{Kind: "browser"}
+
+	plain := Run{ID: "plain", HouseholdID: "hh", UserID: 3}
+	obs, err := e.Observe(ctx, plain, computer.Observe{RunID: plain.ID, Target: tgt, StartURL: site.URL, Snapshot: true})
+	if err != nil || obs.HandOff != "" {
+		t.Fatalf("plain page: %v, hand-off %q", err, obs.HandOff)
+	}
+	e.Stop(ctx, plain.ID)
+
+	run := Run{ID: "check", HouseholdID: "hh", UserID: 3}
+	obs, err = e.Observe(ctx, run, computer.Observe{RunID: run.ID, Target: tgt, StartURL: site.URL + "/check", Snapshot: true})
+	if err != nil || obs.HandOff != computer.HandOffCaptcha {
+		t.Fatalf("robot check: %v, hand-off %q", err, obs.HandOff)
+	}
+
+	p.now = func() time.Time { return time.Now().Add(time.Hour) }
+	p.Reap()
+	p.now = time.Now
+	if len(p.open) != 0 {
+		t.Fatal("the idle browser is still up")
+	}
+	w, err := e.Watch(ctx, run.ID, Viewer{UserID: 3, Name: "Sam"})
+	if err != nil {
+		t.Fatalf("watching after the browser stopped: %v", err)
+	}
+	select {
+	case <-w.Frames:
+	case <-ctx.Done():
+		t.Fatal("no frame from the reopened page")
+	}
+	obs, err = e.Observe(ctx, run, computer.Observe{RunID: run.ID, Target: tgt, Snapshot: true})
+	if err != nil || !strings.HasSuffix(obs.URL, "/check") {
+		t.Fatalf("reopened on %q: %v", obs.URL, err)
+	}
+	e.Stop(ctx, run.ID)
 }

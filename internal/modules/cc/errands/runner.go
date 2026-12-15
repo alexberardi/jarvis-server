@@ -1090,8 +1090,12 @@ func (s *Service) suspend(ctx context.Context, w *workflowRow, susp *Suspend) {
 				s.log().Error("errands: bump revision for a step card", "workflow", w.ID, "err", err)
 			}
 			w.Revision++
+			deadline := s.ApprovalDeadline
+			if susp.Computer != nil && susp.Computer.HandOff != "" {
+				deadline = s.HandOffDeadline
+			}
 			s.enqueueDeadline(ctx, deadlineJob{WorkflowID: w.ID, Step: step, Kind: signalApproval, Confirm: true,
-				Revision: w.Revision}, s.ApprovalDeadline)
+				Revision: w.Revision}, deadline)
 			if susp.Computer != nil {
 				s.postComputerCard(ctx, w, susp.Cursor, susp.Computer)
 			} else {
