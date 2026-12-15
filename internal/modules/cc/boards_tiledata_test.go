@@ -327,3 +327,59 @@ func TestTileDataPerNode(t *testing.T) {
 		t.Fatalf("n2 down: %v, n1 asked %d times", got[1], nodes["n1"].count()-before)
 	}
 }
+
+// A node saying its commands' tiles changed (P9) fetches the entries someone is looking at at
+// once, only in its own household; one nobody has looked at lately waits for the next look.
+func TestTilesChangedFetchesWhatSomeoneSees(t *testing.T) {
+	te := newTileEnv(t)
+	te.node.set(func(string, map[string]any) any { return listAnswer("Milk") })
+	te.get(te.tok)
+	te.get(te.tok)
+	before := te.node.count()
+	changed := func(n testNode, body any) {
+		t.Helper()
+		te.do("POST", "/api/v0/node/tiles-changed", body, n.h()).want(204)
+		te.m.tasks.settle()
+	}
+
+	other := te.createNode("x1", "hh-other")
+	te.online()
+	te.do("POST", "/api/v0/node/tiles-changed", map[string]any{"commands": []any{"shopping"}}, other.h()).want(204)
+	te.do("POST", "/api/v0/node/tiles-changed", map[string]any{"commands": []any{"weather"}}, te.n1.h()).want(204)
+	te.m.tasks.settle()
+	if te.node.count() != before {
+		t.Fatalf("another household's node or another command fetched: %d", te.node.count()-before)
+	}
+
+	te.node.set(func(string, map[string]any) any { return listAnswer("Eggs") })
+	te.advance(time.Second)
+	te.online()
+	changed(te.n1, map[string]any{"commands": []any{"shopping"}})
+	if te.node.count() != before+2 { // the list and the count, before anyone asks again
+		t.Fatalf("after tiles-changed: %d fetches", te.node.count()-before)
+	}
+	if rows := te.get(te.tok)["shopping.items"]["data"].(map[string]any)["rows"].([]any); rows[0].(map[string]any)["title"] != "Eggs" {
+		t.Fatalf("after the change: %v", rows)
+	}
+
+	// Nobody looking for a while: not fetched now, but due on the next look.
+	te.advance(3 * time.Minute)
+	te.online()
+	before = te.node.count()
+	changed(te.n1, map[string]any{"commands": []any{"shopping"}})
+	if te.node.count() != before {
+		t.Fatalf("fetched with nobody looking: %d", te.node.count()-before)
+	}
+	te.get(te.tok)
+	if te.node.count() != before+2 {
+		t.Fatalf("not due on the next look: %d", te.node.count()-before)
+	}
+
+	te.do("POST", "/api/v0/node/tiles-changed", map[string]any{"commands": "shopping"}, te.n1.h()).want(400)
+	many := make([]any, 51)
+	for i := range many {
+		many[i] = "c"
+	}
+	te.do("POST", "/api/v0/node/tiles-changed", map[string]any{"commands": many}, te.n1.h()).want(400)
+	te.do("POST", "/api/v0/node/tiles-changed", map[string]any{"commands": []any{"shopping"}}, nil).want(400) // no node key, as every /node route
+}

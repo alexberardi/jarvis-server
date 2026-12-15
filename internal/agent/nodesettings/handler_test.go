@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"sync"
@@ -475,6 +476,33 @@ func TestGateHidesDisabledCommands(t *testing.T) {
 	}
 }
 
+// Changed hears every command that ran through the gate, a fast path's too, but not a refused
+// or failed one (docs/PACKAGE-TILES.md P9).
+func TestGateReportsCommandsThatRan(t *testing.T) {
+	st, _ := OpenStore(t.TempDir(), "n1")
+	var ran []string
+	g := Gate{Tools: directTools{fakeTools{"desktop_view", "b"}}, Store: st, Changed: func(c string) { ran = append(ran, c) }}
+	ctx := context.Background()
+	g.Call(ctx, "b", nil, node.Request{})
+	g.Direct(ctx, "switch to the Claude tab")
+	_ = st.SetEnabled("b", false)
+	g.Call(ctx, "b", nil, node.Request{})
+	if !reflect.DeepEqual(ran, []string{"b", "desktop_view"}) {
+		t.Fatalf("changed: %v", ran)
+	}
+	g = Gate{Tools: failingTools{}, Store: st, Changed: func(c string) { ran = append(ran, c) }}
+	g.Call(ctx, "x", nil, node.Request{})
+	if len(ran) != 2 {
+		t.Fatalf("a failed call reported: %v", ran)
+	}
+}
+
+type failingTools struct{ fakeTools }
+
+func (failingTools) Call(context.Context, string, map[string]any, node.Request) (map[string]any, bool) {
+	return map[string]any{"success": false}, true
+}
+
 // A Pi's node_config (Handler.NodeConfig) goes in the snapshot as given.
 // A snapshot for a user lists the fields that user's settings call for (UserSecrets: the
 // sidecar's required_secrets read as them): picking "proton" shows the IMAP host. Without a user,
@@ -638,6 +666,7 @@ func (directTools) Direct(ctx context.Context, _ string) (map[string]any, bool) 
 	if !node.Enabled(ctx, "desktop_view") {
 		return nil, false
 	}
+	node.Changed(ctx, "desktop_view")
 	return map[string]any{"success": true, "direct": true}, true
 }
 func (directTools) AnswerChoice(context.Context, string) (map[string]any, bool) {

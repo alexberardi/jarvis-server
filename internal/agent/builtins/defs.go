@@ -76,6 +76,7 @@ func directBy(ctx context.Context, store *nodesettings.Store, command string, ps
 		if ok, _ := out["success"].(bool); !ok || msg == "" {
 			return nil, false
 		}
+		node.Changed(ctx, command) // its tiles (P9)
 		sig := node.TakeSignals(out)
 		sig.Speak = true
 		out[node.SignalsKey] = sig

@@ -70,6 +70,7 @@ func TestSidecarBackendsReachTheHost(t *testing.T) {
 		"alerts.flush":  []any{},
 		"inbox.post":    "ok",
 		"signals.emit":  "ok",
+		"tiles.changed": nil,
 	}}
 	logs := &syncWriter{w: &strings.Builder{}}
 	sc, err := StartWith(ctx, py, "testdata/backends", slog.New(slog.NewTextHandler(logs, nil)), Options{Host: h})
@@ -92,6 +93,16 @@ func TestSidecarBackendsReachTheHost(t *testing.T) {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("output lacks %s:\n%s", want, b)
 		}
+	}
+	switch out["tiles"] {
+	case "sent": // SDK 0.28.0: a package's tiles_changed (P9)
+		if p := h.params["tiles.changed"]; p["command_name"] != "everything" {
+			t.Errorf("tiles.changed params = %v", p)
+		}
+	case "old sdk":
+		t.Log("SDK without tiles_changed: not checked")
+	default:
+		t.Errorf("tiles = %v", out["tiles"])
 	}
 	if p := h.params["timer.set"]; p["seconds"] != 90.0 || p["label"] != "pasta" {
 		t.Errorf("timer.set params = %v", p)

@@ -777,6 +777,12 @@ func runAgent(ctx context.Context, args []string) error {
 	tf.pkgRoot = filepath.Join(filepath.Dir(path), "packages")
 	// The pipeline's microphone: voice-profile takes, and on a Pi what its built-ins say.
 	mic := voice.NewMic()
+	// jarvisd's client once connected: approval tokens are checked with it, recordings uploaded.
+	var liveCC atomic.Pointer[node.CC]
+	// A command run here, a package saying so (tiles_changed) or an alarm or reminder going off
+	// tells jarvisd its tiles changed (docs/PACKAGE-TILES.md P9). The tiled commands are known
+	// once the tools are (SetTiled).
+	tilesChanged := &node.TilesChanged{CC: liveCC.Load, Log: log}
 	var duck *music.Ducker // a Pi's music: ducked for each turn, taken over by a music "play"
 	if !p.desktop {
 		duck = newPiMusic(hat.Detected, fileExists, log)
@@ -787,8 +793,7 @@ func runAgent(ctx context.Context, args []string) error {
 		// the alert queue as a Pi's do; it has no timers or volume, which keep the SDK's defaults.
 		tf.host = &sdkhost.Host{Alerts: &sdkhost.Alerts{}, Log: log, Only: sdkhost.DesktopBackends}
 	}
-	// jarvisd's client once connected: approval tokens are checked with it, recordings uploaded.
-	var liveCC atomic.Pointer[node.CC]
+	tf.host.TilesChanged = tilesChanged.Changed
 	var note atomic.Pointer[func(string)] // the island's note, once it is up
 	if p.desktop {
 		// Computer tasks in the browser and on the desktop (plan P3 pieces 8 and 22): build
@@ -869,7 +874,8 @@ func runAgent(ctx context.Context, args []string) error {
 	if displayEngine != nil {
 		servedTools = node.Multi{displayEngine, tools}
 	}
-	served := nodesettings.Gate{Tools: servedTools, Store: st}
+	served := nodesettings.Gate{Tools: servedTools, Store: st, Changed: tilesChanged.Changed}
+	tilesChanged.SetTiled(node.TiledCommands(served))
 	tf.routine.Tools = served // a step the household turned off doesn't run
 	r := &node.Runner{Creds: c, Tools: served, Version: version, InstallMode: p.installMode, NodeKind: p.nodeKind, DeviceID: deviceid.Get(), Log: log}
 	runner.Store(r)
@@ -894,7 +900,7 @@ func runAgent(ctx context.Context, args []string) error {
 	var wakeReminders func()
 	if q := tf.alerts; q != nil {
 		var alerts *sdkhost.Announcer
-		alerts, wakeReminders = startAlerts(ctx, q, mic, tf.reminder, log)
+		alerts, wakeReminders = startAlerts(ctx, q, mic, tf.reminder, tilesChanged.Changed, log)
 		press = func(leds *hat.LEDs) { readAlerts(ctx, alerts, leds, log) }
 	}
 	var alarmsConnected func(context.Context, *node.CC)
@@ -903,7 +909,7 @@ func runAgent(ctx context.Context, args []string) error {
 		if tf.host != nil {
 			audio = tf.host.Audio
 		}
-		alarmsConnected = startAlarms(ctx, tf.alarm, mic, audio, filepath.Join(filepath.Dir(path), "timezone.json"), liveCC.Load, log)
+		alarmsConnected = startAlarms(ctx, tf.alarm, mic, audio, filepath.Join(filepath.Dir(path), "timezone.json"), liveCC.Load, tilesChanged.Changed, log)
 	}
 	hd := openHat(hf, press, log)
 	defer hd.Close()

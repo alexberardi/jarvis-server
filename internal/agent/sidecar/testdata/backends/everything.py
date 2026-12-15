@@ -51,7 +51,12 @@ class EverythingCommand(_Base):
         tid = timer_set(90, "pasta")
         pending = alerts_pending()
         echo = invoke_command("echo", request_info, text="inner")
+        tiles = "old sdk"  # tiles_changed is SDK 0.28.0
+        if hasattr(self, "tiles_changed"):
+            self.tiles_changed()
+            tiles = "sent"
         return CommandResponse(success=True, context_data={
+            "tiles": tiles,
             "llm": llm_chat_text("a joke"),
             "cc": cc_post("/api/v0/node/thing", {"a": 1}),
             "timer_set": tid,

@@ -360,7 +360,22 @@ def register_backends(only=None) -> None:
             cmd = COMMANDS.get(name)
             return None if cmd is None else cmd.execute(request_info, **_secrets_kwarg(cmd), **args)
 
+    def tiles():
+        # SDK 0.28.0: a package says its board tiles changed (PACKAGE-TILES.md P9). An older SDK
+        # has no such call: nothing to register.
+        try:
+            from jarvis_command_sdk.board_tiles import TilesBackend, set_tiles_backend
+        except ImportError:
+            return
+
+        class AgentTiles(TilesBackend):
+            def tiles_changed(self, command_name):
+                _ask("tiles.changed", {"command_name": command_name})
+
+        set_tiles_backend(AgentTiles())
+
     for family, register in (
+            ("tiles", tiles),
             ("llm", lambda: set_llm_backend(AgentLLM())), ("cc", lambda: set_cc_backend(AgentCC())),
             ("timer", lambda: set_timer_backend(AgentTimer())),
             ("audio", lambda: set_audio_control_backend(AgentAudio())),
