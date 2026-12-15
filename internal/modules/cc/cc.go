@@ -587,7 +587,9 @@ func (m *Module) Start(ctx context.Context) error {
 	}
 	m.startErrands(ctx)
 	m.startServerBrowser(ctx)
-	go m.runAdapterJobs(ctx)
+	if !m.jobs.manual {
+		go m.runAdapterJobs(ctx)
+	}
 	if m.deps.Scheduler == nil {
 		return nil
 	}

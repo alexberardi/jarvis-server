@@ -125,7 +125,8 @@ func adapterEnv(t *testing.T) (*env, *fakePods, hdr, string) {
 	live := "sha-live"
 	e := newEnv(t, envOpts{noMQTT: true, configure: func(m *Module) {
 		m.LiveModel = func(context.Context) (string, string) { return "qwen3-4b", live }
-		m.jobs = adapterJobs{runpodURL: srv.URL, agentURL: func(id string) string { return srv.URL + "/pod/" + id },
+		// manual: the runner's own ticks would step the jobs beside the test's (a pod terminated twice).
+		m.jobs = adapterJobs{manual: true, runpodURL: srv.URL, agentURL: func(id string) string { return srv.URL + "/pod/" + id },
 			dir: t.TempDir(), nodeTools: func(context.Context, string) ([]any, bool) {
 				return []any{map[string]any{"type": "function", "function": map[string]any{"name": "set_timer"}},
 					map[string]any{"type": "function", "function": map[string]any{"name": "get_weather"}}}, true

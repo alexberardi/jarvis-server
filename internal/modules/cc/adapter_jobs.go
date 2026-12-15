@@ -50,6 +50,7 @@ type adapterJobs struct {
 	http      *http.Client
 	dir       string                                                 // adapters' directory: <home>/adapters when empty
 	nodeTools func(ctx context.Context, nodeID string) ([]any, bool) // the node's report when nil
+	manual    bool                                                   // tests: no runner, they tick by hand
 }
 
 // finetuneImage is the pod image this jarvisd's jobs run: its own version's (TM9), or
