@@ -71,7 +71,7 @@ func (s LiveSidecars) Swap(sc Sidecar) {
 //	Root/pkgs/<name>.previous/   the version before the last update (what revert restores)
 //	Root/commands.json           the sidecar's list, rebuilt from pkgs/ on every change
 //	Root/venv, Root/python, Root/bin   the Python environment (Python)
-//	Root/builtins.txt            what the venv's built-in commands were installed from (Builtins)
+//	Root/builtins.txt            left by an agent that installed jarvis-node-setup (Boot removes it)
 //	Root/tests/<name>/           a Forge test install, served for 20 minutes (TestInstall)
 //
 // One change runs at a time. Every change ends with a fresh sidecar on the new list; an
@@ -83,9 +83,6 @@ type Manager struct {
 	GOOS     string
 	Sidecars Sidecars
 	Log      *slog.Logger
-	// Builtins, when set (the Pi profile), are the node's own commands: every sidecar loads
-	// them, with or without packages.
-	Builtins *Builtins
 	// System, when set (the Pi profile), runs a package's apt sources, apt packages and
 	// post_install ops; without it a package that needs them is refused.
 	System *System
@@ -99,14 +96,6 @@ type Manager struct {
 	now    func() time.Time  // time.Now; tests move it
 	failed map[string]string // of the sidecar in service
 	served Sidecar           // the sidecar in service (nil: none)
-}
-
-// Builtins are a node's built-in commands: a pip requirement Boot installs into the venv (once
-// per requirement), and the Python package whose *_command modules the sidecar loads, less Skip.
-type Builtins struct {
-	Requirement string
-	Package     string
-	Skip        []string
 }
 
 // Installed is one installed package.
@@ -176,7 +165,7 @@ func (m *Manager) Report() []map[string]any {
 // sdkUpdateTimeout bounds Boot's SDK update: the desktop agent waits for Boot before serving.
 const sdkUpdateTimeout = 3 * time.Minute
 
-// Boot starts the sidecar on the installed packages, if there are any, and the built-ins.
+// Boot starts the sidecar on the installed packages, if there are any.
 func (m *Manager) Boot(ctx context.Context) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -188,18 +177,13 @@ func (m *Manager) Boot(ctx context.Context) error {
 	removed := m.removeTests(true)
 	// A test left from before the restart: its secrets go once the sidecar shows what's still used.
 	defer func() { m.forgetTestSecrets(removed) }()
-	if m.Builtins != nil {
-		if err := m.installBuiltins(ctx); err != nil {
-			if !exists(m.builtinsStamp()) && len(m.List()) == 0 {
-				return fmt.Errorf("installing the built-in commands: %w", err)
-			}
-			// Offline at a new pin: the venv's copy serves until the next start.
-			m.Log.Warn("packages: built-in commands not updated", "err", err)
-		}
-	} else if len(m.List()) == 0 && len(m.tests()) == 0 {
+	if exists(m.builtinsStamp()) {
+		m.dropBuiltins(ctx)
+	}
+	if len(m.List()) == 0 && len(m.tests()) == 0 {
 		return nil
 	} else if !m.Python.SDKCurrent() {
-		// On a Pi the built-ins' stamp covers the SDK; here an agent update may have moved the pin.
+		// An agent update may have moved the pin.
 		m.Log.Info("packages: updating the Python SDK", "requirement", m.Python.sdk())
 		uctx, cancel := context.WithTimeout(ctx, sdkUpdateTimeout)
 		err := m.Python.Install(uctx, nil)
@@ -277,18 +261,28 @@ func (m *Manager) Daemons() []DaemonDef {
 
 func (m *Manager) builtinsStamp() string { return filepath.Join(m.Root, "builtins.txt") }
 
-// installBuiltins pip-installs the built-ins (with the SDK) unless the venv already has this
-// requirement.
-func (m *Manager) installBuiltins(ctx context.Context) error {
-	want := m.Python.sdk() + "\n" + m.Builtins.Requirement + "\n"
-	if b, err := os.ReadFile(m.builtinsStamp()); err == nil && string(b) == want && m.Python.Ready() {
-		return nil
+// dropBuiltins undoes an older Pi agent's jarvis-node-setup install, now that every built-in is
+// Go: its modules (clients.rest_client, …) shadowed the sidecar's nodecompat ones for packages.
+// With no packages the venv, uv and its Python go (they held only that; the first package
+// install downloads them again); else the one distribution. A failure is retried at the next
+// start.
+func (m *Manager) dropBuiltins(ctx context.Context) {
+	var err error
+	if len(m.List()) == 0 && len(m.tests()) == 0 {
+		for _, d := range []string{"venv", "python", "bin"} {
+			err = errors.Join(err, os.RemoveAll(filepath.Join(m.Python.Root, d)))
+		}
+	} else if m.Python.Ready() {
+		err = m.Python.Uninstall(ctx, "jarvis-node-setup")
 	}
-	m.Log.Info("packages: installing the built-in commands", "requirement", m.Builtins.Requirement)
-	if err := m.Python.Install(ctx, []string{m.Builtins.Requirement}); err != nil {
-		return err
+	if err == nil {
+		err = os.Remove(m.builtinsStamp())
 	}
-	return writeAtomic(m.builtinsStamp(), []byte(want))
+	if err != nil {
+		m.Log.Warn("packages: removing the old Python built-ins", "err", err)
+		return
+	}
+	m.Log.Info("packages: removed the old Python built-ins (the Go agent serves them)")
 }
 
 // writeList rewrites commands.json from pkgs/ and returns how many packages it lists.
@@ -323,9 +317,6 @@ func (m *Manager) writeList() (int, error) {
 			Families: tp.families, Managers: tp.managers, Agents: tp.agents})
 	}
 	doc := map[string]any{"packages": list}
-	if bi := m.Builtins; bi != nil {
-		doc["builtins"] = map[string]any{"package": bi.Package, "skip": bi.Skip}
-	}
 	b, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		return 0, err
@@ -334,10 +325,10 @@ func (m *Manager) writeList() (int, error) {
 }
 
 // start rewrites commands.json and starts a sidecar on it (not yet in service). With no
-// packages and no built-ins it returns nil, nil.
+// packages it returns nil, nil.
 func (m *Manager) start(ctx context.Context) (Sidecar, error) {
 	n, err := m.writeList()
-	if err != nil || (n == 0 && m.Builtins == nil) {
+	if err != nil || n == 0 {
 		return nil, err
 	}
 	return m.Sidecars.Start(ctx, m.Python.Interpreter(), m.commandsFile())

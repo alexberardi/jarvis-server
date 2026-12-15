@@ -1,6 +1,7 @@
 # The Pi's built-in commands: jarvis-node-setup pip-installed into the sidecar's venv
 
 - **Date:** 2026-10-18 (loop #168, build agent; not yet reviewed by the user)
+- **Superseded** by [2026-12-14-pi-no-python-builtins.md](2026-12-14-pi-no-python-builtins.md): every built-in is Go now.
 
 The Go Pi node runs the Python node's own built-in commands, unchanged, in the package sidecar
 ([agent/go-pi-node.md](../agent/go-pi-node.md) §5.2, §7 4.5).

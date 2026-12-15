@@ -42,35 +42,10 @@ var uvReleaseBase = "https://github.com/astral-sh/uv/releases/download/"
 // a local checkout's path. Move it forward when the sidecar script needs a newer SDK.
 const SDKRequirement = "jarvis-command-sdk @ https://github.com/alexberardi/jarvis-command-sdk/archive/86178f2ed9ee2aa9e47d1407258e0dde86713025.tar.gz"
 
-// NodeCommandsRequirement is the Pi's built-in commands: jarvis-node-setup pinned to a commit
-// (its pyproject packages commands*, core*, services*, …, and needs only the SDK >= 0.13.0).
-// JARVIS_AGENT_NODE_COMMANDS overrides it, e.g. with a local checkout's path.
+// NodeCommandsRequirement is the Python node's commands, jarvis-node-setup pinned to a commit:
+// the source of the Go built-ins' tool definitions (sidecar TestDumpPythonBuiltins) and of
+// nodecompat's copies. No node installs it: every built-in is Go (2026-12-14-pi-no-python-builtins.md).
 const NodeCommandsRequirement = "jarvis-node-setup @ https://github.com/alexberardi/jarvis-node-setup/archive/550f3a95bbfb5864cb602329b182f8c88d281949.tar.gz"
-
-// PiBuiltins are the built-in commands the Pi profile loads: every module of jarvis-node-setup's
-// commands package but those that still call the Python node's own code
-// (docs/decisions/2026-10-18-pi-builtin-commands.md). The skipped ones are Go built-ins
-// (internal/agent/builtins, docs/decisions/2026-10-27-go-builtins.md).
-func PiBuiltins(requirement string) *Builtins {
-	if requirement == "" {
-		requirement = NodeCommandsRequirement
-	}
-	return &Builtins{Requirement: requirement, Package: "commands",
-		Skip: append([]string{"control_device_command", "routine_command", "send_link_command"}, PortedToGo...)}
-}
-
-// PortedToGo are the built-in modules the Go agent now serves itself (internal/agent/builtins
-// and the clock), so the sidecar doesn't load the Python copy, which would shadow the Go one.
-var PortedToGo = []string{
-	"timer_command", "check_timers_command", "cancel_timer_command", // builtins.Timers
-	"timezone_command",                                                            // the clock (get_current_time)
-	"calculator_command", "measurement_conversion_command", "tell_a_joke_command", // Calculate, Convert, Joke
-	"answer_question_command", "chat_command", // Talk
-	"control_node_command", "whats_up_command", "act_on_items_command", // ControlNode, CheckAlerts, ActOnItems
-	"shopping_list_command", "todo_list_command", // Shopping, Todo
-	"export_shopping_list_command", "export_todo_list_command", // ExportShopping, ExportTodo
-	"reminder_command", // Reminder (and the poller's check: reminder_service in Go)
-}
 
 // pythonVersion is the interpreter uv installs for the venv: its own standalone build, so the
 // sidecar doesn't depend on (or break with) a system or Homebrew Python.
@@ -143,6 +118,19 @@ func (p *Python) Install(ctx context.Context, reqs []string) error {
 	}
 	// A lost stamp only costs one more SDK install at the next start.
 	_ = writeAtomic(p.sdkStamp(), []byte(p.sdk()))
+	return nil
+}
+
+// Uninstall removes distributions from the venv.
+func (p *Python) Uninstall(ctx context.Context, names ...string) error {
+	uv, err := p.uv(ctx)
+	if err != nil {
+		return err
+	}
+	args := append([]string{"pip", "uninstall", "--python", p.Interpreter()}, names...)
+	if out, err := p.Run(ctx, p.env(), uv, args...); err != nil {
+		return fmt.Errorf("uninstalling Python packages: %v: %s", err, tail(out))
+	}
 	return nil
 }
 

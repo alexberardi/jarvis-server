@@ -137,7 +137,7 @@ func (m *Manager) forgetTestSecrets(removed []testPkg) {
 		return
 	}
 	declared := map[sidecar.SecretKey]bool{}
-	if m.served == nil && (len(m.List()) > 0 || m.Builtins != nil) {
+	if m.served == nil && len(m.List()) > 0 {
 		// No sidecar to ask (it didn't start), yet packages may share these keys: keep them.
 		m.Log.Warn("packages: a removed test install's secrets are kept: no sidecar to check them against")
 		return
