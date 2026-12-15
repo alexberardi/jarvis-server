@@ -113,6 +113,9 @@ nmcli connection modify jarvis-Home connection.autoconnect yes connection.autoco
 systemctl daemon-reload
 systemctl enable --now jarvis-net-watchdog.timer
 systemctl daemon-reload
+systemctl disable --now jarvis-node.service
+systemctl enable --now jarvis-agent.service
+systemctl reboot
 ## boot/firmware/config.txt
 [all]
 dtparam=audio=off
