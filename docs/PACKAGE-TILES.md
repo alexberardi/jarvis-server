@@ -207,7 +207,7 @@ notification buttons**: a tap runs one of the command's `@callback`s on its node
 
 ## Built-in commands' tiles
 
-Status: decided 2026-12-14 (B1, B2). Not built.
+Status: decided 2026-12-14 (B1, B2). Built: all four steps (#863, #864, #866; reminders #867).
 
 The node's built-in commands (`internal/agent/builtins/`) offer tiles too, through the same
 contract: each declares `board_tiles` in the schema `report_tools` already carries, and the
@@ -224,7 +224,7 @@ phone need nothing new for it.
   | `todo_list` | open tasks | list |
   | `set_timer` / `check_timers` | the running timers counting down; "No timers" when none | status |
   | `alarm` | the next alarm ("6:30", "Tomorrow") | value |
-  | `reminder` (later) | upcoming reminders | list |
+  | `reminder` | upcoming reminders, soonest first; personal (P2): the viewer's own and the unowned ones | list |
 
   Device control and routines already have core tiles. Calculate, convert, chat, send link, the
   exports and node have nothing to show.

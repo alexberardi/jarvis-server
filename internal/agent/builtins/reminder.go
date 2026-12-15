@@ -54,7 +54,7 @@ const (
 var recurrences = []string{"daily", "weekdays", "weekly", "biweekly", "monthly"}
 
 func (r *Reminder) Available(context.Context) []node.ToolDef {
-	return []node.ToolDef{withProposable(def(reminderName), map[string]any{"callback": "set_at", "offer_after_calls": reminderAfterCalls})}
+	return []node.ToolDef{withTiles(withProposable(def(reminderName), map[string]any{"callback": "set_at", "offer_after_calls": reminderAfterCalls}), reminderTile)}
 }
 
 // reminderAfterCalls offers set_at on a call's card (docs/cc/phone-followups.md).
