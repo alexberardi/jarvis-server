@@ -283,16 +283,19 @@ func (n *NetworkManager) Connect(ctx context.Context, ssid, password string) err
 			"psk-flags": dbus.MakeVariant(uint32(0)),
 		}
 	}
-	body, err := n.bus.Call(ctx, nmPath, nmIface+".AddAndActivateConnection", a.settings, dev, dbus.ObjectPath("/"))
+	// Add, then activate: AddAndActivateConnection would complete the profile, adding auth-alg=open
+	// on a WPA2/WPA3 network, and a Pi's brcmfmac then has every join rejected.
+	body, err := n.bus.Call(ctx, nmSettingsPath, nmSettingsI+".AddConnection", a.settings)
 	if err != nil {
 		return fmt.Errorf("networkmanager: adding %s: %w", name, err)
 	}
 	a.path, _ = first[dbus.ObjectPath](body)
 	n.attempt = a
-	var active dbus.ObjectPath
-	if len(body) > 1 {
-		active, _ = body[1].(dbus.ObjectPath)
+	body, err = n.bus.Call(ctx, nmPath, nmIface+".ActivateConnection", a.path, dev, dbus.ObjectPath("/"))
+	if err != nil {
+		return fmt.Errorf("networkmanager: activating %s: %w", name, err)
 	}
+	active, _ := first[dbus.ObjectPath](body)
 	if err := n.waitActive(ctx, dev, active, n.connectWait); err != nil {
 		return fmt.Errorf("networkmanager: joining %s: %w", ssid, err)
 	}
