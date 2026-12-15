@@ -62,6 +62,11 @@ type Pool struct {
 	closed bool
 }
 
+// Downloads is the folder a member's browser saves downloads in (beside the profile, not in it).
+func (p *Pool) Downloads(userID int64) string {
+	return filepath.Join(p.cfg.Dir, strconv.FormatInt(userID, 10)+"-downloads")
+}
+
 // NewPool returns a pool with nothing running.
 func NewPool(cfg Config) *Pool {
 	if cfg.Idle <= 0 {

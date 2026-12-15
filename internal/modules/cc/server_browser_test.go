@@ -67,8 +67,12 @@ func TestServerBrowserRunsStayOnTheServer(t *testing.T) {
 	if _, err := ex.Act(ctx, computer.Batch{RunID: run.ID, Target: tgt, Actions: []computeruse.Action{{Kind: "wait", Intent: "w", MS: 1}}}); !errors.Is(err, serverbrowser.ErrNoChromium) {
 		t.Fatalf("act: %v", err)
 	}
-	if _, err := ex.Files(ctx, computer.Files{RunID: run.ID, Op: "list"}); !errors.Is(err, errNoServerFiles) {
-		t.Fatalf("files: %v", err)
+	// Its files are its Downloads, nothing else.
+	if info, err := ex.Files(ctx, computer.Files{RunID: run.ID, Op: "list", Path: computer.DownloadsDir}); err != nil || len(info.Entries) != 0 {
+		t.Fatalf("downloads: %+v %v", info, err)
+	}
+	if _, err := ex.Files(ctx, computer.Files{RunID: run.ID, Op: "list", Path: computer.DocumentsDir}); err == nil {
+		t.Fatal("listed Documents")
 	}
 	ex.Stop(ctx, run.ID)
 	if len(agent.sent()) != 0 {

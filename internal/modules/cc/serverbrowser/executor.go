@@ -2,6 +2,7 @@ package serverbrowser
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/base64"
@@ -10,6 +11,8 @@ import (
 	"fmt"
 	"image"
 	_ "image/jpeg"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -107,11 +110,23 @@ func (e *Executor) browser(ctx context.Context, r Run, t *tab) error {
 	if e.subs == nil {
 		e.subs = map[*Browser]bool{}
 	}
-	if !e.subs[b] {
+	fresh := !e.subs[b]
+	if fresh {
 		e.subs[b] = true
 		b.OnEvent(e.route)
 	}
 	e.mu.Unlock()
+	if fresh {
+		// Downloads land in the member's folder (Files lists it as Downloads), for the errand's
+		// result in the inbox (decision 5).
+		dir := e.Pool.Downloads(r.UserID)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return err
+		}
+		if err := b.Call(ctx, "", "Browser.setDownloadBehavior", map[string]any{"behavior": "allow", "downloadPath": dir}, nil); err != nil {
+			return err
+		}
+	}
 	var tgt struct {
 		TargetID string `json:"targetId"`
 	}
@@ -174,7 +189,14 @@ func (e *Executor) navigate(ctx context.Context, t *tab, rawURL string) error {
 	if err := t.b.Call(ctx, t.session, "Page.navigate", map[string]any{"url": rawURL}, &nav); err != nil {
 		return err
 	}
+	prev := t.url
 	t.url, t.snap, t.world = rawURL, nil, 0
+	if nav.ErrorText == "net::ERR_ABORTED" {
+		// The address was a file: it went to Downloads and the page stayed where it was (a
+		// start address that is one leaves a blank page, not one to open again).
+		t.url = cmp.Or(prev, "about:blank")
+		return nil
+	}
 	if nav.ErrorText != "" {
 		return fmt.Errorf("the page didn't load (%s)", nav.ErrorText)
 	}
@@ -582,4 +604,42 @@ func firstNonEmpty(s ...string) string {
 		}
 	}
 	return ""
+}
+
+// Files answers the loop's computer_files for a run in Jarvis's browser: only listing Downloads
+// (the member's downloads folder), which is all a browser errand has.
+func (e *Executor) Files(_ context.Context, r Run, f computer.Files) (computer.FileInfo, error) {
+	if f.Op != "list" || f.Path != computer.DownloadsDir {
+		return computer.FileInfo{}, errors.New("Jarvis's own browser only has its Downloads")
+	}
+	dir := e.Pool.Downloads(r.UserID)
+	ents, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return computer.FileInfo{Path: dir}, nil
+	}
+	if err != nil {
+		return computer.FileInfo{}, err
+	}
+	info := computer.FileInfo{Path: dir}
+	for _, en := range ents {
+		fi, err := en.Info()
+		if err != nil || !fi.Mode().IsRegular() && !fi.IsDir() {
+			continue
+		}
+		info.Entries = append(info.Entries, computer.FileEntry{Name: en.Name(), Dir: fi.IsDir(), Bytes: fi.Size()})
+	}
+	return info, nil
+}
+
+// Download opens a file in the member's downloads folder by name (Files' entry); remove deletes
+// it once the errand's result has it.
+func (e *Executor) Download(userID int64, name string) (f *os.File, remove func(), err error) {
+	if name == "" || name != filepath.Base(name) || name == "." || name == ".." {
+		return nil, nil, errors.New("not a download")
+	}
+	p := filepath.Join(e.Pool.Downloads(userID), name)
+	if f, err = os.Open(p); err != nil {
+		return nil, nil, err
+	}
+	return f, func() { _ = os.Remove(p) }, nil
 }

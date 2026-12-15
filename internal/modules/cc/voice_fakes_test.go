@@ -491,3 +491,11 @@ func (ve *voiceEnv) turn(path, cid, utterance string, extra map[string]any) *res
 	}
 	return ve.do("POST", path, b, ve.node.h())
 }
+
+// UploadServerFile refuses what the real one refuses by name (not a document type).
+func (f *fakeNotifier) UploadServerFile(ctx context.Context, owner, household, name string, r io.Reader, _ time.Duration) (notifications.Attachment, error) {
+	if _, ok := notifications.FileTypeOf(name); !ok {
+		return notifications.Attachment{}, &notifications.AttachmentError{Status: 415, Detail: name + " isn't a document type Jarvis keeps"}
+	}
+	return f.UploadInboxAttachment(ctx, owner, household, name, r)
+}

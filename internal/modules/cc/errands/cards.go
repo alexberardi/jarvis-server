@@ -218,7 +218,7 @@ func (s *Service) postCompletionCard(ctx context.Context, hh, title string, agg 
 // attachments' ids and, for the card's metadata, their names and paths there.
 func stepFiles(results []Result) (ids []string, files []any) {
 	for _, r := range results {
-		if !r.Success || (r.Command != cmdWriteSheet && r.Command != cmdWriteDoc) || r.Data == nil {
+		if !r.Success || (r.Command != cmdWriteSheet && r.Command != cmdWriteDoc && r.Command != cmdComputer) || r.Data == nil {
 			continue
 		}
 		if p := truthyStr(r.Data, "path"); p != "" {

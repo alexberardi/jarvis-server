@@ -282,6 +282,17 @@ handed off once a reason per run: a solved box often stays on the page, and a se
 the errand's page when someone watches. Jarvis keeps nothing typed; the site's sign-in stays in
 the member's browser profile. On a computer, `login_needed` is still a question.
 
+**As built (slice 3b, downloads).** A member's browser saves downloads in its own folder beside the
+profile (`Browser.setDownloadBehavior`), which the loop lists as Downloads (its download check and
+the run's new files). An address that is a file is a download, not a page that didn't load. When
+the errand is done its new files go to the result's card (`KeepDownloads`): the document types of
+decision Q8 (PDF, CSV, text, Word/Excel/PowerPoint, OpenDocument, images, zip, checked against
+their content), within the inbox's caps (25 MB a file, 50 MB a card), each deleted from the server
+once attached and kept in the inbox for 30 days (`expires_at`, the attachment sweep). The card
+says what was left out and why. The web inbox lists a file by name and size with **Download**
+(served as an attachment, never shown inline). Limits: a run that doesn't finish leaves its
+downloads in the folder; the phone app shows files in slice 4.
+
 ### G6. Approvals you can see
 
 P3 (the rules page, watches list and activity log) and P6 (a yes/no check of each consequential
