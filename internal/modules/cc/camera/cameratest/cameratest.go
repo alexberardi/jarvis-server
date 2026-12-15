@@ -185,6 +185,14 @@ type Doorbell struct {
 // Press presses the doorbell's button and reports whether the outdoor chime rang.
 func (d *Doorbell) Press() (outdoor bool) { return d.h.press() }
 
+// Talking is how many talk sessions the doorbell still has open: it sees a client's close a
+// moment after the client does.
+func (d *Doorbell) Talking() int {
+	d.h.mu.Lock()
+	defer d.h.mu.Unlock()
+	return len(d.h.talk)
+}
+
 // ServeDoorbell starts a Doorbell; it stops when the test ends.
 func ServeDoorbell(t testing.TB) *Doorbell {
 	t.Helper()

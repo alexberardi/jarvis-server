@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { useId, useState, type ReactNode } from 'react'
-import { CalendarClock, ChevronDown, ClipboardList, Eye, ListChecks, Pencil, Target, Workflow } from 'lucide-react'
+import { CalendarClock, ChevronDown, ClipboardList, Eye, ListChecks, MonitorPlay, Pencil, Target, Workflow } from 'lucide-react'
 import { listTasks, stopTask, type Task, type TaskKind, type TaskStatus, type TimelineEntry } from '@/api/tasks'
 import {
   Alert,
@@ -79,7 +79,13 @@ const GROUPS: { id: string; title: string; statuses: TaskStatus[] }[] = [
 export default function TasksPage() {
   const { activeHouseholdId: hh } = useAuth()
   const [scope, setScope] = useState<'mine' | 'household'>('mine')
-  const q = useQuery({ queryKey: ['tasks', hh, scope], queryFn: () => listTasks(hh, scope), enabled: !!hh })
+  const q = useQuery({
+    queryKey: ['tasks', hh, scope],
+    queryFn: () => listTasks(hh, scope),
+    enabled: !!hh,
+    // While an errand is open in Jarvis's browser, who is watching it can change.
+    refetchInterval: (query) => (query.state.data?.tasks.some((t) => t.live) ? 10_000 : false),
+  })
   const body = <TaskGroups hh={hh} scope={scope} q={q} />
 
   return (
@@ -158,6 +164,7 @@ function TaskGroups({
       needsYou={(kids.get(t.id) ?? []).some((k) => k.status === 'waiting')}
       owner={scope === 'household' ? t.owner : ''}
       onEdit={t.edit_prompt ? () => navigate('/chat', { state: { draft: t.edit_prompt } }) : undefined}
+      onWatch={t.live ? () => navigate(`/tasks/errand/${encodeURIComponent(t.id)}/live`, { state: { title: t.title } }) : undefined}
       onStop={t.can_stop ? () => setStopping(t) : undefined}
     >
       {t.kind === 'goal' && <GoalParts task={t} owner={scope === 'household' ? t.owner : ''} kids={(kids.get(t.id) ?? []).map((k) => row(k, true))} />}
@@ -223,6 +230,7 @@ function TaskRow({
   nested = false,
   needsYou = false,
   onEdit,
+  onWatch,
   onStop,
   children,
 }: {
@@ -232,6 +240,7 @@ function TaskRow({
   nested?: boolean
   needsYou?: boolean
   onEdit?: () => void
+  onWatch?: () => void
   onStop?: () => void
   children?: ReactNode
 }) {
@@ -244,9 +253,14 @@ function TaskRow({
     .filter(Boolean)
     .join(' · ')
   let actions: ReactNode = null
-  if (onEdit || onStop) {
+  if (onEdit || onWatch || onStop) {
     actions = (
       <span className="col-start-2 flex items-center gap-2 sm:col-start-3 sm:row-start-1">
+        {onWatch && (
+          <Button size="sm" icon={<MonitorPlay size={14} aria-hidden />} aria-label={`Watch: ${t.title}`} onClick={onWatch}>
+            Watch
+          </Button>
+        )}
         {onEdit && (
           <Button size="sm" icon={<Pencil size={14} aria-hidden />} aria-label={`Edit: ${t.title}`} onClick={onEdit}>
             Edit
@@ -275,6 +289,8 @@ function TaskRow({
           <span className={`break-words text-pretty text-text ${nested ? 'text-body' : 'text-subheading'}`}>{t.title}</span>
           {/* The detail says the rest; only a task waiting on the member earns a badge. */}
           {(t.status === 'waiting' || needsYou) && <Badge tone="warning">Needs you</Badge>}
+          {/* G5 decision 3: the member sees which household admin is watching. */}
+          {t.watched_by && t.watched_by.length > 0 && <Badge tone="warning">{t.watched_by.join(' and ')} watching</Badge>}
         </span>
         {detail && <span className="block break-words text-small text-text-muted">{detail}</span>}
       </span>
