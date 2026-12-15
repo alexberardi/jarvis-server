@@ -258,6 +258,7 @@ type Module struct {
 	cams        camLives                // live camera view (camera_live.go)
 	porch       porchSessions           // porch-feed's watching sessions (porch_session.go)
 	browsers    *serverbrowser.Pool     // Jarvis's own browser: one Chromium per member (server_browser.go)
+	chromiumDue atomic.Bool             // its Chromium download is queued and not in yet (awaitChromium)
 	browserExec *serverbrowser.Executor // runs browser computer tasks in them
 	greets      doorGreets              // when each person was last greeted at a porch camera (porch_greet.go)
 	rt          *routineState           // 5c routines and errand schedules (routines.go)

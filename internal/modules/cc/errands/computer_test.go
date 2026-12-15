@@ -414,6 +414,14 @@ func TestServerBrowserDownloadsReachTheResult(t *testing.T) {
 	if len(kept) != 1 || kept[0] != fmt.Sprint(hh, 7, []string{"setup.exe", "statement.pdf"}) {
 		t.Fatalf("kept = %v", kept)
 	}
+	// The note leads what the report model reads: the browser's own summary says "in Downloads",
+	// which the report otherwise passes on as the member's Downloads folder.
+	// Its "Downloads" is Jarvis's browser's: said so, since a model passes "~/Downloads" on as the
+	// member's Downloads folder.
+	if r := c.wf("wf_d").Results[0]; !strings.HasPrefix(r.Message, "Left out setup.exe") ||
+		strings.Contains(r.Message+r.Summary, "Downloads") || !strings.Contains(r.Message, "(in Jarvis's browser's downloads)") {
+		t.Fatalf("step message = %q, summary %q", r.Message, r.Summary)
+	}
 	var done Card
 	for _, cd := range c.cards.all() {
 		if strings.HasPrefix(cd.Title, "✅") {

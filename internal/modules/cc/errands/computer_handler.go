@@ -255,7 +255,10 @@ func (computerHandler) Run(ctx context.Context, s *Service, rc *runCtx, cmd stri
 					}
 					res.Data.Set("attachment_ids", l)
 				}
-				res.Message = strings.TrimSpace(res.Message + " " + left)
+				// The run's "Downloads" is Jarvis's browser's; a model reporting "in ~/Downloads"
+				// tells the member to look in their own folder. The note on the card leads.
+				res.Message = strings.TrimSpace(left + " " + serverDownloads.ReplaceAllString(res.Message, serverDownloadsIs))
+				res.Summary = serverDownloads.ReplaceAllString(res.Summary, serverDownloadsIs)
 			}
 		}
 		return res, nil
@@ -272,6 +275,12 @@ func (computerHandler) Run(ctx context.Context, s *Service, rc *runCtx, cmd stri
 	}
 	return failed(strings.TrimSpace(firstNonEmpty(out.Summary, "the computer task failed") + " " + out.ModelNote))
 }
+
+// serverDownloads finds a server-browser run's mentions of its Downloads folder (serverDownloadsIs
+// names it).
+var serverDownloads = regexp.MustCompile(`(?i)(?:\byour |\bthe )?(?:~/)?\bDownloads\b(?: folder)?`)
+
+const serverDownloadsIs = "Jarvis's browser's downloads"
 
 // computerWait is what a computer step parked on: a confirmation of its held actions (with the
 // checkout they complete, when they buy something), a question, or the user taking over the

@@ -3,8 +3,10 @@ package cc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"path/filepath"
+	"time"
 
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/computer"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/serverbrowser"
@@ -38,8 +40,9 @@ func serverBrowserDefinitions() []settings.Definition {
 // startServerBrowser makes the pool of members' browsers and stops them when ctx ends.
 func (m *Module) startServerBrowser(ctx context.Context) {
 	m.browsers = serverbrowser.NewPool(serverbrowser.Config{
-		Chromium: m.Chromium,
-		Dir:      filepath.Join(m.deps.Config.Home, "browser", "profiles"),
+		Chromium:      m.Chromium,
+		AwaitChromium: m.awaitChromium,
+		Dir:           filepath.Join(m.deps.Config.Home, "browser", "profiles"),
 		NoSandbox: func() bool {
 			return m.settings.Bool(context.Background(), settingBrowserNoSandbox, settings.Scope{})
 		},
@@ -58,13 +61,43 @@ func (m *Module) startServerBrowser(ctx context.Context) {
 }
 
 // serverBrowserOn reports whether household hh's errands may browse in Jarvis's own browser:
-// switched on, and Chromium downloaded.
+// switched on, and Chromium downloaded or downloading (the browser waits for it: awaitChromium).
 func (m *Module) serverBrowserOn(ctx context.Context, hh string) bool {
 	if m.browserExec == nil || m.Chromium == nil || !m.settings.Bool(ctx, settingServerBrowser, settings.Scope{HouseholdID: hh}) {
 		return false
 	}
 	_, ok := m.Chromium()
-	return ok
+	return ok || m.chromiumDue.Load()
+}
+
+// chromiumWait is how long a browser waits for a Chromium download before the errand is told
+// there is none (it is 130 MB).
+const chromiumWait = 5 * time.Minute
+
+// awaitChromium waits while the Chromium download fetchChromium queued hasn't finished. One that
+// doesn't arrive in chromiumWait is taken as failed: errands stop counting on it.
+func (m *Module) awaitChromium(ctx context.Context) {
+	if !m.chromiumDue.Load() {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, chromiumWait)
+	defer cancel()
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	for {
+		if _, ok := m.Chromium(); ok {
+			m.chromiumDue.Store(false)
+			return
+		}
+		select {
+		case <-ctx.Done():
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				m.chromiumDue.Store(false)
+			}
+			return
+		case <-tick.C:
+		}
+	}
 }
 
 // serverBrowserFor is serverBrowserOn for member uid's errands: also not switched off by the
@@ -119,5 +152,12 @@ func (m *Module) fetchChromium(ctx context.Context) {
 	}
 	if err := m.FetchChromium(ctx); err != nil {
 		m.deps.Log.Warn("cc: couldn't start the browser download", "err", err)
+		return
+	}
+	if m.Chromium == nil {
+		return
+	}
+	if _, ok := m.Chromium(); !ok {
+		m.chromiumDue.Store(true)
 	}
 }
