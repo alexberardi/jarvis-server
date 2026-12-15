@@ -207,7 +207,7 @@ notification buttons**: a tap runs one of the command's `@callback`s on its node
 
 ## Built-in commands' tiles
 
-Status: decided 2026-12-14 (B1, B2). Built: all four steps (#863, #864, #866; reminders #867).
+Status: decided 2026-12-14 (B1–B4). Built: steps 1–4 (#863, #864, #866; reminders #867). Buttons (B3, B4, step 5): decided, not built.
 
 The node's built-in commands (`internal/agent/builtins/`) offer tiles too, through the same
 contract: each declares `board_tiles` in the schema `report_tools` already carries, and the
@@ -238,8 +238,29 @@ phone need nothing new for it.
     its `node`, or the household's primary node (`primary_node_id`, the one routines use) when it
     has none; that node offline is P5's offline state, never another node's data.
   - Web and phone pick the node in Arrange (default: the primary node). The builder may set it.
-  - No buttons on built-in tiles at first (cancel a timer, clear checked items); they follow once
-    the tiles work, as `@callback`s do for packages (P1).
+  - No buttons on built-in tiles at first; they follow once the tiles work (B3, B4).
+- **B3: a list row can carry buttons** (user, 2026-12-14): up to 2 per row, in the tile button's
+  shape (P1): `interactive_elements` entries naming one of the command's `@callback`s, run as the
+  viewer through `POST …/callbacks`, without asking first. Made now, before Pantry packages use
+  list tiles (user: "make the contract change now instead of down the line").
+  - SDK: `TileRow(title, subtitle=None, icon=None, buttons=[])`, checked as the tile's buttons
+    are (at most 2, unique ids within the row, each naming a `@callback`). Wire: the row's
+    `buttons`, omitted when empty.
+  - jarvisd passes tile data through unchanged; a callback already marks its command's tiles
+    due (4c), so a row's tap refreshes the tile like a tile button's.
+  - Web and phone show a row's buttons at its end, compact, with the label as the accessible
+    name; the tile's own buttons (at most 2) stay below the rows.
+- **B4: the built-ins' first buttons** (user, 2026-12-14):
+
+  | Tile | Buttons |
+  | --- | --- |
+  | Shopping list | each row: **Bought** (checks the item off) |
+  | To-do list | each row: **Done** (completes the task) |
+  | Timers | **Cancel** (the timer shown, the one ending first) |
+  | Next alarm | **Skip** (its next ring; a one-time alarm turns off) |
+  | Reminders | none yet |
+
+  A ticked row leaves the tile (checked items and completed tasks aren't shown).
 
 ### Build order (built-ins)
 
@@ -251,3 +272,5 @@ phone need nothing new for it.
    per node.
 3. **Web and phone**: the node picker in Arrange, and the node's name on an offline tile.
 4. **Reminders**, then any later built-in a tile makes sense for (B1).
+5. **Buttons** (B3, B4): the SDK's `TileRow.buttons` (minor version); web and phone show row
+   buttons; the node's built-ins answer them.
