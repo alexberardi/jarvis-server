@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/computer"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/errands"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/policy"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/serverbrowser"
 	"github.com/alexberardi/jarvis-server/internal/platform/authn"
@@ -185,15 +186,16 @@ func liveRefusal(err error) string {
 	return err.Error()
 }
 
-// liveErrand is whether errand id runs in Jarvis's browser with its tab open, and the household
-// admins watching it (the member's banner).
-func (m *Module) liveErrand(ctx context.Context, id string) (bool, []string) {
+// liveErrand is whether errand id runs in Jarvis's browser with its tab open, the household
+// admins watching it (the member's banner), and what it waits on the member for (a hand-off,
+// errands.HandOffAsk).
+func (m *Module) liveErrand(ctx context.Context, id string) (bool, []string, string) {
 	if m.browserExec == nil {
-		return false, nil
+		return false, nil, ""
 	}
 	run, err := (&computer.Store{DB: m.deps.DB, Now: m.now}).Active(ctx, id)
 	if err != nil || run.NodeID != computer.ServerBrowserNode {
-		return false, nil
+		return false, nil, ""
 	}
 	open, st := m.browserExec.Live(run.ID)
 	var admins []string
@@ -202,5 +204,5 @@ func (m *Module) liveErrand(ctx context.Context, id string) (bool, []string) {
 			admins = append(admins, v.Name)
 		}
 	}
-	return open, admins
+	return open, admins, errands.HandOffAsk(run)
 }

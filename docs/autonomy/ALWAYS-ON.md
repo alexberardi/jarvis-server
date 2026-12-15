@@ -270,6 +270,18 @@ activity log ("Carl watched it in Jarvis's browser"), and the member sees "Carl 
 live view and on the Tasks row. Limits: on a touch screen a take-over taps and types but doesn't
 scroll; one frame size (the page's, scaled to fit); no audio, downloads or file pickers.
 
+**As built (slice 3a, the hand-off).** In Jarvis's browser the model's `login_needed` question,
+and a robot check the browser sees itself (reCAPTCHA, hCaptcha, Turnstile, Cloudflare's
+interstitial), pause the run for its member instead (`Outcome.HandOff`, on the site): the card
+("🔑 Needs you: …", "example.com wants you to sign in", pushed) sends them to the live view to
+take over and do it, then hand back, and the run carries on knowing it was done. The Tasks row
+says what it waits for (`hand_off`), and so does the live view opened from it. Nobody within an hour
+(`HandOffDeadline`) and the errand stops ("…, and nobody did it within an hour"). Each site is
+handed off once a reason per run: a solved box often stays on the page, and a second
+`login_needed` there is the ordinary question. A browser stopped idle while waiting opens again on
+the errand's page when someone watches. Jarvis keeps nothing typed; the site's sign-in stays in
+the member's browser profile. On a computer, `login_needed` is still a question.
+
 ### G6. Approvals you can see
 
 P3 (the rules page, watches list and activity log) and P6 (a yes/no check of each consequential

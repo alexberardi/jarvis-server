@@ -39,7 +39,8 @@ function ChatDraft() {
 }
 
 function LiveTitle() {
-  return <p>live: {(useLocation().state as { title?: string } | null)?.title}</p>
+  const st = useLocation().state as { title?: string; handOff?: string } | null
+  return <p>live: {[st?.title, st?.handOff].filter(Boolean).join(' / ')}</p>
 }
 
 function renderPage() {
@@ -61,13 +62,13 @@ describe('TasksPage', () => {
   beforeEach(() => vi.clearAllMocks())
 
   it("opens an errand's live view and shows which admin is watching", async () => {
-    const shop = task({ id: 'wf_1', title: 'Find a kettle', live: true, watched_by: ['Carl'] })
+    const shop = task({ id: 'wf_1', title: 'Find a kettle', live: true, watched_by: ['Carl'], hand_off: 'shop.example.com wants you to sign in' })
     api.listTasks.mockResolvedValue({ tasks: [shop, old], can_see_household: false })
     renderPage()
     expect(await screen.findByText('Carl watching')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Watch: Compare phone plans' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Watch: Find a kettle' }))
-    expect(await screen.findByText('live: Find a kettle')).toBeInTheDocument()
+    expect(await screen.findByText('live: Find a kettle / shop.example.com wants you to sign in')).toBeInTheDocument()
   })
 
   it('groups tasks into Now, Scheduled and Done, with no household switch for a member', async () => {

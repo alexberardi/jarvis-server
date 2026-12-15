@@ -229,8 +229,12 @@ func (s *Service) runDeadlineJob(ctx context.Context, job queue.Job) ([]byte, er
 				return nil, nil
 			}
 			cmd := parse.PyStrip(w.Steps[i].Command)
+			why := "nobody approved this step in time"
+			if reason, site := s.handOffAt(ctx, w.ID, i); reason != "" {
+				why = firstNonEmpty(site, "the site") + " " + handOffAsks[reason] + ", and nobody did it within an hour"
+			}
 			_, err := s.deliver(ctx, resumeJob{WorkflowID: w.ID, Step: j.Step, Kind: signalConfirm, Fail: &failOutcome{
-				Command: cmd, Label: firstNonEmpty(w.Steps[i].Label, cmd), Error: "nobody approved this step in time"}})
+				Command: cmd, Label: firstNonEmpty(w.Steps[i].Label, cmd), Error: why}})
 			return nil, err
 		}
 		s.declineCalls(ctx, w.ID)

@@ -212,7 +212,10 @@ type Outcome struct {
 	Verify   *SuccessCheck // done: the check that passed
 	// Downloads are the files a browser task downloaded (done), by name in ~/Downloads.
 	Downloads []string
-	Rounds    int
+	// HandOff (paused): what the member has to do in Jarvis's own browser's live view before it
+	// goes on, HandOffSignIn or HandOffCaptcha, on Site (G5 decision 4); "" when they took over.
+	HandOff, Site string
+	Rounds        int
 	// ModelNote is for the user after a failure on a small or unknown model ("" otherwise).
 	ModelNote string
 	// lost: the failure is the model losing its way (stuck, out of rounds or time, unreadable,
@@ -247,6 +250,62 @@ type Observation struct {
 	Elements        []Element
 	Text            string // the page's visible text (capped by the agent), "" when unread
 	Image           *Image // nil without a screenshot
+	HandOff         string // the page needs the member (Jarvis's own browser: HandOffCaptcha)
+}
+
+// What a task in Jarvis's own browser hands to its member (Outcome.HandOff): a site that wants
+// them to sign in, or to prove they aren't a robot. The model never types a password or solves
+// a robot check; the member does, in the live view, and hands it back.
+const (
+	HandOffSignIn  = "sign_in"
+	HandOffCaptcha = "captcha"
+)
+
+// handOffKind prefixes the kind of the history entry a hand-off leaves (handoff_sign_in), on
+// the site (its Ref); the model reads it after the member handed back.
+const handOffKind = "handoff_"
+
+// HandOffOf is the hand-off a paused run is waiting on, and its site: its last history entry,
+// when that is one.
+func HandOffOf(r *Run) (reason, site string) {
+	if r == nil || r.State != RunPaused || len(r.History) == 0 {
+		return "", ""
+	}
+	if e := r.History[len(r.History)-1]; strings.HasPrefix(e.Kind, handOffKind) {
+		return strings.TrimPrefix(e.Kind, handOffKind), e.Ref
+	}
+	return "", ""
+}
+
+// siteOf is a page's host, without www.
+func siteOf(pageURL string) string {
+	if u, err := url.Parse(pageURL); err == nil {
+		return strings.TrimPrefix(u.Hostname(), "www.")
+	}
+	return ""
+}
+
+// handedOff is whether the run already handed this site to its member for reason: once a site.
+// A solved robot check often stays on the page, and a model that still says login_needed after
+// the member signed in gets the ordinary question instead.
+func handedOff(r *round, reason, pageURL string) bool {
+	site := siteOf(pageURL)
+	for _, e := range r.run.History {
+		if e.Kind == handOffKind+reason && e.Ref == site {
+			return true
+		}
+	}
+	return false
+}
+
+// handOff pauses the run for its member (see HandOffSignIn).
+func handOff(r *round, reason, pageURL string) Outcome {
+	site := siteOf(pageURL)
+	did := map[string]string{HandOffSignIn: "the user signs in", HandOffCaptcha: "the user does the robot check"}[reason]
+	r.run.History = append(r.run.History, Entry{Round: r.run.Rounds, Kind: handOffKind + reason, Ref: site, Intent: did,
+		Result: "handed to the user, who handed the page back"})
+	what := map[string]string{HandOffSignIn: "wants you to sign in", HandOffCaptcha: "wants to check you're not a robot"}[reason]
+	return Outcome{State: StatePaused, HandOff: reason, Site: site, Summary: "Paused: " + firstNonEmpty(site, "the site") + " " + what + "."}
 }
 
 // Element is one snapshot element (piece 6's snapshot, the AX/AT-SPI trees on the desktop).
@@ -622,6 +681,10 @@ func (l *Loop) round(ctx context.Context, r *round) (Outcome, bool) {
 	case reply.Ask != "":
 		if reply.Reason == ReasonPageInstructions {
 			return Outcome{State: StateAsk, Ask: injectionAsk, Reason: ReasonPageInstructions}, true
+		}
+		if reply.Reason == ReasonLoginNeeded && r.run.NodeID == ServerBrowserNode && !handedOff(r, HandOffSignIn, obs.URL) {
+			// In Jarvis's own browser the member signs in through the live view (G5 decision 4).
+			return handOff(r, HandOffSignIn, obs.URL), true
 		}
 		return Outcome{State: StateAsk, Ask: reply.Ask, Reason: reply.Reason}, true
 	}
@@ -1092,6 +1155,10 @@ func (l *Loop) look(ctx context.Context, r *round) (Observation, *Outcome) {
 	obs, err := l.observe(ctx, r)
 	if err != nil {
 		return obs, &Outcome{State: StateFailed, Summary: "I couldn't see the computer: " + err.Error()}
+	}
+	if obs.HandOff != "" && !handedOff(r, obs.HandOff, obs.URL) {
+		out := handOff(r, obs.HandOff, obs.URL)
+		return obs, &out
 	}
 	// After the user answered a question, what was on the page then is not news.
 	answered := r.task.Answer != "" && !r.looked

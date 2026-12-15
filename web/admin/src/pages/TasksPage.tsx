@@ -164,7 +164,7 @@ function TaskGroups({
       needsYou={(kids.get(t.id) ?? []).some((k) => k.status === 'waiting')}
       owner={scope === 'household' ? t.owner : ''}
       onEdit={t.edit_prompt ? () => navigate('/chat', { state: { draft: t.edit_prompt } }) : undefined}
-      onWatch={t.live ? () => navigate(`/tasks/errand/${encodeURIComponent(t.id)}/live`, { state: { title: t.title } }) : undefined}
+      onWatch={t.live ? () => navigate(`/tasks/errand/${encodeURIComponent(t.id)}/live`, { state: { title: t.title, handOff: t.hand_off } }) : undefined}
       onStop={t.can_stop ? () => setStopping(t) : undefined}
     >
       {t.kind === 'goal' && <GoalParts task={t} owner={scope === 'household' ? t.owner : ''} kids={(kids.get(t.id) ?? []).map((k) => row(k, true))} />}

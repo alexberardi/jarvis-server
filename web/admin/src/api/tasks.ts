@@ -28,6 +28,8 @@ export interface Task {
   live?: boolean
   /** The household admins watching it (the member sees who). */
   watched_by?: string[]
+  /** What the errand waits on its member to do in its live view ("example.com wants you to sign in"). */
+  hand_off?: string
 }
 
 /** One line of a goal's log: what Jarvis noted, asked, told, started or heard, and what the member said. */

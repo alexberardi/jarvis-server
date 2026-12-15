@@ -43,4 +43,22 @@ func TestServerBrowserLiveAccess(t *testing.T) {
 			t.Fatalf("live with no tab: %v", x)
 		}
 	}
+
+	// Waiting on its member to sign in: the Tasks row says so, not "approve a step".
+	te.workflow("wf_sign", 7, "check my orders", "waiting", "approval")
+	r, err := store.Create(te.ctx, computer.Run{HouseholdID: voiceHH, UserID: &uid, NodeID: computer.ServerBrowserNode,
+		WorkflowID: "wf_sign", Goal: "g", Target: "browser", History: []computer.Entry{
+			{Round: 1, Kind: "handoff_" + computer.HandOffSignIn, Ref: "shop.example.com", Intent: "the user signs in"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.State = computer.RunPaused; store.Save(te.ctx, r) != nil {
+		t.Fatal("save")
+	}
+	for _, x := range te.list("tok-7", "")["tasks"].([]any) {
+		if x := x.(map[string]any); x["id"] == "wf_sign" &&
+			(x["detail"] != "Paused: shop.example.com wants you to sign in. Take it over in its live view" || x["hand_off"] != "shop.example.com wants you to sign in") {
+			t.Fatalf("hand-off row: %v", x)
+		}
+	}
 }
