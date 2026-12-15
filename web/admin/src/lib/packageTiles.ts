@@ -1,5 +1,5 @@
 import {
-  Bell, Calendar, Car, Check, Clock, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, Droplet, Home, Lightbulb,
+  AlarmClock, Bell, Calendar, Car, Check, Clock, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, Droplet, Home, Lightbulb,
   ListChecks, Mail, Moon, Music, Package, Printer, Puzzle, ShoppingCart, Sun, Thermometer, Timer, Truck, Utensils, WashingMachine,
   Wind, Zap, type LucideIcon,
 } from 'lucide-react'
@@ -15,7 +15,7 @@ const ICONS: [string, LucideIcon][] = [
   ['weather-pouring', CloudRain], ['weather-snowy', CloudSnow], ['weather-lightning', CloudLightning], ['weather-fog', CloudFog],
   ['weather-windy', Wind], ['weather', Cloud], ['thermometer', Thermometer], ['calendar', Calendar], ['cart', ShoppingCart],
   ['basket', ShoppingCart], ['shopping', ShoppingCart], ['package', Package], ['truck', Truck], ['email', Mail], ['mail', Mail],
-  ['washing-machine', WashingMachine], ['tumble-dryer', WashingMachine], ['printer', Printer], ['timer', Timer], ['clock', Clock],
+  ['washing-machine', WashingMachine], ['tumble-dryer', WashingMachine], ['printer', Printer], ['timer', Timer], ['alarm', AlarmClock], ['clock', Clock],
   ['bell', Bell], ['check', Check], ['format-list', ListChecks], ['clipboard-list', ListChecks], ['home', Home], ['flash', Zap],
   ['lightning', Zap], ['water', Droplet], ['music', Music], ['lightbulb', Lightbulb], ['car', Car], ['food', Utensils],
   ['silverware', Utensils],
