@@ -108,6 +108,21 @@ describe('BoardPage', () => {
       await waitFor(() => expect(api.getTileData).toHaveBeenCalledTimes(2))
     })
 
+    it("runs a row's button and takes the row off at once (B3)", async () => {
+      const bought = (item: string) => ({ id: 'bought', label: 'Bought', command: 'shopping', callback: 'check_off', data: { item } })
+      const rowEntries = [{ ...entries[1], index: 0, data: { shape: 'list', more: 0, buttons: [],
+        rows: [{ title: 'Milk', buttons: [bought('milk')] }, { title: 'Eggs', buttons: [bought('eggs')] }] } }]
+      api.listBoards.mockResolvedValue({ boards: [fav, board({ tiles: [{ type: 'package', size: 'wide', ref: 'shopping.items' }] })], last_board_id: 'b1' })
+      api.getTileData.mockResolvedValue(rowEntries)
+      api.sendCallback.mockResolvedValue({ id: 'job1', status: 'pending' })
+      api.callbackStatus.mockResolvedValue({ id: 'job1', status: 'completed', navigation_type: 'stack', completed_at: null, error_message: null, context_data: null })
+      renderBoard()
+      fireEvent.click(await screen.findByRole('button', { name: 'Bought: Milk' }))
+      await waitFor(() => expect(api.sendCallback).toHaveBeenCalledWith({ command_name: 'shopping', callback_name: 'check_off', data: { item: 'milk' }, target_node_id: 'n1', navigation_type: 'stack' }))
+      await waitFor(() => expect(screen.queryByText('Milk')).not.toBeInTheDocument())
+      expect(screen.getByRole('button', { name: 'Bought: Eggs' })).toBeEnabled()
+    })
+
     it('resizes a package tile in Arrange through the sizes its tile-data gives', async () => {
       api.listBoards.mockResolvedValue({ boards: [fav, pkgBoard], last_board_id: 'b1' })
       api.getTileData.mockResolvedValue(entries)
