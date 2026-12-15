@@ -314,11 +314,23 @@ func (t *Timers) Callback(params map[string]any) (map[string]any, bool) {
 	return map[string]any{"success": true, "error": nil, "context_data": map[string]any{"message": "Timer cancelled."}}, true
 }
 
-// Callback is the next alarm's Skip (B4): skip skips data.alarm_id's next ring.
+// Callback is the next alarm's Skip (B4): skip skips data.alarm_id's next ring; and the ring
+// push's Snooze and Stop (D13), which act only while that alarm rings.
 func (a *Alarm) Callback(params map[string]any) (map[string]any, bool) {
-	_, id, out, ok := tileCallback(params, alarmName, map[string]string{"skip": "alarm_id"})
+	name, id, out, ok := tileCallback(params, alarmName, map[string]string{"skip": "alarm_id", "snooze": "alarm_id", "stop": "alarm_id"})
 	if !ok || out != nil {
 		return out, ok
+	}
+	if name != "skip" {
+		o, msg := alarms.Snoozed, "Snoozed."
+		if name == "stop" {
+			o, msg = alarms.Stopped, "Alarm stopped."
+		}
+		if a.Runner == nil || !a.Runner.ActOn(id, o) {
+			return map[string]any{"success": false, "error": "That alarm isn't ringing anymore.",
+				"context_data": map[string]any{"message": "That alarm isn't ringing anymore."}}, true
+		}
+		return map[string]any{"success": true, "error": nil, "context_data": map[string]any{"message": msg}}, true
 	}
 	for _, al := range a.all() {
 		if al.ID == id {

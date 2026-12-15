@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -32,6 +33,8 @@ const (
 	alarmName      = "alarm"
 	alarmStorage   = "alarm"
 	alarmSnoozeKey = "DEFAULT_SNOOZE_LENGTH"
+	alarmPushKey   = "ALARM_PUSH_NOTIFICATIONS" // on unless turned off (D13)
+	alarmUserKey   = "NOTIFICATION_USER"        // the push's member; empty: the household (D4)
 	// DefaultSnooze is the snooze without DEFAULT_SNOOZE_LENGTH: a bedside clock's 9 minutes.
 	DefaultSnooze = 9 * time.Minute
 )
@@ -337,13 +340,17 @@ func (a *Alarm) list() map[string]any {
 	return done(head + strings.Join(names, "; ") + ".")
 }
 
-// Secrets is the snooze length, for the app's settings.
+// Secrets are the ring's push and the snooze length, for the app's settings.
 func (a *Alarm) Secrets(command string) []nodesettings.SecretSpec {
 	if command != alarmName {
 		return nil
 	}
-	return []nodesettings.SecretSpec{{Key: alarmSnoozeKey, Scope: "integration", ValueType: "string", FriendlyName: "Snooze length (minutes)",
-		Description: fmt.Sprintf("How long Snooze waits before the alarm rings again, in minutes (1-60; default %d)", int(DefaultSnooze/time.Minute))}}
+	return []nodesettings.SecretSpec{{Key: alarmPushKey, Scope: "integration", ValueType: "bool", FriendlyName: "Push when it rings",
+		Description: "Send a push with Snooze and Stop to a phone when an alarm rings (on unless turned off)"},
+		{Key: alarmUserKey, Scope: "integration", ValueType: "user", FriendlyName: "Push to",
+			Description: "Who gets the push when an alarm rings; nobody picked: the whole household"},
+		{Key: alarmSnoozeKey, Scope: "integration", ValueType: "string", FriendlyName: "Snooze length (minutes)",
+			Description: fmt.Sprintf("How long Snooze waits before the alarm rings again, in minutes (1-60; default %d)", int(DefaultSnooze/time.Minute))}}
 }
 
 // --- the app's and web's Stored data ---
@@ -459,4 +466,27 @@ func (a *Alarm) UpdateRecord(command, key string, patch nodesettings.Object, vis
 	}
 	defer a.changed()
 	return alarmObject(al), true, nil
+}
+
+// RingCard is the inbox item, with its push, that a ring of al posts (D13): Snooze and Stop run
+// this command's callbacks on the node. nil when the push is turned off.
+func (a *Alarm) RingCard(al alarms.Alarm) map[string]any {
+	if slices.Contains([]string{"false", "0", "no", "off"}, strings.ToLower(strings.TrimSpace(a.Store.Secret(alarmPushKey, "integration", nil)))) {
+		return nil
+	}
+	title := "Alarm"
+	if al.Label != "" {
+		title = "Alarm: " + al.Label
+	}
+	data := map[string]any{"alarm_id": al.ID}
+	card := map[string]any{"title": title, "summary": "Ringing now (" + spoken(al.Time) + ")", "category": "alarm",
+		"create_push_notification": true, "target_type": "household", "dedupe_key": "alarm:" + al.ID + ":" + a.now().UTC().Format(time.RFC3339),
+		"metadata": map[string]any{"interactive_elements": []any{
+			tileButton("snooze", "Snooze", alarmName, "snooze", data),
+			tileButton("stop", "Stop", alarmName, "stop", data),
+		}}}
+	if id, err := strconv.ParseInt(strings.TrimSpace(a.Store.Secret(alarmUserKey, "integration", nil)), 10, 64); err == nil && id > 0 {
+		card["user_id"], card["target_type"] = id, "user"
+	}
+	return card
 }

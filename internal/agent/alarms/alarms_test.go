@@ -242,6 +242,27 @@ func TestActOnlyWhileRinging(t *testing.T) {
 	}
 }
 
+// ActOn acts only on the alarm ringing now: a tap on an earlier ring's push does nothing (D13).
+func TestActOnOnlyTheRingingAlarm(t *testing.T) {
+	clk := &fakeClock{now: at(t, "2026-11-23 22:00")}
+	st := &store{m: map[string]Alarm{"a": {ID: "a", Time: "06:50", Days: weekdays, Enabled: true}}}
+	r, _, _, ctx, cancel := runner(t, clk, st, Stopped)
+	defer cancel()
+	var other, mine bool
+	r.Ring = func(_ context.Context, a Alarm, ctl <-chan Outcome) (Outcome, error) {
+		defer cancel()
+		other, mine = r.ActOn("b", Stopped), r.ActOn(a.ID, Snoozed)
+		return <-ctl, nil
+	}
+	r.Run(ctx)
+	if other || !mine || r.ActOn("a", Stopped) {
+		t.Fatalf("ActOn: another alarm %v, the ringing one %v, after the ring true", other, mine)
+	}
+	if st.get("a").SnoozeUntil == "" {
+		t.Fatalf("not snoozed: %+v", st.get("a"))
+	}
+}
+
 func TestDays(t *testing.T) {
 	for in, want := range map[string]string{"weekdays": "mon,tue,wed,thu,fri", "Saturday, sunday": "sun,sat", "daily": "sun,mon,tue,wed,thu,fri,sat",
 		"every day": "sun,mon,tue,wed,thu,fri,sat", "mon wed fri mon": "mon,wed,fri", "": ""} {
