@@ -1,8 +1,7 @@
 # Chart tiles
 
-Status: **draft, nothing decided.** Written 2026-12-15 for the user's review. Each question below
-has context and a recommendation; they are asked one at a time, in order, and answers become
-decisions (C1, C2, …) in this file.
+Status: **spec decided** (C1-C12, 2026-12-15). Nothing is built yet; see **Build order**. The
+questions below are kept for their context; **Decided** supersedes them where they differ.
 
 ## Summary
 
@@ -34,6 +33,51 @@ they are kept, which charts exist, and how the apps draw them.
 - **Libraries.** Neither app has a chart library. The phone has `react-native-svg`; the web draws
   SVG natively. web/admin's rules forbid adding component libraries as part of design work.
 - **Core stays provider-agnostic**: nothing in core may be Home Assistant-specific.
+
+## Decided (user, 2026-12-15)
+
+- **C1: both sources, package series first.** A chart shows a series a package returns, and later a
+  device sensor's history. Both use one series format and one renderer, so the second step adds a
+  data source, not a chart.
+- **C2: jarvisd records history itself**, in SQLite, by reading charted sensors through the existing
+  device `get_state`; recording needs no SDK change. Back-fill is a later, optional SDK method,
+  `history(entity, since)`, for providers that keep history (Home Assistant), never core code.
+- **C3: only sensors on a chart tile (any board) are recorded, every 5 minutes, and at once on a
+  change.** The change report is a **new SDK device-state notice**, modelled on P9's "tile changed",
+  built in the recorder step. Recording continues for 30 days after the last chart showing a sensor
+  is removed. An unreadable sensor leaves a gap (a break in the line), never a made-up value.
+- **C4: retention:** 5-minute readings for 30 days, then hourly average, min and max for a year,
+  rolled up by the existing scheduler; older is deleted, and so is a device's history with the device.
+- **C5: `line` and `bar` in v1, and adding kinds must stay cheap.** `chart` is a kind name in the
+  tile JSON; the data is kind-agnostic (series of `[time, value]` points), so a new kind is a
+  renderer entry, not a server or package change. An app that doesn't know a kind shows "This
+  chart needs a newer app" (like a broken tile), never a crash. On/off states are not charted in v1.
+- **C6: ranges `6h`, `24h`, `7d`, `30d`;** `bar` adds `bucket` (`hour`, `day`) and a function
+  (`avg`, `min`, `max`, `sum`). Tapping a tile opens a larger view with range chips that never
+  change the saved board. A package series brings its own span and ignores `range`.
+- **C7: one unit per chart,** up to 4 series. Mixed units are refused when the board is saved, with
+  a message naming the odd one out. Colours come from a fixed palette that reads in both themes; a
+  legend appears at 2 or more series.
+- **C8: sizes `wide` and `large`.** A small sparkline is a later `value` tile option.
+- **C9: one chart library, the same on web and phone, for the same look, feel and behaviour:
+  Apache ECharts** (`echarts` on the web, `@wuba/react-native-echarts` on `react-native-svg` in the
+  app). One shared, tested function turns a chart tile into ECharts options, and one shared theme
+  (tokens, light and dark) styles both, so a new kind is added once for both apps. The user chose a
+  library over hand-written SVG because more kinds will follow. **A spike comes first:** the phone
+  renderer on the emulator, both themes, and the bundle-size cost in each app; if it fails, v1 is
+  hand-written SVG (Q17's library-free tile JSON makes either swappable later). The text summary as
+  the chart's accessible label, and the readings table in the larger view, stay (Q9).
+- **C10: packages return a `ChartTile` from the existing `tile_data()`**, not a separate method:
+  `kind`, `unit`, up to 4 `series` of `{label, points: [[time, value], …]}`, at most 500 points each
+  (the SDK refuses more at load and at `tile_data`; jarvisd downsamples as a safety net). Declared
+  in `board_tiles` with `shape: "chart"`, so the builder, polling and P9 work unchanged. **Pantry**
+  shows a `preview=ChartTile(...)` on the listing, drawn by the same shared options builder and
+  theme, so authors and users see what charts can do. The first real one is a demo in the meteo
+  package (tomorrow's hourly temperature).
+- **C11: whoever may see the board may see the chart's history;** history never crosses households
+  (self-hosted security stance: members aren't restricted on their own install).
+- **C12: no history tool for Jarvis in v1.** A read-only tool over the readings is the natural next
+  step after charts, with its own pipeline tests.
 
 ## Questions
 
@@ -116,15 +160,19 @@ Ask in order; each is one decision.
     tool over the same table), but it changes prompts and tool routing and needs its own pipeline
     tests. Keep this spec to charts.
 
-## Build order (proposed)
+## Build order
 
-1. **Chart shape and renderers:** the shared layout code, the web and phone components, the
-   `chart` tile shape on boards and in the builder's JSON checks; package `ChartTile` (SDK release,
-   node passes it through). Verified with a test package that returns a forecast.
-2. **Recorder:** the readings table (migration), sampling of charted sensors on the scheduler,
-   change reports, gaps, the hourly roll-up, retention, and deletion with the device.
+0. **Spike (C9):** ECharts on the web and in the app (emulator), both themes, bundle size. Decide
+   library or hand-written SVG before step 1.
+1. **Chart shape and renderers:** the shared options builder and theme, the web and phone
+   components, the `chart` tile shape on boards and in the builder's JSON checks (one unit, 4
+   series, unknown kinds); the SDK's `ChartTile` and `preview` (SDK release; node passes it
+   through); Pantry's listing preview; the meteo demo chart. Verified in both apps with meteo.
+2. **Recorder:** the readings table (migration), 5-minute sampling of charted sensors on the
+   scheduler, the SDK device-state change notice, gaps, the hourly roll-up, retention, and deletion
+   with the device.
 3. **Device charts:** `{"chart": …, "series": [{"sensor": …}]}` resolved on save (Q20), tile data
    from the recorder, the "collecting since" empty state, the larger view with range chips and the
    readings table.
-4. **Later:** bar buckets over device history, on/off timelines, back-fill from a provider package,
-   a history tool for Jarvis (Q12).
+4. **Later:** bar buckets over device history, on/off timelines, back-fill through an SDK
+   `history()`, a history tool for Jarvis (C12), more kinds (area, pie, gauge).
