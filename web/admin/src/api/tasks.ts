@@ -24,6 +24,10 @@ export interface Task {
   goal_id?: string
   /** A goal's log, newest first. */
   timeline?: TimelineEntry[]
+  /** An errand open in Jarvis's own browser: it has a live view. */
+  live?: boolean
+  /** The household admins watching it (the member sees who). */
+  watched_by?: string[]
 }
 
 /** One line of a goal's log: what Jarvis noted, asked, told, started or heard, and what the member said. */

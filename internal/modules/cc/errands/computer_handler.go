@@ -43,6 +43,7 @@ const (
 
 	pausedTitlePrefix = "⏸️ Paused: "
 	pausedText        = "Paused because you used the computer."
+	pausedBrowserText = "Paused while you use Jarvis's browser."
 
 	// attendedTurn is how recent a turn on a computer must be for a desktop task started from it
 	// to run on its own (C9).
@@ -248,7 +249,8 @@ func (computerHandler) Run(ctx context.Context, s *Service, rc *runCtx, cmd stri
 	case computer.StateAsk:
 		return Result{}, &Suspend{Cursor: i, Kind: signalApproval, Confirm: true, Computer: &computerWait{Ask: out.Ask}}
 	case computer.StatePaused:
-		return Result{}, &Suspend{Cursor: i, Kind: signalApproval, Confirm: true, Computer: &computerWait{Paused: true}}
+		return Result{}, &Suspend{Cursor: i, Kind: signalApproval, Confirm: true, Computer: &computerWait{Paused: true,
+			ServerBrowser: t.NodeID == computer.ServerBrowserNode}}
 	case computer.StateStopped:
 		return Result{Command: cmd, Label: label, Error: firstNonEmpty(out.Summary, "Stopped."), stopped: true}, nil
 	}
@@ -263,6 +265,8 @@ type computerWait struct {
 	Pending  []computer.PendingAction
 	Ask      string
 	Paused   bool
+	// ServerBrowser: paused in Jarvis's own browser, taken over in its live view.
+	ServerBrowser bool
 }
 
 // hasDesktopStep reports whether a plan has a computer task in a desktop app.
@@ -473,6 +477,11 @@ func (s *Service) postComputerCard(ctx context.Context, w *workflowRow, i int, c
 	case cw.Paused:
 		title, summary = pausedTitlePrefix+label, pausedText
 		body = pausedText + " Tap **Continue** when it's free and Jarvis carries on, or **Stop** to end the errand here."
+		if cw.ServerBrowser {
+			summary = pausedBrowserText
+			body = pausedBrowserText + " Hand it back in its live view (Tasks), or tap **Continue**, and Jarvis carries on; " +
+				"**Stop** ends the errand here."
+		}
 		md["interactive_elements"] = []any{
 			element("continue-step", "Continue", CallbackAnswerStep, ident()),
 			element("stop-errand", "Stop", CallbackStop, map[string]any{"workflow_id": w.ID, "revision": w.Revision}),
@@ -582,6 +591,9 @@ func (s *Service) computerProgress(ctx context.Context, w *workflowRow, i int, s
 		}
 	case computer.RunPaused:
 		line = "Paused in " + where + " while you use the computer"
+		if run.NodeID == computer.ServerBrowserNode {
+			line = "Paused in " + where + " while you use Jarvis's browser"
+		}
 	}
 	return line, intents, true
 }
@@ -699,4 +711,28 @@ func planLines(steps []Step, at int) string {
 		}
 	}
 	return b.String()
+}
+
+// ContinuePaused carries on errand id's computer step paused for the user (the live view's Hand
+// back, as its Paused card's Continue); false when it isn't paused there.
+func (s *Service) ContinuePaused(ctx context.Context, hh, id string) (bool, error) {
+	if !s.Available() || s.Computer == nil || s.Computer.Loop == nil || s.Computer.Loop.Store == nil {
+		return false, nil
+	}
+	w, err := s.workflowIn(ctx, id, hh)
+	if err != nil || w == nil {
+		return false, err
+	}
+	step := w.Cursor
+	if w.State != "waiting" || w.WaitingOn != signalApproval || step < 0 || step >= len(w.Steps) || !isComputerStep(w.Steps[step].Command) {
+		return false, nil
+	}
+	if run, err := s.Computer.Loop.Store.ForStep(ctx, w.ID, step); err != nil || run.State != computer.RunPaused {
+		return false, nil
+	}
+	if err := s.enqueueResume(ctx, resumeJob{WorkflowID: w.ID, Step: step - 1, Kind: signalConfirm}); err != nil {
+		return false, err
+	}
+	s.log().Info("errands: computer task handed back", "workflow", w.ID, "step", step)
+	return true, nil
 }

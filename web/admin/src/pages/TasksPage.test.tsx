@@ -38,6 +38,10 @@ function ChatDraft() {
   return <p>draft: {(useLocation().state as { draft?: string } | null)?.draft}</p>
 }
 
+function LiveTitle() {
+  return <p>live: {(useLocation().state as { title?: string } | null)?.title}</p>
+}
+
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -46,6 +50,7 @@ function renderPage() {
         <Routes>
           <Route path="/tasks" element={<TasksPage />} />
           <Route path="/chat" element={<ChatDraft />} />
+          <Route path="/tasks/errand/:id/live" element={<LiveTitle />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -54,6 +59,16 @@ function renderPage() {
 
 describe('TasksPage', () => {
   beforeEach(() => vi.clearAllMocks())
+
+  it("opens an errand's live view and shows which admin is watching", async () => {
+    const shop = task({ id: 'wf_1', title: 'Find a kettle', live: true, watched_by: ['Carl'] })
+    api.listTasks.mockResolvedValue({ tasks: [shop, old], can_see_household: false })
+    renderPage()
+    expect(await screen.findByText('Carl watching')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Watch: Compare phone plans' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Watch: Find a kettle' }))
+    expect(await screen.findByText('live: Find a kettle')).toBeInTheDocument()
+  })
 
   it('groups tasks into Now, Scheduled and Done, with no household switch for a member', async () => {
     api.listTasks.mockResolvedValue({ tasks: [plan, kettle, coffee, old], can_see_household: false })

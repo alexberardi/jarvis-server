@@ -148,7 +148,7 @@ export class ChatHTTPError extends Error {
   }
 }
 
-async function errorFrom(res: Response): Promise<ChatHTTPError> {
+export async function errorFrom(res: Response): Promise<ChatHTTPError> {
   let detail = ''
   let code: string | undefined
   try {

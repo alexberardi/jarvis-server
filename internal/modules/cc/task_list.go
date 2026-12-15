@@ -62,6 +62,10 @@ type taskView struct {
 	GoalID string `json:"goal_id,omitempty"`
 	// Timeline: a goal's log, newest first (at most taskTimelineMax entries).
 	Timeline []timelineEntry `json:"timeline,omitempty"`
+	// Live: an errand open in Jarvis's own browser (its live view); WatchedBy, the household
+	// admins watching it (G5 decision 3: the member sees who).
+	Live      bool     `json:"live,omitempty"`
+	WatchedBy []string `json:"watched_by,omitempty"`
 }
 
 type timelineEntry struct {
@@ -230,8 +234,10 @@ func (m *Module) errandTasks(ctx context.Context, hh string, only *int64) ([]tas
 		switch state {
 		case "running":
 			t.Status, t.Detail = taskStatusActive, "Running"
+			t.Live, t.WatchedBy = m.liveErrand(ctx, t.ID)
 		case "waiting":
 			t.Status = taskStatusWaiting
+			t.Live, t.WatchedBy = m.liveErrand(ctx, t.ID)
 			switch on {
 			case "approval":
 				t.Detail = "Waiting for you to approve a step"

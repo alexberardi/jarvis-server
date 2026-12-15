@@ -30,6 +30,7 @@
     "/workflows/:id": { "tests": ["e2e/web/tests/workflows.spec.ts"] },
     "/recordings": { "tests": ["e2e/web/tests/workflows.spec.ts"] },
     "/tasks": { "tests": ["e2e/web/tests/tasks.spec.ts"] },
+    "/tasks/errand/:id/live": { "manual": "needs an errand running in Jarvis's own browser, a real Chromium the web lane doesn't install: web/admin/src/pages/LiveViewPage.test.tsx, serverbrowser's TestLiveViewInRealChromium, and a sandbox run-through in the PR" },
     "/autonomy": { "tests": ["e2e/web/tests/autonomy.spec.ts"] },
     "/account": { "tests": ["e2e/web/tests/account.spec.ts"] },
     "/call-details": { "tests": ["e2e/web/tests/call-details.spec.ts"] },

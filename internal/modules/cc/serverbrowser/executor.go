@@ -74,6 +74,7 @@ type tab struct {
 	acted    bool // an action ran since the last snapshot
 	captures int
 	loaded   chan struct{}
+	live     live // under Executor.mu (live.go)
 }
 
 func (e *Executor) tabFor(id string) *tab {
@@ -127,25 +128,34 @@ func (e *Executor) browser(ctx context.Context, r Run, t *tab) error {
 	if err := b.Call(ctx, t.session, "Page.enable", nil, nil); err != nil {
 		return err
 	}
+	e.mu.Lock()
+	e.castLocked(t) // watched before the browser restarted
+	e.mu.Unlock()
 	if t.url != "" {
 		return e.navigate(ctx, t, t.url)
 	}
 	return nil
 }
 
-// route hands a tab its load events (on the read goroutine: never blocks).
+// route hands a tab its load events and screencast frames (on the read goroutine: never
+// blocks).
 func (e *Executor) route(ev Event) {
-	if ev.Method != "Page.loadEventFired" {
+	if ev.Method != "Page.loadEventFired" && ev.Method != "Page.screencastFrame" {
 		return
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for _, t := range e.runs {
-		if t.session == ev.SessionID {
-			select {
-			case t.loaded <- struct{}{}:
-			default:
-			}
+		if t.session != ev.SessionID {
+			continue
+		}
+		if ev.Method == "Page.screencastFrame" {
+			t.frame(ev.Params)
+			continue
+		}
+		select {
+		case t.loaded <- struct{}{}:
+		default:
 		}
 	}
 }
@@ -351,7 +361,8 @@ func (e *Executor) Observe(ctx context.Context, r Run, o computer.Observe) (comp
 }
 
 // Act runs the batch's actions in order, each after the checks every browser executor makes,
-// stopping at the first that fails.
+// stopping at the first that fails. While a viewer has taken the tab over it does nothing and
+// answers Paused; the batch that resumes the run (the Paused card's Continue) hands it back.
 func (e *Executor) Act(ctx context.Context, r Run, b computer.Batch) (computer.ActResult, error) {
 	switch {
 	case b.Target.Kind != "browser":
@@ -367,8 +378,15 @@ func (e *Executor) Act(ctx context.Context, r Run, b computer.Batch) (computer.A
 	if err := e.browser(ctx, r, t); err != nil {
 		return computer.ActResult{}, err
 	}
+	if b.Resume {
+		e.HandBack(r.ID)
+	}
 	var out computer.ActResult
 	for i, a := range b.Actions {
+		if e.held(r.ID) {
+			out.Paused = true
+			break
+		}
 		res := e.step(ctx, r, t, b.Target, i, a)
 		out.Results = append(out.Results, res)
 		if !res.OK {
@@ -535,6 +553,9 @@ func (e *Executor) Stop(ctx context.Context, runID string) {
 	e.mu.Lock()
 	t := e.runs[runID]
 	delete(e.runs, runID)
+	if t != nil {
+		t.closeLiveLocked()
+	}
 	e.mu.Unlock()
 	if t == nil {
 		return

@@ -325,6 +325,44 @@ func TestComputerStepServerBrowser(t *testing.T) {
 	}
 }
 
+// Taken over in Jarvis's own browser's live view (G5 slice 2), the errand parks on a Paused card
+// that says so, and the live view's Hand back carries it on once.
+func TestServerBrowserTakeOverHandBack(t *testing.T) {
+	c := newComputerEnv(t)
+	c.s.Computer.Targets = func(context.Context, string, *int64) ([]string, string) {
+		return []string{computer.ServerBrowserNode}, ""
+	}
+	c.comp.pausedAt = 1
+	act := `{"thought": "x", "actions": [{"kind": "press", "ref": "e5", "intent": "Open the mug"}]}`
+	c.llm.say("computer", act, act, doneReply)
+	ctx := context.Background()
+	if ok, err := c.s.ContinuePaused(ctx, hh, "wf_b"); ok || err != nil {
+		t.Fatalf("no errand: %v %v", ok, err)
+	}
+	c.launchRun("wf_b", "errand", computerStep("find a blue mug"))
+	c.idle()
+	card, ok := c.cardTitled(pausedTitlePrefix)
+	if !ok || card.Summary != pausedBrowserText || !strings.Contains(card.Body, "live view") {
+		t.Fatalf("card = %q / %q (%v)", card.Summary, card.Body, c.cards.titles())
+	}
+	if ok, err := c.s.ContinuePaused(ctx, "hh-other", "wf_b"); ok || err != nil {
+		t.Fatalf("another household: %v %v", ok, err)
+	}
+	if ok, err := c.s.ContinuePaused(ctx, hh, "wf_b"); !ok || err != nil {
+		t.Fatalf("hand back: %v %v", ok, err)
+	}
+	c.idle()
+	if w := c.wf("wf_b"); w.State != "done" {
+		t.Fatalf("state = %s %+v", w.State, w.Results)
+	}
+	if ok, _ := c.s.ContinuePaused(ctx, hh, "wf_b"); ok {
+		t.Fatal("handed back twice")
+	}
+	if b := c.comp.acted(); len(b) != 2 || !b[1].Resume {
+		t.Fatalf("batches = %+v", b)
+	}
+}
+
 // parkOnCheckout runs a computer step to its checkout confirmation and returns the card.
 func (c *cenv) parkOnCheckout(kind string) Card {
 	c.t.Helper()

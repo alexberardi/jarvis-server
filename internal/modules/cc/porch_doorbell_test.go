@@ -108,7 +108,8 @@ func TestDoorbellMemberPressRingsOutside(t *testing.T) {
 	defer dt.w.end()
 	dt.w.check(ctx, map[int][]faceSample{1: faceSamplesOf(0, faceSamples)}, map[int]bool{1: true}, doorFrame)
 	spoke(t, dt.heard) // the greeting by name
-	waitFor(t, func() bool { open, _ := camera.Conns(dt.host); return open == base })
+	// Closed on both ends: the doorbell sees the close a moment after Jarvis does.
+	waitFor(t, func() bool { open, _ := camera.Conns(dt.host); return open == base && dt.bell.Talking() == 0 })
 	if !dt.press(ctx) {
 		t.Fatal("a member's press didn't ring outdoors")
 	}

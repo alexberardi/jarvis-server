@@ -281,6 +281,17 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 			t.Fatalf("another household's %s: %d %v", path, code, out)
 		}
 	}
+	// An errand's live view: cc answers a member of the household (no such errand here) and
+	// refuses another household's.
+	for _, method := range []string{"GET", "POST"} {
+		u := base + "/api/cc/api/v0/mobile/household/"
+		if code, out := call(t, method, u+h1+"/tasks/errand/wf_none/live", map[string]any{"op": "take_over"}, bearer(m1)...); code != 404 {
+			t.Fatalf("own household's live view (%s): %d %v", method, code, out)
+		}
+		if code, out := call(t, method, u+h2+"/tasks/errand/wf_none/live", map[string]any{"op": "take_over"}, bearer(m1)...); code != 403 {
+			t.Fatalf("another household's live view (%s): %d %v", method, code, out)
+		}
+	}
 	// Signal automations: any member of the household writes; another household's are refused.
 	sa := base + "/api/cc/api/v0/mobile/household/"
 	rule := map[string]any{"instruction": "Lock the front door", "enabled": true, "delivery": "notification"}

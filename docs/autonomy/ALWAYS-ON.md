@@ -259,6 +259,17 @@ errand planner's menu, the run_errand gate and the turn's hint all take the erra
 an opted-out member's errands use only their computers, and with none on they're told where to
 turn it back on.
 
+**As built (slice 2, the web live view).** Tasks shows **Watch** on an errand whose page is open
+in Jarvis's browser (`live`), for its member and household admins (GET/POST
+`…/tasks/errand/{id}/live`). The page is a CDP screencast (`Page.startScreencast`, JPEG, while
+anyone watches) over SSE, with who is watching and who has taken it over. **Take over** gives one
+viewer the page (pointer, wheel, typed text and named keys, `Input.dispatch*`); the run's next
+`Act` answers Paused, so the errand parks on its Paused card ("Paused while you use Jarvis's
+browser"). **Hand back**, or the card's Continue, carries it on. An admin's view is in the
+activity log ("Carl watched it in Jarvis's browser"), and the member sees "Carl is watching" in the
+live view and on the Tasks row. Limits: on a touch screen a take-over taps and types but doesn't
+scroll; one frame size (the page's, scaled to fit); no audio, downloads or file pickers.
+
 ### G6. Approvals you can see
 
 P3 (the rules page, watches list and activity log) and P6 (a yes/no check of each consequential

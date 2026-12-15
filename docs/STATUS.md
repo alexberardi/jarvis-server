@@ -244,8 +244,9 @@ Plan: [autonomy/PLAN.md](autonomy/PLAN.md). Merges into `main` as each phase is 
   ([decision](decisions/2026-12-14-server-browser.md), slices in
   [ALWAYS-ON.md](autonomy/ALWAYS-ON.md#g5-jarviss-own-browser)). Slice 1a (the browser
   itself, the switch, the doctor check) merged (#868); 1b (browser errands run in it when no
-  computer can, behind the SSRF proxy) merged (#873). A member's opt-out (Account page,
-  `…/server-browser`, a new member route) in review. Next: slice 2, the web live view.
+  computer can, behind the SSRF proxy) merged (#873). A member's opt-out merged (#876).
+  Slice 2 (the web live view: watch, take over, hand back; the admin banner and log) in review.
+  Next: slice 3, the sign-in and CAPTCHA hand-off and downloads to the inbox.
 
 ### Phase 0 checklist
 
