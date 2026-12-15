@@ -62,16 +62,23 @@ func (r *radio) ScanAndCache(context.Context) ([]provisioning.NetworkInfo, error
 	return nil, nil
 }
 
+func (r *radio) StopAPMode(context.Context) error {
+	r.calls = append(r.calls, "stop")
+	return nil
+}
+
 func (r *radio) StartAPMode(_ context.Context, ssid string) error {
 	r.calls = append(r.calls, "ap "+ssid)
 	return nil
 }
 
-// The radio can't scan once it is the hotspot: the scan comes first (N:run_provisioning.py).
+// The radio can't scan once it is the hotspot: the scan comes first (N:run_provisioning.py),
+// after taking down a hotspot an earlier run left up (an agent restart), which would otherwise
+// leave the scan with only the hotspot itself.
 func TestStartHotspotScansFirst(t *testing.T) {
 	r := &radio{}
 	startHotspot(t.Context(), r, "jarvis-1234abcd", slog.New(slog.DiscardHandler))
-	if got := strings.Join(r.calls, ","); got != "scan,ap jarvis-1234abcd" {
+	if got := strings.Join(r.calls, ","); got != "stop,scan,ap jarvis-1234abcd" {
 		t.Errorf("calls %q", got)
 	}
 }

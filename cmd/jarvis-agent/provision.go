@@ -153,6 +153,10 @@ func startHotspot(ctx context.Context, w provisioning.WiFi, ssid string, log *sl
 	if sc, ok := w.(interface {
 		ScanAndCache(context.Context) ([]provisioning.NetworkInfo, error)
 	}); ok {
+		// A hotspot an earlier run left up (an agent restart) would leave the scan with only itself.
+		if err := w.StopAPMode(ctx); err != nil {
+			log.Warn("provisioning: stopping a leftover hotspot", "err", err)
+		}
 		nets, err := sc.ScanAndCache(ctx)
 		if err != nil {
 			log.Warn("provisioning: scan before the hotspot", "err", err)

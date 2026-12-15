@@ -68,6 +68,23 @@ func (f *fakeNM) addAP(ssid string, strength byte, flags, wpa, rsn uint32) {
 	f.props[fakeDev]["APs"] = append(aps, p)
 }
 
+// complete is what NM's AddAndActivateConnection does to a WPA2/WPA3 profile before saving it
+// (nm-wifi-utils.c): it adds auth-alg=open, and on a Pi's brcmfmac that rejects the join.
+func (f *fakeNM) complete(s nmSettings) {
+	sec, ok := s["802-11-wireless-security"]
+	if !ok {
+		return
+	}
+	ssid, _ := s["802-11-wireless"]["ssid"].Value().([]byte)
+	aps, _ := f.props[fakeDev]["APs"].([]dbus.ObjectPath)
+	for _, ap := range aps {
+		rsn, _ := f.props[ap]["AccessPoint.RsnFlags"].(uint32)
+		if string(f.props[ap]["AccessPoint.Ssid"].([]byte)) == string(ssid) && rsn&apKeySAE != 0 && rsn&apKeyPSK != 0 {
+			sec["auth-alg"] = dbus.MakeVariant("open")
+		}
+	}
+}
+
 func (f *fakeNM) addProfile(id string) dbus.ObjectPath {
 	f.n++
 	p := dbus.ObjectPath(fmt.Sprintf("/org/freedesktop/NetworkManager/Settings/%d", f.n))
@@ -128,9 +145,29 @@ func (f *fakeNM) Call(_ context.Context, path dbus.ObjectPath, method string, ar
 		}
 		id := s["connection"]["id"].Value().(string)
 		f.note("%s %s", m, id)
+		f.complete(s)
 		p := f.addProfile(id)
 		f.conns[p] = s
 		return []any{p, f.activate(id)}, nil
+	case "AddConnection":
+		if f.addErr != nil {
+			return nil, f.addErr
+		}
+		s := args[0].(nmSettings)
+		f.added = append(f.added, s)
+		id := s["connection"]["id"].Value().(string)
+		f.note("AddConnection %s", id)
+		p := f.addProfile(id)
+		f.conns[p] = s
+		return []any{p}, nil
+	case "ActivateConnection":
+		s, ok := f.conns[args[0].(dbus.ObjectPath)]
+		if !ok {
+			return nil, errors.New("no such profile")
+		}
+		id := s["connection"]["id"].Value().(string)
+		f.note("ActivateConnection %s", id)
+		return []any{f.activate(id)}, nil
 	case "Delete":
 		s, ok := f.conns[path]
 		if !ok {
@@ -265,7 +302,7 @@ func TestNMConnectNewProfile(t *testing.T) {
 	if err := n.CommitConnection(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.Calls(); got != "AddAndActivateConnection jarvis-Home; Update jarvis-Home" {
+	if got := f.Calls(); got != "AddConnection jarvis-Home; ActivateConnection jarvis-Home; Update jarvis-Home" {
 		t.Errorf("calls %q", got)
 	}
 	var saved nmSettings
@@ -322,7 +359,7 @@ func TestNMConnectFailsWithTheReasonAndRollsBack(t *testing.T) {
 	if err := n.RollbackConnection(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.Calls(); got != "AddAndActivateConnection jarvis-Home; Delete jarvis-Home" {
+	if got := f.Calls(); got != "AddConnection jarvis-Home; ActivateConnection jarvis-Home; Delete jarvis-Home" {
 		t.Errorf("calls %q", got)
 	}
 	if len(f.conns) != 0 {
@@ -341,6 +378,29 @@ func TestNMConnectTimesOut(t *testing.T) {
 	if err := n.RollbackConnection(t.Context()); err != nil || len(f.conns) != 0 {
 		t.Errorf("rollback: %v, left %v", err, f.conns)
 	}
+}
+
+// A WPA2/WPA3 network: the saved profile is the one the node sent, like Raspberry Pi Imager's,
+// without the auth-alg=open NM's AddAndActivateConnection adds (which made every join fail).
+func TestNMConnectMixedNetworkHasNoAuthAlg(t *testing.T) {
+	f := newFakeNM()
+	f.addAP("Mixed", 50, apPrivacy, 0, apKeyPSK|apKeySAE)
+	n := newTestNM(f)
+	if _, err := n.ScanAndCache(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.Connect(t.Context(), "Mixed", "pw"); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range f.conns {
+		if s["connection"]["id"].Value() == "jarvis-Mixed" {
+			if v, ok := s["802-11-wireless-security"]["auth-alg"]; ok {
+				t.Errorf("auth-alg %v", v)
+			}
+			return
+		}
+	}
+	t.Fatal("no jarvis-Mixed profile")
 }
 
 func TestNMConnectAddRefused(t *testing.T) {
@@ -367,7 +427,7 @@ func TestNMExistingProfileIsKeptOnRollback(t *testing.T) {
 	if err := n.RollbackConnection(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.Calls(); got != "Delete jarvis-Home-new; AddAndActivateConnection jarvis-Home-new; Delete jarvis-Home-new" {
+	if got := f.Calls(); got != "Delete jarvis-Home-new; AddConnection jarvis-Home-new; ActivateConnection jarvis-Home-new; Delete jarvis-Home-new" {
 		t.Errorf("calls %q", got)
 	}
 	if _, ok := f.conns[old]; !ok || len(f.conns) != 1 {
@@ -385,7 +445,7 @@ func TestNMCommitReplacesTheExistingProfile(t *testing.T) {
 	if err := n.CommitConnection(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.Calls(); got != "AddAndActivateConnection jarvis-Home-new; Delete jarvis-Home; Update jarvis-Home" {
+	if got := f.Calls(); got != "AddConnection jarvis-Home-new; ActivateConnection jarvis-Home-new; Delete jarvis-Home; Update jarvis-Home" {
 		t.Errorf("calls %q", got)
 	}
 	if _, ok := f.conns[old]; ok || len(f.conns) != 1 {
