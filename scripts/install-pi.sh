@@ -15,7 +15,9 @@
 # the /etc/jarvis-node marker and the jarvis-agent.service unit. Every step can run again.
 #
 # Only one node may own the HAT. The unit says Conflicts=jarvis-node.service (starting one stops
-# the other) and is installed disabled; --activate makes the Go node the one that runs at boot.
+# the other). The script starts it and enables it at boot, and stops the Python node. A node that
+# isn't enrolled starts in setup mode: pair it with the app's Add Node (its jarvis-<id> hotspot
+# comes up wherever wlan0 is on no network, e.g. at the place it is taken to).
 # A change to config.txt or the overlay takes effect after a reboot.
 #
 # Options:
@@ -25,15 +27,13 @@
 #   --from-dir DIR    the same, for a directory (also JARVIS_AGENT_RELEASE_BASE)
 #   --force           reinstall the agent even when this version is installed
 #   --user NAME       the account the node runs as (default pi; it must exist)
-#   --activate        stop and disable jarvis-node, enable and start jarvis-agent. A Pi whose
-#                     Python node is provisioned stays that node: the agent takes over its
-#                     identity and local state (jarvis-agent adopt-python), leaving the Python
-#                     node's files as they are. On a node that isn't enrolled yet it refuses when
-#                     this SSH session runs over wlan0: the agent would start in setup mode, and
-#                     its hotspot can drop the session
-#   --setup-mode      with --activate: activate an unenrolled node anyway (setup from the app)
-#   --deactivate      the reverse (only that: nothing is installed or removed); --keep-python
-#                     is the same: the Python node comes back as it was
+#   --deactivate      stop and disable jarvis-agent and start the Python node again, if there is
+#                     one (only that: nothing is installed or removed); --keep-python is the same
+#
+# A Pi whose Python node is provisioned stays that node: the agent takes over its identity and
+# local state (jarvis-agent adopt-python), leaving the Python node's files as they are, so
+# --keep-python brings it back unchanged. --activate and --setup-mode are accepted and do nothing
+# (what older instructions asked for is now the default).
 #   --root DIR        write every file under DIR and run no system command, logging each one to
 #                     DIR/install-pi-commands.log instead (tests; also JARVIS_PI_ROOT)
 set -eu
@@ -47,7 +47,7 @@ PUBKEY=RWRyW6ICtU+iyX4p4RnS24ju0gRsWpxvv6B8pI9G+ZS01q8t8oupAQ8L
 # repository (the latest). --version and --base-url win.
 RELEASE_VERSION=""
 ROOT=${JARVIS_PI_ROOT:-}
-VERSION="" FORCE=0 NODE_USER=pi ACTION=install SETUP_MODE=0 REFUSED=0
+VERSION="" FORCE=0 NODE_USER=pi ACTION=activate REFUSED=0
 ARCH=arm64
 OPT=/opt/jarvis-agent
 SHARE=/usr/local/share/jarvis-agent
@@ -78,8 +78,7 @@ while [ $# -gt 0 ]; do
     --force) FORCE=1 ;;
     --user) [ $# -ge 2 ] || die "--user needs a value"; NODE_USER=$2; shift ;;
     --user=*) NODE_USER=${1#*=} ;;
-    --activate) ACTION=activate ;;
-    --setup-mode) SETUP_MODE=1 ;;
+    --activate | --setup-mode) ;;
     --deactivate | --keep-python) ACTION=deactivate ;;
     --root) [ $# -ge 2 ] || die "--root needs a value"; ROOT=$2; shift ;;
     --root=*) ROOT=${1#*=} ;;
@@ -738,35 +737,6 @@ EOF
 
 # --- Which node runs ----------------------------------------------------------------------------
 
-# ssh_connection: this session's SSH_CONNECTION ("" when not over SSH). sudo's env_reset drops it
-# from the script's own environment, so it comes from the nearest parent that has it: the login
-# shell above sudo (root reads any /proc/<pid>/environ).
-ssh_connection() {
-  if [ -n "${SSH_CONNECTION:-}" ]; then
-    printf '%s\n' "$SSH_CONNECTION"
-    return 0
-  fi
-  sc_pid=$PPID sc_hops=0
-  while [ "${sc_pid:-0}" -gt 1 ] 2>/dev/null && [ $sc_hops -lt 32 ]; do
-    sc=$(tr '\0' '\n' 2>/dev/null <"$(P "/proc/$sc_pid/environ")" | sed -n 's/^SSH_CONNECTION=//p' | head -n 1)
-    if [ -n "$sc" ]; then
-      printf '%s\n' "$sc"
-      return 0
-    fi
-    sc_pid=$(sed -n 's/^PPid:[[:space:]]*//p' "$(P "/proc/$sc_pid/status")" 2>/dev/null) || sc_pid=
-    sc_hops=$((sc_hops + 1))
-  done
-}
-
-# ssh_link: the interface this SSH session comes in on ("" when not over SSH or unknown).
-ssh_link() {
-  sl=$(ssh_connection)
-  [ -n "$sl" ] || return 0
-  # shellcheck disable=SC2086 # the client's address is its first field
-  set -- $sl
-  ip -o route get "$1" 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -n 1
-}
-
 # adopt_python: a Pi whose Python node is provisioned keeps that node (#586): the agent takes over
 # its node id and key, room and local state, and only reads the Python node's files, so
 # --keep-python finds it unchanged. A failed adoption refuses --activate: setup mode would
@@ -780,23 +750,10 @@ adopt_python() {
   return 1
 }
 
-# may_activate: whether --activate goes on (#423). A node with no credentials starts in setup
-# mode, which brings up its hotspot (jarvis-<id>) on wlan0 when wlan0 is on no network; over an
-# SSH session on wlan0 that can end the session and strand the node, so that one is refused
-# (--setup-mode overrides) with the enroll command. Elsewhere it warns.
-may_activate() {
+# setup_note: a node with no credentials starts in setup mode; say how to pair it.
+setup_note() {
   [ ! -f "$(P "$NODE_HOME/.config/jarvis-agent/node.json")" ] || return 0
-  enroll="sudo -u $NODE_USER -H $OPT/jarvis-agent enroll --server <your Jarvis server>"
-  if [ $SETUP_MODE = 0 ] && [ "$(ssh_link)" = "$WIFI" ]; then
-    printf '%s\n' "error: not activated: this node isn't enrolled, and this SSH session runs over $WIFI." \
-      "jarvis-agent would start in setup mode, whose hotspot can take $WIFI off this network and end the session." \
-      "Enroll it first (it prints a code to approve in the app), then activate:" \
-      "  $enroll" \
-      "  sudo sh $0 --activate" \
-      "(--activate --setup-mode activates it anyway, to set it up from the app.)" >&2
-    return 1
-  fi
-  warn "this node isn't enrolled: jarvis-agent starts in setup mode, with its setup hotspot when $WIFI is on no network. To enroll it instead: $enroll"
+  say "This node isn't paired yet: it starts in setup mode. In the Jarvis app, tap Add Node. Where its Wi-Fi isn't connected it opens a jarvis-<id> hotspot; where it is, the app finds it on that network."
 }
 
 activate() {
@@ -1941,9 +1898,8 @@ reconcile_wifi_profiles
 install_net_watchdog
 write_marker
 install_unit
-if [ $ACTION != activate ]; then
-  say "Installed $UNIT, disabled: --activate makes it the node that runs."
-elif adopt_python && may_activate; then
+if adopt_python; then
+  setup_note
   activate
 else
   REFUSED=1
