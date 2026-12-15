@@ -172,7 +172,7 @@ seed "$ROOT"
 echo "--- install"
 R --root "$ROOT" --from-dir "$T/dist" | tee "$T/out"
 grep -q "installed in /opt/jarvis-agent" "$T/out" || fail "no agent installed"
-grep -q "reboot" "$T/out" || fail "no reboot note after a config.txt change"
+grep -q "boot settings or the audio stack changed" "$T/out" || fail "no reboot note after a config.txt change"
 cmp -s "$ROOT/usr/local/share/jarvis-agent/respeaker-2mic-v2_0-overlay.dts" "$DTS" ||
   fail "the DTS in install-pi.sh differs from scripts/packaging/pi/respeaker-2mic-v2_0-overlay.dts"
 cmp -s "$ROOT/usr/local/sbin/jarvis-net-watchdog" "$WATCHDOG" ||
@@ -201,7 +201,7 @@ echo "--- a second run changes nothing"
 R --root "$ROOT" --from-dir "$T/dist" | tee "$T/out"
 grep -q "already installed" "$T/out" || fail "a re-run downloaded again"
 grep -q "wake model" "$T/out" && fail "a re-run installed the wake models again"
-grep -q "reboot" "$T/out" && fail "a re-run changed config.txt"
+grep -q "boot settings or the audio stack changed" "$T/out" && fail "a re-run changed config.txt"
 snapshot "$ROOT" >"$T/got2"
 diff -u "$T/got" "$T/got2" || fail "a second run changed what was written"
 
@@ -237,19 +237,28 @@ grep -qx 'chown pi: /opt/jarvis-agent' "$R4/install-pi-commands.log" || fail "/o
 
 echo "--- --activate / --deactivate"
 R --root "$ROOT" --from-dir "$T/dist" --activate >/dev/null
-tail -2 "$ROOT/install-pi-commands.log" | tr '\n' ';' | grep -qx 'systemctl disable --now jarvis-node.service;systemctl enable --now jarvis-agent.service;' ||
-  fail "--activate: $(tail -2 "$ROOT/install-pi-commands.log")"
+tail -3 "$ROOT/install-pi-commands.log" | tr '\n' ';' | grep -qx 'systemctl disable --now jarvis-node.service;systemctl enable --now jarvis-agent.service;systemctl reboot;' ||
+  fail "--activate: $(tail -3 "$ROOT/install-pi-commands.log")"
 R --root "$ROOT" --deactivate >/dev/null
 tr '\n' ';' <"$ROOT/install-pi-commands.log" | grep -qx 'systemctl disable --now jarvis-agent.service;systemctl enable --now jarvis-node.service;' ||
   fail "--deactivate: $(cat "$ROOT/install-pi-commands.log")"
+
+echo "--- piped in (curl ... | sudo sh): the whole run, ending with the restart"
+RP=$T/root-piped
+seed "$RP"
+env -i HOME="$T" TMPDIR="$T" PATH="$T/bin:$PATH" sh -s -- --root "$RP" --from-dir "$T/dist" <"$SCRIPT" >"$T/out" 2>&1 ||
+  { cat "$T/out"; fail "the piped install failed"; }
+tail -3 "$RP/install-pi-commands.log" | tr '\n' ';' | grep -qx 'systemctl disable --now jarvis-node.service;systemctl enable --now jarvis-agent.service;systemctl reboot;' ||
+  fail "the piped install did not end by starting the node and restarting: $(tail -3 "$RP/install-pi-commands.log")"
+grep -q "tap Add Node" "$T/out" || { cat "$T/out"; fail "no pairing note in the piped install"; }
 
 echo "--- no option: a node that isn't enrolled is started (setup mode), over SSH on wlan0 too"
 R6=$T/root-unenrolled
 seed "$R6"
 SSH_CONNECTION="192.0.2.50 50000 192.0.2.20 22" FAKE_SSH_DEV=wlan0 R --root "$R6" --from-dir "$T/dist" >"$T/out" 2>&1 ||
   { cat "$T/out"; fail "a plain install of a node that isn't enrolled failed"; }
-tail -2 "$R6/install-pi-commands.log" | tr '\n' ';' | grep -qx 'systemctl disable --now jarvis-node.service;systemctl enable --now jarvis-agent.service;' ||
-  fail "a plain install did not start the node: $(tail -2 "$R6/install-pi-commands.log")"
+tail -3 "$R6/install-pi-commands.log" | tr '\n' ';' | grep -qx 'systemctl disable --now jarvis-node.service;systemctl enable --now jarvis-agent.service;systemctl reboot;' ||
+  fail "a plain install did not start the node: $(tail -3 "$R6/install-pi-commands.log")"
 grep -q "tap Add Node" "$T/out" || { cat "$T/out"; fail "no pairing note for a node that isn't enrolled"; }
 mkdir -p "$R6/home/pi/.config/jarvis-agent"
 echo '{}' >"$R6/home/pi/.config/jarvis-agent/node.json"

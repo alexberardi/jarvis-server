@@ -15,10 +15,11 @@
 # the /etc/jarvis-node marker and the jarvis-agent.service unit. Every step can run again.
 #
 # Only one node may own the HAT. The unit says Conflicts=jarvis-node.service (starting one stops
-# the other). The script starts it and enables it at boot, and stops the Python node. A node that
-# isn't enrolled starts in setup mode: pair it with the app's Add Node (its jarvis-<id> hotspot
-# comes up wherever wlan0 is on no network, e.g. at the place it is taken to).
-# A change to config.txt or the overlay takes effect after a reboot.
+# the other). The script starts and enables it, stops the Python node and restarts the Pi. A node
+# that isn't paired comes back in setup mode: pair it with the app's Add Node (its jarvis-<id>
+# hotspot comes up wherever wlan0 is on no network, e.g. at the place it is taken to).
+#
+#   curl -fsSL https://github.com/alexberardi/jarvis-server/releases/download/<tag>/install-pi.sh | sudo sh
 #
 # Options:
 #   --version vX.Y.Z  install that release (default: the release this script came from, or
@@ -47,7 +48,7 @@ PUBKEY=RWRyW6ICtU+iyX4p4RnS24ju0gRsWpxvv6B8pI9G+ZS01q8t8oupAQ8L
 # repository (the latest). --version and --base-url win.
 RELEASE_VERSION=""
 ROOT=${JARVIS_PI_ROOT:-}
-VERSION="" FORCE=0 NODE_USER=pi ACTION=activate REFUSED=0
+VERSION="" FORCE=0 NODE_USER=pi ACTION=activate
 ARCH=arm64
 OPT=/opt/jarvis-agent
 SHARE=/usr/local/share/jarvis-agent
@@ -82,7 +83,7 @@ while [ $# -gt 0 ]; do
     --deactivate | --keep-python) ACTION=deactivate ;;
     --root) [ $# -ge 2 ] || die "--root needs a value"; ROOT=$2; shift ;;
     --root=*) ROOT=${1#*=} ;;
-    -h | --help) sed -n '2,38p' "$0" 2>/dev/null || true; exit 0 ;;
+    -h | --help) sed -n '2,39p' "$0" 2>/dev/null || true; exit 0 ;;
     *) die "unknown option $1 (see --help)" ;;
   esac
   shift
@@ -1871,6 +1872,9 @@ overlay_dts() {
 DTS
 }
 
+# The whole run is one group, which sh reads in full before it starts: piped in (curl ... | sudo sh),
+# a command that reads stdin would otherwise eat the rest of the script. Its stdin is /dev/null.
+{
 preflight
 case $ACTION in
   deactivate) deactivate; exit 0 ;;
@@ -1898,11 +1902,12 @@ reconcile_wifi_profiles
 install_net_watchdog
 write_marker
 install_unit
-if adopt_python; then
-  setup_note
-  activate
-else
-  REFUSED=1
-fi
-[ $NEEDS_REBOOT = 0 ] || say "The HAT's boot settings or the audio stack changed: reboot (sudo reboot) for them to take effect."
-[ $REFUSED = 0 ] || exit 1
+adopt_python || exit 1
+activate
+[ $NEEDS_REBOOT = 0 ] || say "The HAT's boot settings or the audio stack changed."
+setup_note
+# Always: the HAT overlay and audio stack need it on a first install, and the node then comes up
+# as it will at every boot (in setup mode until it is paired).
+say "Restarting the Pi now."
+run systemctl reboot
+} </dev/null

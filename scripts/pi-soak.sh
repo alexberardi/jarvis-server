@@ -2,7 +2,7 @@
 # The Go Pi node's soak (go-pi-node.md §3.19): the installed jarvis-agent.service as the only
 # node on a lab Pi for DURATION, sampled every INTERVAL, with a scripted voice turn per command
 # family every TURNS_EVERY. Runs on the Pi, as the node's user (sudo for systemctl and the
-# journal), after `sudo sh install-pi.sh` (without --activate).
+# journal), after `install-pi.sh`.
 #
 #   scripts/pi-soak.sh run --lab-host NAME [--duration 24h] [--interval 60] [--turns-every 4h]
 #                          [--wavs DIR] [--out DIR] [--turn-wait 90]

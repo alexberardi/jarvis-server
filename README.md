@@ -195,19 +195,17 @@ The agent updates itself to follow its server's version.
 
 ### Raspberry Pi node
 
-`install-pi.sh` installs the voice node on a Raspberry Pi with 64-bit Raspberry Pi OS (arm64) and
-the ReSpeaker 2-mics HAT v2.0: the system setup (HAT overlay, ALSA, PulseAudio, networking) and
-`jarvis-agent.service`, started and enabled at boot.
+On a Raspberry Pi with 64-bit Raspberry Pi OS (arm64) and the ReSpeaker 2-mics HAT v2.0, one line
+installs the voice node (with the HAT overlay, ALSA, PulseAudio and networking), starts it and
+restarts the Pi:
 
 ```sh
-curl -fsSLO https://github.com/alexberardi/jarvis-server/releases/download/v0.1.0-rc18.13/install-pi.sh
-sudo sh install-pi.sh                 # --user NAME (default pi), --version <tag>
+curl -fsSL https://github.com/alexberardi/jarvis-server/releases/download/v0.1.0-rc18.13/install-pi.sh | sudo sh
 ```
 
-A node that isn't paired yet starts in setup mode: tap **Add Node** in the app. Wherever its
-Wi-Fi isn't connected (for example at the place it is taken to) it opens a `jarvis-<id>` hotspot
-for the app to join; where it is connected, the app finds it on that network. Reboot when the
-script says so (HAT or audio changes). On a Pi that runs the old Python node
+The Pi comes back in setup mode: tap **Add Node** in the app. Wherever its Wi-Fi isn't connected
+(for example at the place it is taken to) it opens a `jarvis-<id>` hotspot for the app to join;
+where it is connected, the app finds it on that network. On a Pi that runs the old Python node
 (jarvis-node-setup), the agent takes over its identity, and `sudo sh install-pi.sh --keep-python`
 goes back to it. See [docs/agent/go-pi-node.md](docs/agent/go-pi-node.md).
 
