@@ -263,6 +263,24 @@ func TestActOnOnlyTheRingingAlarm(t *testing.T) {
 	}
 }
 
+// "Ten more minutes" (D6): a snooze length said during the ring replaces the default once.
+func TestSnoozeForASpokenLength(t *testing.T) {
+	clk := &fakeClock{now: at(t, "2026-11-23 22:00")}
+	st := &store{m: map[string]Alarm{"a": {ID: "a", Time: "06:50", Days: weekdays, Enabled: true}}}
+	r, _, _, ctx, cancel := runner(t, clk, st, Stopped)
+	defer cancel()
+	r.SnoozeFor(time.Hour) // nothing ringing: ignored
+	r.Ring = func(context.Context, Alarm, <-chan Outcome) (Outcome, error) {
+		defer cancel()
+		r.SnoozeFor(10 * time.Minute)
+		return Snoozed, nil
+	}
+	r.Run(ctx)
+	if got, want := st.get("a").SnoozeUntil, clk.Now().Add(10*time.Minute).UTC().Format(time.RFC3339); got != want {
+		t.Fatalf("snoozed until %s, want %s", got, want)
+	}
+}
+
 func TestDays(t *testing.T) {
 	for in, want := range map[string]string{"weekdays": "mon,tue,wed,thu,fri", "Saturday, sunday": "sun,sat", "daily": "sun,mon,tue,wed,thu,fri,sat",
 		"every day": "sun,mon,tue,wed,thu,fri,sat", "mon wed fri mon": "mon,wed,fri", "": ""} {

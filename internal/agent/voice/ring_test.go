@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -148,5 +149,88 @@ func TestRingWAV(t *testing.T) {
 	}
 	if err := os.WriteFile(path, out.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRingWords(t *testing.T) {
+	for in, want := range map[string]struct {
+		a    RingAction
+		for_ time.Duration
+		ok   bool
+	}{
+		"Stop.":                         {RingStop, 0, true},
+		"Okay, turn it off!":            {RingStop, 0, true},
+		"shut up":                       {RingStop, 0, true},
+		"Snooze.":                       {RingSnooze, 0, true},
+		"Five more minutes":             {RingSnooze, 5 * time.Minute, true},
+		"just 10 more minutes please":   {RingSnooze, 10 * time.Minute, true},
+		"stop, snooze it":               {RingSnooze, 0, true},
+		"one more minute":               {RingSnooze, time.Minute, true},
+		"ninety more minutes":           {0, 0, false},
+		"what time is it":               {0, 0, false},
+		"[music]":                       {0, 0, false},
+		"the bus stopped at the corner": {0, 0, false},
+	} {
+		a, d, ok := RingWords(in)
+		if a != want.a || d != want.for_ || ok != want.ok {
+			t.Errorf("RingWords(%q) = %v, %v, %v; want %v, %v, %v", in, a, d, ok, want.a, want.for_, want.ok)
+		}
+	}
+}
+
+// D6: with Listen, speech in a gap is recorded, transcribed and matched: "ten more minutes"
+// snoozes for ten; words that don't match ring on, and the next gap's "stop" stops it.
+func TestRingHearsTheFixedWords(t *testing.T) {
+	r, stop := ringRig(t)
+	defer stop()
+	mic := r.p.Capture.(*fakeCapture)
+	said := []string{"what time is it", "ten more minutes"}
+	gaps := 0
+	r.p.listening = func(stage string) {
+		if stage == "ring" {
+			gaps++
+			if gaps <= len(said) {
+				mic.push(rep(noise, 3), rep(speech, 8), rep(noise, 14))
+			}
+		}
+	}
+	r.srv.mu.Lock()
+	r.srv.text, r.srv.texts = said[0], said[1:]
+	r.srv.mu.Unlock()
+	var snooze time.Duration
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	a, err := r.p.Mic.Ring(ctx, Ring{Listen: true, SnoozeFor: &snooze})
+	if err != nil || a != RingSnooze || snooze != 10*time.Minute {
+		t.Fatalf("ring = %v, %v, snooze %v; want snooze for 10m", a, err, snooze)
+	}
+	if n := len(r.spk.all()); n != 2 {
+		t.Fatalf("%d bursts, want 2 (rang on after the unmatched words)", n)
+	}
+	r.srv.mu.Lock()
+	hint, n := r.srv.hint, r.srv.transcribed
+	r.srv.mu.Unlock()
+	if n != 2 || !strings.Contains(hint, "Snooze") {
+		t.Fatalf("transcribed %d times, hint %q", n, hint)
+	}
+}
+
+// Without Listen (a computer, or voice off) a loud gap is never sent to the server.
+func TestRingWithoutListenSendsNothing(t *testing.T) {
+	r, stop := ringRig(t)
+	defer stop()
+	mic := r.p.Capture.(*fakeCapture)
+	r.p.listening = func(stage string) {
+		if stage == "ring" {
+			mic.push(rep(speech, 8))
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if a, err := r.p.Mic.Ring(ctx, Ring{Limit: 2 * ringCycle}); err != nil || a != RingTimeout {
+		t.Fatalf("ring = %v, %v", a, err)
+	}
+	if calls := r.srv.callList(); len(calls) != 0 {
+		t.Fatalf("server calls: %v", calls)
 	}
 }
