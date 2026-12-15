@@ -170,6 +170,9 @@ func (p *Pool) Reap() {
 	for _, b := range stale {
 		p.cfg.Log.Info("serverbrowser: stopping an idle browser", "user", b.UserID)
 		b.proc.stop()
+		// What no finished errand took (a run counts the files it downloads itself, after it
+		// started or carried on): nothing would ever attach it.
+		_ = os.RemoveAll(p.Downloads(b.UserID))
 	}
 }
 

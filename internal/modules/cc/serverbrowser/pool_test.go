@@ -126,6 +126,14 @@ func TestPoolStopsIdleBrowsers(t *testing.T) {
 	ctx := context.Background()
 	a, _ := p.Get(ctx, 1)
 	p.Get(ctx, 2)
+	for _, uid := range []int64{1, 2} { // a download no errand took
+		if err := os.MkdirAll(p.Downloads(uid), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(p.Downloads(uid), "left.pdf"), []byte("%PDF"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	now = now.Add(DefaultIdle - time.Minute)
 	p.Get(ctx, 2) // member 2 used it again
@@ -140,6 +148,12 @@ func TestPoolStopsIdleBrowsers(t *testing.T) {
 	}
 	if !a.proc.exited() {
 		t.Fatal("the idle browser's process still runs")
+	}
+	if _, err := os.Stat(p.Downloads(1)); !os.IsNotExist(err) {
+		t.Fatalf("the stopped browser's downloads are still there: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(p.Downloads(2), "left.pdf")); err != nil {
+		t.Fatalf("a running browser's downloads went: %v", err)
 	}
 	if err := a.Call(ctx, "", "Browser.getVersion", nil, nil); !errors.Is(err, ErrClosed) {
 		t.Fatalf("a call on a stopped browser: %v", err)

@@ -290,8 +290,8 @@ decision Q8 (PDF, CSV, text, Word/Excel/PowerPoint, OpenDocument, images, zip, c
 their content), within the inbox's caps (25 MB a file, 50 MB a card), each deleted from the server
 once attached and kept in the inbox for 30 days (`expires_at`, the attachment sweep). The card
 says what was left out and why. The web inbox lists a file by name and size with **Download**
-(served as an attachment, never shown inline). Limits: a run that doesn't finish leaves its
-downloads in the folder; the phone app shows files in slice 4.
+(served as an attachment, never shown inline). What no finished errand took is deleted when
+the member's browser stops idle. Limit: the phone app shows files in slice 4.
 
 ### G6. Approvals you can see
 

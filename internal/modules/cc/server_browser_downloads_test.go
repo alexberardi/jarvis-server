@@ -33,7 +33,7 @@ func TestKeepDownloads(t *testing.T) {
 	if len(ids) != 1 || len(n.uploads) != 1 || n.uploads[0].body != "%PDF-1.7" || n.uploads[0].owner != "server:errands" {
 		t.Fatalf("ids %v, uploads %+v", ids, n.uploads)
 	}
-	for _, want := range []string{"The downloaded file is attached here; it's kept for 30 days.",
+	for _, want := range []string{"Jarvis downloaded it in its own browser, not on your computer: the file is attached here and kept for 30 days.",
 		"Left out setup.exe: not a document type Jarvis keeps.", "Couldn't attach gone.pdf."} {
 		if !strings.Contains(note, want) {
 			t.Errorf("note %q lacks %q", note, want)
