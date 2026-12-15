@@ -326,6 +326,8 @@ of apps without writing packages. Off by default; secrets stay per member.
    decrypt (K2). Is that acceptable, or should connections run on a node?
    **Decided: jarvisd holds them**, encrypted at rest, per member, never returned to clients.
 3. **Who adds one:** each member for themselves, or also a household admin for everyone?
+   **Decided: each member, their own only:** a connector acts only for the member who added it.
+   Household-wide connectors are a later option.
 4. **Which tools the model sees:** every tool a server offers, or the ones the member turns on?
 5. **Asking first:** does a tool that changes something always ask (per Custom Rules, P6 check),
    and may the member let some run without asking? A server's own "read-only" labels are hints.
