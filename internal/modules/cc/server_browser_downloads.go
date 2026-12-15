@@ -66,9 +66,10 @@ func (m *Module) keepDownloads(ctx context.Context, hh string, uid int64, names 
 	}
 	var notes []string
 	if len(ids) > 0 {
-		notes = append(notes, "The downloaded file is attached here; it's kept for 30 days.")
+		// The model's summary says "in Downloads": Jarvis's, not the member's computer's.
+		notes = append(notes, "Jarvis downloaded it in its own browser, not on your computer: the file is attached here and kept for 30 days.")
 		if len(ids) > 1 {
-			notes[0] = "The downloaded files are attached here; they're kept for 30 days."
+			notes[0] = "Jarvis downloaded them in its own browser, not on your computer: the files are attached here and kept for 30 days."
 		}
 	}
 	if len(notType) > 0 {
