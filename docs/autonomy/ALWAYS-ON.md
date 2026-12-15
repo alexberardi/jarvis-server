@@ -339,6 +339,9 @@ of apps without writing packages. Off by default; secrets stay per member.
    speaking (a recognized voice or the node's owner); otherwise none.
 7. **What they return is untrusted:** treated like a web page (it can't widen what the turn may
    do), as computer use's taint does?
+   **Decided: untrusted.** MCP results taint the turn like web content (later risky desktop
+   actions ask; background checks treat instructions in them as content). MCP tools themselves
+   still don't ask in live turns (Q5).
 8. **Small models:** a cap on tools offered, a warning, or nothing?
 9. **Where it's set up:** the web first, the phone in a later slice?
 10. **Private addresses:** jarvisd's outbound guard lets its browser reach public addresses only.
