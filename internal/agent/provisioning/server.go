@@ -195,12 +195,18 @@ func (s *Server) run(req ProvisionRequest) {
 	}
 	s.sm.Transition(StateConnecting, fmt.Sprintf("Saving credentials for %s...", req.WiFiSSID), 20)
 	s.sm.Transition(StateConnecting, fmt.Sprintf("Connecting to %s...", req.WiFiSSID), 35)
-	// From here on the hotspot may be gone, so every failure must bring it back.
-	leftHotspot = true
-	if err := s.o.WiFi.Connect(ctx, req.WiFiSSID, req.WiFiPassword); err != nil {
-		s.o.Log.Error("provisioning: wifi connect", "ssid", req.WiFiSSID, "err", err)
-		fail(ErrWiFiConnect, "Failed to connect to "+req.WiFiSSID, nil)
-		return
+	// LAN setup on the network the app sends: keep the working connection. Rejoining would drop
+	// it and use the app's password, which needn't match the one the Pi was set up with.
+	if cur, err := s.o.WiFi.CurrentSSID(ctx); err == nil && cur != "" && cur == req.WiFiSSID {
+		s.o.Log.Info("provisioning: already on the requested network; keeping it", "ssid", cur)
+	} else {
+		// From here on the hotspot may be gone, so every failure must bring it back.
+		leftHotspot = true
+		if err := s.o.WiFi.Connect(ctx, req.WiFiSSID, req.WiFiPassword); err != nil {
+			s.o.Log.Error("provisioning: wifi connect", "ssid", req.WiFiSSID, "err", err)
+			fail(ErrWiFiConnect, "Failed to connect to "+req.WiFiSSID, nil)
+			return
+		}
 	}
 	s.sm.Transition(StateConnecting, "Connected to "+req.WiFiSSID, 50)
 

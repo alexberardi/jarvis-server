@@ -24,6 +24,7 @@ type fakeWiFi struct {
 	apErr      error
 	block      chan struct{}
 	entered    chan struct{}
+	current    string // CurrentSSID's answer
 }
 
 func (f *fakeWiFi) note(s string) {
@@ -58,7 +59,7 @@ func (f *fakeWiFi) StartAPMode(_ context.Context, ssid string) error {
 	return f.apErr
 }
 func (f *fakeWiFi) StopAPMode(context.Context) error            { f.note("ap down"); return nil }
-func (f *fakeWiFi) CurrentSSID(context.Context) (string, error) { return "", nil }
+func (f *fakeWiFi) CurrentSSID(context.Context) (string, error) { return f.current, nil }
 
 // fakeCC answers /api/v0/nodes/register with status (0 means 200 with a key) and counts calls.
 type fakeCC struct {
@@ -199,6 +200,30 @@ func TestProvisionHappyPath(t *testing.T) {
 	_, info := r.do("GET", "/api/v1/info", "")
 	if want := `{"node_id":"jarvis-a1b2c3d4","firmware_version":"0.9.0","hardware":"pi-zero-w","mac_address":"b8:27:eb:a1:b2:c3","capabilities":["voice","speaker"],"state":"PROVISIONED","previously_provisioned":true,"setup_mode":"hotspot"}`; info != want {
 		t.Errorf("info %s", info)
+	}
+}
+
+// LAN setup: a Pi already on the network the app sends keeps that connection and registers. It
+// doesn't rejoin with the app's password (which may not match the one the Pi was set up with:
+// a rejoin dropped a working Wi-Fi and failed, so Add Node couldn't add the node).
+func TestProvisionOnTheCurrentNetworkKeepsIt(t *testing.T) {
+	r := newRig(t, nil)
+	r.wifi.current = "HomeNetwork"
+	r.wifi.connectErr = errors.New("would have dropped the working connection")
+	if st := r.provision(); st.State != StateProvisioned || st.Error != nil {
+		t.Fatalf("status %+v", st)
+	}
+	if got := r.wifi.Calls(); got != "commit" {
+		t.Errorf("wifi calls %q, want only the (no-op) commit", got)
+	}
+	if !r.marked.Load() || len(r.creds) != 1 {
+		t.Error("the node was not registered")
+	}
+	// On another network it joins the requested one as before.
+	r = newRig(t, nil)
+	r.wifi.current = "Neighbor"
+	if st := r.provision(); st.State != StateProvisioned || r.wifi.Calls() != "connect HomeNetwork hunter22,commit" {
+		t.Fatalf("other network: %+v, calls %q", st, r.wifi.Calls())
 	}
 }
 
