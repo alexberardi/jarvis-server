@@ -80,12 +80,20 @@ func nodeAlerts(h *sdkhost.Host) *sdkhost.Alerts {
 // turns, and the reminders, polled from the reminder built-in into q (go-pi-node.md §7 4.5).
 // wake polls the reminders now (nil without them): call it once connected, so a push held
 // while offline goes out. It stops when ctx ends.
-func startAlerts(ctx context.Context, q *sdkhost.Alerts, mic *voice.Mic, rem *builtins.Reminder, log *slog.Logger) (a *sdkhost.Announcer, wake func()) {
+// changed hears the reminder command when one comes due (it leaves the upcoming tile).
+func startAlerts(ctx context.Context, q *sdkhost.Alerts, mic *voice.Mic, rem *builtins.Reminder, changed func(string), log *slog.Logger) (a *sdkhost.Announcer, wake func()) {
 	a = &sdkhost.Announcer{Alerts: q, Say: sayNow(mic), Log: log}
 	tick := time.NewTicker(sdkhost.SweepEvery)
 	go func() { defer tick.Stop(); a.Run(ctx, tick.C) }()
 	if rem != nil {
-		p := &reminders.Poller{Alerts: q, Log: log, Check: rem.Due, Next: rem.NextDue}
+		check := func(ctx context.Context) ([]reminders.Due, int, error) {
+			due, pending, err := rem.Due(ctx)
+			if len(due) > 0 && changed != nil {
+				changed("reminder")
+			}
+			return due, pending, err
+		}
+		p := &reminders.Poller{Alerts: q, Log: log, Check: check, Next: rem.NextDue}
 		rem.OnChange = p.Wake
 		go p.Run(ctx)
 		wake = p.Wake

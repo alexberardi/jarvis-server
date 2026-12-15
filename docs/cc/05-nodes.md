@@ -82,6 +82,7 @@ Auth: **N** = node `X-API-Key: node_id:node_key` (`deps.py:162-217`); **J** = us
 | POST | `/node/push-notification` | N | node agents and packages (public plugin API) | `api/node_commands.py:333` |
 | POST | `/node/llm/chat` | N | packages (public plugin API) | `api/node_commands.py:449` |
 | POST | `/node/send-link` | N | node `send_link` command | `api/node_commands.py:507` |
+| POST | `/node/tiles-changed` | N | node, after a command runs or a package's `tiles_changed()` (jarvisd only; PACKAGE-TILES.md P9) | — |
 | POST | `/node/inbox-item` | N | packages and SDK (public plugin API) | `api/node_commands.py:629` |
 | POST | `/device-control-results/{rid}` | **–** | node `_post_action_result` (`:290`), `_post_tool_call_result` (`:991`) | `api/smart_home.py:1200` (the shared result sink; see §3.6) |
 | GET | `/releases/latest` | **–** (user with `?node_id=`) | mobile `nodeUpdateApi.ts:36` | `api/node_updates.py:100` |

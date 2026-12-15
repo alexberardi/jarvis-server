@@ -1,7 +1,7 @@
 # Package tiles: board tiles from commands
 
-Status: built (steps 1–7, 2026-12-14). Decided 2026-12-13 (P1–P8). Not done: resizing a package
-tile in Arrange.
+Status: built (steps 1–7, 2026-12-14). Decided 2026-12-13 (P1–P8); P9 (a node says when tiles
+changed) decided and built 2026-12-14.
 
 ## Summary
 
@@ -93,7 +93,8 @@ notification buttons**: a tap runs one of the command's `@callback`s on its node
     new data, P1) and once when a countdown reaches zero ("Dryer done" without push).
   - An offline node: the last data, marked "as of 2:14 PM", with its buttons disabled; no data
     yet: "Not available: Kitchen Pi is offline".
-  - Later: push, a package sending new data when something changes (a new node-to-server path).
+  - A node says when a command's tiles changed (P9), so a board someone is looking at catches
+    up in seconds.
 - **P6: each fetch picks the node with jarvisd's existing rule** (user, 2026-12-13): online nodes
   that report the command, then the household's primary node among them, then the most recently
   seen (`pickNodeBy`, as smart-home protocols do). A stored tile names no node, so a board
@@ -128,6 +129,30 @@ notification buttons**: a tap runs one of the command's `@callback`s on its node
   - Pantry: the listing shows a "Board tiles" section (title, shape, household or personal) from
     the same `board_tiles` declaration, and the SDK's load-time check (P4) runs in the store's
     review, so a broken declaration fails review rather than someone's board.
+- **P9: a node says when a command's tiles may have changed** (user, 2026-12-14: "both"). A
+  voice fast path ("add milk"), a package's background job or an alarm ringing runs on the node
+  alone, so jarvisd never saw it and the board waited for the tile's refresh time.
+  - **Automatically, after a command runs on the node**: a voice or chat turn's tool call, a
+    fast path, a routine step (everything through the node's settings gate,
+    `nodesettings.Gate.Changed`, and the built-ins' fast paths, `node.Changed`). Only a call that
+    succeeded counts, and only commands that declare `board_tiles` are sent. Packages need no
+    change.
+  - **From the SDK**, for a change made outside a run: `self.tiles_changed()` (or
+    `tiles_changed(command_name)`, SDK 0.28.0), a backend like the inbox's. A no-op without a
+    node; never raises. The Go built-ins say it themselves when an alarm's ring is recorded (its
+    next alarm moved) and when reminders come due (they leave the upcoming list). A timer needs
+    nothing: its countdown already refreshes at zero (P5).
+  - **Wire**: the node batches a turn's commands for half a second and sends
+    `POST /api/v0/node/tiles-changed {"commands": [...]}` (node key; at most 50; 204), best
+    effort: a lost one costs only the refresh time. The sidecar's request is `tiles.changed
+    {command_name}`.
+  - **jarvisd** makes the commands' tiles due in the node's own household (as a callback does,
+    4c) and fetches at once the entries someone asked for in the last 2 minutes, a board on
+    screen; a per-node tile (B2) only when the node that changed is its node. The apps' 15 s
+    polling then shows the new data: about 15–20 s from "add milk" to the board, with no push to
+    phones. Others are fetched on the next look.
+  - Not done: pushing new data to the apps (they poll), and a package sending the new data
+    itself (jarvisd still asks `tile_data`).
 
 ## Build order
 
@@ -207,7 +232,8 @@ notification buttons**: a tap runs one of the command's `@callback`s on its node
 
 ## Built-in commands' tiles
 
-Status: decided 2026-12-14 (B1–B4). Built: steps 1–4 (#863, #864, #866; reminders #867). Buttons (B3, B4, step 5): decided, not built.
+Status: built 2026-12-14 (B1–B4): steps 1–4 (#863, #864, #866; reminders #867); buttons, step 5
+(#871, #872, jarvis-node-mobile#209, SDK 0.27.0).
 
 The node's built-in commands (`internal/agent/builtins/`) offer tiles too, through the same
 contract: each declares `board_tiles` in the schema `report_tools` already carries, and the

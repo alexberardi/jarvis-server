@@ -107,12 +107,20 @@ func loudEnough(ctx context.Context, audio *sdkhost.Audio) (restore func()) {
 }
 
 // startAlarms runs al's alarms on mic until ctx ends. connected is for every connection: it
-// refreshes the household's zone.
+// refreshes the household's zone. changed hears the alarm command after a ring is recorded (its
+// tile's next alarm moved).
 func startAlarms(ctx context.Context, al *builtins.Alarm, mic *voice.Mic, audio *sdkhost.Audio, zonePath string,
-	cc func() *node.CC, log *slog.Logger) (connected func(context.Context, *node.CC)) {
+	cc func() *node.CC, changed func(string), log *slog.Logger) (connected func(context.Context, *node.CC)) {
 	zone := loadZone(zonePath, log)
 	al.Loc = zone.Loc
-	r := &alarms.Runner{List: al.List, Save: al.Save, Loc: zone.Loc, Snooze: al.Snooze, Log: log,
+	save := func(a alarms.Alarm) bool {
+		ok := al.Save(a)
+		if ok && changed != nil {
+			changed("alarm")
+		}
+		return ok
+	}
+	r := &alarms.Runner{List: al.List, Save: save, Loc: zone.Loc, Snooze: al.Snooze, Log: log,
 		Ring: func(ctx context.Context, a alarms.Alarm, ctl <-chan alarms.Outcome) (alarms.Outcome, error) {
 			defer loudEnough(ctx, audio)()
 			vc := make(chan voice.RingAction, 1)

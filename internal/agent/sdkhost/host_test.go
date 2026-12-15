@@ -450,3 +450,19 @@ func TestAChannelMessageMayTakeAsLongAsATurn(t *testing.T) {
 		}
 	}
 }
+
+// A package's tiles_changed reaches the node's sender (P9); without one it is a no-op.
+func TestTilesChangedFromAPackage(t *testing.T) {
+	var got []string
+	h := &Host{TilesChanged: func(c string) { got = append(got, c) }}
+	if v := ask(t, h, "tiles.changed", map[string]any{"command_name": "laundry"}); v != nil {
+		t.Fatalf("answer: %v", v)
+	}
+	if fmt.Sprint(got) != "[laundry]" {
+		t.Fatalf("heard: %v", got)
+	}
+	if _, err := h.Answer(context.Background(), "tiles.changed", []byte(`{}`)); err == nil {
+		t.Fatal("no command name accepted")
+	}
+	ask(t, &Host{}, "tiles.changed", map[string]any{"command_name": "laundry"})
+}

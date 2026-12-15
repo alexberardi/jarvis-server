@@ -30,6 +30,11 @@ const (
 	// tileDataKeep: an entry nobody has refreshed for this long is deleted.
 	tileDataKeep    = 30 * 24 * time.Hour
 	tileErrorMaxLen = 200
+	// tileLooking: an entry asked for this recently is on a board someone is looking at, so a
+	// node's "tiles changed" fetches it at once (P9).
+	tileLooking = 2 * time.Minute
+	// tilesChangedMax bounds the commands one "tiles changed" names.
+	tilesChangedMax = 50
 )
 
 // Tile states the apps render (P5, P8).
@@ -168,6 +173,7 @@ func (m *Module) tileData(ctx context.Context, hh string, uid int64, t boardTile
 		base["state"], base["node_name"] = tileOffline, m.tileNodeName(ctx, last)
 		return base, nil
 	}
+	m.tileViews.Store(hh+"\x00"+key, tileView{at: m.now(), hh: hh, key: key, p: p, params: t.Params, forUser: forUser, node: node.nodeID})
 	if row == nil || m.tileDue(hh, row, p) {
 		m.fetchTileData(hh, key, node.nodeID, p, t.Params, forUser)
 	}
@@ -210,6 +216,61 @@ func tileParamsKey(v map[string]any) string {
 // show (P1), on a tile or a notification alike. In memory: after a restart the refresh time rules.
 func (m *Module) callbackRan(hh, command string) {
 	m.tileTapped.Store(hh+"\x00"+command, m.now())
+}
+
+// tileView is a tile data entry someone asked for: enough to fetch it again without the board.
+type tileView struct {
+	at      time.Time
+	hh, key string
+	p       packageTile
+	params  map[string]any
+	forUser *int64
+	node    string // the node it was fetched from then
+}
+
+// tilesChanged is a node saying its commands' tile data changed (P9): a fast path, a package's
+// background job, a timer or alarm ringing. Their tiles in the node's household are due, and the
+// entries someone is looking at are fetched at once. A per-node tile (B2) is fetched at once only
+// from the node that changed; another node's copy of the command is a different list.
+func (m *Module) tilesChanged(hh, nodeID string, commands []string) {
+	for _, c := range commands {
+		m.callbackRan(hh, c)
+	}
+	now := m.now()
+	m.tileViews.Range(func(k, v any) bool {
+		tv := v.(tileView)
+		if now.Sub(tv.at) > tileLooking {
+			if now.Sub(tv.at) > tileDataKeep {
+				m.tileViews.Delete(k)
+			}
+			return true
+		}
+		if tv.hh != hh || !slices.Contains(commands, tv.p.Command) || (tv.p.PerNode && tv.node != nodeID) {
+			return true
+		}
+		m.fetchTileData(tv.hh, tv.key, tv.node, tv.p, tv.params, tv.forUser)
+		return true
+	})
+}
+
+// handleNodeTilesChanged is POST /node/tiles-changed {commands}: 204. Only the node's own
+// household is touched; a command with no tiles there changes nothing.
+func (m *Module) handleNodeTilesChanged(w http.ResponseWriter, r *http.Request, n *nodeCtx) {
+	b, _, ok := readBody(w, r, false)
+	if !ok {
+		return
+	}
+	commands, _ := b.strList("commands")
+	if len(commands) > tilesChangedMax {
+		b.fail("commands", "List should have at most 50 items")
+	}
+	if !b.done(w) {
+		return
+	}
+	if n.HouseholdID != "" && len(commands) > 0 {
+		m.tilesChanged(n.HouseholdID, n.ID, commands)
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (m *Module) tileDataRow(ctx context.Context, hh, key string) (*tileDataRow, error) {

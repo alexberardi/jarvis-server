@@ -9,9 +9,13 @@ import (
 // Gate offers only the commands the household hasn't turned off (the command_registry config
 // push): a disabled command is left out of report_tools and voice turns, and a call to one is
 // refused, as the Pi's command discovery skips disabled commands.
+//
+// Changed, when set, hears every command that ran successfully through it, a fast path's too
+// (node.Changed), so the boards showing its tiles catch up (docs/PACKAGE-TILES.md P9).
 type Gate struct {
-	Tools node.Toolset
-	Store *Store
+	Tools   node.Toolset
+	Store   *Store
+	Changed func(command string)
 }
 
 func (g Gate) Available(ctx context.Context) []node.ToolDef {
@@ -28,7 +32,19 @@ func (g Gate) Call(ctx context.Context, name string, args map[string]any, req no
 	if !g.Store.Enabled(name) {
 		return node.Fail("%s is turned off in this computer's settings", name), true
 	}
-	return g.Tools.Call(ctx, name, args, req)
+	out, ok := g.Tools.Call(ctx, name, args, req)
+	if ok && g.Changed != nil && out["success"] == true {
+		g.Changed(name)
+	}
+	return out, ok
+}
+
+func (g Gate) direct(ctx context.Context) context.Context {
+	ctx = node.WithEnabled(ctx, g.Store.Enabled)
+	if g.Changed != nil {
+		ctx = node.WithChanged(ctx, g.Changed)
+	}
+	return ctx
 }
 
 // Direct passes funnel stage 1 through (node.Director), telling it which commands are on: its
@@ -38,7 +54,7 @@ func (g Gate) DirectSteering(ctx context.Context, said string) (map[string]any, 
 	if !ok {
 		return nil, false
 	}
-	return d.DirectSteering(node.WithEnabled(ctx, g.Store.Enabled), said)
+	return d.DirectSteering(g.direct(ctx), said)
 }
 
 func (g Gate) Direct(ctx context.Context, said string) (map[string]any, bool) {
@@ -46,7 +62,7 @@ func (g Gate) Direct(ctx context.Context, said string) (map[string]any, bool) {
 	if !ok {
 		return nil, false
 	}
-	return d.Direct(node.WithEnabled(ctx, g.Store.Enabled), said)
+	return d.Direct(g.direct(ctx), said)
 }
 
 // AnswerChoice passes an answer to the island's list through (node.ChoiceAnswerer): it runs a
@@ -56,7 +72,7 @@ func (g Gate) AnswerChoice(ctx context.Context, said string) (map[string]any, bo
 	if !ok {
 		return nil, false
 	}
-	return a.AnswerChoice(ctx, said)
+	return a.AnswerChoice(g.direct(ctx), said)
 }
 
 // TurnListening passes the turn's start and end through (node.TurnWatcher), with which

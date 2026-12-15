@@ -548,3 +548,21 @@ func TestMatchDeviceExactEntityID(t *testing.T) {
 		}
 	}
 }
+
+// A fast path that ran reports its command, so the boards showing its tiles catch up (P9).
+func TestFastPathReportsItsCommand(t *testing.T) {
+	st, err := nodesettings.OpenStore(t.TempDir(), "n1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ran []string
+	ctx := node.WithChanged(context.Background(), func(c string) { ran = append(ran, c) })
+	s := &Shopping{Store: st}
+	if _, ok := s.Direct(ctx, "add milk to the shopping list"); !ok {
+		t.Fatal("fast path didn't run")
+	}
+	s.Direct(ctx, "what's the capital of France")
+	if !reflect.DeepEqual(ran, []string{"shopping_list"}) {
+		t.Fatalf("changed: %v", ran)
+	}
+}

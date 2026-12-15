@@ -41,6 +41,9 @@ type Host struct {
 	// DirectDevices, when set, are the household's direct devices this node caches
 	// (devices.Registry.Cached): devices.list, for the Python node's DirectDeviceService.
 	DirectDevices func() any
+	// TilesChanged, when set, hears a package's tiles_changed (tiles.changed): its command's
+	// board tiles may show something new (docs/PACKAGE-TILES.md P9).
+	TilesChanged func(command string)
 
 	cc   atomic.Pointer[node.CC]
 	info nodeInfo // node.info's answer, per server
@@ -48,7 +51,7 @@ type Host struct {
 
 // DesktopBackends are the families a desktop node serves: what goes to command-center and the
 // alert queue. It has no timers and no volume of its own.
-var DesktopBackends = []string{"llm", "cc", "inbox", "signals", "alerts", "node", "devices"}
+var DesktopBackends = []string{"llm", "cc", "inbox", "signals", "alerts", "node", "devices", "tiles"}
 
 // Backends is sidecar.Subset.
 func (h *Host) Backends() []string { return h.Only }
@@ -201,6 +204,14 @@ func (h *Host) Answer(ctx context.Context, method string, raw json.RawMessage) (
 		return h.node(ctx, method)
 	case "devices":
 		return h.devices(method)
+	case "tiles":
+		if method != "tiles.changed" || p.CommandName == "" {
+			return nil, fmt.Errorf("unknown method %q", method)
+		}
+		if h.TilesChanged != nil {
+			h.TilesChanged(p.CommandName)
+		}
+		return nil, nil
 	}
 	return nil, fmt.Errorf("unknown method %q", method)
 }
