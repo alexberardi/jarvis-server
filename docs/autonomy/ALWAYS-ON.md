@@ -373,6 +373,23 @@ fixed), the check-in, a turn flag that makes later risky actions ask (Q7 beyond 
 nothing on the server tracks taint yet), OAuth (slice 2) and the screens with the small-model
 warning (slice 3).
 
+**As built (slice 2, OAuth).** A server that answers an unauthenticated request with 401 is kept
+as an OAuth connector waiting for a sign-in (`signed_in: false`). `POST …/connectors/{id}/sign-in`
+(`{"app": true}` from the phone) finds the sign-in from the 401's protected-resource metadata
+(RFC 9728) and the authorization server's metadata (RFC 8414 or OpenID discovery, with the
+2025-03-26 defaults when there is none), registers Jarvis as a public client (RFC 7591) and
+returns the address to open: the code flow with PKCE (S256) and the resource parameter (RFC
+8707). The sign-in comes back to jarvisd's own `GET /api/v0/connectors/oauth/callback` (open; the
+one-use, ten-minute state is the capability, held in memory), at the address the member reached
+jarvisd on: through the web app's gateway its `/api/cc` prefix too, or `oauth.external_url` when
+set. It never goes through the cloud relay, which only bounces to app schemes. The phone's sign-in
+ends on `jarvis://auth-complete?connector_id=…` so its browser closes; the web's on a plain page.
+The client, endpoints and tokens are kept encrypted like a key; an expired token is refreshed
+before a call, one refresh at a time per connector. Discovery is jarvisd's own (the SDK's refuses
+private addresses; Q10 allows them, behind jarvisd's dial guard). **Not yet:** servers that need a
+client id registered by hand (no registration endpoint), and a sign-in that insists on an https
+callback without `oauth.external_url` set to one.
+
 ### G8. Memory from sources
 
 The check-in may save a memory from what it read ("Sam's school pickup moved to 3:15 on

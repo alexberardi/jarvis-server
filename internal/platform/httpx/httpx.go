@@ -89,6 +89,12 @@ func (s *statusRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 
 func (s *statusRecorder) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
+// GatewayPrefixHeader carries the path prefix the web app's gateway reached a module through
+// (/api/cc), for an address the browser can come back to (an OAuth callback). Set by the
+// gateway on the requests it passes on; anything else reaching the module directly could only
+// misdirect its own sign-in.
+const GatewayPrefixHeader = "X-Jarvis-Gateway-Prefix"
+
 type mountPrefixKey struct{}
 
 // WithMountPrefix returns r carrying the prefix its listener is mounted under on the config

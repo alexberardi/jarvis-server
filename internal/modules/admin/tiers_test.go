@@ -18,6 +18,7 @@ import (
 
 	"github.com/alexberardi/jarvis-server/internal/platform/authn"
 	pconfig "github.com/alexberardi/jarvis-server/internal/platform/config"
+	"github.com/alexberardi/jarvis-server/internal/platform/httpx"
 	"github.com/alexberardi/jarvis-server/internal/platform/module"
 )
 
@@ -189,6 +190,8 @@ var wantTiers = map[string]tier{
 	"DELETE /api/cc/api/v0/mobile/household/{household_id}/connectors/{id}":           tierUser,
 	"POST /api/cc/api/v0/mobile/household/{household_id}/connectors/{id}/refresh":     tierUser,
 	"PUT /api/cc/api/v0/mobile/household/{household_id}/connectors/{id}/tools":        tierUser,
+	"POST /api/cc/api/v0/mobile/household/{household_id}/connectors/{id}/sign-in":     tierUser,
+	"GET /api/cc/api/v0/connectors/oauth/callback":                                    tierOpen,
 	"GET /api/cc/api/v0/mobile/household/{household_id}/tasks/errand/{task_id}/live":  tierUser,
 	"POST /api/cc/api/v0/mobile/household/{household_id}/tasks/errand/{task_id}/live": tierUser,
 	"GET /api/cc/api/v0/mobile/household/{household_id}/autonomy/activity":            tierUser,
@@ -514,22 +517,26 @@ func TestPassStripsOtherCredentials(t *testing.T) {
 // TestPassKeepsThePeerAddress is G11's hook: the target sees the TCP peer, and an
 // X-Forwarded-For header never replaces it. The this-device route will rely on this.
 func TestPassKeepsThePeerAddress(t *testing.T) {
-	var peer, xff string
+	var peer, xff, prefix string
 	mux := http.NewServeMux()
 	(&Module{UI: builtUI(), Verify: tierVerify}).Register(mux, module.Deps{
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Handler: func(string) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				peer, xff = r.RemoteAddr, r.Header.Get("X-Forwarded-For")
+				peer, xff, prefix = r.RemoteAddr, r.Header.Get("X-Forwarded-For"), r.Header.Get(httpx.GatewayPrefixHeader)
 			})
 		},
 	})
-	send(mux, "GET", "/api/cc/api/v0/admin/nodes", "", "Authorization", "Bearer member-h1", "X-Forwarded-For", "10.9.9.9")
+	send(mux, "GET", "/api/cc/api/v0/admin/nodes", "", "Authorization", "Bearer member-h1", "X-Forwarded-For", "10.9.9.9",
+		httpx.GatewayPrefixHeader, "/elsewhere")
 	if peer != "192.0.2.1:1234" { // httptest.NewRequest's peer
 		t.Errorf("peer %q", peer)
 	}
 	if xff != "10.9.9.9" {
 		t.Errorf("X-Forwarded-For should reach the module as a header only: %q", xff)
+	}
+	if prefix != "/api/cc" { // the gateway's own, never the caller's (an OAuth callback address)
+		t.Errorf("gateway prefix %q", prefix)
 	}
 }
 

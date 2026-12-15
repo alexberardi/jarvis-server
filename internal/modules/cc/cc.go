@@ -293,6 +293,9 @@ type Module struct {
 	goals    *goals.Store   // goals (ALWAYS-ON.md G4, goals.go)
 	// connectors: members' MCP servers (ALWAYS-ON.md G7, connectors.go).
 	connectors *connectors.Store
+	// connectorSignIns: OAuth sign-ins under way, by state; connectorRefresh: a *sync.Mutex per
+	// connector, one token refresh at a time (connector_oauth.go).
+	connectorSignIns, connectorRefresh sync.Map
 
 	// 5d interactive callbacks (callbacks.go): the static server-callback map and result waiters.
 	cbOnce sync.Once

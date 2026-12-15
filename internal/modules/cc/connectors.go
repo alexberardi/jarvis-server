@@ -86,11 +86,16 @@ func (m *Module) connectorFind(ctx context.Context, hh string, uid int64, alias 
 	return connectors.Connector{}, connectors.Tool{}, false
 }
 
-func (m *Module) connectorKey(c connectors.Connector) (string, error) {
-	if c.Auth != connectors.AuthKey || c.SecretEnc == "" {
-		return "", nil
+// connectorKey is the bearer token for c: its key, its OAuth access token (refreshed when
+// due), or "" with no sign-in.
+func (m *Module) connectorKey(ctx context.Context, c connectors.Connector) (string, error) {
+	switch {
+	case c.Auth == connectors.AuthOAuth:
+		return m.connectorOAuthToken(ctx, c)
+	case c.Auth == connectors.AuthKey && c.SecretEnc != "":
+		return m.smart.cipher.decrypt(c.SecretEnc)
 	}
-	return m.smart.cipher.decrypt(c.SecretEnc)
+	return "", nil
 }
 
 // connectorTool is one of a member's connector tools, resolved at execute time.
@@ -115,9 +120,9 @@ func (t connectorTool) Execute(ctx context.Context, call servertools.Call, turn 
 	if !ok {
 		return servertools.Obj("error", "tool_not_found", "message", "That connector tool is switched off or was removed."), nil
 	}
-	key, err := t.m.connectorKey(c)
+	key, err := t.m.connectorKey(ctx, c)
 	if err != nil {
-		return nil, err
+		return servertools.Obj("error", "connector_failed", "message", c.Name+" couldn't do it: "+err.Error()), nil
 	}
 	args := map[string]any{}
 	if call.Args != nil {
@@ -214,6 +219,8 @@ func (m *Module) registerConnectorRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE "+path+"/{id}", m.user(m.handleDeleteConnector))
 	mux.HandleFunc("POST "+path+"/{id}/refresh", m.user(m.handleRefreshConnector))
 	mux.HandleFunc("PUT "+path+"/{id}/tools", m.user(m.handleSwitchConnectorTool))
+	mux.HandleFunc("POST "+path+"/{id}/sign-in", m.user(m.handleConnectorSignIn))
+	mux.HandleFunc("GET "+connectorCallbackPath, m.handleConnectorCallback) // the state is the capability
 }
 
 // connectorJSON is a connector as clients see it: never its key.
@@ -222,8 +229,9 @@ func connectorJSON(c connectors.Connector) map[string]any {
 	for _, t := range c.Tools {
 		tools = append(tools, map[string]any{"name": t.Name, "description": t.Description, "read_only": t.ReadOnly, "on": !t.Off})
 	}
-	return map[string]any{"id": c.ID, "name": c.Name, "url": c.URL, "auth": c.Auth, "has_key": c.SecretEnc != "",
-		"tools": tools, "last_error": c.LastError, "created_at": c.CreatedAt.Format(time.RFC3339)}
+	return map[string]any{"id": c.ID, "name": c.Name, "url": c.URL, "auth": c.Auth, "has_key": c.Auth == connectors.AuthKey && c.SecretEnc != "",
+		"signed_in": c.Auth != connectors.AuthOAuth || c.SecretEnc != "",
+		"tools":     tools, "last_error": c.LastError, "created_at": c.CreatedAt.Format(time.RFC3339)}
 }
 
 func (m *Module) handleListConnectors(w http.ResponseWriter, r *http.Request, u authn.User) {
@@ -294,6 +302,18 @@ func (m *Module) handleAddConnector(w http.ResponseWriter, r *http.Request, u au
 	if lerr == nil {
 		err = m.connectors.SetTools(r.Context(), hh, u.ID, saved.ID, tools, "")
 	}
+	if lerr != nil && err == nil && body.Key == "" {
+		// A server asking for a sign-in is kept, as an OAuth connector to sign in to (Q11).
+		if _, _, derr := m.connectorClient().Discover(ctx, saved.URL); derr == nil {
+			saved.Auth = connectors.AuthOAuth
+			if err = m.connectors.SetAuth(r.Context(), hh, u.ID, saved.ID, connectors.AuthOAuth); err == nil {
+				httpx.WriteJSON(w, http.StatusCreated, connectorJSON(saved))
+				return
+			}
+		} else if !errors.Is(derr, connectors.ErrNoSignIn) {
+			lerr = derr
+		}
+	}
 	if lerr != nil || err != nil {
 		if derr := m.connectors.Delete(r.Context(), hh, u.ID, saved.ID); derr != nil {
 			m.deps.Log.Warn("cc: unlisted connector not removed", "connector", saved.ID, "err", derr)
@@ -339,31 +359,13 @@ func (m *Module) handleRefreshConnector(w http.ResponseWriter, r *http.Request, 
 		m.internalError(w, err)
 		return
 	}
-	key, err := m.connectorKey(c)
+	ctx, cancel := context.WithTimeout(r.Context(), connectorTimeout)
+	defer cancel()
+	c, err = m.refreshConnectorTools(ctx, c)
 	if err != nil {
 		m.internalError(w, err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), connectorTimeout)
-	defer cancel()
-	tools, lerr := m.connectorClient().Tools(ctx, c.URL, key, c.Slug)
-	if lerr != nil {
-		tools, c.LastError = c.Tools, lerr.Error()
-	} else {
-		off := map[string]bool{}
-		for _, t := range c.Tools {
-			off[t.Name] = t.Off
-		}
-		for i := range tools {
-			tools[i].Off = off[tools[i].Name]
-		}
-		c.LastError = ""
-	}
-	if err := m.connectors.SetTools(r.Context(), hh, u.ID, c.ID, tools, c.LastError); err != nil {
-		m.internalError(w, err)
-		return
-	}
-	c.Tools = tools
 	httpx.WriteJSON(w, http.StatusOK, connectorJSON(c))
 }
 
@@ -404,4 +406,31 @@ func (m *Module) handleSwitchConnectorTool(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, connectorJSON(c))
+}
+
+// refreshConnectorTools lists c's tools again, keeping the member's switches (a new tool comes
+// on, Q4). A listing failure is saved as last_error and the old list kept; err is a store error.
+func (m *Module) refreshConnectorTools(ctx context.Context, c connectors.Connector) (connectors.Connector, error) {
+	var tools []connectors.Tool
+	key, lerr := m.connectorKey(ctx, c)
+	if lerr == nil {
+		tools, lerr = m.connectorClient().Tools(ctx, c.URL, key, c.Slug)
+	}
+	if lerr != nil {
+		tools, c.LastError = c.Tools, lerr.Error()
+	} else {
+		off := map[string]bool{}
+		for _, t := range c.Tools {
+			off[t.Name] = t.Off
+		}
+		for i := range tools {
+			tools[i].Off = off[tools[i].Name]
+		}
+		c.LastError = ""
+	}
+	if err := m.connectors.SetTools(ctx, c.HouseholdID, c.UserID, c.ID, tools, c.LastError); err != nil {
+		return c, err
+	}
+	c.Tools = tools
+	return c, nil
 }
