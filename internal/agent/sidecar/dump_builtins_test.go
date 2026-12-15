@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/alexberardi/jarvis-server/internal/agent/nodesettings"
-	"github.com/alexberardi/jarvis-server/internal/agent/packages"
 	"github.com/alexberardi/jarvis-server/internal/agent/sdkhost"
 	"github.com/alexberardi/jarvis-server/internal/agent/sidecar"
 	"github.com/alexberardi/jarvis-server/internal/agent/timers"
@@ -35,7 +34,7 @@ func TestDumpPythonBuiltins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := json.Marshal(map[string]any{"packages": []any{}, "builtins": map[string]any{"package": packages.PiBuiltins("").Package,
+	b, _ := json.Marshal(map[string]any{"packages": []any{}, "builtins": map[string]any{"package": "commands",
 		"skip": []string{"control_device_command", "routine_command", "send_link_command"}}})
 	listing := filepath.Join(dir, "commands.json")
 	if err := os.WriteFile(listing, b, 0o600); err != nil {

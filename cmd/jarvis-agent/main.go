@@ -1391,9 +1391,7 @@ func (f *toolFlags) addCommon(ctx context.Context, log *slog.Logger, st *nodeset
 			return failing
 		}
 		if f.pi && f.host != nil {
-			// The first start installs the built-ins (a download): the node comes up meanwhile,
-			// and their tools join the next turn's list.
-			f.pkgs.Builtins = packages.PiBuiltins(os.Getenv("JARVIS_AGENT_NODE_COMMANDS"))
+			// Boot may download (an SDK update, a leftover cleanup): the node comes up meanwhile.
 			// apt packages and post_install ops through install-pi.sh's root wrappers.
 			f.pkgs.System = packages.NewSystem(log)
 			go boot()

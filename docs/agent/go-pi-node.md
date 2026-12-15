@@ -1436,11 +1436,10 @@ is checked on the lab Pi 4 and the soak meets the pass bar:
    docs item).
 4. **jarvis-node-setup.** Archive the **node** on GitHub, after a final release whose README
    points to `install-pi.sh`: `install.sh`, the service and the node code. **Keep the commands
-   package:** the sidecar still pip-installs jarvis-node-setup at a pinned commit
-   (`packages.NodeCommandsRequirement`, `internal/agent/packages/python.go:48`) for the
-   built-in commands. Before the repository is archived, either move those commands into their
-   own package (or Pantry), or keep the repository unarchived and read-only for the node part.
-   An archived repository still serves the pinned tarball, but no fix can land in it.
+   package:** no node installs it any more (every built-in is Go,
+   [decision](../decisions/2026-12-14-pi-no-python-builtins.md)), but CI checks the Go ports
+   against its commands at a pinned commit (`packages.NodeCommandsRequirement`) and
+   nodecompat copies code from it. An archived repository still serves the pinned tarball.
 5. **Last:** jarvisd's Python-node-only paths (the jarvis-node-setup release as "latest" for
    nodes with no runtime, §7 4.2) stay until no heartbeat in the field reports a Python node.
 
