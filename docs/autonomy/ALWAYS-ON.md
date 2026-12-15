@@ -291,7 +291,17 @@ their content), within the inbox's caps (25 MB a file, 50 MB a card), each delet
 once attached and kept in the inbox for 30 days (`expires_at`, the attachment sweep). The card
 says what was left out and why. The web inbox lists a file by name and size with **Download**
 (served as an attachment, never shown inline). What no finished errand took is deleted when
-the member's browser stops idle. Limit: the phone app shows files in slice 4.
+the member's browser stops idle.
+
+**As built (slice 4, the phone; jarvis-server#887, jarvis-node-mobile#212).** A card for an errand
+paused in Jarvis's browser carries `live_view` and `hand_off` (what the site wants), so the web and
+phone inboxes show **Watch**, which opens the errand's live view with the "Paused: …" line; the
+card no longer points at Tasks. The phone's live view streams the frames over the same SSE route
+(reconnecting after 4 MB, since React Native keeps the whole response), takes over and hands
+back, sends a tap as a click, and has a box to type into the page plus Enter, Backspace and
+scroll; while the keyboard is up the screen scrolls so they stay reachable. An admin watching sees
+that the member is told. A result card's files list by name, type and size with **Download**,
+which saves to the app's cache and opens the share sheet. Checked on the Android emulator only.
 
 ### G6. Approvals you can see
 

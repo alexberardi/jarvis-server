@@ -240,14 +240,15 @@ Plan: [autonomy/PLAN.md](autonomy/PLAN.md). Merges into `main` as each phase is 
   Slice 2 (goals act: errands and watches, the budget, early wakes) merged (#857, #859).
   Slice 3 (the weekly card; children and timeline on the web Tasks page) merged (#861).
   Slice 4 (mobile Tasks) merged (node-mobile#207). Done.
-- [ ] **Jarvis's own browser (G5)**: decided 2026-12-14
+- [x] **Jarvis's own browser (G5)**: decided 2026-12-14
   ([decision](decisions/2026-12-14-server-browser.md), slices in
   [ALWAYS-ON.md](autonomy/ALWAYS-ON.md#g5-jarviss-own-browser)). Slice 1a (the browser
   itself, the switch, the doctor check) merged (#868); 1b (browser errands run in it when no
   computer can, behind the SSRF proxy) merged (#873). A member's opt-out merged (#876).
   Slice 2 (the web live view: watch, take over, hand back; the admin banner and log) merged
   (#879). Slice 3a (the sign-in and robot-check hand-off) merged (#883). 3b (downloads to the
-  inbox) in review. Next: slice 4, mobile (live view, hand-off, file attachments), batched.
+  inbox) merged (#885, #886). Slice 4 (Watch on the card, the phone's live view and files)
+  merged 2026-12-15 (#887, jarvis-node-mobile#212). Not yet tried on iOS.
 
 ### Phase 0 checklist
 
