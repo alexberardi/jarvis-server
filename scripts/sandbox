@@ -748,7 +748,7 @@ cmd_node_sim() {
   # The code is the indented line after "approve this code" (pairWithCode in cmd/jarvis-agent).
   local code=
   for _ in $(seq 1 120); do
-    code=$(sed -n '/approve this code/,/Waiting for approval/{s/^    \([A-Z0-9-]\{4,\}\)$/\1/p}' "$sim/agent.log")
+    code=$(sed -n '/approve this code/,/Waiting for approval/{s/^    \([A-Z0-9-]\{4,\}\)$/\1/p;}' "$sim/agent.log")
     [ -n "$code" ] && break
     kill -0 "$pid" 2>/dev/null || { tail -20 "$sim/agent.log" >&2; die "node-sim: the agent exited (log: $sim/agent.log)"; }
     sleep 0.25
