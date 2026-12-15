@@ -318,6 +318,7 @@ of apps without writing packages. Off by default; secrets stay per member.
 
 1. **Which servers:** remote MCP servers only (an address and a sign-in), or also local ones
    (a command jarvisd starts on the server)? Recommended: remote only at first.
+   **Decided: remote only.** Local servers are a later, separate decision.
 2. **Where the sign-in lives:** jarvisd calls the servers, so it holds each member's tokens
    (encrypted at rest, never sent to clients), unlike node secrets, which only the phone can
    decrypt (K2). Is that acceptable, or should connections run on a node?
