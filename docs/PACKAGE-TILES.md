@@ -67,7 +67,7 @@ notification buttons**: a tap runs one of the command's `@callback`s on its node
   - Each tile carries at most 2 buttons (P1); longer actions belong in the chat.
   - Icons use the vocabulary `IJarvisButton` and `RecordSummary` already use.
   - A countdown is an end time, not minutes left, so the app counts down without refetching.
-  - Later: `chart` (the series format from BOARDS.md Q17 and a chart library in both apps) and
+  - Later: `chart` (the series format from BOARDS.md Q17; drafted in [CHART-TILES.md](CHART-TILES.md)) and
     `image` (blob handling and a size budget).
 - **P4: a command declares its tiles in a `board_tiles` property, and returns their data from
   `tile_data`** (user, 2026-12-13).
