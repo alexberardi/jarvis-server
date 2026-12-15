@@ -4,8 +4,10 @@ import (
 	"context"
 	"path/filepath"
 
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/computer"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/serverbrowser"
 	"github.com/alexberardi/jarvis-server/internal/platform/settings"
+	"github.com/alexberardi/jarvis-server/internal/platform/ssrf"
 )
 
 // Jarvis's own browser (docs/autonomy/ALWAYS-ON.md G5, decisions/2026-12-14-server-browser.md):
@@ -34,9 +36,28 @@ func (m *Module) startServerBrowser(ctx context.Context) {
 		NoSandbox: func() bool {
 			return m.settings.Bool(context.Background(), settingBrowserNoSandbox, settings.Scope{})
 		},
-		Log: m.deps.Log,
+		Dial: (&ssrf.Fetcher{}).Dialer().DialContext, // public addresses only: never the LAN or this server
+		Log:  m.deps.Log,
 	})
+	m.browserExec = &serverbrowser.Executor{Pool: m.browsers,
+		Verify: func(ctx context.Context, hh, token, digest string) bool {
+			ok, err := m.spendApproval(ctx, hh, computer.ServerBrowserNode, token, digest)
+			if err != nil {
+				m.deps.Log.Warn("cc: server browser approval", "err", err)
+			}
+			return ok
+		}}
 	go m.browsers.Run(ctx)
+}
+
+// serverBrowserOn reports whether household hh's errands may browse in Jarvis's own browser:
+// switched on, and Chromium downloaded.
+func (m *Module) serverBrowserOn(ctx context.Context, hh string) bool {
+	if m.browserExec == nil || m.Chromium == nil || !m.settings.Bool(ctx, settingServerBrowser, settings.Scope{HouseholdID: hh}) {
+		return false
+	}
+	_, ok := m.Chromium()
+	return ok
 }
 
 // fetchChromium starts the chrome-headless-shell download, when a household turns the browser on.

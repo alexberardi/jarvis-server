@@ -4,9 +4,11 @@ import (
 	"context"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/computer"
 	"github.com/alexberardi/jarvis-server/internal/modules/llm/pyjson"
 )
 
@@ -74,6 +76,23 @@ func (c computerControl) targets() []string {
 	return ids
 }
 
+// targetsWith is targets with Jarvis's own browser when serverBrowser (G5): after the connected
+// computers, before the ones asleep or off, so a browser task runs there when no computer can.
+// The errand step never gives it a desktop task.
+func (c computerControl) targetsWith(serverBrowser bool) []string {
+	ids := c.targets()
+	if !serverBrowser {
+		return ids
+	}
+	n := 0
+	for _, x := range c.on {
+		if x.reachable {
+			n++
+		}
+	}
+	return slices.Insert(ids, n, computer.ServerBrowserNode)
+}
+
 // offMessage says computer control is off and where to turn it on.
 func (c computerControl) offMessage() string {
 	if len(c.off) == 0 {
@@ -123,7 +142,7 @@ func (m *Module) computerControlOff(ctx context.Context, hh, goal string) string
 		m.deps.Log.Warn("cc: computer control lookup", "household", hh, "err", err)
 		return ""
 	}
-	if len(cc.on) > 0 {
+	if len(cc.on) > 0 || m.serverBrowserOn(ctx, hh) {
 		return ""
 	}
 	return cc.offMessage()
@@ -150,7 +169,7 @@ func (m *Module) computerControlHint(ctx context.Context, conv *conversation, ut
 		if !conv.serverNames["run_errand"] {
 			return ""
 		}
-		if cc, err := m.computerControl(ctx, conv.householdID); err != nil || len(cc.on) == 0 {
+		if cc, err := m.computerControl(ctx, conv.householdID); err != nil || (len(cc.on) == 0 && !m.serverBrowserOn(ctx, conv.householdID)) {
 			return ""
 		}
 		return computerOnHint

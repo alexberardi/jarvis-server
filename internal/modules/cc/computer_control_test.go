@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/computer"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/phone"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/prompts"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/servertools"
@@ -89,6 +90,13 @@ func TestComputerTargetsPreferAConnectedComputer(t *testing.T) {
 	reachableFirst(cc.on)
 	if got := strings.Join(cc.targets(), " "); got != "desk den asleep off" {
 		t.Fatalf("targets %q", got)
+	}
+	// Jarvis's own browser comes after the connected ones, before those asleep or off (G5).
+	if got := strings.Join(cc.targetsWith(true), " "); got != "desk den "+computer.ServerBrowserNode+" asleep off" {
+		t.Fatalf("with the server browser: %q", got)
+	}
+	if got := strings.Join((computerControl{}).targetsWith(true), " "); got != computer.ServerBrowserNode {
+		t.Fatalf("no computers: %q", got)
 	}
 }
 

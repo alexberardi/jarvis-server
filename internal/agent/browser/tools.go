@@ -18,6 +18,7 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/agent/jarvispage"
 	"github.com/alexberardi/jarvis-server/internal/agent/node"
 	"github.com/alexberardi/jarvis-server/internal/agent/winmatch"
+	"github.com/alexberardi/jarvis-server/internal/computeruse"
 )
 
 // Tool names, in the desktop_* style.
@@ -732,9 +733,7 @@ func intArg(args map[string]any, k string) (int, bool) {
 }
 
 // Defang removes anything in page text that could pass for a marker.
-func Defang(s string) string {
-	return strings.ReplaceAll(strings.ReplaceAll(s, "<<<", "‹‹‹"), ">>>", "›››")
-}
+func Defang(s string) string { return computeruse.Defang(s) }
 
 // Wrap labels page text as untrusted data.
 func Wrap(s string) string { return PageBegin + "\n" + Defang(s) + "\n" + PageEnd }

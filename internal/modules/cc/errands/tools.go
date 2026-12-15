@@ -81,9 +81,9 @@ var cutOffRE = regexp.MustCompile(`(?i)(\.\.\.|…|\b(the|a|an|to|and|or|of|for|
 func cutOffGoal(goal string) bool { return cutOffRE.MatchString(goal) }
 
 // computerAck is run_errand's ack for a computer errand. It is said before the plan exists, so
-// it is true either way: a browser-only plan runs without a plan card, one that mixes in other
-// commands or a desktop task still posts one.
-const computerAck = "On it — I'll do that on your computer and check with you on your phone before " +
+// it is true either way (on a computer or in Jarvis's own browser): a browser-only plan runs
+// without a plan card, one that mixes in other commands or a desktop task still posts one.
+const computerAck = "On it — I'll do that and check with you on your phone before " +
 	"anything that needs your OK. If it needs more than the browser, I'll send you the plan to review first."
 
 // liveAck is run_errand's ack for a request spoken at a computer with computer control on: work

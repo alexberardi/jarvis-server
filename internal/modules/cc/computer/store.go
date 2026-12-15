@@ -15,6 +15,10 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/platform/db"
 )
 
+// ServerBrowserNode is the run's NodeID when it runs in jarvisd's own browser, not on a computer
+// (docs/autonomy/ALWAYS-ON.md G5). Browser tasks only.
+const ServerBrowserNode = "jarvisd-browser"
+
 // Run states (cc_computer_runs.state).
 const (
 	RunRunning = "running"

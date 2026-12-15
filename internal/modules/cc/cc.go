@@ -253,16 +253,17 @@ type Module struct {
 
 	cmdData *schemaCache // command-data schema cache (doc 12, packages.go)
 	// pantryHTTP is the Forge share-code check's client (testinstall.go; legacy 10 s timeout).
-	pantryHTTP *http.Client
-	smart      *smartHome          // 5c smart home (smarthome.go)
-	cams       camLives            // live camera view (camera_live.go)
-	porch      porchSessions       // porch-feed's watching sessions (porch_session.go)
-	browsers   *serverbrowser.Pool // Jarvis's own browser: one Chromium per member (server_browser.go)
-	greets     doorGreets          // when each person was last greeted at a porch camera (porch_greet.go)
-	rt         *routineState       // 5c routines and errand schedules (routines.go)
-	sig        *signalState        // 5c signals, proposals and attention (signals.go)
-	phone      *phone.Service      // 5c phone calls (phone_wire.go)
-	errands    *errands.Service    // 5c errands and workflows (errands.go)
+	pantryHTTP  *http.Client
+	smart       *smartHome              // 5c smart home (smarthome.go)
+	cams        camLives                // live camera view (camera_live.go)
+	porch       porchSessions           // porch-feed's watching sessions (porch_session.go)
+	browsers    *serverbrowser.Pool     // Jarvis's own browser: one Chromium per member (server_browser.go)
+	browserExec *serverbrowser.Executor // runs browser computer tasks in them
+	greets      doorGreets              // when each person was last greeted at a porch camera (porch_greet.go)
+	rt          *routineState           // 5c routines and errand schedules (routines.go)
+	sig         *signalState            // 5c signals, proposals and attention (signals.go)
+	phone       *phone.Service          // 5c phone calls (phone_wire.go)
+	errands     *errands.Service        // 5c errands and workflows (errands.go)
 	// Chat-service channels (channels_wire.go).
 	channelStore *channels.Store
 	channelCodes *channels.Codes

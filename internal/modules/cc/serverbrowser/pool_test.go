@@ -8,6 +8,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -15,6 +18,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/alexberardi/jarvis-server/internal/platform/ssrf"
 )
 
 // The test binary doubles as a fake Chromium: with FAKE_CHROMIUM set it answers CDP on fds 3/4.
@@ -72,6 +77,7 @@ func fakePool(t *testing.T, mode string, noSandbox bool) *Pool {
 		Chromium:  func() (string, bool) { return exe, true },
 		Dir:       t.TempDir(),
 		NoSandbox: func() bool { return noSandbox },
+		Dial:      (&net.Dialer{}).DialContext,
 		Log:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	t.Cleanup(p.Close)
@@ -187,6 +193,23 @@ func TestPoolNoChromium(t *testing.T) {
 	}
 }
 
+func TestPoolNeedsTheNetworkGuard(t *testing.T) {
+	p := fakePool(t, "ok", false)
+	p.cfg.Dial = nil
+	if _, err := p.Get(context.Background(), 1); err == nil || !strings.Contains(err.Error(), "network guard") {
+		t.Fatalf("started without the guard: %v", err)
+	}
+}
+
+func TestChromiumArgsRouteThroughTheProxy(t *testing.T) {
+	a := args("/p", "127.0.0.1:9", false)
+	for _, want := range []string{"--proxy-server=http://127.0.0.1:9", "--proxy-bypass-list=<-loopback>"} {
+		if !slices.Contains(a, want) {
+			t.Fatalf("args %v lack %s", a, want)
+		}
+	}
+}
+
 func TestPoolCloseStopsAll(t *testing.T) {
 	p := fakePool(t, "ok", false)
 	ctx := context.Background()
@@ -213,6 +236,7 @@ func TestRealChromium(t *testing.T) {
 		Chromium:  func() (string, bool) { return bin, true },
 		Dir:       t.TempDir(),
 		NoSandbox: func() bool { return os.Getenv("JARVIS_TEST_CHROMIUM_NO_SANDBOX") == "1" },
+		Dial:      (&ssrf.Fetcher{}).Dialer().DialContext,
 	})
 	defer p.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -263,5 +287,26 @@ func TestRealChromium(t *testing.T) {
 	}
 	if ev.Result.Value != "Hi jarvis" {
 		t.Fatalf("page: %q", ev.Result.Value)
+	}
+
+	// The server's own loopback services are out of reach: the proxy refuses them.
+	lan := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("the browser reached a loopback server")
+		fmt.Fprint(w, "<p>internal</p>")
+	}))
+	defer lan.Close()
+	if err := b.Call(ctx, att.SessionID, "Page.navigate", map[string]any{"url": lan.URL}, nil); err != nil {
+		t.Fatal(err)
+	}
+	select { // the proxy's refusal is a page of its own
+	case <-loaded:
+	case <-ctx.Done():
+		t.Fatal("the refused page never loaded")
+	}
+	if err := b.Call(ctx, att.SessionID, "Runtime.evaluate", map[string]any{"expression": "document.body.innerText", "returnByValue": true}, &ev); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(ev.Result.Value, "internal") {
+		t.Fatalf("loopback page loaded: %q", ev.Result.Value)
 	}
 }

@@ -8,8 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -369,7 +367,7 @@ func (t *Tools) quietSnapshot(ctx context.Context, tab string, s computeruse.Sna
 		if err != nil {
 			return s, nil // the last good one: the page may be between two documents
 		}
-		same := sameSnapshot(s, next)
+		same := computeruse.SameSnapshot(s, next)
 		s, wait = next, actPoll
 		if same || !time.Now().Before(deadline) {
 			return s, nil
@@ -377,19 +375,8 @@ func (t *Tools) quietSnapshot(ctx context.Context, tab string, s computeruse.Sna
 	}
 }
 
-// sameSnapshot reports whether two snapshots show the same page: its address and its elements.
-func sameSnapshot(a, b computeruse.Snapshot) bool {
-	if a.URL != b.URL || a.Title != b.Title || len(a.Elements) != len(b.Elements) {
-		return false
-	}
-	for i := range a.Elements {
-		x, y := a.Elements[i], b.Elements[i]
-		if x.Role != y.Role || x.Name != y.Name || x.Value != y.Value || x.Context != y.Context || !slices.Equal(x.State, y.State) {
-			return false
-		}
-	}
-	return true
-}
+// sameSnapshot is computeruse.SameSnapshot.
+func sameSnapshot(a, b computeruse.Snapshot) bool { return computeruse.SameSnapshot(a, b) }
 
 // settledSnapshot snapshots a task window just opened on a web address (by observe's url or a
 // navigate action) until its page has loaded, from the first try's s and err: the new tab is
@@ -411,15 +398,8 @@ func (t *Tools) settledSnapshot(ctx context.Context, tab string, s computeruse.S
 // open puts run id on rawURL: a new task window (the extension can't load an address into a
 // tab), and the run's old tab closed. blocked is the batch's blocked sites (nil: none).
 func (t *Tools) open(ctx context.Context, id, rawURL string, blocked []string) (code string, err error) {
-	host := hostOf(rawURL)
-	if host == "" {
-		return "invalid_argument", fmt.Errorf("%q isn't a web address", rawURL)
-	}
-	if deny, why := computeruse.BuiltinDeny(computeruse.Target{Kind: TargetBrowser, Site: hostPort(rawURL)}, nil); deny {
-		return "denied", errors.New(why)
-	}
-	if s := blockedSite(host, blocked); s != "" {
-		return "blocked_site", fmt.Errorf("%s is blocked for this task (%s)", host, s)
+	if code, why := computeruse.CheckOpen(rawURL, blocked); code != "" {
+		return code, errors.New(why)
 	}
 	tab, window, err := t.Browser.OpenBackground(ctx, rawURL)
 	if err != nil {
@@ -535,20 +515,17 @@ func (t *Tools) step(ctx context.Context, a actArgs, i int, action computeruse.A
 		}
 		el = snapEl.Element()
 	}
-	if deny, why := computeruse.DenyAction(action, tgt); deny {
-		return fail("denied", "%s", why)
-	}
-	if deny, why := computeruse.BuiltinDeny(tgt, el); deny {
-		return fail("denied", "%s", why)
-	}
-	if s := blockedSite(hostOf(run.URL), a.Blocked.Sites); s != "" {
-		return fail("blocked_site", "%s is blocked for this task (%s)", tgt.Site, s)
-	}
-	if (action.Kind == "set_value" || action.Kind == "type") && el != nil && el.Secure {
-		return fail("password_field", "%s is a password field: Jarvis doesn't type passwords; the user enters it", action.Ref)
-	}
-	if r, ok := t.checkRisk(ctx, a.RunID, i, action, el, tgt, run.URL); !ok {
+	// The rules every browser executor applies (computeruse.CheckBrowserStep), then the token.
+	if c := computeruse.CheckBrowserStep(action, el, tgt, run.URL, a.Blocked.Sites); c.Code != "" {
+		r := fail(c.Code, "%s", c.Error)
+		r.Risk = c.Risk
 		return r
+	} else if c.Verify {
+		if err := t.verify(ctx, action.Approval, action.Digest(a.RunID, tgt)); err != nil {
+			r := fail("bad_approval", "%v", err)
+			r.Risk = c.Risk
+			return r
+		}
 	}
 
 	t.showing(a.gen, action.Intent)
@@ -611,10 +588,7 @@ func (t *Tools) showing(gen uint64, intent string) {
 }
 
 // browserKeys are the keypress names the extension's keys op sends.
-var browserKeys = map[string]string{
-	"enter": "Enter", "return": "Enter", "escape": "Escape", "esc": "Escape", "tab": "Tab",
-	"up": "ArrowUp", "down": "ArrowDown", "left": "ArrowLeft", "right": "ArrowRight",
-}
+var browserKeys = computeruse.BrowserKeys
 
 // do runs one checked action in the run's tab.
 func (t *Tools) do(ctx context.Context, a actArgs, action computeruse.Action, run Run) (code string, err error) {
@@ -680,43 +654,10 @@ func isToggle(snap *computeruse.Snapshot, ref string) bool {
 	return el != nil && computeruse.IsToggle(el.Element())
 }
 
-// hostOf is rawURL's host name, lower case ("" when it has none).
-func hostOf(rawURL string) string {
-	u, err := url.Parse(strings.TrimSpace(rawURL))
-	if err != nil {
-		return ""
-	}
-	return strings.ToLower(u.Hostname())
-}
-
-// hostPort is rawURL's host[:port], as cc's target names the site.
-func hostPort(rawURL string) string {
-	u, err := url.Parse(strings.TrimSpace(rawURL))
-	if err != nil {
-		return ""
-	}
-	return u.Host
-}
-
-// blockedSite is the entry of blocked that host is (or is a subdomain of), or "".
-func blockedSite(host string, blocked []string) string {
-	if host == "" {
-		return ""
-	}
-	for _, s := range blocked {
-		b := strings.ToLower(strings.TrimSpace(s))
-		if strings.Contains(b, "://") {
-			b = hostOf(b)
-		} else if h := hostOf("//" + b); h != "" {
-			b = h
-		}
-		b = strings.TrimPrefix(b, "*.")
-		if b != "" && (host == b || strings.HasSuffix(host, "."+b)) {
-			return s
-		}
-	}
-	return ""
-}
+// hostOf, hostPort and blockedSite are computeruse's (the rules every browser executor shares).
+func hostOf(rawURL string) string                      { return computeruse.HostOf(rawURL) }
+func hostPort(rawURL string) string                    { return computeruse.HostPort(rawURL) }
+func blockedSite(host string, blocked []string) string { return computeruse.BlockedSite(host, blocked) }
 
 func randHex(n int) string {
 	b := make([]byte, n)

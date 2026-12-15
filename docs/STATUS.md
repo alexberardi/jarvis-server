@@ -242,10 +242,10 @@ Plan: [autonomy/PLAN.md](autonomy/PLAN.md). Merges into `main` as each phase is 
   Slice 4 (mobile Tasks) merged (node-mobile#207). Done.
 - [ ] **Jarvis's own browser (G5)**: decided 2026-12-14
   ([decision](decisions/2026-12-14-server-browser.md), slices in
-  [ALWAYS-ON.md](autonomy/ALWAYS-ON.md#g5-jarviss-own-browser)). Next: slice 1, jarvisd
-  fetches and supervises Chromium with a profile per member. Q7 (sandbox: AppArmor profile via
-  `doctor --fix`, no sandbox no browser) decided. Slice 1a (the browser itself, the switch, the
-  doctor check) in review; next 1b, errands on it.
+  [ALWAYS-ON.md](autonomy/ALWAYS-ON.md#g5-jarviss-own-browser)). Slice 1a (the browser
+  itself, the switch, the doctor check) merged (#868); 1b (browser errands run in it when no
+  computer can, behind the SSRF proxy) in review. Open: a member's opt-out (needs a per-member
+  settings route, so its own reviewed PR). Next: slice 2, the web live view.
 
 ### Phase 0 checklist
 

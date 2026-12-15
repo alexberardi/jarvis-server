@@ -12,6 +12,7 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/computer"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/errands"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/phone"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/serverbrowser"
 	"github.com/alexberardi/jarvis-server/internal/modules/llm"
 	"github.com/alexberardi/jarvis-server/internal/modules/llm/pyjson"
 	"github.com/alexberardi/jarvis-server/internal/platform/settings"
@@ -60,7 +61,7 @@ func (m *Module) computerTargets(ctx context.Context, hh string) ([]string, stri
 		m.deps.Log.Warn("cc: computer control lookup", "household", hh, "err", err)
 		return nil, "I couldn't check which computers I can use."
 	}
-	if ids := cc.targets(); len(ids) > 0 {
+	if ids := cc.targetsWith(m.serverBrowserOn(ctx, hh)); len(ids) > 0 {
 		return ids, ""
 	}
 	return nil, cc.offMessage()
@@ -173,6 +174,24 @@ func (e computerExec) node(ctx context.Context, runID string) (*computer.Run, er
 	return run, nil
 }
 
+// onServer is the run as the server browser's executor takes it, when it runs there (not on a
+// computer); an error when it can't.
+func (e computerExec) onServer(run *computer.Run) (serverbrowser.Run, bool, error) {
+	if run.NodeID != computer.ServerBrowserNode {
+		return serverbrowser.Run{}, false, nil
+	}
+	if e.m.browserExec == nil {
+		return serverbrowser.Run{}, true, errors.New("Jarvis's own browser isn't running")
+	}
+	if run.UserID == nil {
+		return serverbrowser.Run{}, true, errors.New("Jarvis's own browser browses for a member, and this task has none")
+	}
+	return serverbrowser.Run{ID: run.ID, HouseholdID: run.HouseholdID, UserID: *run.UserID}, true, nil
+}
+
+// errNoServerFiles: the server's browser has no computer's files.
+var errNoServerFiles = errors.New("this task runs in Jarvis's own browser, which has no files of yours")
+
 func toArgs(v any) *pyjson.Object {
 	b, _ := json.Marshal(v)
 	o, err := pyjson.Loads(string(b))
@@ -217,6 +236,12 @@ func (e computerExec) Observe(ctx context.Context, o computer.Observe) (computer
 	run, err := e.node(ctx, o.RunID)
 	if err != nil {
 		return computer.Observation{}, err
+	}
+	if sr, ok, err := e.onServer(run); ok {
+		if err != nil {
+			return computer.Observation{}, err
+		}
+		return e.m.browserExec.Observe(ctx, sr, o)
 	}
 	args := map[string]any{"run_id": o.RunID, "target": o.Target, "snapshot": o.Snapshot, "screenshot": o.Screenshot}
 	nodes := errandNodes{e.m}
@@ -279,6 +304,12 @@ func (e computerExec) Act(ctx context.Context, b computer.Batch) (computer.ActRe
 	if err != nil {
 		return computer.ActResult{}, err
 	}
+	if sr, ok, err := e.onServer(run); ok {
+		if err != nil {
+			return computer.ActResult{}, err
+		}
+		return e.m.browserExec.Act(ctx, sr, b)
+	}
 	args := map[string]any{"run_id": b.RunID, "target": b.Target, "actions": b.Actions,
 		"blocked": map[string]any{"sites": []string{}, "apps": []string{}}}
 	if b.Resume {
@@ -311,6 +342,9 @@ func (e computerExec) OpenFile(ctx context.Context, runID, name string) (compute
 	if err != nil {
 		return computer.OpenResult{}, err
 	}
+	if run.NodeID == computer.ServerBrowserNode {
+		return computer.OpenResult{}, errNoServerFiles
+	}
 	out := errandNodes{e.m}.RunTool(ctx, run.NodeID, "desktop_open", toArgs(map[string]any{"target": name}), run.UserID, "", computerObserveTimeout)
 	var parsed struct {
 		Opened     string   `json:"opened"`
@@ -340,6 +374,9 @@ func (e computerExec) Files(ctx context.Context, f computer.Files) (computer.Fil
 	if err != nil {
 		return computer.FileInfo{}, err
 	}
+	if run.NodeID == computer.ServerBrowserNode {
+		return computer.FileInfo{}, errNoServerFiles
+	}
 	out := errandNodes{e.m}.RunTool(ctx, run.NodeID, computeruse.ToolFiles,
 		toArgs(map[string]any{"run_id": f.RunID, "op": f.Op, "path": f.Path}), run.UserID, "", computerObserveTimeout)
 	if err := nodeFailure(out); err != nil {
@@ -368,6 +405,12 @@ func (e computerExec) Files(ctx context.Context, f computer.Files) (computer.Fil
 func (e computerExec) Stop(ctx context.Context, runID string) {
 	run, err := e.node(ctx, runID)
 	if err != nil {
+		return
+	}
+	if run.NodeID == computer.ServerBrowserNode {
+		if e.m.browserExec != nil {
+			e.m.browserExec.Stop(ctx, runID)
+		}
 		return
 	}
 	out := errandNodes{e.m}.RunTool(ctx, run.NodeID, computeruse.ToolStop, toArgs(map[string]any{"run_id": runID}),

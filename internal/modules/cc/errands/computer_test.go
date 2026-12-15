@@ -297,6 +297,32 @@ func TestComputerStepNoComputerFails(t *testing.T) {
 	}
 }
 
+// With Jarvis's own browser the only target (G5), a browser task runs there and a desktop task
+// doesn't run at all.
+func TestComputerStepServerBrowser(t *testing.T) {
+	c := newComputerEnv(t)
+	c.s.Computer.Targets = func(context.Context, string) ([]string, string) { return []string{computer.ServerBrowserNode}, "" }
+	c.llm.say("computer", doneReply)
+	c.launchRun("wf_c", "errand", computerStep("find a blue mug"))
+	c.idle()
+	if w := c.wf("wf_c"); w.State != "done" {
+		t.Fatalf("browser task: %s %+v", w.State, w.Results)
+	}
+	if run, err := c.runs.ForStep(context.Background(), "wf_c", 0); err != nil || run.NodeID != computer.ServerBrowserNode {
+		t.Fatalf("browser task ran on %+v %v", run, err)
+	}
+
+	desk := computerStep("write the note")
+	desk.Args.Set("target", "desktop")
+	desk.Args.Set("app", "Notes")
+	c.launchRun("wf_d", "errand", desk)
+	c.idle()
+	w := c.wf("wf_d")
+	if w.State != "failed" || len(w.Results) != 1 || !strings.Contains(w.Results[0].Error, "only browses websites") {
+		t.Fatalf("desktop task: %s %+v", w.State, w.Results)
+	}
+}
+
 // parkOnCheckout runs a computer step to its checkout confirmation and returns the card.
 func (c *cenv) parkOnCheckout(kind string) Card {
 	c.t.Helper()
