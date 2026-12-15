@@ -314,6 +314,48 @@ An MCP client in jarvisd: a member adds a remote MCP server (OAuth) or a local o
 appear as tools, governed by Custom Rules like any other. The cheap way to reach the long tail
 of apps without writing packages. Off by default; secrets stay per member.
 
+**Questions (asked one at a time, 2026-12-15; all decided:
+[decision](../decisions/2026-12-15-mcp-connectors.md)):**
+
+1. **Which servers:** remote MCP servers only (an address and a sign-in), or also local ones
+   (a command jarvisd starts on the server)? Recommended: remote only at first.
+   **Decided: remote only.** Local servers are a later, separate decision. "Remote" means reached
+   over HTTP at an address, which may be the same machine on another port or the LAN: a server
+   the user runs themselves, which jarvisd connects to but doesn't start or manage.
+2. **Where the sign-in lives:** jarvisd calls the servers, so it holds each member's tokens
+   (encrypted at rest, never sent to clients), unlike node secrets, which only the phone can
+   decrypt (K2). Is that acceptable, or should connections run on a node?
+   **Decided: jarvisd holds them**, encrypted at rest, per member, never returned to clients.
+3. **Who adds one:** each member for themselves, or also a household admin for everyone?
+   **Decided: each member, their own only:** a connector acts only for the member who added it.
+   Household-wide connectors are a later option.
+4. **Which tools the model sees:** every tool a server offers, or the ones the member turns on?
+   **Decided: a switch per tool, all on** when a server is added; the member turns off any.
+5. **Asking first:** does a tool that changes something always ask (per Custom Rules, P6 check),
+   and may the member let some run without asking? A server's own "read-only" labels are hints.
+   **Decided: live chat and voice turns never ask**, like built-in tools (the member is there).
+   Background work (errands, the check-in, watches, goals) follows Custom Rules as any tool does.
+6. **Where they work:** chat, voice, errands, the check-in: all, or some?
+   **Decided: all four.** Voice offers a member's connectors only when Jarvis knows who is
+   speaking (a recognized voice or the node's owner); otherwise none.
+7. **What they return is untrusted:** treated like a web page (it can't widen what the turn may
+   do), as computer use's taint does?
+   **Decided: untrusted.** MCP results taint the turn like web content (later risky desktop
+   actions ask; background checks treat instructions in them as content). MCP tools themselves
+   still don't ask in live turns (Q5).
+8. **Small models:** a cap on tools offered, a warning, or nothing?
+   **Decided: a warning:** the connectors page says when the household's model is below the 26B
+   class and the member has many tools on. A relevance cap only if real use shows the need.
+9. **Where it's set up:** the web first, the phone in a later slice?
+   **Decided: web and phone together** in the first release of connectors.
+10. **Private addresses:** jarvisd's outbound guard lets its browser reach public addresses only.
+    May an MCP server be on localhost or the LAN (a self-hosted one), and for whom?
+    **Decided: any member** (members are trusted on their own install); the connector shows its
+    address.
+11. **Sign-in without OAuth:** self-hosted servers often use a fixed API key header or nothing.
+    Allow those, besides OAuth?
+    **Decided: OAuth, an API key header, or none.** Keys are stored like tokens (Q2).
+
 ### G8. Memory from sources
 
 The check-in may save a memory from what it read ("Sam's school pickup moved to 3:15 on
