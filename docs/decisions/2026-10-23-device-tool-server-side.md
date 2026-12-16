@@ -36,9 +36,14 @@ tool for households with imported devices. **(b) was chosen**:
   built-in `device_agent` shape) when the node sends no `agents` payload, so the existing
   section renderers and `get_ha_entities` work unchanged. State is `unknown`: the registry
   stores none; live state stays a node question.
-- `get_device_status` is **not** registered: the Python node doesn't offer it either (the
-  golden node toolset has none), and the render's one mention of it has not hurt there. It
-  can follow the same pattern (`handleDeviceState`) if models ask for it.
+- `get_device_status` was at first **not** registered: the Python node doesn't offer it either
+  (the golden node toolset has none). **Since 2026-12-16 it is a server tool too**, on the same
+  gate and collision rule, reading live state as `handleDeviceState` does (`deviceStatusTool`,
+  `device_tool.go`). The render's mention of it did hurt: the registry list says every state is
+  `unknown`, so asked "what's the outside temperature?", Gemma called
+  `get_ha_entities {"domain": "sensor"}` ten times and hit the loop limit, and through a
+  connected agent repeated it three times and said it saw no reading. A failed read returns
+  the reason with "don't ask again", so the model says it once.
 - **Never report an unconfirmed device change:** a reply claiming a device change with no
   successful `control_device` result this turn gets one `[DEVICE_NOT_DONE]` nudge
   (`followthrough.go`; `textfilter.IsDeviceChangeRequest` / `ClaimsDeviceChanged`). A failed

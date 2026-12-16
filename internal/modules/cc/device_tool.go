@@ -190,3 +190,52 @@ func (m *Module) registryAgents(ctx context.Context, hh string) *pyjson.Object {
 	}
 	return servertools.Obj("device_agent", servertools.Obj("device_controls", controls))
 }
+
+// get_device_status as a server tool: the read-side companion of control_device, on the same
+// gate and collision rule (a node offering its own keeps it). The prompt's device list carries
+// no live state when it comes from cc_devices ("unknown"), and its renderers have always told
+// the model to call get_device_status, which nothing offered: asked for a temperature, models
+// called get_ha_entities over and over until the loop limit. Execute asks the owning node for
+// the live state exactly as the app's GET …/devices/{id}/state does (smarthome_control.go).
+const deviceStatusDefinition = `{"type": "function", "function": {"name": "get_device_status", "description": "Read a smart-home device's current state: a sensor's reading (temperature, humidity), whether a light is on, a lock locked, a thermostat's setting.", "parameters": {"type": "object", "properties": {"device_name": {"type": "string", "description": "Friendly name, e.g. 'outside temperature', 'front door'"}, "entity_id": {"type": "string", "description": "Entity id, if known"}}, "required": ["device_name"]}}}`
+
+type deviceStatusTool struct{ m *Module }
+
+func (t *deviceStatusTool) Name() string { return "get_device_status" }
+
+func (t *deviceStatusTool) Definition() *pyjson.Object {
+	v, err := pyjson.Loads(deviceStatusDefinition)
+	if err != nil {
+		panic(err)
+	}
+	return v.(*pyjson.Object)
+}
+
+// A read: may run in the background without a tap (A7).
+func (*deviceStatusTool) RunWithoutConfirmation() bool { return true }
+
+func (t *deviceStatusTool) Execute(ctx context.Context, call servertools.Call, turn servertools.Turn) (any, error) {
+	devs, err := t.m.queryDevices(ctx, `d.household_id = ? AND COALESCE(d.is_active, 1) = 1`, turn.HouseholdID)
+	if err != nil {
+		return nil, err
+	}
+	d, msg := resolveDevice(devs, call.Str("entity_id"), call.Str("device_name"))
+	if d == nil {
+		return servertools.Obj("entity_id", nil, "name", nil, "state", nil, "error", msg), nil
+	}
+	fail := func(why string) *pyjson.Object {
+		return servertools.Obj("entity_id", d.entityID, "name", d.name, "state", nil,
+			"error", "'"+d.name+"' can't be read right now: "+why+". Tell the user; don't ask again.")
+	}
+	res, _, ok, err := t.m.readDeviceState(ctx, turn.HouseholdID, d)
+	nodeErr, _ := res["error"].(string)
+	switch {
+	case err != nil:
+		return fail(err.Error()), nil
+	case !ok:
+		return fail(errNodeTimeout), nil
+	case nodeErr != "":
+		return fail(nodeErr), nil
+	}
+	return servertools.Obj("entity_id", d.entityID, "name", d.name, "state", toPy(objOrNil(res["state"])), "error", nil), nil
+}
