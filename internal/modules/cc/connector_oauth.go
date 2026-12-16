@@ -7,6 +7,7 @@ import (
 	"html"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -59,13 +60,20 @@ func (m *Module) handleConnectorSignIn(w http.ResponseWriter, r *http.Request, u
 		return
 	}
 	var body struct {
-		App bool `json:"app"`
+		App          bool   `json:"app"`
+		ClientID     string `json:"client_id"`     // for a server that doesn't let Jarvis register itself
+		ClientSecret string `json:"client_secret"` // with it, when the provider gave one
 	}
 	if r.ContentLength != 0 {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&body); err != nil {
 			detail(w, http.StatusBadRequest, "invalid body")
 			return
 		}
+	}
+	body.ClientID, body.ClientSecret = strings.TrimSpace(body.ClientID), strings.TrimSpace(body.ClientSecret)
+	if len(body.ClientID) > 512 || len(body.ClientSecret) > 512 || body.ClientID == "" && body.ClientSecret != "" {
+		detail(w, http.StatusBadRequest, "client_id: up to 512 characters, required with client_secret")
+		return
 	}
 	c, err := m.connectors.Get(r.Context(), hh, u.ID, r.PathValue("id"))
 	if errors.Is(err, connectors.ErrNotFound) {
@@ -88,15 +96,29 @@ func (m *Module) handleConnectorSignIn(w http.ResponseWriter, r *http.Request, u
 		return
 	}
 	redirect := m.connectorCallbackURL(r.Context(), r)
-	if register == "" {
-		detailCode(w, http.StatusBadGateway, "The server's sign-in doesn't let Jarvis register itself, so it can't sign in yet.",
-			"connector_no_registration")
-		return
+	if body.ClientID == "" && register == "" {
+		// The client entered last time, kept with the sign-in.
+		if plain, err := m.smart.cipher.decrypt(c.SecretEnc); c.SecretEnc != "" && err == nil {
+			var old connectors.OAuth
+			if json.Unmarshal([]byte(plain), &old) == nil {
+				body.ClientID, body.ClientSecret = old.ClientID, old.ClientSecret
+			}
+		}
 	}
-	if o, err = cl.Register(ctx, register, redirect, o); err != nil {
-		detailCode(w, http.StatusBadGateway, err.Error()+". If it wants an https address, set the OAuth external URL to "+
-			"one that reaches Jarvis.", "connector_unreachable")
+	switch {
+	case body.ClientID != "":
+		o.ClientID, o.ClientSecret = body.ClientID, body.ClientSecret
+	case register == "":
+		httpx.WriteJSON(w, http.StatusConflict, map[string]any{"code": "connector_no_registration", "callback_url": redirect,
+			"detail": "This server doesn't let Jarvis register itself. Create an app (an OAuth client) on its site with " +
+				redirect + " as the callback address, then enter its client ID here."})
 		return
+	default:
+		if o, err = cl.Register(ctx, register, redirect, o); err != nil {
+			detailCode(w, http.StatusBadGateway, err.Error()+". If it wants an https address, set the OAuth external URL to "+
+				"one that reaches Jarvis.", "connector_unreachable")
+			return
+		}
 	}
 	now := m.now()
 	m.connectorSignIns.Range(func(k, v any) bool { // sign-ins never finished

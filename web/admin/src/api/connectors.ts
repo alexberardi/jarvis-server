@@ -64,7 +64,11 @@ export async function switchConnectorTool(
   return (await apiClient.put<Connector>(`${path(hh)}/${encodeURIComponent(id)}/tools`, { name, ...change })).data
 }
 
-/** connectorSignIn returns the provider's sign-in address to open; it comes back to jarvisd. */
-export async function connectorSignIn(hh: string, id: string): Promise<string> {
-  return (await apiClient.post<{ authorize_url: string }>(`${path(hh)}/${encodeURIComponent(id)}/sign-in`, {})).data.authorize_url
+/**
+ * connectorSignIn returns the provider's sign-in address to open; it comes back to jarvisd. A
+ * server that doesn't let Jarvis register itself answers 409 connector_no_registration with the
+ * callback_url to give the provider; the client id (and secret) the member made there go in client.
+ */
+export async function connectorSignIn(hh: string, id: string, client?: { client_id: string; client_secret?: string }): Promise<string> {
+  return (await apiClient.post<{ authorize_url: string }>(`${path(hh)}/${encodeURIComponent(id)}/sign-in`, client ?? {})).data.authorize_url
 }

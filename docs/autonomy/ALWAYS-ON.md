@@ -389,6 +389,14 @@ private addresses; Q10 allows them, behind jarvisd's dial guard). **Not yet:** s
 client id registered by hand (no registration endpoint), and a sign-in that insists on an https
 callback without `oauth.external_url` set to one.
 
+**As built (client ids entered by hand).** A server whose sign-in offers no registration endpoint
+answers the sign-in with 409 `connector_no_registration` and the callback address. Only then do
+the apps ask (the user's call, 2026-12-15: only when needed): a dialog shows the address to give
+the provider (with Copy) and takes the client ID, and a secret when the provider gave one; the
+sign-in then runs with that client. The client is kept, encrypted, with the sign-in, so signing in
+again asks nothing. Checked in Chromium against a demo provider without registration: the dialog,
+Copy, and the whole sign-in through it to "1 of 1 tools on".
+
 **As built (slice 3, the screens).** The web's **Connectors** page (member nav, `/connectors`)
 and the phone's **Household › Connectors** tile list the member's own connectors with their
 address and sign-in state, add one (a name, the address, an optional API key), sign in (the web
