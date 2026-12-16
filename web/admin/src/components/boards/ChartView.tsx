@@ -39,6 +39,7 @@ export default function ChartView({ data, label, large = false }: { data: ChartD
     if (!el.current) return
     const c = echarts.init(el.current, undefined, { renderer: 'svg' })
     chart.current = c
+    setWidth(el.current.clientWidth)
     const ro = new ResizeObserver(() => {
       c.resize()
       setWidth(el.current?.clientWidth) // the legend's rows (legendRows)
@@ -47,6 +48,8 @@ export default function ChartView({ data, label, large = false }: { data: ChartD
     return () => { ro.disconnect(); c.dispose(); chart.current = null }
   }, [])
   useEffect(() => {
+    // Drawn once the width is known: a later legend height moves the plot mid-animation.
+    if (width === undefined) return
     chart.current?.setOption(chartOption(data, { ...theme, width }), { notMerge: true })
   }, [data, theme, width])
   return (
