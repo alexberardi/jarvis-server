@@ -26,11 +26,12 @@ import (
 // endpoint that checks PKCE. The first token expires at once (oauth2 refreshes 10 s early),
 // so the first call refreshes it.
 type oauthMCP struct {
-	url       string // the MCP endpoint
-	mu        sync.Mutex
-	challenge string   // the code_challenge of the last authorize URL (set by the test)
-	grants    []string // token requests' grant types
-	resources []string // their resource parameters
+	url        string // the MCP endpoint
+	mu         sync.Mutex
+	challenge  string   // the code_challenge of the last authorize URL (set by the test)
+	grants     []string // token requests' grant types
+	resources  []string // their resource parameters
+	noRegister bool     // the metadata offers no registration endpoint (set before the first call)
 }
 
 func newOAuthMCP(t *testing.T) *oauthMCP {
@@ -63,9 +64,13 @@ func newOAuthMCP(t *testing.T) *oauthMCP {
 		writeJSON(w, map[string]any{"resource": base + "/mcp", "authorization_servers": []string{base + "/auth"}})
 	})
 	mux.HandleFunc("GET /.well-known/oauth-authorization-server/auth", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, map[string]any{"issuer": base + "/auth", "authorization_endpoint": base + "/auth/authorize",
+		meta := map[string]any{"issuer": base + "/auth", "authorization_endpoint": base + "/auth/authorize",
 			"token_endpoint": base + "/auth/token", "registration_endpoint": base + "/auth/register",
-			"code_challenge_methods_supported": []string{"S256"}})
+			"code_challenge_methods_supported": []string{"S256"}}
+		if o.noRegister {
+			delete(meta, "registration_endpoint")
+		}
+		writeJSON(w, meta)
 	})
 	mux.HandleFunc("POST /auth/register", func(w http.ResponseWriter, r *http.Request) {
 		var m map[string]any
@@ -182,6 +187,40 @@ func TestConnectorOAuthSignIn(t *testing.T) {
 	// A connector with a key doesn't sign in with OAuth.
 	k := ce.do("POST", path, map[string]any{"name": "Keyed", "url": mcpServer(t), "key": "k1"}, bearer("tok-7")).want(201).json()
 	ce.do("POST", path+"/"+k["id"].(string)+"/sign-in", nil, bearer("tok-7")).detail(409, "This connector doesn't sign in with OAuth")
+}
+
+// A server that doesn't let Jarvis register itself: the sign-in names the callback address to
+// give the provider, takes the client id the member entered, and reuses it next time.
+func TestConnectorOAuthClientEnteredByHand(t *testing.T) {
+	ce := newChatEnv(t, prompts.Qwen3_5_9B)
+	srv := newOAuthMCP(t)
+	srv.noRegister = true
+	path := "/api/v0/mobile/household/" + voiceHH + "/connectors"
+	id := ce.do("POST", path, map[string]any{"name": "Notes", "url": srv.url}, bearer("tok-7")).want(201).json()["id"].(string)
+
+	asked := ce.do("POST", path+"/"+id+"/sign-in", map[string]any{}, bearer("tok-7")).want(409).json()
+	if asked["code"] != "connector_no_registration" || asked["callback_url"] != ce.srv.URL+"/api/v0/connectors/oauth/callback" {
+		t.Fatalf("no-registration answer = %v", asked)
+	}
+	ce.do("POST", path+"/"+id+"/sign-in", map[string]any{"client_secret": "s"}, bearer("tok-7")).
+		detail(400, "client_id: up to 512 characters, required with client_secret")
+
+	signIn := func(body map[string]any) {
+		t.Helper()
+		au, err := url.Parse(ce.do("POST", path+"/"+id+"/sign-in", body, bearer("tok-7")).want(200).json()["authorize_url"].(string))
+		if err != nil || au.Query().Get("client_id") != "cid-1" {
+			t.Fatalf("authorize url %v %v", au, err)
+		}
+		srv.mu.Lock()
+		srv.challenge = au.Query().Get("code_challenge")
+		srv.mu.Unlock()
+		ce.do("GET", "/api/v0/connectors/oauth/callback?code=code-1&state="+url.QueryEscape(au.Query().Get("state")), nil, nil).want(200)
+	}
+	signIn(map[string]any{"client_id": " cid-1 "})
+	signIn(map[string]any{}) // signing in again needs no client id
+	if got := ce.do("GET", path, nil, bearer("tok-7")).want(200).json()["connectors"].([]any)[0].(map[string]any); got["signed_in"] != true {
+		t.Fatalf("after sign-in = %v", got)
+	}
 }
 
 // TestConnectorOAuthAppAndGateway: the phone's sign-in ends on the app scheme, and one started

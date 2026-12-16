@@ -1,6 +1,7 @@
+import { isAxiosError } from 'axios'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, LogIn, Plug, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, Copy, LogIn, Plug, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   addConnector,
@@ -30,6 +31,8 @@ export default function ConnectorsPage() {
   const [adding, setAdding] = useState(false)
   const [removing, setRemoving] = useState<Connector | null>(null)
   const [busy, setBusy] = useState(false)
+  // A connector whose server needs a client id entered by hand, and where its sign-in comes back.
+  const [needsClient, setNeedsClient] = useState<{ connector: Connector; callback: string } | null>(null)
   const watch = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearInterval(watch.current), [])
 
@@ -38,7 +41,8 @@ export default function ConnectorsPage() {
   // The window opens in the click itself (a window opened after an await is blocked) and is
   // sent to the provider once jarvisd answers. The sign-in ends on jarvisd's own page; the
   // list reloads when that window closes or this tab gets focus back.
-  async function signIn(c: Connector) {
+  // A server that can't register Jarvis asks for a client id: the dialog below, then this again.
+  async function signIn(c: Connector, client?: { client_id: string; client_secret?: string }) {
     const win = window.open('', '_blank')
     if (!win) {
       toast.error('Your browser blocked the sign-in window. Allow pop-ups for Jarvis and try again.')
@@ -46,12 +50,18 @@ export default function ConnectorsPage() {
     }
     win.opener = null
     try {
-      win.location.href = await connectorSignIn(hh, c.id)
+      win.location.href = await connectorSignIn(hh, c.id, client)
     } catch (err) {
       win.close()
+      const body = isAxiosError(err) ? (err.response?.data as { code?: string; callback_url?: string } | undefined) : undefined
+      if (body?.code === 'connector_no_registration' && body.callback_url) {
+        setNeedsClient({ connector: c, callback: body.callback_url })
+        return
+      }
       toast.error(errorMessage(err, 'Could not start the sign-in'))
       return
     }
+    setNeedsClient(null)
     window.clearInterval(watch.current)
     watch.current = window.setInterval(() => {
       if (win.closed) {
@@ -118,6 +128,14 @@ export default function ConnectorsPage() {
       )}
 
       {adding && <AddDialog hh={hh} onClose={() => setAdding(false)} />}
+      {needsClient && (
+        <ClientDialog
+          name={needsClient.connector.name}
+          callback={needsClient.callback}
+          onClose={() => setNeedsClient(null)}
+          onSignIn={(client) => void signIn(needsClient.connector, client)}
+        />
+      )}
 
       <Dialog
         open={removing !== null}
@@ -331,6 +349,82 @@ function AddDialog({ hh, onClose }: { hh: string; onClose: () => void }) {
           onChange={(e) => setKey(e.target.value)}
         />
         {error && <Alert tone="danger">{error}</Alert>}
+      </form>
+    </Dialog>
+  )
+}
+
+/**
+ * ClientDialog asks for the client id (and secret) of an app the member creates on the
+ * provider's site, for a server that doesn't let Jarvis register itself. Sign in opens the
+ * provider's window in the click, as the card's button does.
+ */
+function ClientDialog({
+  name,
+  callback,
+  onClose,
+  onSignIn,
+}: {
+  name: string
+  callback: string
+  onClose: () => void
+  onSignIn: (client: { client_id: string; client_secret?: string }) => void
+}) {
+  const [id, setID] = useState('')
+  const [secret, setSecret] = useState('')
+  const [copied, setCopied] = useState(false)
+  const ready = id.trim() !== ''
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(callback)
+      setCopied(true)
+    } catch {
+      toast.error('Could not copy; select the address instead')
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Sign in to ${name}`}
+      description="This server doesn't let Jarvis register itself. Create an app (an OAuth client) on its site, then enter its client ID here."
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" type="submit" form="connector-client-form" disabled={!ready}>
+            Sign in
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="connector-client-form"
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (ready) onSignIn({ client_id: id.trim(), client_secret: secret.trim() || undefined })
+        }}
+      >
+        <div className="space-y-1.5">
+          <p className="text-small font-medium text-text">Callback address</p>
+          <div className="flex items-start gap-2 rounded-control bg-surface-alt px-3 py-2">
+            <code className="min-w-0 flex-1 font-mono text-small break-all text-text select-all">{callback}</code>
+            <Button size="sm" icon={copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />} onClick={() => void copy()}>
+              {copied ? 'Copied' : 'Copy'}
+            </Button>
+          </div>
+          <p className="text-small text-text-muted">Give the app this address as its redirect or callback URL.</p>
+        </div>
+        <Input label="Client ID" autoComplete="off" spellCheck={false} value={id} onChange={(e) => setID(e.target.value)} />
+        <Input
+          label="Client secret (optional)"
+          type="password"
+          autoComplete="off"
+          value={secret}
+          hint="Only if the site gave the app one."
+          onChange={(e) => setSecret(e.target.value)}
+        />
       </form>
     </Dialog>
   )

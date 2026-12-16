@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AxiosError, type AxiosResponse } from 'axios'
 import ConnectorsPage from './ConnectorsPage'
 
 const api = vi.hoisted(() => ({
@@ -90,6 +91,31 @@ describe('ConnectorsPage', () => {
     await vi.waitFor(() => expect(win.location.href).toBe('https://auth.example/authorize?state=s'))
     expect(open).toHaveBeenCalledWith('', '_blank')
     expect(win.opener).toBeNull()
+    open.mockRestore()
+  })
+
+  it('asks for a client id when the server cannot register Jarvis, then signs in with it', async () => {
+    api.listConnectors.mockResolvedValue({ connectors: [conn({ auth: 'oauth', signed_in: false, tools: [] })], model_warning: '' })
+    const callback = 'https://jarvis.example/api/v0/connectors/oauth/callback'
+    api.connectorSignIn
+      .mockRejectedValueOnce(
+        new AxiosError('conflict', '409', undefined, undefined, {
+          status: 409,
+          data: { code: 'connector_no_registration', callback_url: callback, detail: 'no registration' },
+        } as AxiosResponse),
+      )
+      .mockResolvedValueOnce('https://auth.example/authorize?state=s')
+    const win = { opener: {}, closed: false, close: vi.fn(), location: { href: '' } }
+    const open = vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window)
+    renderPage()
+    fireEvent.click(within(await screen.findByRole('article', { name: 'Notes' })).getByRole('button', { name: 'Sign in' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Sign in to Notes' })
+    expect(within(dialog).getByText(callback)).toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText('Client ID'), { target: { value: ' cid-9 ' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Sign in' }))
+    await vi.waitFor(() => expect(win.location.href).toBe('https://auth.example/authorize?state=s'))
+    expect(api.connectorSignIn).toHaveBeenLastCalledWith('h1', 'cn_1', { client_id: 'cid-9', client_secret: undefined })
+    await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'Sign in to Notes' })).toBeNull())
     open.mockRestore()
   })
 
