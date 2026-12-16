@@ -58,6 +58,14 @@ server clone; an umbrella checkout also supplies workspace-wide guidance.
   counter**: parallel branches pick the same counter and jarvisd won't start
   (`TestMigrationVersions` in `internal/platform/db` enforces it). Migrations may
   apply out of order, so don't depend on another branch's unmerged migration.
+- **Keep the sample data current.** When a change adds or changes something a user
+  sees (a feature, page, tile, device kind or stored content), extend the rich
+  profile of `scripts/seed-dev.py` in the same PR so the demo household
+  (`test@jarvisautomation.io` and the others in
+  [demo-reset](docs/dev/demo-reset.md)) shows it with realistic data. Mark new rows
+  in `SEED_MARKERS` so a rerun replaces them, run the seeder twice to prove that,
+  and leave the minimal profile (sandbox and e2e) alone unless a test needs it.
+  Prod staging and screenshots run on this data.
 - Preserve household/user isolation at the server boundary. UI visibility does
   not authorize an operation. Route tiers and auth changes follow the merge
   holds below.
