@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -159,5 +160,34 @@ func TestConnectorModelWarning(t *testing.T) {
 		if w := m.connectorModelWarning(ctx, 40); w != "" {
 			t.Fatalf("%s: warned: %q", model, w)
 		}
+	}
+}
+
+// A shared voice node learns its speaker per turn (G7 Q6): the matched member's connector tools
+// join the list for that turn, and another member's turn drops them again.
+func TestConnectorToolsOnSharedVoice(t *testing.T) {
+	ve := newVoiceEnv(t, prompts.Gemma4, func(m *Module) { m.DevSpeakerHints = true })
+	ve.do("POST", "/api/v0/mobile/household/"+voiceHH+"/connectors", map[string]any{"name": "Notes", "url": mcpServer(t), "key": "k1"},
+		bearer("tok-7")).want(201)
+	ve.start("sv1", "[]")
+	if reqs := ve.eng.requests(); len(reqs) > 0 && slices.Contains(offeredTools(reqs[len(reqs)-1]), "mcp_notes__lookup") {
+		t.Fatal("offered before anyone spoke")
+	}
+	offered := func(speaker int64) bool {
+		ve.eng.say("Hi.")
+		ve.turn("/api/v0/voice/command", "sv1", "hello", map[string]any{"speaker_user_id": speaker}).want(200)
+		return slices.Contains(offeredTools(ve.eng.last()), "mcp_notes__lookup")
+	}
+	if !offered(7) {
+		t.Fatal("member 7's turn wasn't offered their connector")
+	}
+	if !offered(7) {
+		t.Fatal("dropped on the same speaker's next turn")
+	}
+	if offered(8) {
+		t.Fatal("member 8's turn was offered member 7's connector")
+	}
+	if !offered(7) {
+		t.Fatal("not offered again when member 7 came back")
 	}
 }

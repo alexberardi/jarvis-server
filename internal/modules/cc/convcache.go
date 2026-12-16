@@ -142,7 +142,10 @@ type conversation struct {
 	// ordered objects; serverNames are the offered server-tool names (explicit plane routing).
 	tools       []prompts.Tool
 	serverNames map[string]bool
-	commands    []*pyjson.Object // merged available commands (examples, flags, param types)
+	// connectorTools are the names of the speaker's connector tools now at the end of tools
+	// (syncConnectorTools).
+	connectorTools []string
+	commands       []*pyjson.Object // merged available commands (examples, flags, param types)
 
 	referenced []any // the RECENTLY SHOWN items (raw)
 
