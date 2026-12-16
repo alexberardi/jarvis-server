@@ -1,8 +1,9 @@
 # Always-on Jarvis: catching up with Claude Duet and OpenAI dots (spec)
 
 Status: **specified 2026-12-12; G1–G8 built (2026-12-16).** Questions Q1–Q8 are decided (end of
-this file); G4, G5, G7 and G8 have their own decision records. Next: the sample data for staging,
-then a few days on staging. Speaking on a node (Q4) is held.
+this file); G4, G5, G7 and G8 have their own decision records. Sample data for staging:
+`scripts/demo-sources` ([docs/dev/demo-sources.md](../dev/demo-sources.md)). Next: a few days on
+staging. Speaking on a node (Q4) is held.
 
 Paths are relative to `internal/modules/cc/` unless they start with `internal/`, `web/` or `docs/`.
 

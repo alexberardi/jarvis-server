@@ -22,3 +22,5 @@ HOSTS.local.md
 /e2e/web/test-results/
 /.e2e/
 /.lane-check.*/
+/tools/demosources/.env
+/tools/demosources/users.local

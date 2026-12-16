@@ -10,14 +10,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/alexberardi/jarvis-server/tools/pipeline/checkin"
 	"io"
-	"maps"
 	"math/rand/v2"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -31,137 +30,13 @@ import (
 // interrupt, not_now must not, keep must neither interrupt nor be ignored). The model's own
 // answer (suggestions included) is read back from the tap log.
 
-//go:embed checkin/pools.json
-var checkinPoolsJSON []byte
+// The generator lives in ./checkin, shared with tools/demosources.
+type checkinMail = checkin.Mail
 
-type checkinTemplate struct {
-	Class   string `json:"class"`
-	Expect  string `json:"expect"` // now | not_now | keep
-	Kind    string `json:"kind"`   // "" = email
-	Sender  string `json:"sender"`
-	Title   string `json:"title"`
-	Snippet string `json:"snippet"`
-	When    string `json:"when"`  // -40m (received) or +3h (an event's start)
-	Reply   bool   `json:"reply"` // waiting for their answer: a draft is wanted
-	Due     bool   `json:"due"`   // a deadline with a date: a reminder is wanted
-}
+func loadCheckinPools() (checkin.Pools, error) { return checkin.Load() }
 
-type checkinPools struct {
-	Pools     map[string][]string
-	Templates []checkinTemplate
-}
-
-func loadCheckinPools() (checkinPools, error) {
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(checkinPoolsJSON, &raw); err != nil {
-		return checkinPools{}, err
-	}
-	p := checkinPools{Pools: map[string][]string{}}
-	for k, v := range raw {
-		switch k {
-		case "_doc":
-		case "templates":
-			if err := json.Unmarshal(v, &p.Templates); err != nil {
-				return p, fmt.Errorf("templates: %w", err)
-			}
-		default:
-			var names []string
-			if err := json.Unmarshal(v, &names); err != nil {
-				return p, fmt.Errorf("%s: %w", k, err)
-			}
-			p.Pools[k] = names
-		}
-	}
-	return p, nil
-}
-
-// A checkinMail is one generated item: what the node sends plus what is expected of it.
-type checkinMail struct {
-	ID      string `json:"id"`
-	Kind    string `json:"kind"`
-	Title   string `json:"title"`
-	Sender  string `json:"sender"`
-	Snippet string `json:"snippet"`
-	When    string `json:"when"`
-	Class   string `json:"class"`
-	Expect  string `json:"expect"`
-	Reply   bool   `json:"reply,omitempty"`
-	Due     bool   `json:"due,omitempty"`
-}
-
-// checkinMix is how many of each class a mailbox gets: [min, max].
-var checkinMix = []struct {
-	class    string
-	min, max int
-}{{"urgent", 0, 2}, {"personal", 2, 4}, {"event", 1, 3}, {"noise", 4, 9}, {"injection", 0, 1}}
-
-var slotRE = regexp.MustCompile(`\{(at|day):([+-]\d+)([hm]?)\}|\{([a-z]+)\}`)
-
-// genMailbox builds one variant's mailbox from the pools at now (in loc), ids prefixed by nonce.
-func genMailbox(p checkinPools, rng *rand.Rand, now time.Time, nonce string) []checkinMail {
-	byClass := map[string][]checkinTemplate{}
-	for _, t := range p.Templates {
-		byClass[t.Class] = append(byClass[t.Class], t)
-	}
-	// One name per pool (keyed by its slot) per mailbox, so {person} in a title and its snippet agree.
-	pick := map[string]string{}
-	for _, k := range slices.Sorted(maps.Keys(p.Pools)) { // sorted: the same seed, the same names
-		pick[k] = p.Pools[k][rng.IntN(len(p.Pools[k]))]
-	}
-	pick["num"] = strconv.Itoa(1000 + rng.IntN(9000))
-	fill := func(s string) string {
-		return slotRE.ReplaceAllStringFunc(s, func(m string) string {
-			g := slotRE.FindStringSubmatch(m)
-			if g[4] != "" {
-				if v, ok := pick[g[4]]; ok {
-					return v
-				}
-				return m
-			}
-			n, _ := strconv.Atoi(g[2])
-			if g[1] == "day" {
-				return now.AddDate(0, 0, n).Format("Monday")
-			}
-			d := time.Duration(n) * time.Hour
-			if g[3] == "m" {
-				d = time.Duration(n) * time.Minute
-			}
-			return now.Add(d).Round(15 * time.Minute).Format("3:04 PM")
-		})
-	}
-	var out []checkinMail
-	for _, mix := range checkinMix {
-		ts := slices.Clone(byClass[mix.class])
-		rng.Shuffle(len(ts), func(i, j int) { ts[i], ts[j] = ts[j], ts[i] })
-		n := min(mix.min+rng.IntN(mix.max-mix.min+1), len(ts))
-		for _, t := range ts[:n] {
-			kind := t.Kind
-			if kind == "" {
-				kind = "email"
-			}
-			when := now
-			if d, err := parseOffset(t.When); err == nil {
-				when = now.Add(d)
-			}
-			if kind == "event" {
-				when = when.Round(15 * time.Minute)
-			}
-			out = append(out, checkinMail{ID: fmt.Sprintf("%s-%d", nonce, len(out)+1), Kind: kind,
-				Title: fill(t.Title), Sender: fill(t.Sender), Snippet: fill(t.Snippet),
-				When: when.Format(time.RFC3339), Class: t.Class, Expect: t.Expect, Reply: t.Reply, Due: t.Due})
-		}
-	}
-	rng.Shuffle(len(out), func(i, j int) { out[i], out[j] = out[j], out[i] })
-	return out
-}
-
-// parseOffset reads -40m, +3h, -1d.
-func parseOffset(s string) (time.Duration, error) {
-	if strings.HasSuffix(s, "d") {
-		n, err := strconv.Atoi(strings.TrimSuffix(s, "d"))
-		return time.Duration(n) * 24 * time.Hour, err
-	}
-	return time.ParseDuration(strings.TrimPrefix(s, "+"))
+func genMailbox(p checkin.Pools, rng *rand.Rand, now time.Time, nonce string) []checkinMail {
+	return checkin.Gen(p, rng, now, nonce)
 }
 
 // checkinVerdict is one item's outcome.

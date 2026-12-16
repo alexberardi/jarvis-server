@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# The staging demo sources: a throwaway mail server and calendar that a feeder keeps filling with
+# made-up mail and events through the day, and a demo connector, so a staging Jarvis's check-in
+# always has something to sort (docs/dev/demo-sources.md).
+#
+#   scripts/demo-sources up       build and start them (first run: makes a password and a key)
+#   scripts/demo-sources status   what's running, and the settings to enter in the apps
+#   scripts/demo-sources logs [-f]
+#   scripts/demo-sources down [--purge]   stop them; --purge also drops the mail, calendar and secrets
+#
+# Needs Docker with compose. Ports (DEMO_BIND, default every interface, so a node can reach
+# them): IMAPS 3993, SMTPS 465, CalDAV 5232, connector 8790; override in tools/demosources/.env.
+set -euo pipefail
+cd "$(dirname "$0")/../tools/demosources"
+env_file=.env
+compose() { docker compose --env-file "$env_file" "$@"; }
+
+secrets() {
+  if [[ ! -f $env_file ]]; then
+    umask 077
+    {
+      echo "DEMO_PASSWORD=$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+      echo "DEMO_CONNECTOR_KEY=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
+    } > "$env_file"
+  fi
+  # shellcheck disable=SC1090
+  source "$env_file"
+  umask 077
+  echo "demo:${DEMO_PASSWORD}" > users.local
+  chmod 644 users.local  # Radicale runs as its own user; a throwaway demo password
+}
+
+settings() {
+  # shellcheck disable=SC1090
+  source "$env_file"
+  local host
+  host=$(hostname -I 2>/dev/null | awk '{print $1}')
+  host=${host:-$(hostname)}
+  cat <<EOT
+Enter these in Jarvis for the demo member (settings are per member):
+  Email (provider: IMAP)     IMAP_HOST=$host IMAP_PORT=${DEMO_IMAPS_PORT:-3993} IMAP_USE_SSL=true
+                             SMTP_HOST=$host SMTP_PORT=465
+                             IMAP_USERNAME=demo@demo.test IMAP_PASSWORD=$DEMO_PASSWORD
+  Calendar (type: icloud)    CALENDAR_URL=http://$host:${DEMO_CALDAV_PORT:-5232}
+                             CALENDAR_USERNAME=demo CALENDAR_PASSWORD=$DEMO_PASSWORD CALENDAR_DEFAULT_NAME=Home
+  Connector                  URL http://127.0.0.1:${DEMO_CONNECTOR_PORT:-8790} (from jarvisd's own host), key $DEMO_CONNECTOR_KEY
+                             then switch open_tasks into the check-in
+EOT
+}
+
+case "${1:-}" in
+  up)
+    secrets
+    compose up -d --build
+    compose ps
+    settings
+    ;;
+  status)
+    [[ -f $env_file ]] || { echo "demo-sources: not set up (scripts/demo-sources up)"; exit 1; }
+    compose ps
+    settings
+    ;;
+  logs)
+    shift
+    compose logs "$@"
+    ;;
+  down)
+    if [[ ${2:-} == --purge ]]; then
+      compose down -v
+      rm -f "$env_file" users.local
+    else
+      compose down
+    fi
+    ;;
+  *)
+    sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+    exit 2
+    ;;
+esac
