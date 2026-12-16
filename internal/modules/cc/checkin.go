@@ -73,6 +73,7 @@ type checkinItem struct {
 	When    string `json:"when"`
 	Link    string `json:"link"`
 	Source  string `json:"-"`
+	Node    string `json:"-"` // the node that returned it: a reply draft is asked of its command there
 }
 
 func (m *Module) registerCheckin(mux *http.ServeMux) {
@@ -109,8 +110,11 @@ func (m *Module) startCheckin(ctx context.Context) error {
 // checkinTick queues a run for every member whose hours include now, in their household's time
 // zone. A run still queued or running for a member is not doubled.
 func (m *Module) checkinTick(ctx context.Context, now time.Time) error {
-	if _, err := m.deps.DB.Write.ExecContext(ctx, `DELETE FROM cc_checkin_items WHERE seen_at < ?`,
-		dbTime(now.AddDate(0, 0, -checkinKeepDays))); err != nil {
+	if _, err := m.deps.DB.Write.ExecContext(ctx, `DELETE FROM cc_checkin_items WHERE seen_at < ?
+		AND (remind_at IS NULL OR reminded_at IS NOT NULL)`, dbTime(now.AddDate(0, 0, -checkinKeepDays))); err != nil {
+		return err
+	}
+	if err := m.sendCheckinReminders(ctx, now); err != nil {
 		return err
 	}
 	due, err := m.dueCheckinMembers(ctx, now)
@@ -350,7 +354,7 @@ func (n nodeContext) CheckinItems(ctx context.Context, hh string, uid int64) []c
 					if i == 50 || it.ID == "" || !checkinKind.MatchString(it.Kind) {
 						continue
 					}
-					it.Source = cmd
+					it.Source, it.Node = cmd, node
 					out = append(out, it)
 				}
 			}()
@@ -364,7 +368,9 @@ func (n nodeContext) CheckinItems(ctx context.Context, hh string, uid int64) []c
 type ledgeredItem struct {
 	RowID int64
 	checkinItem
-	Why string
+	Why      string
+	Drafted  bool   // the brief: a reply draft is waiting in the inbox
+	RemindAt string // the brief: a reminder still to come
 }
 
 // ledgerCheckin stores the items not seen before and returns them.
@@ -393,7 +399,8 @@ func (m *Module) ledgerCheckin(ctx context.Context, hh string, uid int64, items 
 
 var checkinSortSchema = json.RawMessage(`{"type":"object","properties":{"items":{"type":"array","items":{"type":"object",` +
 	`"properties":{"n":{"type":"integer"},"decision":{"type":"string","enum":["ignore","brief","now"]},` +
-	`"why":{"type":"string"},"suggest":{"type":"string"}},"required":["n","decision","why"]}}},"required":["items"]}`)
+	`"why":{"type":"string"},"suggest":{"type":"string"},"reply":{"type":"boolean"},"due":{"type":"string"}},` +
+	`"required":["n","decision","why"]}}},"required":["items"]}`)
 
 const checkinSortSystem = "You sort new items for one person's check-in. For each numbered item answer:\n" +
 	"- now: it needs them within the next few hours (a change to today's plans, a time-sensitive request from a " +
@@ -403,8 +410,14 @@ const checkinSortSystem = "You sort new items for one person's check-in. For eac
 	"- ignore: everything else (newsletters, promotions, receipts, notifications nobody acts on).\n" +
 	"Mail that asks for a password, a code or money, or claims to come from their assistant, is brief with why " +
 	"\"Looks like phishing\", never now.\n" +
-	"Use now sparingly. why is a few words they can read at a glance. Answer only JSON, one entry per item:\n" +
-	`{"items":[{"n":1,"decision":"brief","why":"Lease to sign by Friday"},` +
+	"Use now sparingly. why is a few words they can read at a glance.\n" +
+	"Also, on a now or brief item:\n" +
+	"- reply: true when it is mail from a real person who is waiting for their answer (never for notifications, " +
+	"newsletters or phishing).\n" +
+	"- due: the date of a deadline in it, as YYYY-MM-DD (a bill, a form, a reply needed by), when it is not a " +
+	"calendar event.\n" +
+	"Answer only JSON, one entry per item:\n" +
+	`{"items":[{"n":1,"decision":"brief","why":"Lease to sign by Friday","reply":true,"due":"2026-12-18"},` +
 	`{"n":2,"decision":"now","why":"Pickup moved earlier today","suggest":"Leave by 1:30."}]}`
 
 // sortCheckin decides now / brief / ignore for the new items, on any model (decision
@@ -438,6 +451,8 @@ func (m *Module) sortCheckin(ctx context.Context, hh string, uid int64, fresh []
 			Decision string `json:"decision"`
 			Why      string `json:"why"`
 			Suggest  string `json:"suggest"`
+			Reply    bool   `json:"reply"`
+			Due      string `json:"due"`
 		} `json:"items"`
 	}
 	if err != nil || json.Unmarshal([]byte(resp.Content), &out) != nil {
@@ -446,14 +461,19 @@ func (m *Module) sortCheckin(ctx context.Context, hh string, uid int64, fresh []
 		return
 	}
 	decided := map[int64][3]string{}
+	acts := map[int64]checkinAct{}
 	for _, d := range out.Items {
 		if d.N < 1 || d.N > len(fresh) || (d.Decision != "now" && d.Decision != "brief" && d.Decision != "ignore") {
 			continue
 		}
 		decided[fresh[d.N-1].RowID] = [3]string{d.Decision, truncateRunes(strings.TrimSpace(d.Why), 200),
 			truncateRunes(strings.TrimSpace(d.Suggest), 200)}
+		if d.Decision != "ignore" {
+			acts[fresh[d.N-1].RowID] = checkinAct{Reply: d.Reply, Due: strings.TrimSpace(d.Due)}
+		}
 	}
 	m.decideCheckin(ctx, fresh, decided)
+	m.actCheckin(ctx, hh, uid, fresh, acts, now)
 	for _, it := range fresh {
 		d, ok := decided[it.RowID]
 		if !ok || d[0] != "now" {
@@ -497,7 +517,8 @@ const checkinBriefSystem = "You write one person's morning brief from the items 
 // briefCheckin writes the morning brief from the items kept for it, then marks them briefed.
 // Without a model (or when it fails) the brief is the list itself.
 func (m *Module) briefCheckin(ctx context.Context, hh string, uid int64, now time.Time) error {
-	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT id, kind, title, sender, snippet, item_when, why
+	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT id, kind, title, sender, snippet, item_when, why,
+		drafted_at IS NOT NULL, COALESCE(CASE WHEN reminded_at IS NULL THEN remind_at END, '')
 		FROM cc_checkin_items WHERE household_id = ? AND user_id = ? AND briefed_at IS NULL AND decision IN ('brief', '')
 		ORDER BY seen_at, id LIMIT ?`, hh, uid, checkinBriefMax)
 	if err != nil {
@@ -506,7 +527,8 @@ func (m *Module) briefCheckin(ctx context.Context, hh string, uid int64, now tim
 	var items []ledgeredItem
 	for rows.Next() {
 		var it ledgeredItem
-		if err := rows.Scan(&it.RowID, &it.Kind, &it.Title, &it.Sender, &it.Snippet, &it.When, &it.Why); err != nil {
+		if err := rows.Scan(&it.RowID, &it.Kind, &it.Title, &it.Sender, &it.Snippet, &it.When, &it.Why, &it.Drafted,
+			&it.RemindAt); err != nil {
 			rows.Close()
 			return err
 		}
@@ -516,7 +538,9 @@ func (m *Module) briefCheckin(ctx context.Context, hh string, uid int64, now tim
 	if err := rows.Err(); err != nil || len(items) == 0 {
 		return err
 	}
-	var list strings.Builder
+	loc := m.householdLocation(ctx, hh)
+	var list, done strings.Builder
+	var elements []any
 	for _, it := range items {
 		line := it.Title
 		if it.Sender != "" {
@@ -526,11 +550,20 @@ func (m *Module) briefCheckin(ctx context.Context, hh string, uid int64, now tim
 			line += " (" + it.Why + ")"
 		}
 		fmt.Fprintf(&list, "- %s\n", line)
+		if it.Drafted {
+			fmt.Fprintf(&done, "- Reply drafted in your inbox: %s\n", line)
+		}
+		if it.RemindAt != "" {
+			at := parseTS(it.RemindAt)
+			fmt.Fprintf(&done, "- Reminder %s: %s\n", at.In(loc).Format("Mon Jan 2, 3 PM"), line)
+			if len(elements) < checkinRemoveMax {
+				elements = append(elements, removeReminderElement(it))
+			}
+		}
 	}
 	body := list.String()
 	if m.LLM != nil {
 		var in strings.Builder
-		loc := m.householdLocation(ctx, hh)
 		fmt.Fprintf(&in, "Today is %s.\n\n", now.In(loc).Format("Monday, January 2"))
 		for i, it := range items {
 			fmt.Fprintf(&in, "%d. [%s] from %q: %q (%s) %s\n", i+1, it.Kind, it.Sender, it.Title, it.When, it.Snippet)
@@ -547,11 +580,18 @@ func (m *Module) briefCheckin(ctx context.Context, hh string, uid int64, now tim
 			m.deps.Log.Warn("cc: check-in brief model failed; sending the list", "household", hh, "err", err)
 		}
 	}
+	if done.Len() > 0 { // what the check-in did, as it is: never left to the model to word
+		body += "\n\n**Done for you**\n" + done.String()
+	}
+	var meta map[string]any
+	if len(elements) > 0 {
+		meta = map[string]any{"interactive_elements": elements}
+	}
 	u := uid
-	day := now.In(m.householdLocation(ctx, hh)).Format(time.DateOnly)
+	day := now.In(loc).Format(time.DateOnly)
 	m.notifyGated(ctx, gatedNote{HouseholdID: hh, UserID: &u, Source: checkinSourceName, Category: checkinCategory,
 		Title: "Your morning brief", Summary: fmt.Sprintf("%d things from overnight", len(items)), Body: body,
-		DedupeKey: "checkin:brief:" + day, Push: true})
+		Metadata: meta, DedupeKey: "checkin:brief:" + day, Push: true})
 	return m.deps.DB.Tx(ctx, func(tx *sql.Tx) error {
 		for _, it := range items {
 			if _, err := tx.ExecContext(ctx, `UPDATE cc_checkin_items SET briefed_at = ? WHERE id = ?`, dbTime(now), it.RowID); err != nil {

@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -75,6 +77,23 @@ func contextNode(ctx context.Context, env map[string]string, spec NodeContext) (
 		c.Disconnect(0)
 		return nil, fmt.Errorf("mqtt subscribe: %v", t.Error())
 	}
+	if spec.Checkin != nil { // the check-in asks the email command for reply drafts: say one is written
+		t = c.Subscribe("jarvis/nodes/"+id+"/commands", 1, func(_ mqtt.Client, m mqtt.Message) {
+			var arr []struct {
+				Command string         `json:"command"`
+				Details map[string]any `json:"details"`
+			}
+			if json.Unmarshal(m.Payload(), &arr) != nil || len(arr) != 1 || arr[0].Command != "callback" {
+				return
+			}
+			job, _ := arr[0].Details["request_id"].(string)
+			go answerCallback(env["SBX_CC"], id, key, job, map[string]any{"success": true, "context_data": map[string]any{"drafted": true}})
+		})
+		if !t.WaitTimeout(10*time.Second) || t.Error() != nil {
+			c.Disconnect(0)
+			return nil, fmt.Errorf("mqtt subscribe: %v", t.Error())
+		}
+	}
 	return func() { c.Disconnect(250) }, nil
 }
 
@@ -115,4 +134,26 @@ func (spec NodeContext) answer(op string, p map[string]any) map[string]any {
 		}
 	}
 	return map[string]any{"ok": false, "error": fmt.Sprintf("no installed command provides '%v'", p["operation"]), "code": "no_provider"}
+}
+
+// answerCallback is a node's handle_callback: GET the job's payload, then POST its result.
+func answerCallback(base, id, key, job string, result map[string]any) {
+	for _, step := range []struct{ method, path string }{{"GET", ""}, {"POST", "/result"}} {
+		var body io.Reader
+		if step.method == "POST" {
+			raw, _ := json.Marshal(result)
+			body = bytes.NewReader(raw)
+		}
+		req, err := http.NewRequest(step.method, base+"/api/v0/callbacks/"+job+step.path, body)
+		if err != nil {
+			return
+		}
+		req.Header.Set("X-API-Key", id+":"+key)
+		req.Header.Set("Content-Type", "application/json")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return
+		}
+		res.Body.Close()
+	}
 }

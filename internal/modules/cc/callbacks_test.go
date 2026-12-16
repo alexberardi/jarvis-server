@@ -278,6 +278,7 @@ func TestCallbackFailFast(t *testing.T) {
 func TestServerCallbackWiring(t *testing.T) {
 	ce := newCBEnv(t)
 	want := []string{
+		"checkin.remove_reminder",
 		"errand.answer_errand_step", "errand.approve_errand_plan", "errand.approve_errand_step", "errand.approve_replan", "errand.discard_errand_plan", "errand.refine_errand_plan",
 		"errand.stop_errand", "goal.keep_goal", "goal.stop_goal", "jarvis.proposable_action.dismiss", "jarvis.proposable_action.execute",
 		"jarvis.proposable_action.suppress", "jarvis.signal_automation.dismiss", "jarvis.signal_automation.execute",

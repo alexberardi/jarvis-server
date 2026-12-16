@@ -117,6 +117,8 @@ func (m *Module) buildServerCallbacks() map[string]serverCallbackFunc {
 			return callbackResult(r), nil
 		}
 	}
+	// The check-in brief's Remove button on a reminder it set.
+	out[callbackKey(checkinCallbackCommand, checkinRemoveCallback)] = m.removeCheckinReminder
 	// Errand schedules' list card (doc 08).
 	out[callbackKey(ScheduleCallbackCommand, ScheduleCancelCallback)] = func(ctx context.Context, c callbackContext) (callbackResult, error) {
 		cd, errMsg, err := m.CancelScheduleTap(ctx, c.HouseholdID, c.UserID, c.Data)
