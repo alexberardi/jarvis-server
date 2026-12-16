@@ -54,7 +54,7 @@ export default function PackageTile({ tile, entry, refresh }: Props) {
   const data = entry.data as PackageTileData
   return (
     <div className={cn(box, 'justify-between')} aria-label={offline ? `${title}, offline` : title} role="group">
-      <Shape title={title} data={data} onCountdownEnd={refresh} act={{ nodeId: entry.node_id, disabled: offline, refresh, risky: entry.risky, title: name, large: tile.size === 'large' }} />
+      <Shape title={title} renamed={tile.title} data={data} onCountdownEnd={refresh} act={{ nodeId: entry.node_id, disabled: offline, refresh, risky: entry.risky, title: name, large: tile.size === 'large' }} />
       {offline && (
         <p className="flex gap-1.5 text-caption text-text-muted">
           <CloudOff size={14} aria-hidden className="mt-px shrink-0" />
@@ -97,7 +97,7 @@ interface Act {
   large?: boolean
 }
 
-function Shape({ title, data, onCountdownEnd, act }: { title: string; data: PackageTileData; onCountdownEnd: () => void; act: Act }) {
+function Shape({ title, renamed, data, onCountdownEnd, act }: { title: string; renamed?: string; data: PackageTileData; onCountdownEnd: () => void; act: Act }) {
   if (data.notice) {
     return (
       <div className="flex flex-col gap-1">
@@ -149,6 +149,8 @@ function Shape({ title, data, onCountdownEnd, act }: { title: string; data: Pack
     <>
       <PkgIcon name={data.icon} size={22} className="text-text-muted" />
       <span className="flex min-w-0 flex-col">
+        {/* A value has no title of its own; the board's name for the tile (Q22) goes above it. */}
+        {renamed && <span className="truncate text-small text-text-muted" title={renamed}>{renamed}</span>}
         <span className="truncate text-title tabular-nums">{data.value}</span>
         <span className="truncate text-small text-text-muted">{data.label}</span>
         {data.detail && <span className="truncate text-caption text-text-muted">{data.detail}</span>}

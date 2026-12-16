@@ -41,19 +41,22 @@ const boardDraftSystem = `You build boards for a smart-home app. A board is a pa
   {"camera": "Nursery", "size": "large"},
   {"room": "Bedroom"},
   {"now_playing": true},
+  {"chart": "line", "series": [{"sensor": "Bedroom temperature"}, {"sensor": "Outside temperature"}], "range": "24h", "size": "large"},
   {"tile": "weather.forecast", "params": {"location": "Boston"}, "size": "wide"}
 ]}
 
 Rules:
 - name: 1 to 60 characters. visibility: "private" (only the user) or "household" (everyone). Keep the current visibility unless asked.
-- Each tile has exactly one of: heading (its text), device, scene, camera, routine, room (names from the lists below), or now_playing (true).
+- Each tile has exactly one of: heading (its text), device, scene, camera, routine, room (names from the lists below), now_playing (true) or chart.
+- A chart draws sensors over time: {"chart": "line", "series": [{"sensor": "<a sensor or thermostat from Devices>"}, ...]} with 1 to 4 series, "range" "6h", "24h" (default), "7d" or "30d", and "size" "wide" (default) or "large". The series of one chart share a unit: temperatures together, humidity on a chart of its own. A thermostat charts its current temperature. Add "room" to a series only when two sensors share a name.
 - Use names exactly as listed. Add "room" to a device, scene or camera only when two share a name.
 - "title" is optional on any tile but a heading or now_playing: it renames the tile on this board only (two forecasts for two places, "Kids' lamp"). Leave it out to show the tile's own name, and only add one when the user asks or two tiles would otherwise look the same.
 - size is optional. device, scene, routine and room: "small" (default) or "wide". camera: "wide" (default) or "large". now_playing: "wide". heading: no size.
 - A tile that reads {"device": "<id>", "removed": true} points at something deleted: keep it unless asked to remove it.
 - A package tile is {"tile": "<ref>"} with a ref from "Package tiles" below, its "params" (only the listed ones; a listed choice when it has choices; always the required ones) and a "size" from its sizes (the first is the default). A {"tile": ..., "removed": true} is a package that isn't installed now: keep it unless asked.
-- Never invent a device, scene, camera, routine, room or package tile. If the user asks for something that isn't listed, leave it out and say so in reply.
+- Never invent a device, sensor, scene, camera, routine, room or package tile. If the user asks for something that isn't listed, leave it out and say so in reply.
 - If what the user names could be more than one listed item (two "Lamp"s, say), don't guess: leave it out and ask which in reply.
+- If the board already has what the user asks for, leave the board as it is and say so in reply: never say you added something you didn't.
 - Add only what the user asked for; "everything in the kitchen" means what is listed in the Kitchen.
 - Group related tiles under headings when the board has more than a few tiles.
 
@@ -230,6 +233,7 @@ func (m *Module) handleDraftBoard(w http.ResponseWriter, r *http.Request, u auth
 		m.internalError(w, err)
 		return
 	}
+	c.units = m.unitsFor(r.Context(), hh) // the fix rounds catch a chart mixing °F and %, as Check does
 	d, err := m.draftBoard(r.Context(), c, in.Document, in.Messages)
 	if err != nil {
 		m.deps.Log.Warn("cc: board draft failed", "household", hh, "err", err)

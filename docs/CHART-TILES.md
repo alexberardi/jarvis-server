@@ -202,6 +202,8 @@ Ask in order; each is one decision.
    ([decision](decisions/2026-12-15-chart-recorder.md)).
 3. **Device charts:** `{"chart": …, "series": [{"sensor": …}]}` resolved on save (Q20), tile data
    from the recorder, the "collecting since" empty state, the larger view with range chips and the
-   readings table.
+   readings table. Jarvis's board builder (`boards/draft`) writes chart tiles too: its prompt
+   teaches the shape and the one-unit rule, and its fix rounds run the same unit check as the
+   editor (2026-12-16).
 4. **Later:** bar buckets over device history, on/off timelines, back-fill through an SDK
    `history()`, a history tool for Jarvis (C12), more kinds (area, pie, gauge).

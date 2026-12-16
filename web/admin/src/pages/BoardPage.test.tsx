@@ -99,6 +99,24 @@ describe('BoardPage', () => {
       expect(api.getTileData).toHaveBeenCalledWith('h1', 'b1', expect.anything())
     })
 
+    it("draws a renamed value tile's title above its value (Q22), and none when not renamed", async () => {
+      api.listBoards.mockResolvedValue({ boards: [fav, board({ tiles: [
+        { type: 'package', size: 'small', ref: 'weather.now', params: { location: 'Boston' }, title: "Mom's" },
+        { type: 'package', size: 'small', ref: 'weather.now', params: { location: 'Here' } },
+      ] })], last_board_id: 'b1' })
+      api.getTileData.mockResolvedValue([
+        { ...entries[0], index: 0 },
+        { ...entries[0], index: 1, data: { ...entries[0].data, value: '68°' } },
+      ])
+      renderBoard()
+      const renamed = await screen.findByRole('group', { name: "Mom's" })
+      expect(within(renamed).getByText("Mom's")).toBeInTheDocument()
+      expect(within(renamed).getByText('72°')).toBeInTheDocument()
+      const plain = screen.getByRole('group', { name: 'Weather' })
+      expect(within(plain).getByText('68°')).toBeInTheDocument()
+      expect(within(plain).queryByText('Weather')).not.toBeInTheDocument()
+    })
+
     it('draws a chart tile with its summary, and asks for an update for a shape it does not know', async () => {
       const t0 = Date.UTC(2026, 11, 15, 12)
       api.listBoards.mockResolvedValue({ boards: [fav, board({ tiles: [
