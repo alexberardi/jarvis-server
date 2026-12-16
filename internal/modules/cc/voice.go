@@ -79,6 +79,7 @@ func (m *Module) registerServerTools() {
 		m.tools.Register(&runWorkflowTool{m: m}) // "download my bank statement for October" (workflows_run.go)
 	}
 	m.tools.Register(&controlDeviceTool{m: m}) // "turn off the office light bar" (device_tool.go, #512)
+	m.tools.Register(&deviceStatusTool{m: m})  // "what's the outside temperature" (device_tool.go)
 	if m.Recipes != nil {
 		m.tools.Register(&saveRecipeTool{m: m, imp: m.Recipes}) // chat photo → recipe (chat_image_actions.go)
 	}

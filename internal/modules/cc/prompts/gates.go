@@ -87,7 +87,7 @@ func ServerToolAllowed(name string, g ToolGates) bool {
 		return false // errand steps only: the planner offers them with computer_task
 	case "run_workflow":
 		return g.Computers && g.Workflows && g.SpeakerKnown
-	case "control_device":
+	case "control_device", "get_device_status":
 		return g.Devices
 	}
 	if g.PhotoTools[name] {

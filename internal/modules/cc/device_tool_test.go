@@ -142,3 +142,76 @@ func TestControlDeviceServerTool(t *testing.T) {
 		t.Fatal(r.s, r.err)
 	}
 }
+
+// get_device_status reads the live state from the owning node, as the app's GET …/state does;
+// every failure is an error the model can say, never a retry bait.
+func TestDeviceStatusServerTool(t *testing.T) {
+	stateWait = 300 * time.Millisecond
+	defer func() { stateWait = 10 * time.Second }()
+	e := newEnv(t)
+	tok := e.auth.addUser(1, "hh1", authn.RoleMember)
+	n := e.createNode("n1", "hh1")
+	e.do("POST", "/api/v0/admin/nodes/heartbeat", map[string]any{"protocols": []string{"zigbee"}}, n.h()).want(200)
+	c := e.dialNode(n)
+	c.subscribe("jarvis/nodes/n1/#")
+	e.importDevices(tok,
+		map[string]any{"entity_id": "sensor.outside", "name": "Outside Temperature", "domain": "sensor",
+			"source": "direct", "protocol": "zigbee"},
+		map[string]any{"entity_id": "sensor.ghost", "name": "Shed Temperature", "domain": "sensor",
+			"source": "nowhere"},
+	)
+	c.next() // invalidate_device_cache from the import
+	tool := &deviceStatusTool{m: e.m}
+	turn := servertools.Turn{ConversationID: "cv1", HouseholdID: "hh1", NodeID: "n1"}
+	ctx := context.Background()
+	call := func(args string) servertools.Call { cl := toolCall(args); cl.Name = "get_device_status"; return cl }
+	type out struct {
+		s   string
+		err error
+	}
+	run := func(args string) chan out {
+		ch := make(chan out, 1)
+		go func() {
+			res, err := tool.Execute(ctx, call(args), turn)
+			ch <- out{pyjson.Dumps(res, true), err}
+		}()
+		return ch
+	}
+	want := func(r out, parts ...string) {
+		t.Helper()
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+		for _, p := range parts {
+			if !strings.Contains(r.s, p) {
+				t.Fatalf("%s: want %q in it", r.s, p)
+			}
+		}
+	}
+
+	want(<-run(`{"device_name": "garage door"}`), `"state": null`, "No device called 'garage door'")
+	// A device nobody answers for (the seeded demo sensors): one honest failure, not a retry.
+	ch := run(`{"device_name": "shed temperature"}`)
+	c.next() // asked, never answered
+	want(<-ch, `"entity_id": "sensor.ghost"`, "can't be read right now", errNodeTimeout, "don't ask again")
+
+	// The happy path: the state request goes to the node and its answer comes back.
+	ch = run(`{"device_name": "outside temperature"}`)
+	pk := c.next()
+	p := payload(t, pk)
+	if pk.TopicName != "jarvis/nodes/n1/device-state" || p["entity_id"] != "sensor.outside" || p["domain"] != "sensor" {
+		t.Fatal(pk.TopicName, p)
+	}
+	e.do("POST", "/api/v0/device-state-results/"+p["request_id"].(string),
+		map[string]any{"state": map[string]any{"state": 41.5, "unit_of_measurement": "°F"}}, n.h()).want(200)
+	want(<-ch, `"name": "Outside Temperature"`, `"state": 41.5`, `"unit_of_measurement": "\u00b0F"`, `"error": null`)
+
+	// The node's own error, and no answer at all, are both a reading that can't be had.
+	ch = run(`{"device_name": "outside temperature"}`)
+	p = payload(t, c.next())
+	e.do("POST", "/api/v0/device-state-results/"+p["request_id"].(string), map[string]any{"error": "sensor asleep"}, n.h()).want(200)
+	want(<-ch, `"state": null`, "sensor asleep")
+	ch = run(`{"entity_id": "sensor.outside", "device_name": "outside"}`)
+	c.next() // nobody answers
+	want(<-ch, `"state": null`, errNodeTimeout)
+}
