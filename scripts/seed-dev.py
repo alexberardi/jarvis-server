@@ -963,7 +963,21 @@ def seed_rich(cx: sqlite3.Connection, household_id: str, node_id: str, primary: 
             VALUES (?, ?, ?, ?, ?, ?, ?, 'seed', ?, 0, ?) ON CONFLICT DO NOTHING""",
                         (f"5eed0004-0000-4000-8000-{i:012d}", primary, household_id, title, summary, body,
                          category, json.dumps(meta), ts(now - timedelta(hours=i + 1)))).rowcount
+    # A high-priority alert (as a push marked high marks the item it backs), newest of all, for the
+    # Today board's Alerts tile (docs/BOARDS.md Q24).
+    n += cx.execute("""INSERT INTO notifications_inbox_items (id, user_id, household_id, title, summary,
+        body, category, source_service, metadata_json, is_read, created_at, priority)
+        VALUES (?, NULL, ?, ?, ?, '', 'alert', 'seed', NULL, 0, ?, 'high') ON CONFLICT DO NOTHING""",
+                    (f"5eed0004-0000-4000-8000-{len(inbox):012d}", household_id, "Garage door open for 20 minutes",
+                     "The garage door has been open since 5:40 PM.", ts(now - timedelta(minutes=20)))).rowcount
     counts["inbox_items"] = n
+    # The Today board: each member's own unread inbox, and only the urgent items (Q23, Q24).
+    today = [{"type": "inbox", "size": "wide", "priority": "high", "title": "Alerts"},
+             {"type": "inbox", "size": "large"}]
+    counts["today_board"] = cx.execute(
+        """INSERT INTO cc_boards (id, household_id, owner_user_id, kind, name, visibility, tiles, created_at,
+        updated_at) VALUES ('brd_5eed000000000002', ?, ?, 'custom', 'Today', 'household', ?, ?, ?)
+        ON CONFLICT DO NOTHING""", (household_id, primary, json.dumps(today), stamp, stamp)).rowcount
 
     # A deactivated account, in no household (so no role login picks it), for the admin's
     # Users page (e2e/web/tests/admin/users.spec.ts). No API deactivates a user; its password

@@ -99,7 +99,13 @@ func (m *Module) Notify(ctx context.Context, tx *sql.Tx, source string, n Notifi
 	var queued bool
 	err := m.inTx(ctx, tx, func(tx *sql.Tx) error {
 		var err error
-		d, queued, err = m.send(ctx, tx, source, n)
+		if d, queued, err = m.send(ctx, tx, source, n); err != nil {
+			return err
+		}
+		// A high-priority push marks the inbox item it backs (BOARDS.md Q24: the inbox tile's filter).
+		if id, _ := n.Data["inbox_item_id"].(string); id != "" && n.Priority == "high" {
+			_, err = tx.ExecContext(ctx, `UPDATE notifications_inbox_items SET priority = 'high' WHERE id = ?`, id)
+		}
 		return err
 	})
 	if err != nil {

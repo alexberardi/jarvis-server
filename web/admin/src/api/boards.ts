@@ -7,7 +7,7 @@ import { apiClient } from './client'
  */
 const base = (hh: string) => `/api/cc/api/v0/mobile/household/${encodeURIComponent(hh)}`
 
-export type TileType = 'device' | 'routine' | 'scene' | 'room' | 'camera' | 'now_playing' | 'heading' | 'package' | 'chart'
+export type TileType = 'device' | 'routine' | 'scene' | 'room' | 'camera' | 'now_playing' | 'heading' | 'package' | 'chart' | 'inbox'
 export type TileSize = 'small' | 'wide' | 'large' | 'full'
 
 export interface BoardTile {
@@ -27,6 +27,8 @@ export interface BoardTile {
   chart?: 'line'
   range?: ChartRange
   series?: { device: string; field: string }[]
+  /** An inbox tile (BOARDS.md Q23, Q24): "high" shows only the items a high-priority push backed. */
+  priority?: 'high'
 }
 
 /** A device chart's spans (C6). */
@@ -64,6 +66,7 @@ export const TILE_SIZES: Record<TileType, TileSize[]> = {
   now_playing: ['wide'],
   heading: ['full'],
   chart: ['wide', 'large'],
+  inbox: ['wide', 'large'],
   // A package tile's sizes are its shape's, which only its tile-data entry gives (packageSizes).
   package: ['wide', 'small', 'large'],
 }
@@ -80,7 +83,7 @@ export interface TileButton {
 
 /** A package tile's data, in the shape core owns (P3); `notice` replaces the shape's fields. */
 export interface PackageTileData {
-  shape: 'value' | 'list' | 'status' | 'chart'
+  shape: 'value' | 'list' | 'status' | 'chart' | 'inbox'
   buttons?: TileButton[]
   notice?: string
   icon?: string
@@ -106,6 +109,17 @@ export interface PackageTileData {
   range?: ChartRange
   /** The first reading, epoch ms; absent before any. */
   collecting_since?: number
+  // an inbox tile's (BOARDS.md Q23): the viewer's newest unread items, and how many in all
+  items?: InboxTileItem[]
+  total?: number
+}
+
+export interface InboxTileItem {
+  id: string
+  title: string
+  created_at: string
+  category: string
+  high?: boolean
 }
 
 export type PackageTileState = 'ready' | 'loading' | 'offline' | 'not_installed' | 'error'

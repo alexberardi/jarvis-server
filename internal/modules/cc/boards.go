@@ -41,6 +41,7 @@ var boardTileSizes = map[string][]string{
 	"now_playing": {"wide"},
 	"heading":     {"full"},
 	"chart":       {"wide", "large"}, // a device chart (docs/CHART-TILES.md C8)
+	"inbox":       {"wide", "large"}, // the viewer's unread inbox items (BOARDS.md Q23)
 	// A package tile's sizes are its shape's (boards_package.go); stored, any of these, so a
 	// tile whose shape changed keeps its size for a downgrade (P8).
 	packageTileType: {"small", "wide", "large"},
@@ -63,6 +64,8 @@ type boardTile struct {
 	Chart  string        `json:"chart,omitempty"`
 	Range  string        `json:"range,omitempty"`
 	Series []chartSeries `json:"series,omitempty"`
+	// Priority "high" keeps an inbox tile to the items a high-priority push backed (Q24).
+	Priority string `json:"priority,omitempty"`
 }
 
 // chartSeries is one line on a device chart: a device and one of its state fields.
@@ -283,6 +286,9 @@ func checkBoardTile(t *boardTile, favorites bool) string {
 	if t.Type != "chart" {
 		t.Chart, t.Range, t.Series = "", "", nil
 	}
+	if t.Type != "inbox" {
+		t.Priority = ""
+	}
 	if t.Title = strings.TrimSpace(t.Title); utf8.RuneCountInString(t.Title) > boardMaxNameLen {
 		return "a tile's title is up to 60 characters"
 	}
@@ -305,6 +311,11 @@ func checkBoardTile(t *boardTile, favorites bool) string {
 		}
 	case "now_playing":
 		t.Ref, t.Text, t.Title = "", "", ""
+	case "inbox":
+		t.Ref, t.Text = "", ""
+		if t.Priority != "" && t.Priority != "high" {
+			return `an inbox tile's priority is "high" or none`
+		}
 	case "chart":
 		t.Ref, t.Text = "", ""
 		return checkChartTile(t)

@@ -62,6 +62,29 @@ describe('BoardPage', () => {
     await waitFor(() => expect(api.controlDevice).toHaveBeenCalledWith('h1', 'lamp', 'turn_on', undefined, expect.anything()))
   })
 
+  it("shows the viewer's unread inbox items, each opening its item, and the high-priority filter", async () => {
+    api.listBoards.mockResolvedValue({ boards: [fav, board({ tiles: [
+      { type: 'inbox', size: 'wide' },
+      { type: 'inbox', size: 'wide', priority: 'high' },
+      { type: 'inbox', size: 'wide', title: 'Mail' },
+    ] })], last_board_id: 'b1' })
+    api.getTileData.mockResolvedValue([
+      { index: 0, ref: 'inbox', state: 'ready', command: '', data: { shape: 'inbox', total: 5, items: [
+        { id: 'a1', title: 'Garage door open', created_at: new Date().toISOString(), category: 'alert', high: true },
+        { id: 'a2', title: 'Restock the pantry', created_at: new Date().toISOString(), category: 'interactive_list' },
+      ] } },
+      { index: 1, ref: 'inbox', state: 'ready', command: '', data: { shape: 'inbox', total: 0, items: [] } },
+      { index: 2, ref: 'inbox', state: 'error', command: '', error: "The inbox couldn't be read" },
+    ])
+    renderBoard()
+    const inbox = await screen.findByRole('group', { name: 'Inbox, 5 unread' })
+    expect(within(inbox).getByRole('link', { name: /Restock the pantry/ })).toHaveAttribute('href', '/inbox/a2')
+    expect(within(inbox).getByLabelText('High priority')).toBeInTheDocument()
+    expect(within(inbox).getByRole('link', { name: 'and 3 more' })).toHaveAttribute('href', '/inbox')
+    expect(within(screen.getByRole('group', { name: 'Alerts, 0 unread' })).getByText('No alerts')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Mail: not available' })).toHaveTextContent("The inbox couldn't be read")
+  })
+
   describe('package tiles', () => {
     const pkgBoard = board({ tiles: [
       { type: 'package', size: 'small', ref: 'weather.now', params: { location: 'Boston' } },
