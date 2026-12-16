@@ -67,8 +67,11 @@ func (m *Module) handleBoardTileData(w http.ResponseWriter, r *http.Request, u a
 		detail(w, http.StatusNotFound, "Board not found")
 		return
 	}
-	out := []map[string]any{}
-	if !slices.ContainsFunc(b.tiles, func(t boardTile) bool { return t.Type == packageTileType }) {
+	out, ok := m.chartTileData(w, r, hh, b)
+	if !ok {
+		return
+	}
+	if r.URL.Query().Has("index") || !slices.ContainsFunc(b.tiles, func(t boardTile) bool { return t.Type == packageTileType }) {
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"tiles": out})
 		return
 	}

@@ -5,7 +5,9 @@ built: package charts in the SDK (0.30.0), on the web, the phone and Pantry, and
 recorder, is built: sampling, gaps, roll-up and retention
 ([decision](decisions/2026-12-15-chart-recorder.md)), and the SDK's `device_state_changed` (0.31.0), which the
 node batches to `POST /node/device-state-changed` so a charted device is read at once (at most once a minute).
-Step 3, device charts, is next. See **Build order**. The
+Step 3, device charts, is in progress: the server stores and checks them, resolves sensors by name in the board's
+JSON, and serves their data from the board's `tile-data` (see **Device charts** below); the web and the phone draw
+them next. See **Build order**. The
 questions below are kept for their context; **Decided** supersedes them where they differ.
 
 ## Summary
@@ -164,6 +166,26 @@ Ask in order; each is one decision.
     Recommendation: **not in v1.** It is a natural follow-up once recording exists (a read-only
     tool over the same table), but it changes prompts and tool routing and needs its own pipeline
     tests. Keep this spec to charts.
+
+## Device charts (step 3, built on the server)
+
+- **Stored:** `{"type": "chart", "size": "wide", "chart": "line", "range": "24h", "series": [{"device": "<id>",
+  "field": "state"}]}`, sizes `wide` and `large`, 1 to 4 series, ranges `6h`, `24h` (default), `7d`, `30d`. Only
+  `line` for now: bars over device history need buckets (build order 4).
+- **In the board's JSON:** `{"chart": "line", "range": "7d", "series": [{"sensor": "Bedroom temperature"},
+  {"sensor": "Hall", "field": "humidity"}]}`. A sensor is any device, named as a device tile names one (with
+  `room` when the name alone is ambiguous). `field` defaults to `current_temperature` for a thermostat, else
+  `state`. A gone device reads `{"sensor": "<id>", "removed": true}`.
+- **One unit (C7):** checking the JSON refuses a series whose unit isn't the others' ("Bedroom humidity is in
+  %, the others in °F: put it on its own chart"). The unit is the recorder's, or read live from a sensor not
+  recorded yet; one that can't be read isn't counted.
+- **Data:** `GET …/boards/{id}/tile-data` returns each chart as an entry like a package chart's (`shape: "chart"`,
+  `data: {kind, unit, series: [{label, points}], range, collecting_since}`), so the apps draw both the same way.
+  Up to 24 h comes from the 5-minute readings, 7 and 30 days from hourly averages. A missing stretch is a `null`
+  point (a break), and `collecting_since` is the first reading (epoch ms). `?index=N&range=R` is that one chart
+  over another range, for the larger view's chips; the saved board is unchanged.
+- **Households (C11):** only the board's household's devices are read or recorded, so a hand-written board
+  naming another household's device id shows "Removed" with no points.
 
 ## Build order
 
