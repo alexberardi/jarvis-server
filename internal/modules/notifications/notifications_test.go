@@ -1011,3 +1011,53 @@ func TestRelayEnvFallback(t *testing.T) {
 		t.Fatalf("env relay: %+v", d)
 	}
 }
+
+// A board's inbox tile reads the viewer's unread items as their inbox shows them: newest first,
+// their own and the household's, never another member's, and with highOnly only the items a
+// high-priority push backed (BOARDS.md Q23, Q24).
+func TestUnreadInbox(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx
+	me, other := int64(7), int64(8)
+	add := func(title string, uid *int64) InboxItem {
+		t.Helper()
+		it, err := e.m.CreateInboxItem(ctx, nil, NewInboxItem{HouseholdID: "hh", UserID: uid, Title: title, Summary: "s", Body: "b", Category: "c", SourceService: "cc"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return it
+	}
+	add("household news", nil)
+	mine := add("my card", &me)
+	add("their card", &other)
+	read := add("already read", &me)
+	urgent := add("door left open", nil)
+	if _, err := e.d.Write.Exec(`UPDATE notifications_inbox_items SET is_read = 1 WHERE id = ?`, read.ID); err != nil {
+		t.Fatal(err)
+	}
+	// Distinct times, so the order is the newest first whatever the clock's resolution.
+	for i, id := range []string{mine.ID, urgent.ID} {
+		e.d.Write.Exec(`UPDATE notifications_inbox_items SET created_at = ? WHERE id = ?`, fmt.Sprintf("2099-01-0%dT00:00:00.000Z", i+1), id)
+	}
+	for _, p := range []string{"default", "high"} {
+		if _, err := e.m.Notify(ctx, nil, "cc", Notification{TargetType: "household", TargetID: "hh", Title: "t", Body: "b",
+			Priority: p, Data: map[string]any{"inbox_item_id": map[string]string{"default": mine.ID, "high": urgent.ID}[p]}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	items, total, err := e.m.UnreadInbox(ctx, "hh", me, false, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 3 || len(items) != 2 || items[0].Title != "door left open" || !items[0].High || items[1].Title != "my card" || items[1].High {
+		t.Fatalf("total %d items %+v", total, items)
+	}
+	items, total, err = e.m.UnreadInbox(ctx, "hh", me, true, 5)
+	if err != nil || total != 1 || len(items) != 1 || items[0].ID != urgent.ID {
+		t.Fatalf("high only: total %d items %+v err %v", total, items, err)
+	}
+	if items, total, _ = e.m.UnreadInbox(ctx, "other-hh", me, false, 5); total != 0 || len(items) != 0 {
+		t.Fatalf("another household: %d %+v", total, items)
+	}
+}

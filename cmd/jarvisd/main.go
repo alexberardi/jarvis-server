@@ -212,6 +212,7 @@ func modules(env config.Env) []module.Module {
 	cc.STT = sttm
 	cc.TTS = ccmod.TTSFrom(ttsm)
 	cc.Notify = notif
+	cc.Inbox = notif // the boards inbox tile
 	cc.Names = auth
 	// Chat photo → recipe (save_recipe_from_image): the recipes photo import, in process.
 	cc.Recipes = recipes

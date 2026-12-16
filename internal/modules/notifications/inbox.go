@@ -202,6 +202,44 @@ func (m *Module) UpdateInboxItem(ctx context.Context, tx *sql.Tx, id, householdI
 // IDOR guard).
 const visible = `household_id = ? AND (user_id = ? OR user_id IS NULL)`
 
+// UnreadItem is one row of a board's inbox tile (BOARDS.md Q23).
+type UnreadItem struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	CreatedAt string `json:"created_at"`
+	High      bool   `json:"high,omitempty"`
+}
+
+// UnreadInbox is a user's newest unread items, the ones their inbox shows (their own and their
+// household's), at most limit of them, with how many there are in all. highOnly keeps the items a
+// high-priority push backed (Q24).
+func (m *Module) UnreadInbox(ctx context.Context, householdID string, userID int64, highOnly bool, limit int) ([]UnreadItem, int, error) {
+	where := visible + ` AND is_read = 0`
+	if highOnly {
+		where += ` AND priority = 'high'`
+	}
+	var total int
+	if err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM notifications_inbox_items WHERE `+where,
+		householdID, userID).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT id, title, created_at, priority = 'high' FROM notifications_inbox_items
+		WHERE `+where+` ORDER BY created_at DESC, rowid DESC LIMIT ?`, householdID, userID, limit)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	items := []UnreadItem{}
+	for rows.Next() {
+		var it UnreadItem
+		if err := rows.Scan(&it.ID, &it.Title, &it.CreatedAt, &it.High); err != nil {
+			return nil, 0, err
+		}
+		items = append(items, it)
+	}
+	return items, total, rows.Err()
+}
+
 // --- HTTP: services ---
 
 func (m *Module) handleCreateInbox(w http.ResponseWriter, r *http.Request) {

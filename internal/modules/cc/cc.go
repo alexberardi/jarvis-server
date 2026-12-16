@@ -134,6 +134,7 @@ type Module struct {
 	STT    STT
 	TTS    TTS
 	Notify Notifier
+	Inbox  InboxReader // the boards inbox tile (boards_inbox.go)
 	Names  NameResolver
 	// Memory and Attention are 5c hooks (nil until those modules exist).
 	Memory    MemoryProfile

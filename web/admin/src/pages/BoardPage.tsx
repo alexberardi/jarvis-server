@@ -8,6 +8,7 @@ import { deviceNodeName, getDeviceConfig, listDeviceRooms, listDevices, type Dev
 import { listRoutines } from '@/api/routines'
 import { Button, buttonStyles, Dialog, EmptyState, ErrorState, Input, PageHeader, Select, SkeletonList } from '@/components/ui'
 import BoardTile from '@/components/boards/BoardTile'
+import InboxTile from '@/components/boards/InboxTile'
 import DeviceChartTile from '@/components/boards/DeviceChartTile'
 import PackageTile from '@/components/boards/PackageTile'
 import { ownTitle, TILE_POLL_MS, tileIcon, tileSpan, tileTitle, type TileContext } from '@/lib/boards'
@@ -72,7 +73,7 @@ function BoardView({ hh, board }: { hh: string; board: Board }) {
   const tileData = useQuery({
     queryKey: tileDataKey(hh, board.id),
     queryFn: ({ signal }) => getTileData(hh, board.id, signal),
-    enabled: !arranging && board.tiles.some((t) => t.type === 'package' || t.type === 'chart'),
+    enabled: !arranging && board.tiles.some((t) => t.type === 'package' || t.type === 'chart' || t.type === 'inbox'),
     retry: false,
     refetchInterval: (q) => (q.state.data?.some((e) => e.state === 'loading') ? 2_000 : TILE_POLL_MS),
   })
@@ -229,6 +230,8 @@ function BoardView({ hh, board }: { hh: string; board: Board }) {
               ) : (
                 t.type === 'package'
                   ? <PackageTile tile={t} entry={titled(packages.get(i))} refresh={refreshTiles} />
+                  : t.type === 'inbox'
+                  ? <InboxTile tile={t} entry={packages.get(i)} />
                   : t.type === 'chart'
                   ? <DeviceChartTile tile={t} entry={packages.get(i)} hh={hh} boardId={board.id} index={i} />
                   : <BoardTile tile={t} ctx={ctx} onRemove={board.can_edit ? removeRemoved(i) : undefined} />

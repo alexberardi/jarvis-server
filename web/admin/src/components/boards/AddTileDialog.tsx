@@ -11,6 +11,7 @@ const TYPES: { type: TileType; label: string }[] = [
   { type: 'camera', label: 'Camera' },
   { type: 'room', label: 'Room' },
   { type: 'now_playing', label: 'Now playing' },
+  { type: 'inbox', label: 'Inbox' },
   { type: 'heading', label: 'Heading' },
 ]
 
@@ -30,7 +31,7 @@ export default function AddTileDialog({ ctx, favorites, onAdd, onClose }: Props)
   const [heading, setHeading] = useState('')
   const types = favorites ? TYPES.filter((t) => t.type === 'device' || t.type === 'scene' || t.type === 'routine') : TYPES
   const add = (t: Omit<BoardTile, 'size'>) => onAdd({ ...t, size: TILE_SIZES[t.type][0] })
-  const pick = (t: TileType) => (t === 'now_playing' ? add({ type: t }) : setType(t))
+  const pick = (t: TileType) => (t === 'now_playing' || t === 'inbox' ? add({ type: t }) : setType(t))
   const items = type ? itemsFor(type, ctx).filter((i) => `${i.name} ${i.sub}`.toLowerCase().includes(search.toLowerCase())) : []
   const label = TYPES.find((t) => t.type === type)?.label
 

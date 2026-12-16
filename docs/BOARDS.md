@@ -47,7 +47,7 @@ The mobile app's first tab becomes **Home**. Each device chooses whether Home op
   - now playing (wide)
   - room ("Kitchen: 3 on", tap for All off; small or wide)
 
-  All of them use data the apps already load. Later versions add, in this order: HA sensor values; inbox, alerts and doorbell events; package tiles (weather, calendar) through a package-tile contract. Sensor values and package tiles are built; inbox and doorbell tiles are decided in Q23–Q25 (alerts folded into the inbox tile).
+  All of them use data the apps already load. Later versions add, in this order: HA sensor values; inbox, alerts and doorbell events; package tiles (weather, calendar) through a package-tile contract. Sensor values, package tiles and the inbox tile are built; the doorbell tile is decided in Q25 (alerts folded into the inbox tile, Q24).
 - **Q7: boards are edited in place** with the same Arrange mode. There is no separate editor screen.
 - **Q8: a user can have several boards.** On a phone they are chosen from a dropdown at the top of Home, inside the view.
 - **Q8b: the dropdown lists Favorites and boards only, never Chat.** The preference (Q9) picks Chat or Boards; the dropdown picks which board. The chat header keeps only the node selector.
@@ -69,6 +69,8 @@ The mobile app's first tab becomes **Home**. Each device chooses whether Home op
   - Chosen over a per-chart detail line from the package (CHART-TILES.md): it works for every tile, not only charts.
 - **Q23: an inbox tile shows the viewer's own unread items** (user, 2026-12-16): the latest unread titles with their times and "and N more", newest first; tapping an item opens it. Wide or large. A Household board shows each member their own inbox, never someone else's (inbox items belong to one person).
 - **Q24: there is no separate alerts tile** (user, 2026-12-16). The inbox tile takes an optional "high priority only" setting instead, with the same rules as Q23.
+
+  Built: a core tile `{"type": "inbox", "size": "wide|large", "priority": "high"?}`, in JSON `{"inbox": true, "priority": "high"}`. Its data comes in the board's tile-data call, read per request for whoever asks (shape `inbox`: `items` with `id`, `title`, `created_at`, `high`, and `total`; 3 items wide, 6 large). An item is high priority when a high-priority push carried its `inbox_item_id` (`notifications_inbox_items.priority`). Apps without the type show "Needs a newer app".
 - **Q25: a doorbell tile shows one camera's last event** (user, 2026-12-16): the latest ring or visitor with its snapshot and time, and the person's name when a face is known ("Front door · 2:14 PM · Sam"); tapping it opens the event. One tile per camera, wide or large. Face matching keeps its strict threshold: no name rather than a wrong one.
 - **Q15: a board is "Only me" or "Household"**, and that can be changed at any time.
   - Only its owner or a household admin can edit a board, change its visibility or delete it.

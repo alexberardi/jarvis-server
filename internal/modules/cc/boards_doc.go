@@ -27,7 +27,7 @@ import (
 
 // boardDocTypes are the keys that name a tile's type, in the order the editor offers them. "room"
 // is a room tile on its own and a qualifier next to device, scene or camera.
-var boardDocTypes = []string{"heading", "device", "scene", "camera", "routine", "room", "now_playing"}
+var boardDocTypes = []string{"heading", "device", "scene", "camera", "routine", "room", "now_playing", "inbox"}
 
 type boardItem struct{ id, name, room, domain string }
 
@@ -238,8 +238,11 @@ func (c *boardCatalog) checkTileBody(t map[string]any, i int, bad func(string, .
 	if qualified {
 		allowed["room"] = typ == "device" || typ == "scene" || typ == "camera"
 	}
-	if typ != "heading" && typ != "now_playing" {
+	if typ != "heading" && typ != "now_playing" && typ != "inbox" {
 		allowed["removed"] = true
+	}
+	if typ == "inbox" {
+		allowed["priority"] = true
 	}
 	ok := true
 	for k := range t {
@@ -276,6 +279,19 @@ func (c *boardCatalog) checkTileBody(t map[string]any, i int, bad func(string, .
 		if t["now_playing"] != true {
 			bad(`now playing is {"now_playing": true}`, "tiles", i, "now_playing")
 			return tile, false
+		}
+		return tile, ok
+	case "inbox":
+		if t["inbox"] != true {
+			bad(`an inbox tile is {"inbox": true}`, "tiles", i, "inbox")
+			return tile, false
+		}
+		if v, present := t["priority"]; present {
+			if v != "high" {
+				bad(`"priority" is "high" (only high-priority items); leave it out for all unread`, "tiles", i, "priority")
+				return tile, false
+			}
+			tile.Priority = "high"
 		}
 		return tile, ok
 	}
@@ -419,6 +435,11 @@ func (c *boardCatalog) tileDocument(t boardTile) map[string]any {
 		out["heading"] = t.Text
 	case "now_playing":
 		out["now_playing"] = true
+	case "inbox":
+		out["inbox"] = true
+		if t.Priority != "" {
+			out["priority"] = t.Priority
+		}
 	default:
 		cands := c.candidates(t.Type)
 		i := slices.IndexFunc(cands, func(it boardItem) bool { return it.id == t.Ref })

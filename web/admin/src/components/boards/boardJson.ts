@@ -90,6 +90,8 @@ function keysFor(path: BoardPath): Completion[] {
       { label: 'room', detail: 'a room tile, or which room a device is in' },
       { label: 'heading', detail: 'a heading’s text' },
       { label: 'now_playing', detail: 'true' },
+      { label: 'inbox', detail: 'true: your unread inbox items' },
+      { label: 'priority', detail: '"high": an inbox tile’s urgent items only' },
       { label: 'chart', detail: '"line": sensors over time' },
       { label: 'series', detail: 'a chart’s sensors, up to 4' },
       { label: 'range', detail: 'a chart’s span: 6h, 24h, 7d or 30d' },
@@ -107,7 +109,7 @@ function keysFor(path: BoardPath): Completion[] {
   return []
 }
 
-const TYPE_KEYS: TileType[] = ['heading', 'device', 'scene', 'camera', 'routine', 'now_playing', 'chart']
+const TYPE_KEYS: TileType[] = ['heading', 'device', 'scene', 'camera', 'routine', 'now_playing', 'chart', 'inbox']
 
 /** The tile type of an object in the document, from its keys. */
 function tileTypeOf(state: EditorState, obj: SyntaxNode): TileType | null {
@@ -147,6 +149,7 @@ export function boardCompletions(catalog: () => Catalog) {
       const key = keyOf(ctx.state, parent)
       const obj = parent.parent
       if (key === 'chart') return [{ label: 'line', detail: 'sensors over time' }]
+      if (key === 'priority') return [{ label: 'high', detail: 'only items a high-priority alert came with' }]
       if (key === 'range') return [{ label: '6h' }, { label: '24h', detail: 'the default' }, { label: '7d' }, { label: '30d' }]
       if (key === 'visibility') return [{ label: 'private', detail: 'only you' }, { label: 'household', detail: 'everyone in the household' }]
       if (key === 'size') {
