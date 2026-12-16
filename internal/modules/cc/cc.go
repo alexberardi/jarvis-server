@@ -552,6 +552,7 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	if deps.Queue != nil {
 		deps.Queue.Register(cleanupJob, queue.Handler{Run: m.runCleanup})
 		deps.Queue.Register(taskSweepJob, queue.Handler{Run: m.runTaskSweep})
+		deps.Queue.Register(readingsJob, queue.Handler{Run: m.runReadings, MaxAttempts: 1, Lease: readingsLease})
 		m.registerConvJobs(deps.Queue)
 	}
 }
@@ -617,6 +618,12 @@ func (m *Module) Start(ctx context.Context) error {
 	if err := m.deps.Scheduler.Ensure(ctx, scheduler.Trigger{
 		Name: taskSweepJob, Kind: scheduler.KindInterval, JobType: taskSweepJob,
 		Spec: scheduler.Spec{Every: 120 * time.Second},
+	}); err != nil {
+		return err
+	}
+	if err := m.deps.Scheduler.Ensure(ctx, scheduler.Trigger{
+		Name: readingsJob, Kind: scheduler.KindInterval, JobType: readingsJob,
+		Spec: scheduler.Spec{Every: readingEvery},
 	}); err != nil {
 		return err
 	}
