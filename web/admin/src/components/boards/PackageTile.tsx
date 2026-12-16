@@ -34,7 +34,7 @@ interface Props {
 }
 
 export default function PackageTile({ tile, entry, refresh }: Props) {
-  const title = entry?.title ?? tile.ref ?? 'Package tile'
+  const title = tile.title || entry?.title || tile.ref || 'Package tile'
   if (!entry || (entry.state === 'loading' && !entry.data)) {
     return <div className={cn(box, 'motion-safe:animate-pulse')} role="status" aria-label={`${title}: loading`} />
   }

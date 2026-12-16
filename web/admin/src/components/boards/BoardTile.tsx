@@ -185,17 +185,18 @@ export default function BoardTile({ tile, ctx, onRemove }: { tile: Tile; ctx: Ti
   if (tile.type === 'heading') return <h2 className="px-1 pt-3 text-subheading text-text-muted">{tile.text}</h2>
   if (tile.type === 'now_playing') return <NowPlayingTile ctx={ctx} />
   // A package's tile in a board preview (the builder); on a board, BoardPage draws PackageTile.
-  if (tile.type === 'package') return <div className={frame()}><Body icon={Puzzle} title={tile.ref ?? 'Package tile'} sub="Package tile" /></div>
+  if (tile.type === 'package') return <div className={frame()}><Body icon={Puzzle} title={tile.title || tile.ref || 'Package tile'} sub="Package tile" /></div>
   const ref = tile.ref ?? ''
   if (tile.type === 'routine') {
     const r = ctx.routines.get(ref)
-    if (r) return <RoutineTile ctx={ctx} routine={r} />
+    if (r) return <RoutineTile ctx={ctx} routine={tile.title ? { ...r, name: tile.title } : r} />
   } else if (tile.type === 'room') {
     const room = ctx.rooms.get(ref)
-    if (room) return <RoomTile ctx={ctx} room={room} />
+    if (room) return <RoomTile ctx={ctx} room={tile.title ? { ...room, name: tile.title } : room} />
   } else {
     const d = ctx.devices.get(ref)
-    if (d) return <DeviceTile ctx={ctx} device={d} />
+    // A renamed tile (Q22) uses its board name everywhere it names the device, toasts included.
+    if (d) return <DeviceTile ctx={ctx} device={tile.title ? { ...d, name: tile.title } : d} />
   }
   if (!ctx.loaded) return <div className={cn(frame(), 'animate-pulse')} aria-label="Loading" />
   return <RemovedTile tile={tile} onRemove={onRemove} />

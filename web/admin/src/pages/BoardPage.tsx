@@ -9,7 +9,7 @@ import { listRoutines } from '@/api/routines'
 import { Button, buttonStyles, Dialog, EmptyState, ErrorState, Input, PageHeader, Select, SkeletonList } from '@/components/ui'
 import BoardTile from '@/components/boards/BoardTile'
 import PackageTile from '@/components/boards/PackageTile'
-import { TILE_POLL_MS, tileIcon, tileSpan, tileTitle, type TileContext } from '@/lib/boards'
+import { ownTitle, TILE_POLL_MS, tileIcon, tileSpan, tileTitle, type TileContext } from '@/lib/boards'
 import { packageSize, tileDataKey } from '@/lib/packageTiles'
 import AddTileDialog from '@/components/boards/AddTileDialog'
 import BoardJsonView from '@/components/boards/BoardJsonView'
@@ -53,6 +53,8 @@ function BoardView({ hh, board }: { hh: string; board: Board }) {
   const [dragFrom, setDragFrom] = useState<number | null>(null)
   const [adding, setAdding] = useState(false)
   const [renaming, setRenaming] = useState<string | null>(null)
+  // Renaming a tile (Q22): its index and the name being typed.
+  const [titling, setTitling] = useState<{ i: number; value: string } | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [busy, setBusy] = useState(false)
   const [details, setDetails] = useState<Device | null>(null)
@@ -221,6 +223,7 @@ function BoardView({ hh, board }: { hh: string; board: Board }) {
                   onNode={(node) => setTiles((ts) => ts.map((x, j) => (j === i ? { ...x, node: node || undefined } : x)))}
                   onResize={() => setTiles((ts) => ts.map((x, j) => (j === i ? { ...x, size: nextSize(x, sizesOf(x)) } : x)))}
                   onRemove={() => { setTiles((ts) => ts.filter((_, j) => j !== i)); setPicked(null) }}
+                  onRename={t.type === 'heading' || t.type === 'now_playing' ? undefined : () => setTitling({ i, value: t.title ?? '' })}
                   drag={{ draggable: true, onDragStart: () => setDragFrom(i), onDragEnd: () => setDragFrom(null), onDragOver: (e: DragEvent) => e.preventDefault(), onDrop: (e: DragEvent) => drop(e, i) }} />
               ) : (
                 t.type === 'package'
@@ -241,6 +244,23 @@ function BoardView({ hh, board }: { hh: string; board: Board }) {
           </form>
         </Dialog>
       )}
+      {titling !== null && tiles[titling.i] && (() => {
+        const own = ownTitle(tiles[titling.i], ctx)
+        const save = (title: string) => {
+          setTiles((ts) => ts.map((x, j) => (j === titling.i ? { ...x, title: title.trim() || undefined } : x)))
+          setTitling(null)
+        }
+        return (
+          <Dialog open onClose={() => setTitling(null)} title="Rename tile"
+            description={`On this board only. Leave it empty to show “${own}”.`}
+            footer={<><Button onClick={() => setTitling(null)}>Cancel</Button><Button variant="primary" type="submit" form="rename-tile">Rename</Button></>}>
+            <form id="rename-tile" onSubmit={(e) => { e.preventDefault(); save(titling.value) }}>
+              <Input label="Name on this board" value={titling.value} placeholder={own} maxLength={60}
+                onChange={(e) => setTitling({ ...titling, value: e.target.value })} autoFocus />
+            </form>
+          </Dialog>
+        )
+      })()}
       {deleting && (
         <Dialog open onClose={() => setDeleting(false)} title={`Delete “${board.name}”?`}
           description={board.visibility === 'household' ? 'It is removed for everyone in the household.' : undefined}
@@ -264,14 +284,16 @@ interface ArrangeTileProps {
   onTap: () => void
   onResize: () => void
   onRemove: () => void
+  /** Renames the tile on this board (Q22); undefined: it can't be renamed. */
+  onRename?: () => void
   /** A per-node tile's node choices; undefined: no choice to make. */
   nodes?: { value: string; label: string }[]
   onNode: (node: string) => void
   drag: { draggable: boolean; onDragStart: () => void; onDragEnd: () => void; onDragOver: (e: DragEvent) => void; onDrop: (e: DragEvent) => void }
 }
 
-/** In Arrange, a tile is a handle to move it, plus resize and remove. */
-function ArrangeTile({ tile, ctx, favorites, picked, target, sizes, onTap, onResize, onRemove, nodes, onNode, drag }: ArrangeTileProps) {
+/** In Arrange, a tile is a handle to move it, plus rename, resize and remove. */
+function ArrangeTile({ tile, ctx, favorites, picked, target, sizes, onTap, onResize, onRemove, onRename, nodes, onNode, drag }: ArrangeTileProps) {
   const title = tileTitle(tile, ctx)
   // Favorites is all small tiles (Q6); a tile with one size has nothing to cycle.
   const resizable = !favorites && sizes.length > 1
@@ -295,6 +317,7 @@ function ArrangeTile({ tile, ctx, favorites, picked, target, sizes, onTap, onRes
       </button>
       {nodes && <Select aria-label={`${title}: node`} options={nodes} value={tile.node ?? ''} onValueChange={onNode} className="h-9 text-small" />}
       <span className="flex justify-end">
+        {onRename && <Button variant="ghost" size="icon" aria-label={`Rename ${title}`} onClick={onRename}><Pencil size={16} aria-hidden /></Button>}
         {resizable && <Button variant="ghost" size="icon" aria-label={`Resize ${title}`} onClick={onResize}><Resize size={16} aria-hidden /></Button>}
         <Button variant="ghost" size="icon" aria-label={`Remove ${title}`} onClick={onRemove}><X size={16} aria-hidden /></Button>
       </span>

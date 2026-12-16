@@ -50,6 +50,9 @@ type boardTile struct {
 	Size string `json:"size"`
 	Ref  string `json:"ref,omitempty"`
 	Text string `json:"text,omitempty"`
+	// Title replaces the tile's own name on this board (BOARDS.md Q22); empty: its own name.
+	// Headings and now playing have none: one is its text, the other shows what's playing.
+	Title string `json:"title,omitempty"`
 	// Params are a package tile's settings (PACKAGE-TILES.md P7); no other tile has them.
 	Params map[string]any `json:"params,omitempty"`
 	// Node is the node a per-node package tile reads (a built-in's, PACKAGE-TILES.md B2); empty:
@@ -266,6 +269,9 @@ func checkBoardTile(t *boardTile, favorites bool) string {
 	if t.Type != packageTileType {
 		t.Params, t.Node = nil, ""
 	}
+	if t.Title = strings.TrimSpace(t.Title); utf8.RuneCountInString(t.Title) > boardMaxNameLen {
+		return "a tile's title is up to 60 characters"
+	}
 	switch t.Type {
 	case packageTileType:
 		t.Text = ""
@@ -279,12 +285,12 @@ func checkBoardTile(t *boardTile, favorites bool) string {
 			return "a package tile's node is a node id"
 		}
 	case "heading":
-		t.Ref, t.Text = "", strings.TrimSpace(t.Text)
+		t.Ref, t.Text, t.Title = "", strings.TrimSpace(t.Text), ""
 		if t.Text == "" || utf8.RuneCountInString(t.Text) > boardMaxNameLen {
 			return "a heading has text of 1 to 60 characters"
 		}
 	case "now_playing":
-		t.Ref, t.Text = "", ""
+		t.Ref, t.Text, t.Title = "", "", ""
 	default:
 		t.Text = ""
 		if t.Ref == "" || len(t.Ref) > boardMaxRefLen {

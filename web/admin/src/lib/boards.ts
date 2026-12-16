@@ -102,6 +102,13 @@ export const tileSpan = (t: Tile) =>
 
 /** How a tile reads in Arrange mode and in the Add tile list. */
 export function tileTitle(tile: Tile, ctx: Pick<TileContext, 'devices' | 'routines' | 'rooms' | 'packageTitles'>): string {
+  const own = ownTitle(tile, ctx)
+  // A renamed tile (Q22) keeps "Removed" when its item is gone: the name no longer means anything.
+  return tile.title && own !== 'Removed' ? tile.title : own
+}
+
+/** The tile's name before any rename on the board. */
+export function ownTitle(tile: Tile, ctx: Pick<TileContext, 'devices' | 'routines' | 'rooms' | 'packageTitles'>): string {
   switch (tile.type) {
     case 'heading': return tile.text ?? ''
     case 'now_playing': return 'Now playing'

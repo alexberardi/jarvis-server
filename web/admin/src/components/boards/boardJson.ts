@@ -91,6 +91,7 @@ function keysFor(path: BoardPath): Completion[] {
       { label: 'heading', detail: 'a heading’s text' },
       { label: 'now_playing', detail: 'true' },
       { label: 'size', detail: 'small, wide or large' },
+      { label: 'title', detail: 'the tile’s name on this board' },
     ]
   }
   return []

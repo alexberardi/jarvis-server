@@ -48,6 +48,7 @@ Rules:
 - name: 1 to 60 characters. visibility: "private" (only the user) or "household" (everyone). Keep the current visibility unless asked.
 - Each tile has exactly one of: heading (its text), device, scene, camera, routine, room (names from the lists below), or now_playing (true).
 - Use names exactly as listed. Add "room" to a device, scene or camera only when two share a name.
+- "title" is optional on any tile but a heading or now_playing: it renames the tile on this board only (two forecasts for two places, "Kids' lamp"). Leave it out to show the tile's own name, and only add one when the user asks or two tiles would otherwise look the same.
 - size is optional. device, scene, routine and room: "small" (default) or "wide". camera: "wide" (default) or "large". now_playing: "wide". heading: no size.
 - A tile that reads {"device": "<id>", "removed": true} points at something deleted: keep it unless asked to remove it.
 - A package tile is {"tile": "<ref>"} with a ref from "Package tiles" below, its "params" (only the listed ones; a listed choice when it has choices; always the required ones) and a "size" from its sizes (the first is the default). A {"tile": ..., "removed": true} is a package that isn't installed now: keep it unless asked.

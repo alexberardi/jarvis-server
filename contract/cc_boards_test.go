@@ -16,7 +16,8 @@ func TestCCBoards(t *testing.T) {
 	tg := T(t)
 	u := SharedUser(t)
 	base := "/api/v0/mobile/household/" + u.HouseholdID
-	tile := Obj{"type": String, "size": String, "ref": Optional(String), "text": Optional(String)}
+	tile := Obj{"type": String, "size": String, "ref": Optional(String), "text": Optional(String),
+		"title": Optional(String)} // BOARDS.md Q22: a tile renamed on its board
 	board := Obj{"id": String, "kind": String, "name": String, "visibility": String, "owner_user_id": Int,
 		"can_edit": Bool, "tiles": ArrayOf(tile), "updated_at": String}
 
@@ -25,7 +26,7 @@ func TestCCBoards(t *testing.T) {
 
 	tiles := []any{
 		map[string]any{"type": "heading", "size": "full", "text": "Kitchen"},
-		map[string]any{"type": "camera", "size": "large", "ref": "cam-1"},
+		map[string]any{"type": "camera", "size": "large", "ref": "cam-1", "title": "Front door"},
 	}
 	id := tg.Post(t, CommandCenter, base+"/boards", map[string]any{"name": "Contract board", "tiles": tiles}, u.H()).
 		Expect(http.StatusCreated, board).Object()["id"].(string)

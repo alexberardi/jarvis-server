@@ -3,6 +3,7 @@ package cc
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/alexberardi/jarvis-server/internal/platform/authn"
@@ -177,4 +178,50 @@ func TestBoardDocumentNamesTodaysItems(t *testing.T) {
 	// Someone who can't see the board gets no document.
 	e.do("GET", boardsBase(boardHH)+"/"+id+"/document", nil, bearer(other)).want(404)
 	e.do("GET", boardsBase(boardHH)+"/nope/document", nil, bearer(tok)).want(404)
+}
+
+// Q22: a tile can be renamed on its board; the title round-trips through the API and the JSON.
+func TestBoardTileTitles(t *testing.T) {
+	e := newEnv(t)
+	tok := e.auth.addUser(5, boardHH, authn.RoleMember)
+	seedBoardCatalog(t, e)
+	tiles := []any{
+		map[string]any{"type": "device", "size": "small", "ref": "d-lamp-bed", "title": "  Kids' lamp "},
+		map[string]any{"type": "heading", "size": "full", "text": "Upstairs", "title": "dropped"},
+		map[string]any{"type": "device", "size": "small", "ref": "d-fan", "title": ""},
+		map[string]any{"type": "now_playing", "size": "wide", "title": "dropped"},
+	}
+	b := e.do("POST", boardsBase(boardHH), map[string]any{"name": "Kids", "tiles": tiles}, bearer(tok)).want(201).json()
+	want := `[{"type":"device","size":"small","ref":"d-lamp-bed","title":"Kids' lamp"},` +
+		`{"type":"heading","size":"full","text":"Upstairs"},{"type":"device","size":"small","ref":"d-fan"},{"type":"now_playing","size":"wide"}]`
+	if got := asJSON(t, b["tiles"]); got != asJSON(t, json.RawMessage(want)) {
+		t.Fatalf("stored:\n got %s\nwant %s", got, want)
+	}
+	long := map[string]any{"type": "device", "size": "small", "ref": "d-fan", "title": strings.Repeat("x", 61)}
+	e.do("POST", boardsBase(boardHH), map[string]any{"name": "K", "tiles": []any{long}}, bearer(tok)).want(400)
+
+	doc := e.do("GET", boardsBase(boardHH)+"/"+b["id"].(string)+"/document", nil, bearer(tok)).want(200).json()
+	if got := asJSON(t, doc["tiles"]); got != asJSON(t, json.RawMessage(
+		`[{"device":"Lamp","room":"Bedroom","title":"Kids' lamp"},{"heading":"Upstairs"},{"device":"Ceiling fan"},{"now_playing":true}]`)) {
+		t.Fatalf("document: %s", got)
+	}
+	r := e.do("POST", boardsBase(boardHH)+"/check", map[string]any{"name": "Kids", "tiles": []any{
+		map[string]any{"tile": "weather.forecast", "removed": true, "size": "wide", "title": "Miami"},
+		map[string]any{"heading": "Upstairs", "title": "No"},
+		map[string]any{"device": "Ceiling fan", "title": 3},
+		map[string]any{"now_playing": true, "title": "Music"},
+	}}, bearer(tok)).want(200).json()
+	if got := asJSON(t, r["errors"]); got != asJSON(t, json.RawMessage(`[`+
+		`{"message":"a heading is its own text; it has no \"title\"","path":["tiles",1,"title"]},`+
+		`{"message":"\"title\" renames the tile on this board: text of up to 60 characters","path":["tiles",2,"title"]},`+
+		`{"message":"now playing shows what's playing; it has no \"title\"","path":["tiles",3,"title"]}]`)) {
+		t.Fatalf("errors: %s", got)
+	}
+	// A package tile takes a title too.
+	r = e.do("POST", boardsBase(boardHH)+"/check", map[string]any{"name": "Kids", "tiles": []any{
+		map[string]any{"tile": "weather.forecast", "removed": true, "size": "wide", "title": "Miami"},
+	}}, bearer(tok)).want(200).json()
+	if r["ok"] != true || r["board"].(map[string]any)["tiles"].([]any)[0].(map[string]any)["title"] != "Miami" {
+		t.Fatalf("package tile: %v", r)
+	}
 }
