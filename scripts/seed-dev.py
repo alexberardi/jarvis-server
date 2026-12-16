@@ -73,6 +73,7 @@ import shutil
 import subprocess
 import tempfile
 import json
+import math
 import os
 import random
 import re
@@ -192,7 +193,8 @@ SEED_MARKERS = (
     ("cc_user_memories", "source = 'seed'"),
     ("cc_routines", "id LIKE '5eed0003-%'"),
     ("cc_phone_contacts", "id LIKE '5eed0002-%'"),
-    ("cc_devices", "id LIKE '5eed0001-%'"),
+    ("cc_boards", "id LIKE 'brd_5eed%'"),
+    ("cc_devices", "id LIKE '5eed0001-%'"),  # their readings go with them (ON DELETE CASCADE)
     ("cc_rooms", "id LIKE '5eed0000-%'"),
 )
 
@@ -647,6 +649,7 @@ def seed_content(db_path: str, household_id: str, node_id: str, user_ids: dict[s
 
         if rich:
             counts.update(seed_rich(cx, household_id, node_id, primary, partner, rng, now))
+            counts.update(seed_charts(cx, household_id, room_ids, primary, rng, now))
         cx.execute("COMMIT")
     except BaseException:
         if cx.in_transaction:
@@ -660,6 +663,77 @@ def seed_content(db_path: str, household_id: str, node_id: str, user_ids: dict[s
     for k, v in counts.items():
         log(f"{k}: {v}", 2)
     return counts
+
+
+def seed_charts(cx: sqlite3.Connection, household_id: str, room_ids: dict[str, str], primary: int,
+                rng: random.Random, now: datetime) -> dict[str, int]:
+    """Sensors with 30 days of 5-minute readings (and 60 days of hourly ones before) and a household "Climate" board that charts them
+    (docs/CHART-TILES.md). Seeded devices have no node behind them, so the recorder's own samples
+    after this are gaps: each line ends at seed time."""
+    stamp = ts(now)
+    sensors = [  # (index, entity, name, room, unit)
+        (100, "sensor.bedroom_temperature", "Bedroom Temperature", "bedroom", "°F"),
+        (101, "sensor.outside_temperature", "Outside Temperature", None, "°F"),
+        (102, "sensor.living_room_humidity", "Living Room Humidity", "living_room", "%"),
+    ]
+    dev = {}
+    for i, eid, name, room, _ in sensors:
+        dev[eid] = f"5eed0001-0000-4000-8000-{i:012d}"
+        cx.execute("""INSERT INTO cc_devices (id, household_id, room_id, entity_id, name, domain, protocol,
+            source, is_controllable, is_active, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, 'sensor', 'zigbee', 'seed', 0, 1, ?, ?) ON CONFLICT DO NOTHING""",
+                   (dev[eid], household_id, room_ids.get(room) if room else None, eid, name, stamp, stamp))
+    thermostat = "5eed0001-0000-4000-8000-000000000004"  # climate.thermostat in seed_content
+
+    # Each series: a daily curve (coldest ~5 AM, warmest ~3 PM), a slow drift over the month and noise.
+    def day(t: datetime) -> float:  # -1 at 5 AM, +1 at 5 PM
+        h = t.hour + t.minute / 60
+        return -math.cos((h - 5) / 24 * 2 * math.pi)
+
+    series = [  # (device, field, unit, value at time t, days ago)
+        (dev["sensor.bedroom_temperature"], "state", "°F", lambda t, d: 66 + 2.6 * day(t) - 0.04 * d),
+        (dev["sensor.outside_temperature"], "state", "°F", lambda t, d: 38 + 9 * day(t) + 6 * math.sin(d / 4.5)),
+        (thermostat, "current_temperature", "°F", lambda t, d: 68 + 0.8 * day(t)),
+        (dev["sensor.living_room_humidity"], "state", "%", lambda t, d: 44 - 5 * day(t) + 3 * math.sin(d / 3)),
+    ]
+    step = 5 * 60
+    end = int(now.timestamp()) // step * step
+    outage = range(end - 4 * 86400, end - 4 * 86400 + 3 * 3600)  # the outside sensor's battery died for 3 h
+    rows, hourly = [], []
+    for device, field, unit, f in series:
+        # Before the 5-minute readings: 60 more days as hourly roll-ups, as a month-old install has.
+        for hour in range(end // 3600 * 3600 - 90 * 86400, end - 30 * 86400, 3600):
+            t = datetime.fromtimestamp(hour + 1800, timezone.utc).astimezone()
+            avg = round(f(t, (end - hour) / 86400), 1)
+            hourly.append((device, field, hour * 1000, avg, round(avg - rng.uniform(0.2, 0.6), 1),
+                           round(avg + rng.uniform(0.2, 0.6), 1)))
+        for at in range(end - 30 * 86400, end + 1, step):
+            t = datetime.fromtimestamp(at, timezone.utc).astimezone()  # the dev box's local day
+            value = None if device == dev["sensor.outside_temperature"] and at in outage \
+                else round(f(t, (end - at) / 86400) + rng.uniform(-0.25, 0.25), 1)
+            rows.append((device, field, at * 1000, value))
+        cx.execute("""INSERT INTO cc_recorded_sensors (device_id, field, unit, last_charted_at)
+            VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING""", (device, field, unit, stamp))
+    cx.executemany("INSERT OR REPLACE INTO cc_readings (device_id, field, at, value) VALUES (?, ?, ?, ?)", rows)
+    cx.executemany("""INSERT OR REPLACE INTO cc_readings_hourly (device_id, field, hour, avg, min, max)
+        VALUES (?, ?, ?, ?, ?, ?)""", hourly)
+
+    tiles = [
+        {"type": "heading", "size": "full", "text": "Temperatures"},
+        {"type": "chart", "size": "large", "title": "Indoors and out", "chart": "line", "range": "24h",
+         "series": [{"device": dev["sensor.bedroom_temperature"], "field": "state"},
+                    {"device": dev["sensor.outside_temperature"], "field": "state"},
+                    {"device": thermostat, "field": "current_temperature"}]},
+        {"type": "chart", "size": "wide", "chart": "line", "range": "7d",
+         "series": [{"device": dev["sensor.outside_temperature"], "field": "state"}]},
+        {"type": "device", "size": "small", "ref": thermostat},
+        {"type": "chart", "size": "wide", "chart": "line", "range": "30d",
+         "series": [{"device": dev["sensor.living_room_humidity"], "field": "state"}]},
+    ]
+    n = cx.execute("""INSERT INTO cc_boards (id, household_id, owner_user_id, kind, name, visibility, tiles,
+        created_at, updated_at) VALUES ('brd_5eed000000000001', ?, ?, 'custom', 'Climate', 'household', ?, ?, ?)
+        ON CONFLICT DO NOTHING""", (household_id, primary, json.dumps(tiles), stamp, stamp)).rowcount
+    return {"sensors": len(sensors), "readings": len(rows), "hourly_readings": len(hourly), "boards": n}
 
 
 def seed_rich(cx: sqlite3.Connection, household_id: str, node_id: str, primary: int, partner: int,

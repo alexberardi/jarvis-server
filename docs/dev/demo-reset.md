@@ -48,6 +48,11 @@ login and both demo nodes. The logins all use the password `DevPass123!`:
 | `sam@jarvisautomation.io` | Sam | member |
 | `robin@jarvisautomation.io` | Robin | power user |
 
+The rich profile (the default) also makes a household board, **Climate**, charting three
+seeded sensors and the thermostat from 30 days of 5-minute readings and 60 days of hourly ones
+before them. Seeded devices have no node behind them, so the recorder's samples after seeding
+are gaps: each line ends at the moment you seeded.
+
 Then sign in to the admin UI (port 7710) as Jordan and finish the remaining wizard steps:
 hardware, models and privacy. **The models step is required.** Model assignments live in the
 database, so a fresh one has no live model, and every voice turn fails until you pick one (the
