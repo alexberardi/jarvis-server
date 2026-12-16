@@ -1,7 +1,9 @@
 # Always-on Jarvis: catching up with Claude Duet and OpenAI dots (spec)
 
-Status: **specified 2026-12-12; G1–G4 and G6 built.** Questions Q1–Q8 are decided (end of this
-file); G4 and G5 have their own decision records. Next: G5, Jarvis's own browser.
+Status: **specified 2026-12-12; G1–G8 built (2026-12-16).** Questions Q1–Q8 are decided (end of
+this file); G4, G5, G7 and G8 have their own decision records. Next: the leftovers below (check-in
+drafts and reminders, the phone's check-in settings, the routine's briefing step), then a few
+days on staging. Speaking on a node (Q4) is held.
 
 Paths are relative to `internal/modules/cc/` unless they start with `internal/`, `web/` or `docs/`.
 
@@ -87,7 +89,7 @@ item id; 30 days); new items are sorted once on the `checkin.model` slot (backgr
 now / brief / ignore, with the items marked untrusted; "now" goes out as a gated push with a
 recommendation; the first run of the day sends the brief (model-written, or the plain list when
 the model fails). The sort runs on any model (a small one skipped it until 2026-12-15, Q8
-superseded). Not yet: Q3 drafts and reminders (after G6), Q4 speaking on a node, Q7
+superseded). Not yet: Q3 drafts and reminders (after G6), Q7
 the routine's briefing step, a settings screen in the apps, the SDK pin bump in the agent.
 
 ### G2. The brief
@@ -385,8 +387,8 @@ set. It never goes through the cloud relay, which only bounces to app schemes. T
 ends on `jarvis://auth-complete?connector_id=…` so its browser closes; the web's on a plain page.
 The client, endpoints and tokens are kept encrypted like a key; an expired token is refreshed
 before a call, one refresh at a time per connector. Discovery is jarvisd's own (the SDK's refuses
-private addresses; Q10 allows them, behind jarvisd's dial guard). **Not yet:** servers that need a
-client id registered by hand (no registration endpoint), and a sign-in that insists on an https
+private addresses; Q10 allows them, behind jarvisd's dial guard). A server with no registration
+endpoint takes a client id entered by hand (#908). **Not yet:** a sign-in that insists on an https
 callback without `oauth.external_url` set to one.
 
 **As built (client ids entered by hand).** A server whose sign-in offers no registration endpoint
@@ -490,7 +492,7 @@ All eight questions are answered; the record is
 | Q1 | How is the check-in switched on? | Per member, each source separately, off by default |
 | Q2 | Cadence | **Every hour**, 7:00–22:00 household time, member-editable; no run on new mail |
 | Q3 | What may it do without asking? | Read, brief, draft (never send), reminders and notes; the rest asks |
-| Q4 | Urgent items | Push + inbox; spoken only to a voice-identified member in the room, outside quiet hours |
+| Q4 | Urgent items | Push + inbox; spoken only to a voice-identified member in the room, outside quiet hours. **Speaking held (2026-12-16):** the user doesn't want personal items or goals spoken unprompted on a shared device; push + inbox only |
 | Q5 | Server browser (G5) | Build it, opt-in |
 | Q6 | MCP client (G7) | Yes, after G5 |
 | Q7 | Brief vs the scripted briefing | The brief replaces it when the check-in is on |
