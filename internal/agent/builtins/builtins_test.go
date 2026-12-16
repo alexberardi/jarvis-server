@@ -389,8 +389,12 @@ func TestRoutineFastPathSwitches(t *testing.T) {
 	tool := &Routine{Store: st, Tools: steps, CC: func() *node.CC { return nil }}
 
 	fps := tool.FastPaths("routine")
-	if len(fps) != 4 || fps[1].ID != "routine.good_night" || fps[1].Example != "good night" {
+	// Morning Briefing has no phrases: "give me my briefing" is the model's, for the check-in brief.
+	if len(fps) != 3 || fps[1].ID != "routine.good_night" || fps[1].Example != "good night" {
 		t.Fatalf("fast paths = %+v", fps)
+	}
+	if _, ok := tool.Direct(context.Background(), "give me my briefing"); ok {
+		t.Fatal("the briefing phrase still runs the routine on the node")
 	}
 	if tool.FastPaths("get_weather") != nil {
 		t.Fatal("fast paths for another command")

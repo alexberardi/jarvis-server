@@ -957,9 +957,9 @@ var defaultRoutines = []seedRoutine{
 			seedStep("control_device", "lights", "floor", "Downstairs", "action", "turn_off"),
 			seedStep("get_calendar_events", "tomorrow", "resolved_datetimes", `["tomorrow"]`),
 		}},
-	{name: "Morning Briefing", length: "medium",
-		phrases: []string{"morning briefing", "daily briefing", "give me my briefing", "what's happening today",
-			"catch me up", "daily update"},
+	// No trigger phrases: "give me my briefing" goes to the model, which reads a known member's
+	// check-in brief instead (decision 2026-12-16-checkin-drafts-and-reminders, 5).
+	{name: "Morning Briefing", length: "medium", phrases: []string{},
 		instruction: "Deliver a morning briefing in a natural, flowing narrative style. " +
 			"Start with today's weather, then mention calendar events, " +
 			"then summarize the top news headlines. Sound like a personal " +

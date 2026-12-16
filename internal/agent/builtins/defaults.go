@@ -25,7 +25,7 @@ const defaultRoutines = `{
   "morning_briefing": {
     "type": "briefing",
     "response_length": "medium",
-    "trigger_phrases": ["morning briefing", "daily briefing", "give me my briefing", "what's happening today", "catch me up", "daily update"],
+    "trigger_phrases": [],
     "steps": [
       {"command": "get_weather", "args": {"resolved_datetimes": ["today"]}, "label": "weather"},
       {"command": "get_calendar_events", "args": {"resolved_datetimes": ["today"]}, "label": "calendar"},

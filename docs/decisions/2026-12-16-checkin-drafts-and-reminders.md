@@ -34,4 +34,6 @@ goals are not said unprompted on a shared device; push and inbox only.
    voice is matched, on their own computer, or in chat; an unknown voice never gets the tool,
    and a scheduled routine has no speaker, so it keeps the generic weather-calendar-news script.
    Chosen over replacing the scripted briefing outright, which would read mail aloud on a
-   schedule in a shared room, and over never speaking the brief.
+   schedule in a shared room, and over never speaking the brief. The Morning Briefing routine's own shortcut
+   phrases are dropped, since a node ran them before any model saw the request: the routine
+   remains for schedules and the model, and a household that changed its phrases keeps them.

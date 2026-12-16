@@ -97,9 +97,9 @@ the day before (else the morning of), which the hourly tick sends as a push and 
 spoken; the brief lists both under "Done for you", with a Remove button per reminder
 (`checkin.remove_reminder`, the member's own only). Asked for it, a known speaker hears their
 latest brief (`my_checkin_brief`, `checkin_voice.go`; offered like the connector tools, only once
-the speaker is known and their check-in is on); a scheduled briefing stays generic (Q7). Open: on a
-node, the Morning Briefing routine's trigger phrases ("give me my briefing", "catch me up") run the
-routine on the node before any model sees them (`internal/agent/builtins/routine.go` `Direct`). (The agent's SDK pin is past 0.24.0, which has `checkin_items`.)
+the speaker is known and their check-in is on); a scheduled briefing stays generic (Q7). Morning
+Briefing has no trigger phrases any more (a migration clears the seeded ones), so a node no longer
+runs it on "give me my briefing" before the model can choose the brief. (The agent's SDK pin is past 0.24.0, which has `checkin_items`.)
 
 ### G2. The brief
 

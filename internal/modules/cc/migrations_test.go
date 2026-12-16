@@ -524,3 +524,56 @@ func TestComputerRunsMigration(t *testing.T) {
 		t.Fatal("cc_computer_runs left after down")
 	}
 }
+
+// Morning Briefing's seeded shortcut phrases are dropped (check-in Q7); a household's own
+// phrases, and other routines, are kept.
+func TestMorningBriefingShortcutMigration(t *testing.T) {
+	ctx := context.Background()
+	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "jarvis.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	const target = "20261216204145_morning_briefing_no_shortcut.sql"
+	before := fstest.MapFS{}
+	entries, err := fs.ReadDir(Migrations(), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if name := entry.Name(); name < target {
+			data, err := fs.ReadFile(Migrations(), name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			before[name] = &fstest.MapFile{Data: data}
+		}
+	}
+	if err := db.Migrate(ctx, d, "cc", before); err != nil {
+		t.Fatal(err)
+	}
+	seeded := `["morning briefing","daily briefing","give me my briefing","what's happening today","catch me up","daily update"]`
+	for _, r := range [][3]string{
+		{"a", "morning_briefing", seeded},
+		{"b", "morning_briefing", `[ "morning briefing", "daily briefing", "give me my briefing", "what's happening today", "catch me up", "daily update" ]`},
+		{"c", "morning_briefing", `["brief me"]`},
+		{"d", "good_morning", seeded},
+	} {
+		if _, err := d.Write.Exec(`INSERT INTO cc_routines (id, household_id, slug, name, trigger_phrases)
+			VALUES (?, ?, ?, 'R', ?)`, r[0], "hh-"+r[0], r[1], r[2]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Migrate(ctx, d, "cc", Migrations()); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{"a": "[]", "b": "[]", "c": `["brief me"]`, "d": seeded} {
+		var got string
+		if err := d.Read.QueryRow(`SELECT trigger_phrases FROM cc_routines WHERE id = ?`, id).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("routine %s: %s, want %s", id, got, want)
+		}
+	}
+}
