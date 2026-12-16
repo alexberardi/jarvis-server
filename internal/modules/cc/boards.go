@@ -42,6 +42,7 @@ var boardTileSizes = map[string][]string{
 	"heading":     {"full"},
 	"chart":       {"wide", "large"}, // a device chart (docs/CHART-TILES.md C8)
 	"inbox":       {"wide", "large"}, // the viewer's unread inbox items (BOARDS.md Q23)
+	"doorbell":    {"wide", "large"}, // a camera's last ring or door visit (BOARDS.md Q25)
 	// A package tile's sizes are its shape's (boards_package.go); stored, any of these, so a
 	// tile whose shape changed keeps its size for a downgrade (P8).
 	packageTileType: {"small", "wide", "large"},

@@ -190,6 +190,8 @@ export default function BoardTile({ tile, ctx, onRemove }: { tile: Tile; ctx: Ti
   if (tile.type === 'chart') return <div className={frame()}><Body icon={ChartLine} title={tileTitle(tile, ctx)} sub="Chart" /></div>
   // An inbox tile in a board preview or Arrange; on a board, BoardPage draws InboxTile.
   if (tile.type === 'inbox') return <div className={frame()}><Body icon={tileIcon(tile, ctx)} title={tileTitle(tile, ctx)} sub={tile.priority === 'high' ? 'High-priority unread' : 'Your unread items'} /></div>
+  // A doorbell tile in a board preview or Arrange; on a board, BoardPage draws DoorbellTile.
+  if (tile.type === 'doorbell') return <div className={frame()}><Body icon={tileIcon(tile, ctx)} title={tileTitle(tile, ctx)} sub="Doorbell" /></div>
   const ref = tile.ref ?? ''
   if (tile.type === 'routine') {
     const r = ctx.routines.get(ref)

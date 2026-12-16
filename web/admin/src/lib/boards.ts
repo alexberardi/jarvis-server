@@ -114,6 +114,7 @@ export function ownTitle(tile: Tile, ctx: Pick<TileContext, 'devices' | 'routine
     case 'heading': return tile.text ?? ''
     case 'now_playing': return 'Now playing'
     case 'inbox': return tile.priority === 'high' ? 'Alerts' : 'Inbox'
+    case 'doorbell': return ctx.devices.get(tile.ref ?? '')?.name ?? 'Removed'
     case 'package': return ctx.packageTitles?.get(tile.ref ?? '') ?? tile.ref ?? 'Package tile'
     case 'chart': {
       const names = (tile.series ?? []).map((s) => ctx.devices.get(s.device)?.name ?? 'Removed')
@@ -133,6 +134,7 @@ export function tileIcon(tile: Tile, ctx: Pick<TileContext, 'devices'>): LucideI
     case 'package': return Puzzle
     case 'chart': return ChartLine
     case 'inbox': return tile.priority === 'high' ? BellRing : Inbox
+    case 'doorbell': return BellRing
     case 'routine': return Workflow
     case 'room': return DoorOpen
     default: return domainIcon(ctx.devices.get(tile.ref ?? '')?.domain)
@@ -146,7 +148,7 @@ export function itemsFor(type: TileType, ctx: Pick<TileContext, 'devices' | 'rou
     case 'routine': return [...ctx.routines.values()].map((r) => ({ id: r.id, name: r.name, sub: 'Routine' }))
     case 'room': return [...ctx.rooms.values()].map((r) => ({ id: r.id, name: r.name, sub: 'Room' }))
     case 'scene': return devices.filter((d) => d.domain === 'scene').map((d) => ({ id: d.id, name: d.name, sub: d.room_name || 'Scene', domain: d.domain }))
-    case 'camera': return devices.filter((d) => d.domain === 'camera').map((d) => ({ id: d.id, name: d.name, sub: d.room_name || 'Camera', domain: d.domain }))
+    case 'camera': case 'doorbell': return devices.filter((d) => d.domain === 'camera').map((d) => ({ id: d.id, name: d.name, sub: d.room_name || 'Camera', domain: d.domain }))
     case 'device': return devices.filter((d) => d.domain !== 'scene' && d.domain !== 'camera').map((d) => ({ id: d.id, name: d.name, sub: [d.room_name, d.domain.replaceAll('_', ' ')].filter(Boolean).join(' · '), domain: d.domain }))
     default: return []
   }

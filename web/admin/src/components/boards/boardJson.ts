@@ -91,6 +91,7 @@ function keysFor(path: BoardPath): Completion[] {
       { label: 'heading', detail: 'a heading’s text' },
       { label: 'now_playing', detail: 'true' },
       { label: 'inbox', detail: 'true: your unread inbox items' },
+      { label: 'doorbell', detail: 'a camera by name: its last ring or visitor' },
       { label: 'priority', detail: '"high": an inbox tile’s urgent items only' },
       { label: 'chart', detail: '"line": sensors over time' },
       { label: 'series', detail: 'a chart’s sensors, up to 4' },
@@ -109,7 +110,7 @@ function keysFor(path: BoardPath): Completion[] {
   return []
 }
 
-const TYPE_KEYS: TileType[] = ['heading', 'device', 'scene', 'camera', 'routine', 'now_playing', 'chart', 'inbox']
+const TYPE_KEYS: TileType[] = ['heading', 'device', 'scene', 'camera', 'routine', 'now_playing', 'chart', 'inbox', 'doorbell']
 
 /** The tile type of an object in the document, from its keys. */
 function tileTypeOf(state: EditorState, obj: SyntaxNode): TileType | null {
@@ -122,7 +123,7 @@ type Catalog = Pick<TileContext, 'devices' | 'routines' | 'rooms'>
 function namesFor(key: string, c: Catalog): Completion[] {
   const devices = [...c.devices.values()]
   const pick = key === 'scene' ? devices.filter((d) => d.domain === 'scene')
-    : key === 'camera' ? devices.filter((d) => d.domain === 'camera')
+    : key === 'camera' || key === 'doorbell' ? devices.filter((d) => d.domain === 'camera')
     : key === 'device' || key === 'sensor' ? devices
     : null
   if (pick) return pick.map((d) => ({ label: d.name, detail: [d.room_name, d.domain.replaceAll('_', ' ')].filter(Boolean).join(' · ') }))

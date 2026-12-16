@@ -7,7 +7,7 @@ import { apiClient } from './client'
  */
 const base = (hh: string) => `/api/cc/api/v0/mobile/household/${encodeURIComponent(hh)}`
 
-export type TileType = 'device' | 'routine' | 'scene' | 'room' | 'camera' | 'now_playing' | 'heading' | 'package' | 'chart' | 'inbox'
+export type TileType = 'device' | 'routine' | 'scene' | 'room' | 'camera' | 'now_playing' | 'heading' | 'package' | 'chart' | 'inbox' | 'doorbell'
 export type TileSize = 'small' | 'wide' | 'large' | 'full'
 
 export interface BoardTile {
@@ -67,6 +67,7 @@ export const TILE_SIZES: Record<TileType, TileSize[]> = {
   heading: ['full'],
   chart: ['wide', 'large'],
   inbox: ['wide', 'large'],
+  doorbell: ['wide', 'large'],
   // A package tile's sizes are its shape's, which only its tile-data entry gives (packageSizes).
   package: ['wide', 'small', 'large'],
 }
@@ -83,7 +84,7 @@ export interface TileButton {
 
 /** A package tile's data, in the shape core owns (P3); `notice` replaces the shape's fields. */
 export interface PackageTileData {
-  shape: 'value' | 'list' | 'status' | 'chart' | 'inbox'
+  shape: 'value' | 'list' | 'status' | 'chart' | 'inbox' | 'doorbell'
   buttons?: TileButton[]
   notice?: string
   icon?: string
@@ -112,6 +113,20 @@ export interface PackageTileData {
   // an inbox tile's (BOARDS.md Q23): the viewer's newest unread items, and how many in all
   items?: InboxTileItem[]
   total?: number
+  // a doorbell tile's (BOARDS.md Q25): the camera's last ring or visit, null before any
+  event?: DoorbellTileEvent | null
+}
+
+export interface DoorbellTileEvent {
+  /** The inbox card's id: tapping opens it. */
+  id: string
+  title: string
+  summary: string
+  created_at: string
+  /** The card's picture, an inbox attachment of the card. */
+  snapshot_id?: string
+  /** The member or guest recognised at the camera then. */
+  name?: string
 }
 
 export interface InboxTileItem {

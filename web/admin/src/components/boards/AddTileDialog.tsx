@@ -12,6 +12,7 @@ const TYPES: { type: TileType; label: string }[] = [
   { type: 'room', label: 'Room' },
   { type: 'now_playing', label: 'Now playing' },
   { type: 'inbox', label: 'Inbox' },
+  { type: 'doorbell', label: 'Doorbell' },
   { type: 'heading', label: 'Heading' },
 ]
 

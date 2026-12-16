@@ -13,6 +13,8 @@ import (
 // InboxReader is the notifications module's read for it.
 type InboxReader interface {
 	UnreadInbox(ctx context.Context, householdID string, userID int64, highOnly bool, limit int) ([]notifications.UnreadItem, int, error)
+	// LatestDoorbell is a camera's newest doorbell card the user sees (the doorbell tile, Q25).
+	LatestDoorbell(ctx context.Context, householdID string, userID int64, deviceID string) (*notifications.DoorbellItem, error)
 }
 
 // inboxTileRows is how many items a tile lists by size; the rest are "and N more".

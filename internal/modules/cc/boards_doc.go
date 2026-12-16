@@ -27,7 +27,7 @@ import (
 
 // boardDocTypes are the keys that name a tile's type, in the order the editor offers them. "room"
 // is a room tile on its own and a qualifier next to device, scene or camera.
-var boardDocTypes = []string{"heading", "device", "scene", "camera", "routine", "room", "now_playing", "inbox"}
+var boardDocTypes = []string{"heading", "device", "scene", "camera", "routine", "room", "now_playing", "inbox", "doorbell"}
 
 type boardItem struct{ id, name, room, domain string }
 
@@ -81,10 +81,14 @@ func (c *boardCatalog) candidates(typ string) []boardItem {
 		return c.routines
 	case "room":
 		return c.rooms
-	case "scene", "camera":
+	case "scene", "camera", "doorbell":
+		domain := typ
+		if typ == "doorbell" {
+			domain = "camera" // a doorbell tile shows one camera's rings and door visits
+		}
 		var out []boardItem
 		for _, d := range c.devices {
-			if d.domain == typ {
+			if d.domain == domain {
 				out = append(out, d)
 			}
 		}
@@ -236,7 +240,7 @@ func (c *boardCatalog) checkTileBody(t map[string]any, i int, bad func(string, .
 	qualified := hasRoom && typ != "room" // "room" next to a device, scene or camera
 	allowed := map[string]bool{typ: true, "size": true}
 	if qualified {
-		allowed["room"] = typ == "device" || typ == "scene" || typ == "camera"
+		allowed["room"] = typ == "device" || typ == "scene" || typ == "camera" || typ == "doorbell"
 	}
 	if typ != "heading" && typ != "now_playing" && typ != "inbox" {
 		allowed["removed"] = true

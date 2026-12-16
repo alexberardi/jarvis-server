@@ -73,6 +73,7 @@ func (m *Module) handleBoardTileData(w http.ResponseWriter, r *http.Request, u a
 	}
 	if !r.URL.Query().Has("index") {
 		out = append(out, m.inboxTileData(ctx, hh, u.ID, b.tiles)...)
+		out = append(out, m.doorbellTileData(ctx, hh, u.ID, b.tiles)...)
 	}
 	if r.URL.Query().Has("index") || !slices.ContainsFunc(b.tiles, func(t boardTile) bool { return t.Type == packageTileType }) {
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"tiles": out})
