@@ -242,6 +242,39 @@ func (m *Module) UnreadInbox(ctx context.Context, householdID string, userID int
 	return items, total, rows.Err()
 }
 
+// DoorbellItem is a camera's newest doorbell card (a ring or a door visit), for a board's doorbell
+// tile (BOARDS.md Q25).
+type DoorbellItem struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Summary   string `json:"summary"`
+	CreatedAt string `json:"created_at"`
+	// SnapshotID is the card's first image attachment, "" without one; the apps fetch it from
+	// GET /api/v0/inbox/{id}/attachments/{snapshot_id}.
+	SnapshotID string `json:"snapshot_id,omitempty"`
+}
+
+// LatestDoorbell is the newest doorbell card of camera deviceID the user's inbox shows (read
+// or not), or nil when there is none.
+func (m *Module) LatestDoorbell(ctx context.Context, householdID string, userID int64, deviceID string) (*DoorbellItem, error) {
+	var it DoorbellItem
+	err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT i.id, i.title, i.summary, i.created_at,
+		COALESCE((SELECT a.id FROM notifications_inbox_attachments a WHERE a.item_id = i.id AND a.mime LIKE 'image/%'
+			ORDER BY a.position LIMIT 1), '')
+		FROM notifications_inbox_items i
+		WHERE i.household_id = ? AND (i.user_id = ? OR i.user_id IS NULL) AND i.category = 'doorbell'
+			AND json_extract(i.metadata_json, '$.device_id') = ?
+		ORDER BY i.created_at DESC, i.rowid DESC LIMIT 1`, householdID, userID, deviceID).
+		Scan(&it.ID, &it.Title, &it.Summary, &it.CreatedAt, &it.SnapshotID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &it, nil
+}
+
 // --- HTTP: services ---
 
 func (m *Module) handleCreateInbox(w http.ResponseWriter, r *http.Request) {

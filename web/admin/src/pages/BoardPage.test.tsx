@@ -8,7 +8,9 @@ const api = vi.hoisted(() => ({
   listBoards: vi.fn(), saveBoard: vi.fn(), deleteBoard: vi.fn(), checkBoard: vi.fn(), boardDocument: vi.fn(), draftBoard: vi.fn(),
   getDeviceConfig: vi.fn(), listDevices: vi.fn(), listDeviceRooms: vi.fn(), getDeviceState: vi.fn(), controlDevice: vi.fn(),
   listRoutines: vi.fn(), runRoutineNow: vi.fn(), getTileData: vi.fn(), sendCallback: vi.fn(), callbackStatus: vi.fn(),
+  fetchAttachment: vi.fn(),
 }))
+vi.mock('@/api/inbox', async (orig) => ({ ...(await orig<typeof import('@/api/inbox')>()), fetchAttachment: api.fetchAttachment }))
 vi.mock('@/api/boards', async (orig) => ({ ...(await orig<typeof import('@/api/boards')>()), listBoards: api.listBoards, saveBoard: api.saveBoard, deleteBoard: api.deleteBoard, checkBoard: api.checkBoard, boardDocument: api.boardDocument, draftBoard: api.draftBoard, getTileData: api.getTileData }))
 vi.mock('@/api/callbacks', async (orig) => ({ ...(await orig<typeof import('@/api/callbacks')>()), sendCallback: api.sendCallback, callbackStatus: api.callbackStatus }))
 vi.mock('@/api/devices', async (orig) => ({ ...(await orig<typeof import('@/api/devices')>()),
@@ -83,6 +85,25 @@ describe('BoardPage', () => {
     expect(within(inbox).getByRole('link', { name: 'and 3 more' })).toHaveAttribute('href', '/inbox')
     expect(within(screen.getByRole('group', { name: 'Alerts, 0 unread' })).getByText('No alerts')).toBeInTheDocument()
     expect(screen.getByRole('group', { name: 'Mail: not available' })).toHaveTextContent("The inbox couldn't be read")
+  })
+
+  it("shows a camera's last ring with its picture and visitor, opening the card, and an empty doorbell", async () => {
+    api.fetchAttachment.mockResolvedValue(new Blob(['jpeg'], { type: 'image/jpeg' }))
+    api.listDevices.mockResolvedValue([device('cam', 'Porch camera', 'camera'), device('cam2', 'Back camera', 'camera')])
+    api.listBoards.mockResolvedValue({ boards: [fav, board({ tiles: [
+      { type: 'doorbell', size: 'wide', ref: 'cam' },
+      { type: 'doorbell', size: 'large', ref: 'cam2' },
+    ] })], last_board_id: 'b1' })
+    api.getTileData.mockResolvedValue([
+      { index: 0, ref: 'cam', state: 'ready', command: '', data: { shape: 'doorbell', event: {
+        id: 'card 1', title: 'Someone is at the door', summary: '', created_at: new Date().toISOString(), snapshot_id: 'att1', name: 'Ana' } } },
+      { index: 1, ref: 'cam2', state: 'ready', command: '', data: { shape: 'doorbell', event: null } },
+    ])
+    renderBoard()
+    const ring = await screen.findByRole('link', { name: /^Porch camera: Someone is at the door, Ana,/ })
+    expect(ring).toHaveAttribute('href', '/inbox/card%201')
+    await waitFor(() => expect(api.fetchAttachment).toHaveBeenCalledWith('card 1', 'att1'))
+    expect(screen.getByRole('group', { name: 'Back camera: no rings yet' })).toHaveTextContent('No rings or visitors yet')
   })
 
   describe('package tiles', () => {

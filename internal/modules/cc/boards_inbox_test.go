@@ -13,9 +13,17 @@ import (
 
 // fakeInbox answers UnreadInbox per viewer and keeps what it was asked.
 type fakeInbox struct {
-	mu   sync.Mutex
-	asks []string
-	err  error
+	mu        sync.Mutex
+	asks      []string
+	err       error
+	doorbells map[string]*notifications.DoorbellItem // by camera device id
+}
+
+func (f *fakeInbox) LatestDoorbell(_ context.Context, hh string, uid int64, dev string) (*notifications.DoorbellItem, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asks = append(f.asks, fmt.Sprintf("doorbell %s/%d/%s", hh, uid, dev))
+	return f.doorbells[dev], f.err
 }
 
 func (f *fakeInbox) UnreadInbox(_ context.Context, hh string, uid int64, high bool, limit int) ([]notifications.UnreadItem, int, error) {

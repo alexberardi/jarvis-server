@@ -397,3 +397,42 @@ func TestInboxFileAttachment(t *testing.T) {
 		t.Fatalf("kept csv: %d", rec.Code)
 	}
 }
+
+// A board's doorbell tile (BOARDS.md Q25) shows one camera's newest doorbell card the viewer's
+// inbox has, read or not, with its picture; never another camera's or another household's.
+func TestLatestDoorbell(t *testing.T) {
+	e := setup(t)
+	me := int64(7)
+	card := func(hh, dev, title string, pic bool) string {
+		t.Helper()
+		in := NewInboxItem{HouseholdID: hh, Title: title, Summary: "s", Category: "doorbell", SourceService: "cc",
+			Metadata: map[string]any{"device_id": dev}}
+		if pic {
+			a, err := e.m.UploadInboxAttachment(e.ctx, "camera", hh, "image/png", bytes.NewReader(pngBytes(t, 1, 1)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			in.AttachmentIDs, in.AttachmentOwner = []string{a.ID}, "camera"
+		}
+		it, err := e.m.CreateInboxItem(e.ctx, nil, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return it.ID
+	}
+	if got, err := e.m.LatestDoorbell(e.ctx, "hh1", me, "cam-front"); err != nil || got != nil {
+		t.Fatalf("none yet: %v %v", got, err)
+	}
+	card("hh1", "cam-front", "older ring", false)
+	newest := card("hh1", "cam-front", "Someone's at the door", true)
+	card("hh1", "cam-back", "back door", true)
+	card("hh2", "cam-front", "their door", true)
+	if _, err := e.m.CreateInboxItem(e.ctx, nil, NewInboxItem{HouseholdID: "hh1", Title: "not a ring", Category: "alert",
+		SourceService: "cc", Metadata: map[string]any{"device_id": "cam-front"}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.m.LatestDoorbell(e.ctx, "hh1", me, "cam-front")
+	if err != nil || got == nil || got.ID != newest || got.Title != "Someone's at the door" || got.SnapshotID == "" {
+		t.Fatalf("latest = %+v, %v", got, err)
+	}
+}

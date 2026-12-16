@@ -74,6 +74,7 @@ import subprocess
 import tempfile
 import json
 import math
+import hashlib
 import os
 import random
 import re
@@ -165,6 +166,145 @@ KEYFRAME_JPEG_B64 = (
     "iiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAC"
     "iiigAooooAKKKKACiiigAooooA//2Q=="
 )
+# A drawn doorstep (a figure with a parcel, no face) for the seeded doorbell card's snapshot.
+DOORBELL_JPEG_B64 = (
+    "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"
+    "wkVOa2xovyvxKeNHsvMH3K7H9b8SlOp4Ww8uy5d5S9SeTNbbd3vN3D2MYRisD5D1x/m3739Dv+fXuY2v6v4kPITlytleh6fpYZ47"
+    "yj7/ANcf5t+9/QeuP82/e/ofAAjlW/0/T+H3/rj/ADb97+g9cf5t+9/Q+AA5U+n6fw+/9cf5t+9/QeuP82/e/ofAAcqfT9P4ff8A"
+    "rj/Nv3v6D1x/m3739D4ADlT6fp/D7/1x/m3739B64/zb97+h8AEI5VP0/T+H3/rj/Nv3v6D1xvm3739D4EyOVPp+n8PvvXG+bvvf"
+    "0KTuifN33v6HwCFtHKn0/T+HqfNvnV6t7a/Z+ibqVivmnj40+L4z6Y817m/hnW8gvah6UTLuOLrYzHPUeN8t6bl5a25YfDv7VOMz"
+    "TdQ5XLafxrbvLv7VOOxDff2czazSdQ3M0nUNbEOQxpS1aRTdJ1Da3SdQwxpua0ztW0lNJaFJpLQtGlSldraa90tCV0lob5SVaNmn"
+    "HdpOoa3aTqHJc01OaWlRpxX6TqGl+k6hyntND2l5VbHGfpOoaX6bqHIehoehpKpWh2m6hqdpuobnoaXIXita103UIXTdQpxClkML"
+    "puoY3bqBSVLIVu3UMSOoYMAVI6gkdQkAVI6gkdQkAVI6gkdQkAAVO6ondUCQVO6ondUCQVO6ondUCQVO6ondUCQVO6ondUCQVO6o"
+    "ndUCQVO6ondUCQVO6ondUCQVO6ondUCQVO6ondUCQVO6ondUCQVO6ondUCQVO6ondUCQVO6ondUCQVO6ondUCT2XmD7ldj+t+JTx"
+    "yd1T2PmEqrzW2NV+V+JSnU8LYeVc+vcxtf1fxIeQnr3Pr3MbX9X8SHkJyZ+Xqek9l/1q1nObCVTH74bR703EOjzWn98P3xuA2nTT"
+    "++H743AbNNP74fvjcBs00/vh++NxkjZpp/fGU3xtMoNmmpHaiPRHL1nKacd/fWnJaKR9d3OPDOr5Be1D0k827nHhnV8gvah6STj4"
+    "ef6j8jx7lpP4ztvl39poYhyuWXO9Wdt4/Dv7TSxzqm36crYxDkMQ16bnVOQxzqlKvFsQ2taYY5am5qrUzq0crk/kzauUJ+i6U8kJ"
+    "uKJA5v7N8qf+b/dPzO35jKqptcfk/wDT6wxyzsulpHnn7N8qf+b/AHT8zjbdyPtuw6Sau06MjFWCLMi8T0w+f56LDkzTh/dTsUiZ"
+    "200+CchqchyXKtTU9y1NpVXEehoehzHuWpx3udU0itcN6Gh6HLe51Tjve6ppFa4r0NLkOS97qmhz3VNIpXHchCm5z3VNavdUuq1K"
+    "SpsV7qkq91SyEmFLndUwr3VAkFTuqJ3VAkFTuqJ3VAkFTuqJ3VAkFTNtyJm25AkFTNtyJm25AkFTNtyJm25AkFTNtyJm25AkFTNt"
+    "yJm25AkFTNtyJm25AkFTNtyJm25AkFTNtyJm25AkFTNtyJm25AkFTNtyJm25AkFTNtyJm25AkFTNtyJm25AkFTNtyJm25AkFTNty"
+    "JmW5AkFTNtyJm25Ak9l5g+5XY/rfiU8cmbbk9j5hQ/ZbY4JD234lKdTwth5Vz69zG1/V/Eh5Cevc+vcxtf1fxIeQnJn5ep6T2X/W"
+    "naPem407R703EOmeQAEJAAAAAAyYMgDKGDKAQ/vrTktOM/vrTktIqI+u7nHhnV8gvah6Sebdzjwzq+QXtQ9JLY+HB6j3vIOWvDO2"
+    "+Xf2mlhyOWVb6s7b7H4d/j+M0MVtuTb9OVv0zkaZp03Ntychjm25M6tG5huaamObbk2tVLcmdWj67mN1bX9X/p9YfKcxlRU2uCQ9"
+    "r/0+rOfP3LwPn+engzT8qnYp9AfP89FhyZpxT4VOxSMfI+Gcanm5ypbk1Pc23J0xWuO847zkvc23Joe5tuS8Uri6hx3nJe5tuTQ9"
+    "zbcmsVrjPNDjkPc23Jpc5tuTSKVx3GtTc5zbcmtXNtyXValJU2q5tuSVc23JIgwpczbchXNtyShAKmbbkTNtyBIKmbbkTNtyBIKm"
+    "bbkTNtyBIKlbdgStuwBIKlbdgStuwBIKlbdgStuwBIKlbdgStuwBIKlbdgStuwBIKlbdgStuwBIKlbdgStuwBIKlbdgStuwBIKlb"
+    "dgStuwBIKlbdgStuwBIKlbdgStuwBIKlbdgStuwBJr1dVumnHitDY9WMarld1fEde9yvcrl8YFP1nuXrh9BritQCErbqvavBy/Qp"
+    "ytLWTU4LwccIyiqioqdaAdiey8wfcrsf1vxKeM6Lm6jEdNBfHwPZuYUP2W2OCx9t+JSnU8Jw8q59e5ja/q/iQ8hPXufXuY2v6v4k"
+    "PITlz8vU9J7L/rTtHvTcado96biHTPIACEgAAAAAZMADJlDBlANb++tOS04z++tOS0VEfX9zjwzq+QXtQ9JPNe5v4Z1fIL2oelE4"
+    "+Hn+o/I8f5aX+M7b5d/aaGKb+WpfVnbfZfDv8XxnHZLdg3/TlclinIYpxmS3YN7JbsGdi0clim5qnHYrbsG1qtuwUsXj6Lmzyxs/"
+    "Je/6Q17t5CEiUid7+12wf2tf0J+Z8IituwVFLsGVwlqdvuf2u2D+3r+hPzOq5xcvbNylsbNHQZqNcj0d7JEop83Ft2DCq27AmEid"
+    "sOU1OUtytuwanK27BpIrWt6nHepterbsGh8t2C8itaXqcd6m98t2DQ+W7BpFK0PU0uNz0bdg1ORt2DSK1pca1Nrkbdg1qjbsF1Wt"
+    "SVNio27BKo27BZCTClwbdgxBt2AJBUrbsCVt2AJBUrbsCVt2AJBUrbsCVt2AJBUjqCR1AJBUjqCR1AJBUjqCR1AJBUjqCR1AJBUj"
+    "qCR1AJBUjqCR1AJBUjqCR1AJBUjqCR1AJBUjqCR1AJBUjqCR1AJBUjqCR1AJBUjqCR1AOLtboNRtTinK21rkRqqnA4pCYAAAAAOR"
+    "sjuKt857fzB9yux/W/Ep4hsbVdqLBPEe38wkVOa2xovyvxKU6nhbHyrn17mNr+r+JDyE9e59e5ja/q/iQ8hOXPy9P0nsv+tO0e9N"
+    "xp2j3puIdM8gAISAAAAAAQADJkwEA1v7605KHFf35pyEFRH2Pc3X+M63kF7UPSjzPubeGtbyC9qHpZbHw8/1P5HjfLa/xrbvLv7V"
+    "OOxTfy413q1t3D4d/apxmNdQ319nI5LHG5jjjNR1Da1HUK2LSuW1xta44rZqGxs1DOxbbko4pHGhJivZUI0nbdMSrjX7KhhZiNG1"
+    "Oca3OMLNQ1umoWkRth7jQ9xbkdQ0uR1C8itrW9TS9TY5HUNLmuoXkVrW5TU5TY5rqGtzXUNIq1KpCmxWOoSrHULIa1MFyOoYkdQl"
+    "CTBSsdQSOoBIKkdQSOoBIKkdQSOoBIKkdQSOoBIAAAAAAAAAAAAAAAAAAAAAAAAMo1VWCIqqbW7LqOSKoifSRcpPKLZGkHKTY+HF"
+    "/H6DPQ/l4K9zH5RzjiA3u2XUROEF+g0ua5qwcioWmUvhMsrVrsn01ROvxHBOyONr6CqszE+lCUxxgAQkAN+hoK5Uc5IJ2gbdmYrW"
+    "RXrU9r5g+5XY/rfiU8aPZeYPuV2P634lKdTwnHyrn17mNr+r+JDyE9e59e5ja/q/iQ8hOXPy9T0nsv8ArTtHvTca9VivhDxE7vUu"
+    "yQ6P23A07vUuyN3qXZCdtwNO71Lsjd6l2Qbbgad3qXZG71Lsg23A07vUuyN3qXZBtvBoTT1Lsjd6l2SNG6rU7603ocdum+ZFVUWB"
+    "vQUj7Dua+GtbyC9qHph5l3NPDWt5Be1D00vj4ef6n8jxbl5f43t3l39qnEa45HL6/wAc2/y7+1ThtU6dfZxuS1xta44rXGxritid"
+    "uU15sa84rXFo4pYnblI8qc4qPKnI0nbkT/GYV5onMK8aNtyvNbnmtXkK4nRtTnGtziXONbnFpFdsucanODlNblLyIHKa1UyqkKWV"
+    "YVSVUypJIwACUMAAAAAAAAAACp3VE7qkgCp3VE7qkgCp3VE7qkgCp3VE7qkgCp3VE7qkgCp3VE7qkgCp3VE7qkgCp3VE7qkgCp3V"
+    "ORoaT3pM9YJSBjZdCaD39XiQ5hjn1NfaM8s/1GEajUgiGQDBkAAAcXa9qZo+xREc6lC9s1l0dFXN9svBDp1VXKqqsVU16eG/vV8M"
+    "d/dtXadRViionxQMdI1bsGoHQ2Z1F3ixdBV+gmRtDIAMgxYtRIm3pGrdg1ADb0jVuwfbczufXqbpaPJ+36LejIsE1W9bYqqxVPH1"
+    "nwgIs35JdPb+emrp6/NPadXRej9N6MVrmrFFSZDyQ5XJfL+0afJG1ckaz3P0NVEXSReMjkVF9HWcU5OpNXT1fR3fT/6AjU1JIcIx"
+    "I3/yTPTq3G4Gnf8AyRv/AJJOjcbgad/8kb/5I0bjcDTv/kjf/JGjcbgad/8AJG/+SNG43HI2PY9fbdbdbNpq98IwTxHB3/yT0LmY"
+    "zQ9R2amkjd65V3iovGMeEfMZdXO4Y7Vyz1Ps+O27k/atgc1u1aSsmSKL1opxj0fnDp6GpyTtC7QjYNYqtV3id4jzcr0ep3JumGXK"
+    "PsO5p4b1vIL2oemHmXcz8N63kF7UPTVOrHw4fU/keJ8v6jk5c29I/Dv7VOE3VdU5POFf47t/+Q/tU4CKdM8OJyU1XVLTVdU4yOKR"
+    "xGhyk1XVLTWdU4qOKRxGk7cpNZ1TO+dU4qOMzkaTtyd86phdZ1TjzmFeNG3IXWdUhdV1TSriVcTpG21dV1SF1XVNauJVxOkLXVdU"
+    "hdR1SFUlVLCl1HVJXUdUlVMKpKGV1HVMbx1SQShU7qmF1HVMGAKndUTuqSAKndUTuqSAKndUTuqSAKndUTuqSAKmbbkTNtySAKmb"
+    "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"
+    "A8vb0XHn2mxon2mxpyANjjz7TY0T7TY05AGx0fOB2suxs3jURJ06voU+fPo+dKOdsDJVgu8TsU+W3epdk6On7W2HhuBp3epdkbvU"
+    "uyaL7bgad3qXZG71Lsg23A07vUuyN3qXZBtuBp3epdkbvUuyDZqd+abjSmk+ZFVUWBuFI+v7mXhvW8gvah6ceY9zLw3reQXtQ9OL"
+    "4+Hnep/I8K5x+HuUP8h/ap1x2fOJW+rvKHsf6h/j+NTrpm25OyeHDUgqZtuRM23IEgqZtuRM23IEgqZtuRM23IEgqZtuRM23IEgq"
+    "ZtuRM23IEgqZtuRM23IEgqZtuRM23IEgqZtuRM23IEgqZtuRM23IEgqZtuRM23IEgqZtuRM23IEgqZtuRM23IEgqZtuRM23IEgqZ"
+    "tuRM23IEg7R2y6Ce840iG7JpQ9kzJTuRbhXVg7XomhZkdE0LMjuQ4V1QO16JoWZHRNCzI7kOFdUDteiaFmR0TQsyO5DhXVA7Xomh"
+    "Zkl2y6MYNZx+kdyHCusB2vRNHxsyOiaFmR3InhXVA7XomhZkdE0LMjuRHCuqB2vRNCzI6JoWZHchwrqjn8lfCeY3dE0LMm3S0tPR"
+    "jIkI9Zn1MuWNkadLHjlLW0Eo9FVYGYnLxrr54/LIMRERxpzx+XV8ufBec6o7XltY7rznVHb0prCOLq3ed0AA0ZgAAH1HMr+q+r/0"
+    "+XO55vcq6HJu+37XunhCVKRMevjcunZGnRsmctfbg6H9qti/t63oT8x+1Wxf29b0J+Z53Y6nw7u9h8u+B0enzn2PUe1iaetFyw6k"
+    "/M5vqtoWv9BF6Oc/SZ1cL+3PB1/qts9r8GF5Y2dPevwO1n8Hcx+WnnL/ACTPKJ2KfNHfcr7Vp7bszdPSRUVHR9kdR0Z9zfSbdPDK"
+    "T7xth1cJPLQDf0Z9zfSOjPub6S/Grd7p/LQDf0Z9zfSOjPub6Rxp3un8tAN/Rn3N9I6M+5vpHGne6fy0A29HdGEzSujPub6Rxp3u"
+    "n8tAN/Rn3N9I6K+5o4073T+X1Hcy8N63kF7UPTjyfmft2lyJyjqbRtTXOY7SViIzisYp+R9h+2/J39naPsp+ZpjPs4fUZTLPceZc"
+    "4/D3KH+Q/tU647/lNmz7XyhtO0tYsNXUc9Irx4qcXomhZk3mccvCuqB2vRNCzJPRdFXexZw8axJ7kRwrrAdr0TQsyOiaFmR3IcK6"
+    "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"
+)
 KEYFRAME_CROP_JPEG_B64 = (
     "/9j/2wCEABcQERQRDhcUEhQaGBcbIjklIh8fIkYyNSk5UkhXVVFIUE5bZoNvW2F8Yk5QcptzfIeLkpSSWG2grJ+OqoOPko0B"
     "GBoaIh4iQyUlQ41eUF6NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2Njf/AABEIAEAA"
@@ -188,6 +328,7 @@ SEED_MARKERS = (
     ("cc_signals", "source_agent = 'seed'"),
     # The seeded suggestion card's "Never suggest this" records one of these when a test taps it.
     ("cc_proposal_suppressions", "source_key LIKE 'seed:%'"),
+    ("notifications_inbox_attachments", "id LIKE '5eed0006-%'"),
     ("notifications_inbox_items", "id LIKE '5eed0004-%'"),
     ("cc_conversation_transcripts", "conversation_id LIKE 'seed-%'"),
     ("cc_user_memories", "source = 'seed'"),
@@ -970,10 +1111,33 @@ def seed_rich(cx: sqlite3.Connection, household_id: str, node_id: str, primary: 
         VALUES (?, NULL, ?, ?, ?, '', 'alert', 'seed', NULL, 0, ?, 'high') ON CONFLICT DO NOTHING""",
                     (f"5eed0004-0000-4000-8000-{len(inbox):012d}", household_id, "Garage door open for 20 minutes",
                      "The garage door has been open since 5:40 PM.", ts(now - timedelta(minutes=20)))).rowcount
+    # A ring at the Front Door camera 45 minutes ago, household-wide like a real ring's card, with
+    # its snapshot (an inbox attachment in the blob store, as the notifications module keeps one):
+    # the Today board's Doorbell tile shows it (docs/BOARDS.md Q25).
+    ring_id = f"5eed0004-0000-4000-8000-{len(inbox) + 1:012d}"
+    front_door = "5eed0001-0000-4000-8000-000000000005"  # camera.front_door in devices above
+    n += cx.execute("""INSERT INTO notifications_inbox_items (id, user_id, household_id, title, summary,
+        body, category, source_service, metadata_json, is_read, created_at)
+        VALUES (?, NULL, ?, 'Someone is at the Front Door', 'A courier left a parcel on the step.', '',
+        'doorbell', 'seed', ?, 0, ?) ON CONFLICT DO NOTHING""",
+                    (ring_id, household_id, json.dumps({"device_id": front_door, "entity_id": "camera.front_door"}),
+                     ts(now - timedelta(minutes=45)))).rowcount
+    jpeg = base64.b64decode(DOORBELL_JPEG_B64)
+    sha = hashlib.sha256(jpeg).hexdigest()
+    cx.execute("""INSERT INTO notifications_inbox_attachments (id, item_id, owner, household_id, sha256, mime,
+        size, width, height, position) VALUES ('5eed0006-0000-4000-8000-000000000000', ?, 'camera', ?, ?,
+        'image/jpeg', ?, 640, 360, 0) ON CONFLICT DO NOTHING""", (ring_id, household_id, sha, len(jpeg)))
+    db_file = cx.execute("PRAGMA database_list").fetchone()[2]
+    pic = os.path.join(os.path.dirname(db_file), "blobs", "inbox", "sha256", sha[:2])
+    os.makedirs(pic, mode=0o700, exist_ok=True)
+    with open(os.path.join(pic, sha), "wb") as f:
+        f.write(b'{"content_type":"image/jpeg"}\n' + jpeg)
     counts["inbox_items"] = n
-    # The Today board: each member's own unread inbox, and only the urgent items (Q23, Q24).
+    # The Today board: each member's own unread inbox, only the urgent items, and the front door's
+    # last ring (Q23-Q25).
     today = [{"type": "inbox", "size": "wide", "priority": "high", "title": "Alerts"},
-             {"type": "inbox", "size": "large"}]
+             {"type": "inbox", "size": "large"},
+             {"type": "doorbell", "ref": "5eed0001-0000-4000-8000-000000000005", "size": "wide"}]
     counts["today_board"] = cx.execute(
         """INSERT INTO cc_boards (id, household_id, owner_user_id, kind, name, visibility, tiles, created_at,
         updated_at) VALUES ('brd_5eed000000000002', ?, ?, 'custom', 'Today', 'household', ?, ?, ?)
