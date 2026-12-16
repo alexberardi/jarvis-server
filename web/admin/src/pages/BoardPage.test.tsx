@@ -116,6 +116,38 @@ describe('BoardPage', () => {
       expect(screen.getByText('Update Jarvis to see this tile.')).toBeInTheDocument()
     })
 
+    it('draws a device chart, opens its larger view, and a range chip asks for that chart over that range', async () => {
+      const now = Date.now()
+      const t0 = now - 20 * 60_000
+      api.listBoards.mockResolvedValue({ boards: [fav, board({ tiles: [
+        { type: 'chart', size: 'wide', chart: 'line', range: '24h', series: [{ device: 'd1', field: 'state' }] },
+        { type: 'chart', size: 'wide', chart: 'line', range: '6h', title: 'Garage', series: [{ device: 'd2', field: 'state' }] },
+      ] })], last_board_id: 'b1' })
+      const chart = (range: string, points: [number, number | null][], since?: number) => ({
+        shape: 'chart', kind: 'line', unit: '°F', range, collecting_since: since, series: [{ label: 'Bedroom temperature', points }],
+      })
+      api.getTileData.mockImplementation(async (_hh, _b, _s, only) => only
+        ? [{ index: 0, ref: '', state: 'ready', command: '', shape: 'chart', data: chart('7d', [[t0 - 86_400_000, 60], [t0, 70]]) }]
+        : [
+            { index: 0, ref: '', state: 'ready', command: '', shape: 'chart', data: chart('24h', [[t0, 70], [t0 + 300_000, null], [t0 + 600_000, 71.5]], t0) },
+            { index: 1, ref: '', state: 'ready', command: '', shape: 'chart', data: { ...chart('6h', []), series: [{ label: 'Garage sensor', points: [] }] } },
+          ])
+      renderBoard()
+      expect(await screen.findByRole('img', { name: 'Bedroom temperature, last 24 hours. Bedroom temperature: 70 to 71.5 °F, last 71.5 °F' })).toBeInTheDocument()
+      expect(screen.getByText(/^Collecting since /)).toBeInTheDocument() // recording began inside the range
+      // A chart with no reading yet says so instead of drawing an empty axis.
+      expect(within(screen.getByRole('group', { name: 'Garage' })).getByText(/Collecting readings/)).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Open Bedroom temperature' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Bedroom temperature' })
+      expect(within(dialog).getAllByRole('row')).toHaveLength(4) // header + 3 readings
+      expect(within(dialog).getByText('No reading')).toBeInTheDocument()
+      fireEvent.click(within(dialog).getByRole('radio', { name: '7 d' }))
+      expect(await within(dialog).findByRole('img', { name: /last 7 days/ })).toBeInTheDocument()
+      expect(api.getTileData).toHaveBeenLastCalledWith('h1', 'b1', expect.anything(), { index: 0, range: '7d' })
+      expect(api.saveBoard).not.toHaveBeenCalled() // the chips never change the board
+    })
+
     it("runs a button's callback on the tile's node, then asks for the tile again", async () => {
       api.listBoards.mockResolvedValue({ boards: [fav, pkgBoard], last_board_id: 'b1' })
       api.getTileData.mockResolvedValue(entries)

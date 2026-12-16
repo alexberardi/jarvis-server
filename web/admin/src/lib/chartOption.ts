@@ -94,7 +94,9 @@ export function chartOption(d: ChartData, t: ChartTheme): Record<string, unknown
     color: t.dark ? CHART_PALETTE.dark : CHART_PALETTE.light,
     grid: { left: 4, right: 8, top: many ? 28 : 10, bottom: 4, containLabel: true },
     legend: many
-      ? { top: 0, left: 0, icon: 'roundRect', itemWidth: 10, itemHeight: 10, textStyle: { color: t.text, fontSize: 12 } }
+      // One line that pages, never a second row over the plot (3 or 4 sensors on a narrow tile).
+      ? { type: 'scroll', top: 0, left: 0, right: 0, icon: 'roundRect', itemWidth: 10, itemHeight: 10, textStyle: { color: t.text, fontSize: 12 },
+          pageIconColor: t.text, pageIconInactiveColor: t.grid, pageIconSize: 10, pageTextStyle: { color: t.muted, fontSize: 11 } }
       : undefined,
     tooltip: {
       trigger: 'axis',

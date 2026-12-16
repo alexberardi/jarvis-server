@@ -1,4 +1,5 @@
 import {
+  ChartLine,
   Blinds, DoorOpen, Fan, Heading, Lightbulb, Lock, Music, Puzzle, Radio, Sparkles, Speaker, Thermometer, ToggleRight, Video, Workflow,
   type LucideIcon,
 } from 'lucide-react'
@@ -113,6 +114,11 @@ export function ownTitle(tile: Tile, ctx: Pick<TileContext, 'devices' | 'routine
     case 'heading': return tile.text ?? ''
     case 'now_playing': return 'Now playing'
     case 'package': return ctx.packageTitles?.get(tile.ref ?? '') ?? tile.ref ?? 'Package tile'
+    case 'chart': {
+      const names = (tile.series ?? []).map((s) => ctx.devices.get(s.device)?.name ?? 'Removed')
+      if (names.length === 0) return 'Chart'
+      return names.length <= 2 ? names.join(' and ') : `${names[0]} and ${names.length - 1} more`
+    }
     case 'routine': return ctx.routines.get(tile.ref ?? '')?.name ?? 'Removed'
     case 'room': return ctx.rooms.get(tile.ref ?? '')?.name ?? 'Removed'
     default: return ctx.devices.get(tile.ref ?? '')?.name ?? 'Removed'
@@ -124,6 +130,7 @@ export function tileIcon(tile: Tile, ctx: Pick<TileContext, 'devices'>): LucideI
     case 'heading': return Heading
     case 'now_playing': return Music
     case 'package': return Puzzle
+    case 'chart': return ChartLine
     case 'routine': return Workflow
     case 'room': return DoorOpen
     default: return domainIcon(ctx.devices.get(tile.ref ?? '')?.domain)
