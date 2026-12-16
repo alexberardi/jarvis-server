@@ -3,6 +3,7 @@ package cc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -296,36 +297,51 @@ func (m *Module) handleNodeDeviceState(w http.ResponseWriter, r *http.Request, n
 	m.deviceState(w, r, n.HouseholdID)
 }
 
-func (m *Module) deviceState(w http.ResponseWriter, r *http.Request, hh string) {
-	ctx := r.Context()
-	d, err := m.device(ctx, hh, r.PathValue("device_id"))
-	if err != nil {
-		m.writeErr(w, err)
-		return
-	}
+// errBusDown: no MQTT, so no node can be asked.
+var errBusDown = errors.New("MQTT not available")
+
+// readDeviceState asks the node that owns d for its state (the device-state topic). ok is false
+// when the node didn't answer in time.
+func (m *Module) readDeviceState(ctx context.Context, hh string, d *deviceRow) (res map[string]any, domain string, ok bool, err error) {
 	node, err := m.pickDeviceNode(ctx, hh, d)
 	if err != nil {
-		m.writeErr(w, err)
-		return
+		return nil, "", false, err
 	}
 	if !m.bus.Available() {
-		detail(w, http.StatusServiceUnavailable, "MQTT not available")
-		return
+		return nil, "", false, errBusDown
 	}
-	domain := d.domain
+	domain = d.domain
 	if domain == "" {
 		if i := strings.Index(d.entityID, "."); i >= 0 {
 			domain = d.entityID[:i]
 		}
 	}
 	rid := uuid4()
-	res, ok := m.awaitNode(ctx, node.nodeID, rid, stateWait, func() error {
+	res, ok = m.awaitNode(ctx, node.nodeID, rid, stateWait, func() error {
 		return m.bus.Publish(node.nodeID, "device-state", map[string]any{
 			"request_id": rid, "entity_id": d.entityID, "domain": domain, "protocol": nullable(d.protocol),
 			"source": d.sourceOr(), "cloud_id": nullable(d.cloudID), "model": nullable(d.model),
 			"local_ip": nullable(d.localIP), "mac_address": nullable(d.mac),
 		})
 	})
+	return res, domain, ok, nil
+}
+
+func (m *Module) deviceState(w http.ResponseWriter, r *http.Request, hh string) {
+	d, err := m.device(r.Context(), hh, r.PathValue("device_id"))
+	if err != nil {
+		m.writeErr(w, err)
+		return
+	}
+	res, domain, ok, err := m.readDeviceState(r.Context(), hh, d)
+	if errors.Is(err, errBusDown) {
+		detail(w, http.StatusServiceUnavailable, "MQTT not available")
+		return
+	}
+	if err != nil {
+		m.writeErr(w, err)
+		return
+	}
 	if !ok {
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
 			"entity_id": d.entityID, "domain": domain, "state": nil, "ui_hints": nil, "error": errNodeTimeout,

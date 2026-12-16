@@ -1,7 +1,9 @@
 # Chart tiles
 
 Status: **spec decided** (C1-C12, 2026-12-15). Step 0's spike passed (ECharts on the web and Android). Step 1 is
-in progress: package charts in the SDK (0.30.0) and on the web; the phone, Pantry and meteo follow. See **Build order**. The
+built: package charts in the SDK (0.30.0), on the web, the phone and Pantry, and meteo's demo chart. Step 2, the
+recorder, is in progress: sampling, gaps, roll-up and retention are built
+([decision](decisions/2026-12-15-chart-recorder.md)); the SDK's device-state change notice follows. See **Build order**. The
 questions below are kept for their context; **Decided** supersedes them where they differ.
 
 ## Summary
@@ -171,7 +173,9 @@ Ask in order; each is one decision.
    through); Pantry's listing preview; the meteo demo chart. Verified in both apps with meteo.
 2. **Recorder:** the readings table (migration), 5-minute sampling of charted sensors on the
    scheduler, the SDK device-state change notice, gaps, the hourly roll-up, retention, and deletion
-   with the device.
+   with the device. A recorded series is a device and a state field; the list comes from
+   `{"type": "chart", "series": [{"device", "field"}]}` tiles on boards
+   ([decision](decisions/2026-12-15-chart-recorder.md)).
 3. **Device charts:** `{"chart": …, "series": [{"sensor": …}]}` resolved on save (Q20), tile data
    from the recorder, the "collecting since" empty state, the larger view with range chips and the
    readings table.
