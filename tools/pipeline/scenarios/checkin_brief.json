@@ -1,0 +1,65 @@
+[
+ {
+  "name": "checkin brief: my briefing reads the member's brief",
+  "speaker": "primary",
+  "checkin": [
+   "email"
+  ],
+  "turns": [
+   {
+    "say": "give me my briefing",
+    "expect": {
+     "server_tool": "my_checkin_brief"
+    }
+   }
+  ]
+ },
+ {
+  "name": "checkin brief: catch me up reads the member's brief",
+  "speaker": "primary",
+  "checkin": [
+   "email"
+  ],
+  "turns": [
+   {
+    "say": "catch me up",
+    "expect": {
+     "server_tool": "my_checkin_brief"
+    }
+   }
+  ]
+ },
+ {
+  "name": "checkin brief: good morning doesn't read the brief",
+  "speaker": "primary",
+  "checkin": [
+   "email"
+  ],
+  "turns": [
+   {
+    "say": "good morning",
+    "expect": {
+     "not_tool": [
+      "my_checkin_brief"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "checkin brief: an unknown voice never gets the brief",
+  "checkin": [
+   "email"
+  ],
+  "turns": [
+   {
+    "say": "give me my briefing",
+    "expect": {
+     "not_tool": [
+      "my_checkin_brief"
+     ]
+    }
+   }
+  ]
+ }
+]

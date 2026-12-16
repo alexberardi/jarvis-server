@@ -63,11 +63,34 @@ func (d *Driver) applySettings(ctx context.Context, want map[string]any) (func(c
 
 // putSetting PUTs {"value": v} to base/key and wants a 200.
 func putSetting(ctx context.Context, base, key string, v any, header map[string]string) error {
-	b, err := json.Marshal(map[string]any{"value": v})
+	return putJSON(ctx, base+"/"+key, map[string]any{"value": v}, header)
+}
+
+// applyCheckin puts the primary's check-in sources and returns what puts the earlier ones back.
+func (d *Driver) applyCheckin(ctx context.Context, sources []string) (func(context.Context) error, error) {
+	hdr, hh, err := d.primaryHousehold(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("checkin: %w", err)
+	}
+	u := d.Node.BaseURL + "/api/v0/mobile/household/" + url.PathEscape(hh) + "/checkin"
+	var cur map[string]any
+	if err := getJSON(ctx, u, hdr, &cur); err != nil {
+		return nil, fmt.Errorf("checkin: %w", err)
+	}
+	want := map[string]any{"sources": sources, "start_hour": cur["start_hour"], "end_hour": cur["end_hour"]}
+	if err := putJSON(ctx, u, want, hdr); err != nil {
+		return nil, fmt.Errorf("checkin: %w", err)
+	}
+	return func(ctx context.Context) error { return putJSON(ctx, u, cur, hdr) }, nil
+}
+
+// putJSON PUTs v to u and wants a 200.
+func putJSON(ctx context.Context, u string, v any, header map[string]string) error {
+	b, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, base+"/"+key, bytes.NewReader(b))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, u, bytes.NewReader(b))
 	if err != nil {
 		return err
 	}

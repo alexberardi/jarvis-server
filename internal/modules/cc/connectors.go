@@ -36,6 +36,9 @@ const connectorTimeout = 60 * time.Second
 func (m *Module) registerConnectors() {
 	m.connectors = &connectors.Store{DB: m.deps.DB, Now: m.now}
 	m.tools.Dynamic = func(name string) (servertools.ServerTool, bool) {
+		if name == checkinBriefTool {
+			return checkinBrief{m: m}, true
+		}
 		if !connectors.IsAlias(name) {
 			return nil, false
 		}
@@ -156,7 +159,8 @@ func (m *Module) syncConnectorTools(ctx context.Context, conv *conversation) {
 	}
 	var defs []*pyjson.Object
 	if conv.speakerID != 0 {
-		defs = m.connectorDefs(ctx, conv.householdID, conv.speakerID)
+		defs = append(m.connectorDefs(ctx, conv.householdID, conv.speakerID),
+			m.checkinBriefDefs(ctx, conv.householdID, conv.speakerID)...)
 	}
 	names := make([]string, len(defs))
 	for i, d := range defs {
@@ -167,7 +171,7 @@ func (m *Module) syncConnectorTools(ctx context.Context, conv *conversation) {
 	}
 	tools := make([]prompts.Tool, 0, len(conv.tools)+len(defs))
 	for _, t := range conv.tools {
-		if !connectors.IsAlias(toolName(t)) {
+		if n := toolName(t); !connectors.IsAlias(n) && n != checkinBriefTool {
 			tools = append(tools, t)
 		}
 	}

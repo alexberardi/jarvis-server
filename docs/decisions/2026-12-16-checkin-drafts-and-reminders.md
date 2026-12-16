@@ -28,3 +28,12 @@ loop before anything leaves the house.
 
 Also held the same day: speaking check-in items on a node at all (check-in Q4). Personal items and
 goals are not said unprompted on a shared device; push and inbox only.
+
+5. **A speaker reads the brief only when its member asks and is known (check-in Q7).** "Give me
+   my briefing" or "catch me up" reads the member's latest brief (`my_checkin_brief`) once their
+   voice is matched, on their own computer, or in chat; an unknown voice never gets the tool,
+   and a scheduled routine has no speaker, so it keeps the generic weather-calendar-news script.
+   Chosen over replacing the scripted briefing outright, which would read mail aloud on a
+   schedule in a shared room, and over never speaking the brief. The Morning Briefing routine's own shortcut
+   phrases are dropped, since a node ran them before any model saw the request: the routine
+   remains for schedules and the model, and a household that changed its phrases keeps them.

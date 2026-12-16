@@ -592,6 +592,7 @@ func (m *Module) briefCheckin(ctx context.Context, hh string, uid int64, now tim
 	m.notifyGated(ctx, gatedNote{HouseholdID: hh, UserID: &u, Source: checkinSourceName, Category: checkinCategory,
 		Title: "Your morning brief", Summary: fmt.Sprintf("%d things from overnight", len(items)), Body: body,
 		Metadata: meta, DedupeKey: "checkin:brief:" + day, Push: true})
+	m.keepCheckinBrief(ctx, hh, uid, body, now)
 	return m.deps.DB.Tx(ctx, func(tx *sql.Tx) error {
 		for _, it := range items {
 			if _, err := tx.ExecContext(ctx, `UPDATE cc_checkin_items SET briefed_at = ? WHERE id = ?`, dbTime(now), it.RowID); err != nil {
