@@ -33,18 +33,22 @@ export default function ChartView({ data, label, large = false }: { data: ChartD
     return () => mo.disconnect()
   }, [])
   const chart = useRef<echarts.ECharts | null>(null)
+  const [width, setWidth] = useState<number>()
   // One chart per tile, made once; a poll's new data only updates it.
   useEffect(() => {
     if (!el.current) return
     const c = echarts.init(el.current, undefined, { renderer: 'svg' })
     chart.current = c
-    const ro = new ResizeObserver(() => c.resize())
+    const ro = new ResizeObserver(() => {
+      c.resize()
+      setWidth(el.current?.clientWidth) // the legend's rows (legendRows)
+    })
     ro.observe(el.current)
     return () => { ro.disconnect(); c.dispose(); chart.current = null }
   }, [])
   useEffect(() => {
-    chart.current?.setOption(chartOption(data, theme), { notMerge: true })
-  }, [data, theme])
+    chart.current?.setOption(chartOption(data, { ...theme, width }), { notMerge: true })
+  }, [data, theme, width])
   return (
     <div role="img" aria-label={label} className={cn('w-full flex-1', large ? 'min-h-60' : 'min-h-40')}>
       <div ref={el} aria-hidden className={cn('h-full w-full', large ? 'min-h-60' : 'min-h-40')} />
