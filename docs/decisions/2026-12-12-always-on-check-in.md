@@ -20,5 +20,6 @@ member's sources, decides what matters and comes to them first. The user's answe
   the server browser.
 - **Q7 brief:** with the check-in on, the model-written brief replaces the scripted briefing in
   routines; members without it keep the scripted one.
-- **Q8 small models:** below the 26B class, brief only (no daytime triage, drafts or
+- **Q8 small models** (superseded 2026-12-15 by
+  [the check-in sorts on any model](2026-12-15-checkin-sorts-on-any-model.md)): below the 26B class, brief only (no daytime triage, drafts or
   interruptions), with an admin warning recommending a larger model.
