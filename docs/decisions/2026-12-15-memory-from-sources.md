@@ -11,3 +11,11 @@ from what it read.
    with a line in the brief. Known cost: text planted in an email or a connector's answer can
    become a memory and stay in later conversations until it is deleted, so the build must
    treat these memories as information, never instructions, and show where each came from.
+2. **On with the check-in.** No switch of its own: a member who turns on the check-in also gets
+   memories from what it reads, from every source they switched on. Chosen over one "remember"
+   switch and a switch per source. The household's memory settings still apply (`memory.enabled`,
+   `memory.extraction_enabled`): with memory off, nothing is saved.
+
+Follows from the check-in's own rules (constraint "Household privacy"): a memory from a member's
+sources is that member's alone (user scope), never a household memory, and never reaches another
+member.
