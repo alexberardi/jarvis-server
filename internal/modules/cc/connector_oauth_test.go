@@ -153,8 +153,12 @@ func TestConnectorOAuthSignIn(t *testing.T) {
 		t.Fatalf("after sign-in = %v", got)
 	}
 	row, _ := ce.m.connectors.Get(context.Background(), voiceHH, 7, id)
-	if strings.Contains(row.SecretEnc, "rt-") || strings.Contains(row.SecretEnc, "at-") {
+	// The cipher's URL-safe base64 can hold "at-" by chance, never a quote: look for the JSON.
+	if strings.Contains(row.SecretEnc, `"access_token"`) || strings.Contains(row.SecretEnc, `"refresh_token"`) {
 		t.Fatal("tokens stored in plain text")
+	}
+	if plain, err := ce.m.smart.cipher.decrypt(row.SecretEnc); err != nil || !strings.Contains(plain, `"refresh_token":"rt-`) {
+		t.Fatalf("the stored sign-in doesn't decrypt to the tokens (err %v)", err)
 	}
 
 	// A call refreshes the expired token once, and the new one is kept.
