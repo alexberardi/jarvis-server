@@ -255,10 +255,10 @@ Plan: [autonomy/PLAN.md](autonomy/PLAN.md). Merges into `main` as each phase is 
   merged (#896). Slice 2 (OAuth sign-in) merged (#898). Slice 3 (the web and phone screens,
   with the small-model warning) merged (#901, mobile #215). Shared voice nodes (#905), connectors
   in the check-in (#907), client ids entered by hand (#908, mobile #218) merged.
-- [ ] **Memory from sources (G8)**: decided 2026-12-15
+- [x] **Memory from sources (G8)**: decided 2026-12-15
   ([decision](decisions/2026-12-15-memory-from-sources.md)). The check-in saves memories from
-  new mail and connector items: in review. Not yet: a "from your check-in" label on the
-  Memories pages.
+  new mail and connector items (#912); the Memories pages label them "From your check-in"
+  (web here, mobile #219).
 
 ### Phase 0 checklist
 

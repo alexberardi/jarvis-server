@@ -455,8 +455,7 @@ one it didn't save (a member's own, pinned or passive memory); a memory about a 
 (the model's `ttl_days`, else 7 days for an `event`); and in the User Profile block each one reads
 "(read in their mail or apps) ...", not as something the member said. Seen with qwen3.5-9b on
 `pipeline checkin` (6 generated mailboxes with scams and planted instructions): 9 memories, all
-real deadlines and plans, every one expiring; none from the scams. Not yet: a "from your
-check-in" label on the Memories pages (the source is in the API).
+real deadlines and plans, every one expiring; none from the scams. The Memories pages, web and phone, label each one "From your check-in".
 
 ## Build order
 

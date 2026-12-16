@@ -25,6 +25,7 @@ describe('MemoriesPage', () => {
     api.listMemories.mockResolvedValue([
       mem({}),
       mem({ id: 2, content: 'Weather: rain tomorrow', source: 'agent', category: 'agent_context', editable: false, is_pinned: true }),
+      mem({ id: 4, content: 'Dentist bill due Friday', source: 'checkin' }),
       mem({ id: 3, user_id: null, content: 'Wifi password is on the fridge', category: 'fact' }),
     ])
     api.createMemory.mockResolvedValue(mem({ id: 9 }))
@@ -38,6 +39,7 @@ describe('MemoriesPage', () => {
     expect(within(yours).getByText('Likes oat milk')).toBeInTheDocument()
     expect(within(yours).getByText('Read-only')).toBeInTheDocument()
     expect(within(yours).getByText('Pinned')).toBeInTheDocument()
+    expect(within(yours).getByText('From your check-in')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Edit: Weather/ })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Household' })).toBeNull()
   })
