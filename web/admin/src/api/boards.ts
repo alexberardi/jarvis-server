@@ -7,7 +7,7 @@ import { apiClient } from './client'
  */
 const base = (hh: string) => `/api/cc/api/v0/mobile/household/${encodeURIComponent(hh)}`
 
-export type TileType = 'device' | 'routine' | 'scene' | 'room' | 'camera' | 'now_playing' | 'heading' | 'package'
+export type TileType = 'device' | 'routine' | 'scene' | 'room' | 'camera' | 'now_playing' | 'heading' | 'package' | 'chart'
 export type TileSize = 'small' | 'wide' | 'large' | 'full'
 
 export interface BoardTile {
@@ -23,7 +23,20 @@ export interface BoardTile {
   node?: string
   /** The tile's name on this board (BOARDS.md Q22); absent: its own. Never on headings or now playing. */
   title?: string
+  /** A device chart (docs/CHART-TILES.md step 3): its kind, range and device fields. */
+  chart?: 'line'
+  range?: ChartRange
+  series?: { device: string; field: string }[]
 }
+
+/** A device chart's spans (C6). */
+export type ChartRange = '6h' | '24h' | '7d' | '30d'
+export const CHART_RANGES: { value: ChartRange; label: string; long: string }[] = [
+  { value: '6h', label: '6 h', long: 'Last 6 hours' },
+  { value: '24h', label: '24 h', long: 'Last 24 hours' },
+  { value: '7d', label: '7 d', long: 'Last 7 days' },
+  { value: '30d', label: '30 d', long: 'Last 30 days' },
+]
 
 export interface Board {
   id: string
@@ -50,6 +63,7 @@ export const TILE_SIZES: Record<TileType, TileSize[]> = {
   camera: ['wide', 'large'],
   now_playing: ['wide'],
   heading: ['full'],
+  chart: ['wide', 'large'],
   // A package tile's sizes are its shape's, which only its tile-data entry gives (packageSizes).
   package: ['wide', 'small', 'large'],
 }
@@ -88,6 +102,10 @@ export interface PackageTileData {
   kind?: string
   unit?: string
   series?: { label: string; points: [number, number | null][] }[]
+  // a device chart's (docs/CHART-TILES.md step 3)
+  range?: ChartRange
+  /** The first reading, epoch ms; absent before any. */
+  collecting_since?: number
 }
 
 export type PackageTileState = 'ready' | 'loading' | 'offline' | 'not_installed' | 'error'
@@ -119,8 +137,10 @@ export interface PackageTileEntry {
   nodes?: string[]
 }
 
-export async function getTileData(hh: string, boardId: string, signal?: AbortSignal): Promise<PackageTileEntry[]> {
-  return (await apiClient.get<{ tiles: PackageTileEntry[] }>(`${base(hh)}/boards/${encodeURIComponent(boardId)}/tile-data`, { signal })).data.tiles
+export async function getTileData(hh: string, boardId: string, signal?: AbortSignal, only?: { index: number; range: ChartRange }): Promise<PackageTileEntry[]> {
+  // only: one device chart over another range (the larger view's chips); the board is unchanged.
+  const params = only ? { index: only.index, range: only.range } : undefined
+  return (await apiClient.get<{ tiles: PackageTileEntry[] }>(`${base(hh)}/boards/${encodeURIComponent(boardId)}/tile-data`, { signal, params })).data.tiles
 }
 
 export async function listBoards(hh: string): Promise<BoardList> {

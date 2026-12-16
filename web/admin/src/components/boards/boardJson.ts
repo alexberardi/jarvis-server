@@ -90,14 +90,24 @@ function keysFor(path: BoardPath): Completion[] {
       { label: 'room', detail: 'a room tile, or which room a device is in' },
       { label: 'heading', detail: 'a heading’s text' },
       { label: 'now_playing', detail: 'true' },
+      { label: 'chart', detail: '"line": sensors over time' },
+      { label: 'series', detail: 'a chart’s sensors, up to 4' },
+      { label: 'range', detail: 'a chart’s span: 6h, 24h, 7d or 30d' },
       { label: 'size', detail: 'small, wide or large' },
       { label: 'title', detail: 'the tile’s name on this board' },
+    ]
+  }
+  if (path.length === 4 && path[0] === 'tiles' && path[2] === 'series') {
+    return [
+      { label: 'sensor', detail: 'a device by name' },
+      { label: 'field', detail: 'a state field, like humidity' },
+      { label: 'room', detail: 'which room the sensor is in' },
     ]
   }
   return []
 }
 
-const TYPE_KEYS: TileType[] = ['heading', 'device', 'scene', 'camera', 'routine', 'now_playing']
+const TYPE_KEYS: TileType[] = ['heading', 'device', 'scene', 'camera', 'routine', 'now_playing', 'chart']
 
 /** The tile type of an object in the document, from its keys. */
 function tileTypeOf(state: EditorState, obj: SyntaxNode): TileType | null {
@@ -111,7 +121,7 @@ function namesFor(key: string, c: Catalog): Completion[] {
   const devices = [...c.devices.values()]
   const pick = key === 'scene' ? devices.filter((d) => d.domain === 'scene')
     : key === 'camera' ? devices.filter((d) => d.domain === 'camera')
-    : key === 'device' ? devices
+    : key === 'device' || key === 'sensor' ? devices
     : null
   if (pick) return pick.map((d) => ({ label: d.name, detail: [d.room_name, d.domain.replaceAll('_', ' ')].filter(Boolean).join(' · ') }))
   if (key === 'routine') return [...c.routines.values()].map((r) => ({ label: r.name, detail: 'routine' }))
@@ -136,6 +146,8 @@ export function boardCompletions(catalog: () => Catalog) {
       if (parent?.name !== 'Property') return []
       const key = keyOf(ctx.state, parent)
       const obj = parent.parent
+      if (key === 'chart') return [{ label: 'line', detail: 'sensors over time' }]
+      if (key === 'range') return [{ label: '6h' }, { label: '24h', detail: 'the default' }, { label: '7d' }, { label: '30d' }]
       if (key === 'visibility') return [{ label: 'private', detail: 'only you' }, { label: 'household', detail: 'everyone in the household' }]
       if (key === 'size') {
         const t = obj && tileTypeOf(ctx.state, obj)

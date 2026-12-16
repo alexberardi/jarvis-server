@@ -2,10 +2,10 @@ import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { DoorOpen, Music, Pause, Play, Puzzle, TriangleAlert, Workflow, type LucideIcon } from 'lucide-react'
+import { ChartLine, DoorOpen, Music, Pause, Play, Puzzle, TriangleAlert, Workflow, type LucideIcon } from 'lucide-react'
 import type { BoardTile as Tile } from '@/api/boards'
 import { controlDevice, getDeviceState, type Device, type DeviceRoom } from '@/api/devices'
-import { describeState, domainIcon, stateKey, tapAction, TILE_POLL_MS, type TileContext } from '@/lib/boards'
+import { describeState, domainIcon, stateKey, tapAction, TILE_POLL_MS, tileTitle, type TileContext } from '@/lib/boards'
 import { controlPlayback, getPlayback, type NodePlayback } from '@/api/playback'
 import { runRoutineNow, type Routine } from '@/api/routines'
 import { Spinner } from '@/components/ui'
@@ -186,6 +186,8 @@ export default function BoardTile({ tile, ctx, onRemove }: { tile: Tile; ctx: Ti
   if (tile.type === 'now_playing') return <NowPlayingTile ctx={ctx} />
   // A package's tile in a board preview (the builder); on a board, BoardPage draws PackageTile.
   if (tile.type === 'package') return <div className={frame()}><Body icon={Puzzle} title={tile.title || tile.ref || 'Package tile'} sub="Package tile" /></div>
+  // A device chart in a board preview; on a board, BoardPage draws DeviceChartTile.
+  if (tile.type === 'chart') return <div className={frame()}><Body icon={ChartLine} title={tileTitle(tile, ctx)} sub="Chart" /></div>
   const ref = tile.ref ?? ''
   if (tile.type === 'routine') {
     const r = ctx.routines.get(ref)

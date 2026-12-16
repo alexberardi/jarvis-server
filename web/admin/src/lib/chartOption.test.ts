@@ -16,7 +16,7 @@ describe('chartOption', () => {
     const o = opt(line)
     expect(o.xAxis.type).toBe('time')
     expect(o.series[1]).toMatchObject({ type: 'line', connectNulls: false, data: [[t0, null], [t0 + H, 41]] })
-    expect(o.legend).toBeDefined()
+    expect(o.legend).toMatchObject({ type: 'scroll' }) // one line, never wrapping over the plot
     expect(o.color).toEqual(CHART_PALETTE.light)
     expect(opt(line, { ...theme, dark: true }).color).toEqual(CHART_PALETTE.dark)
     expect(opt({ ...line, series: [line.series[0]] }).legend).toBeUndefined()
