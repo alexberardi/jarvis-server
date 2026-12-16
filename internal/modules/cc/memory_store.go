@@ -445,6 +445,9 @@ func (m *Module) profileText(ctx context.Context, q dbtx, userID int64, househol
 	total := 0
 	for _, r := range mems {
 		line := "- " + r.Content
+		if r.Source == memorySourceCheckin { // untrusted text it read, not something they said (G8)
+			line = "- (read in their mail or apps) " + r.Content
+		}
 		n := utf8.RuneCountInString(line)
 		if total+n+1 > maxChars {
 			break
@@ -531,6 +534,10 @@ func (m *Module) saveMemory(ctx context.Context, q dbtx, w memWrite) (saveResult
 		switch {
 		case err == nil:
 			if w.Source == "passive" && (pinned || source == "ui" || !oldExp.Valid) {
+				return saveResult{ID: id, Updated: true, Skipped: true}, nil
+			}
+			// The check-in reads untrusted text: it updates only memories it saved itself (G8).
+			if w.Source == memorySourceCheckin && source != memorySourceCheckin {
 				return saveResult{ID: id, Updated: true, Skipped: true}, nil
 			}
 			if w.Source == "ui" {

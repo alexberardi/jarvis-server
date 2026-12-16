@@ -278,24 +278,7 @@ func (m *Module) runExtraction(ctx context.Context, job queue.Job) ([]byte, erro
 		return nil, err // retried; after the last attempt the tick releases the transcripts
 	}
 	mems := parseExtractionResponse(resp.Content)
-
-	// Embed up front (best effort) to skip near-duplicates of the user's memories and store
-	// the vector with the row.
-	var vecs [][]byte
-	model := ""
-	if len(mems) > 0 {
-		texts := make([]string, len(mems))
-		for i, mm := range mems {
-			texts[i] = mm.content
-		}
-		ectx, cancel := context.WithTimeout(ctx, time.Minute)
-		vecs, model, err = m.embedTexts(ectx, texts)
-		cancel()
-		if err != nil {
-			m.deps.Log.Warn("cc: extraction dedup embed failed, saving without dedup", "err", err)
-			vecs = make([][]byte, len(mems))
-		}
-	}
+	vecs, model := m.embedExtracted(ctx, mems)
 	saved, skipped := 0, 0
 	err = m.deps.DB.Tx(ctx, func(tx *sql.Tx) error {
 		// The tombstone: if the user was purged (or the rows released) meanwhile, the
@@ -308,30 +291,9 @@ func (m *Module) runExtraction(ctx context.Context, job queue.Job) ([]byte, erro
 		if n == 0 {
 			return nil
 		}
-		uid := p.UserID
-		for i, mm := range mems {
-			if vecs[i] != nil {
-				dup, err := m.similarDuplicate(ctx, tx, memScope{HouseholdID: p.HouseholdID, UserID: &uid},
-					unpackVector(vecs[i]), model, 0)
-				if err != nil {
-					return err
-				}
-				if dup != 0 {
-					skipped++
-					continue
-				}
-			}
-			res, err := m.saveMemory(ctx, tx, memWrite{UserID: &uid, HouseholdID: p.HouseholdID, Content: mm.content,
-				Category: mm.category, Key: mm.key, Source: "passive", ExpiresAt: mm.expiresAt(m.now()),
-				Vec: vecs[i], Model: model})
-			if err != nil {
-				return err
-			}
-			if res.Skipped {
-				skipped++
-			} else {
-				saved++
-			}
+		var err error
+		if saved, skipped, err = m.saveExtracted(ctx, tx, p.HouseholdID, p.UserID, "passive", mems, vecs, model); err != nil {
+			return err
 		}
 		return m.markExtractionProcessed(ctx, tx, stamp)
 	})
@@ -369,6 +331,56 @@ func (m *Module) markExtractionProcessed(ctx context.Context, q dbtx, stamp stri
 
 // extractionUserMessage is _enqueue_extraction's user turn: existing memories, then each
 // transcript as "User: …", "\nJarvis: …" and "\n[Tools called: a, b]", joined by "\n---\n".
+// embedExtracted embeds the memories up front (best effort) so near-duplicates of the user's
+// memories are skipped and the vector is stored with the row; nil vectors when embedding fails.
+func (m *Module) embedExtracted(ctx context.Context, mems []extractedMemory) ([][]byte, string) {
+	if len(mems) == 0 {
+		return nil, ""
+	}
+	texts := make([]string, len(mems))
+	for i, mm := range mems {
+		texts[i] = mm.content
+	}
+	ectx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	vecs, model, err := m.embedTexts(ectx, texts)
+	if err != nil {
+		m.deps.Log.Warn("cc: extraction dedup embed failed, saving without dedup", "err", err)
+		return make([][]byte, len(mems)), ""
+	}
+	return vecs, model
+}
+
+// saveExtracted saves extracted memories as the user's, skipping near-duplicates; a memory
+// with a key the user already has replaces it (saveMemory).
+func (m *Module) saveExtracted(ctx context.Context, tx *sql.Tx, hh string, uid int64, source string,
+	mems []extractedMemory, vecs [][]byte, model string) (saved, skipped int, err error) {
+	for i, mm := range mems {
+		if vecs[i] != nil {
+			dup, err := m.similarDuplicate(ctx, tx, memScope{HouseholdID: hh, UserID: &uid}, unpackVector(vecs[i]), model, 0)
+			if err != nil {
+				return saved, skipped, err
+			}
+			if dup != 0 {
+				skipped++
+				continue
+			}
+		}
+		res, err := m.saveMemory(ctx, tx, memWrite{UserID: &uid, HouseholdID: hh, Content: mm.content,
+			Category: mm.category, Key: mm.key, Source: source, ExpiresAt: mm.expiresAt(m.now()),
+			Vec: vecs[i], Model: model})
+		if err != nil {
+			return saved, skipped, err
+		}
+		if res.Skipped {
+			skipped++
+		} else {
+			saved++
+		}
+	}
+	return saved, skipped, nil
+}
+
 func extractionUserMessage(existing string, ts []transcriptForExtraction) string {
 	lines := make([]string, len(ts))
 	for i, t := range ts {

@@ -249,13 +249,16 @@ Plan: [autonomy/PLAN.md](autonomy/PLAN.md). Merges into `main` as each phase is 
   (#879). Slice 3a (the sign-in and robot-check hand-off) merged (#883). 3b (downloads to the
   inbox) merged (#885, #886). Slice 4 (Watch on the card, the phone's live view and files)
   merged 2026-12-15 (#887, jarvis-node-mobile#212). Not yet tried on iOS.
-- [ ] **Connectors through MCP (G7)**: decided 2026-12-15
+- [x] **Connectors through MCP (G7)**: decided 2026-12-15
   ([decision](decisions/2026-12-15-mcp-connectors.md)). Slice 1 (the server: connectors per
   member, an API key or no sign-in, tool switches, tools in chat, desktop voice and errands)
   merged (#896). Slice 2 (OAuth sign-in) merged (#898). Slice 3 (the web and phone screens,
-  with the small-model warning) merged (#901, mobile #215). Shared voice nodes merged (#905). Connectors in the check-in in review. Next:
-  client ids entered by hand;
-  then G8.
+  with the small-model warning) merged (#901, mobile #215). Shared voice nodes (#905), connectors
+  in the check-in (#907), client ids entered by hand (#908, mobile #218) merged.
+- [ ] **Memory from sources (G8)**: decided 2026-12-15
+  ([decision](decisions/2026-12-15-memory-from-sources.md)). The check-in saves memories from
+  new mail and connector items: in review. Not yet: a "from your check-in" label on the
+  Memories pages.
 
 ### Phase 0 checklist
 

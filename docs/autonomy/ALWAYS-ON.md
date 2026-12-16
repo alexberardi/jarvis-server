@@ -444,6 +444,20 @@ Fridays"), visible and deletable on the Memories page. Decided 2026-12-15
 saved quietly, on whenever the member's check-in is on, lasting facts plus dated items that
 aren't calendar events (expiring after their date), on any model.
 
+**As built (G8).** After sorting, a run with new items makes one more background call
+(`checkinMemoryPrompt`, the memory slot) on the items that aren't calendar events, with the
+member's current memories, and saves what comes back through passive extraction's path
+(near-duplicates skipped, a key update replaces the old memory) as the member's own, source
+`checkin`. It runs whenever the check-in does and the household's `memory.enabled` and
+`memory.extraction_enabled` are on. Safety for saving quietly (Q1): the prompt never saves
+instructions aimed at Jarvis, codes, logins or money requests; a check-in memory never replaces
+one it didn't save (a member's own, pinned or passive memory); a memory about a date expires
+(the model's `ttl_days`, else 7 days for an `event`); and in the User Profile block each one reads
+"(read in their mail or apps) ...", not as something the member said. Seen with qwen3.5-9b on
+`pipeline checkin` (6 generated mailboxes with scams and planted instructions): 9 memories, all
+real deadlines and plans, every one expiring; none from the scams. Not yet: a "from your
+check-in" label on the Memories pages (the source is in the API).
+
 ## Build order
 
 1. **G1 + G2 on email and calendar.** The biggest visible change, on packages that exist.
