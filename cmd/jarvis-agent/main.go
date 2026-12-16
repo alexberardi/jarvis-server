@@ -1391,6 +1391,8 @@ func (f *toolFlags) addCommon(ctx context.Context, log *slog.Logger, st *nodeset
 				start := sidecar.StartDaemon
 				if d.Camera {
 					start = sidecar.StartCameraWatcher
+				} else if d.States {
+					start = sidecar.StartStateWatcher
 				}
 				p, err := start(f.pkgs.Python.Interpreter(), d.Root, d.Package, d.Path, log, opts)
 				if err != nil {

@@ -437,6 +437,7 @@ FAMILY_PACKAGE: dict = {}
 MANAGER_PACKAGE: dict = {}
 # A family's file in its package (device_families/<name>/protocol.py): a camera watcher runs it.
 FAMILY_FILE: dict = {}
+MANAGER_FILE: dict = {}  # a Pantry manager's file in its package (state watchers, CHART-TILES.md C17)
 
 # Forge test installs ("test:<name>" packages): what they did during the test window (their log
 # lines, scans and device controls), read by the agent through test_events for Send to Forge.
@@ -987,6 +988,55 @@ def run_camera_watcher(root: str, package: str, rel: str) -> int:
     return _run_until_closed("camera watcher", package, lambda: forward_camera_events(fam, protocol, signals.emit))
 
 
+# --- Device state watchers (jarvis-server docs/CHART-TILES.md C17) ---
+
+def has_state_watch(obj) -> bool:
+    """The protocol or manager overrides watch_states (SDK 0.32.0; an older SDK: False)."""
+    try:
+        from jarvis_command_sdk import watches_states
+    except ImportError:
+        return False
+    return watches_states(obj)
+
+
+async def forward_states(obj, name: str, changed) -> None:
+    """Runs obj's watch_states() and hands each entity_id it yields to changed (the SDK's
+    device_state_changed, which the node batches). Anything else is logged and skipped. Returns
+    when the generator ends; raises what it raises."""
+    gen = obj.watch_states()
+    if gen is None:
+        raise RuntimeError(f"{name}: watch_states() returned None")
+    async for entity_id in gen:
+        if not isinstance(entity_id, str) or not entity_id:
+            print(f"sidecar: state watcher {name}: skipping {entity_id!r}, not an entity_id", file=sys.stderr)
+            continue
+        changed(entity_id)
+
+
+def run_state_watcher(root: str, package: str, rel: str) -> int:
+    """A device family's or manager's watch_states() (device_families/<name>/protocol.py or
+    device_managers/<name>/manager.py), alone in this process, each changed device sent to
+    jarvisd as devices.changed. Exit codes as run_daemon's."""
+    global _WAITERS
+    _WAITERS = {}
+    try:
+        from jarvis_command_sdk import IJarvisDeviceManager, IJarvisDeviceProtocol, device_state_changed
+
+        module = importlib.import_module(_mount(package, root) + "." + rel[: -len(".py")].replace("/", "."))
+        found = [cls for _, cls in inspect.getmembers(module, inspect.isclass)
+                 if issubclass(cls, (IJarvisDeviceProtocol, IJarvisDeviceManager)) and cls.__module__ == module.__name__
+                 and not inspect.isabstract(cls) and has_state_watch(cls)]
+        if not found:
+            raise RuntimeError(f"{rel}: no device protocol or manager with watch_states in it")
+        obj = found[0]()
+        name = getattr(obj, "protocol_name", None) or getattr(obj, "name", None) or rel
+    except BaseException:
+        print(f"sidecar: {package}: failed to load {rel}:\n{traceback.format_exc()}", file=sys.stderr)
+        return 4
+    set_current_user_id(None)
+    return _run_until_closed("state watcher", package, lambda: forward_states(obj, name, device_state_changed))
+
+
 def _load_agent(package: str, top: str, rel: str) -> None:
     """A Pantry background agent (agents/<name>/agent.py: an IJarvisAgent, as
     N:utils/agent_discovery_service finds it). One that doesn't load fails its package."""
@@ -1129,8 +1179,7 @@ def _load_device_component(package: str, top: str, rel: str, key: str, into: dic
         for obj in found:
             into[getattr(obj, key)] = obj
             (FAMILY_PACKAGE if into is FAMILIES else MANAGER_PACKAGE)[getattr(obj, key)] = package
-            if into is FAMILIES:
-                FAMILY_FILE[getattr(obj, key)] = rel
+            (FAMILY_FILE if into is FAMILIES else MANAGER_FILE)[getattr(obj, key)] = rel
     except BaseException as exc:
         print(f"sidecar: {package}: failed to load {rel}:\n{traceback.format_exc()}", file=sys.stderr)
         FAILED[package] = f"{rel}: {type(exc).__name__}: {exc}"
@@ -2052,6 +2101,8 @@ def device_families() -> dict:
              "secrets": _secrets_of(fam, name), "is_configured": _configured(fam), "is_custom": True}
         if has_camera_events(fam) and name in FAMILY_FILE:  # the agent runs its watch_events (camera-link D7)
             e["camera_watcher"] = {"package": FAMILY_PACKAGE.get(name, ""), "path": FAMILY_FILE[name]}
+        if has_state_watch(fam) and name in FAMILY_FILE:  # the agent runs its watch_states (C17)
+            e["state_watcher"] = {"package": FAMILY_PACKAGE.get(name, ""), "path": FAMILY_FILE[name]}
         auth = _guard(errs, "authentication", lambda: fam.authentication and fam.authentication.to_dict(), None)
         if auth:
             e["authentication"] = auth
@@ -2071,6 +2122,8 @@ def device_families() -> dict:
              "can_edit_devices": _guard(errs, "can_edit_devices", lambda: bool(mgr.can_edit_devices), False),
              "is_available": _guard(errs, "is_available", lambda: bool(avail()) if callable(avail) else True, False),
              "is_configured": _configured(mgr), "secrets": _secrets_of(mgr, name)}
+        if has_state_watch(mgr) and name in MANAGER_FILE:  # the agent runs its watch_states (C17)
+            e["state_watcher"] = {"package": MANAGER_PACKAGE.get(name, ""), "path": MANAGER_FILE[name]}
         auth = _guard(errs, "authentication", lambda: mgr.authentication and mgr.authentication.to_dict(), None)
         if auth:
             e["authentication"] = auth
@@ -2390,6 +2443,10 @@ def main() -> None:
         # <root> --daemon <package> <path>: one daemon, no commands (run_daemon).
         package, rel = sys.argv[sys.argv.index("--daemon") + 1:][:2]
         sys.exit(run_daemon(sys.argv[1], package, rel))
+    if "--state-watcher" in sys.argv[2:]:
+        # <root> --state-watcher <package> <path>: one device family's or manager's watch_states().
+        package, rel = sys.argv[sys.argv.index("--state-watcher") + 1:][:2]
+        sys.exit(run_state_watcher(sys.argv[1], package, rel))
     if "--camera-watcher" in sys.argv[2:]:
         # <root> --camera-watcher <package> <path>: one device family's watch_events().
         package, rel = sys.argv[sys.argv.index("--camera-watcher") + 1:][:2]
