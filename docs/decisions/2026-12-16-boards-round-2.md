@@ -15,3 +15,6 @@ answered one at a time:
   tool over recorded sensors only (supersedes C12); line, bar, area and pie, plus a gauge value
   option. On pie the user picked all four kinds; its meaning for device data (each series' share of
   the sum over the range) is the agent's reading, written into C16.
+- Q30 (C17): packages report changes through an optional SDK watch hook the node runs, as
+  cameras' `watch_events()` does, rather than each package starting its own listener; Zigbee2MQTT
+  and Home Assistant first.

@@ -92,6 +92,11 @@ they are kept, which charts exist, and how the apps draw them.
   timelines from the device-state change notices packages send (`device_state_changed`), with the
   5-minute sample as a backstop. A sensor whose package only reports by sampling says so on the
   chart, since short changes can be missed.
+- **C17: packages hear changes through an SDK watch hook** (Q30). An optional hook on device
+  protocols, like cameras' `watch_events()`, that the node runs for the package's lifetime and
+  that yields each changed `entity_id`; the node forwards it as `device_state_changed`. No package
+  keeps a live state connection today, so Zigbee2MQTT and Home Assistant adopt it first (both have
+  event streams), HomeKit later.
 - **C14: back-fill through an optional SDK `history(entity, since)`** (Q27). A package that can
   (Home Assistant first) fills in a chart's history once, when the chart is created; one that can't
   starts at the first recorded reading as today. Provider code stays in the package (core stays
