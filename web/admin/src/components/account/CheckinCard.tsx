@@ -76,7 +76,7 @@ export default function CheckinCard({ hh }: { hh: string }) {
       <CardHeader
         id="household-checkin"
         title="Check-in"
-        description="Every hour in your hours, Jarvis reads what’s new, tells you straight away about anything that can’t wait, and sends you a morning brief. Only you see yours."
+        description="Every hour in your hours, Jarvis reads what’s new, tells you straight away about anything that can’t wait, and sends you a morning brief. It drafts replies to your inbox for you to send or ignore, and reminds you of deadlines on your phone. Only you see yours."
       />
       {isLoading && <SkeletonList rows={2} />}
       {error && (

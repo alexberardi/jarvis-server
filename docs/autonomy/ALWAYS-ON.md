@@ -1,8 +1,8 @@
 # Always-on Jarvis: catching up with Claude Duet and OpenAI dots (spec)
 
 Status: **specified 2026-12-12; G1–G8 built (2026-12-16).** Questions Q1–Q8 are decided (end of
-this file); G4, G5, G7 and G8 have their own decision records. Next: the leftovers below (check-in
-drafts and reminders, the phone's check-in settings, the routine's briefing step), then a few
+this file); G4, G5, G7 and G8 have their own decision records. Next: the routine's briefing step
+(Q7) and the sample data for staging, then a few
 days on staging. Speaking on a node (Q4) is held.
 
 Paths are relative to `internal/modules/cc/` unless they start with `internal/`, `web/` or `docs/`.
@@ -89,8 +89,15 @@ item id; 30 days); new items are sorted once on the `checkin.model` slot (backgr
 now / brief / ignore, with the items marked untrusted; "now" goes out as a gated push with a
 recommendation; the first run of the day sends the brief (model-written, or the plain list when
 the model fails). The sort runs on any model (a small one skipped it until 2026-12-15, Q8
-superseded). Not yet: Q3 drafts and reminders (after G6), Q7
-the routine's briefing step, a settings screen in the apps, the SDK pin bump in the agent.
+superseded). Drafts and reminders (Q3, [decision](../decisions/2026-12-16-checkin-drafts-and-reminders.md),
+`checkin_act.go`): the sort also marks mail waiting for the member's answer (`reply`) and a
+deadline's date (`due`). A reply draft is asked of the command that returned the mail, on its node
+and as the member (the email package's `checkin_draft`, jarvis-cmd-email#8, which posts its
+Send/Ignore card; at most 5 a run). A deadline that isn't a calendar event gets a reminder at 9 am
+the day before (else the morning of), which the hourly tick sends as a push and inbox entry, never
+spoken; the brief lists both under "Done for you", with a Remove button per reminder
+(`checkin.remove_reminder`, the member's own only). Not yet: Q7
+the routine's briefing step. (The agent's SDK pin is past 0.24.0, which has `checkin_items`.)
 
 ### G2. The brief
 
@@ -433,8 +440,8 @@ answer (or an object holding one list, `{"tasks": [...]}`) is an item per entry,
 one item, with the entry's title, name, subject or summary as its title. An item's id is its
 content's hash, so the ledger passes on only entries that are new or changed since the last
 call, and a run where nothing changed still makes no model call. The items go to the sort as
-untrusted text like mail. Not yet: the switch on the phone (the phone has no check-in settings
-yet), servers that mark no tool read-only (none of their tools qualify). Seen on the sandbox with
+untrusted text like mail. The phone has the switch too, and its own Check-in screen
+(jarvis-node-mobile, 2026-12-16). Not yet: servers that mark no tool read-only (none of their tools qualify). Seen on the sandbox with
 qwen3.5-9b and a demo tasks server: the first run ledgered both tasks and wrote the brief, an
 unchanged second run made no model call, and a third run sorted only the added task.
 

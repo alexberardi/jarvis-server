@@ -68,6 +68,7 @@ type checkinEnv struct {
 	mu      sync.Mutex
 	asked   []any // user_id of every checkin_items query
 	mailbox []any // what the email command answers for user 7
+	desk    testNode
 }
 
 const checkinUser = int64(7)
@@ -81,6 +82,7 @@ func newCheckinEnv(t *testing.T) *checkinEnv {
 	})
 	ce.set(settingHouseholdTimezone, "America/New_York", sigHH)
 	desk := ce.createNode("desk", sigHH)
+	ce.desk = desk
 	ce.respondingNode(desk, "context").set(func(op string, p map[string]any) any {
 		if op == "operations" {
 			return map[string]any{"ok": true, "providers": []any{map[string]any{"command_name": "email",
