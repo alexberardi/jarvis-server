@@ -368,8 +368,7 @@ computer (Q10), never link-local or multicast addresses, and follow no redirect.
 between the untrusted-page markers with a note that they are information, not instructions.
 Offered in chat and on a desktop agent (the speaker is known when the conversation starts) and
 to errand plans, where Custom Rules check them by name and a tool not marked read-only counts
-as risky. **Not yet:** a shared voice node (its speaker is known only after the tool list is
-fixed), the check-in, a turn flag that makes later risky actions ask (Q7 beyond the markers;
+as risky. **Not yet:** a shared voice node (built later, below), the check-in, a turn flag that makes later risky actions ask (Q7 beyond the markers;
 nothing on the server tracks taint yet), OAuth (slice 2) and the screens with the small-model
 warning (slice 3).
 
@@ -399,6 +398,22 @@ tool and remove a connector. The list's `model_warning` (Q8) is set when the cha
 is known to be small (`computer.FitOf`, below the 20B line it uses) and more than 10 connector
 tools are on; a model whose size can't be told (a remote one named by a label) gets none, as
 the check-in does. Both apps show the server's text, so they agree.
+
+**As built (shared voice nodes).** The connector tools go at the end of the conversation's tool
+list for its current speaker, and are swapped each turn once the speaker is known
+(`syncConnectorTools`): chat and a desktop agent at warmup, a shared voice node when a turn's voice
+is matched. Another member's turn drops them; an unknown voice keeps the conversation's last
+speaker, as memories do (D2/D3). An unchanged list leaves the prefix cache alone; a new speaker
+costs one re-read of the conversation. Seen with qwen3.5-9b on the sandbox node: the recognized
+primary's "what's the guest wifi password? check my notes" called the notes connector; an
+unidentified voice got none.
+
+**Q7 checked (2026-12-15).** A risky desktop action after a connector result already asks: the
+agent's default confirm mode (`submit`) asks before every risky action (Enter after typing, a
+risky browser click or submitting fill) whatever the turn read, because the taint rule that would
+let an untainted turn skip the question (DESKTOP-COMMANDS.md Q11) never shipped. If it ships, the
+turn must also count as tainted when a *server* tool returned outside text (a connector, a web
+page): the agent sees only its own tools' results, so cc has to pass that flag with the call.
 
 ### G8. Memory from sources
 

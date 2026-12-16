@@ -253,7 +253,9 @@ Plan: [autonomy/PLAN.md](autonomy/PLAN.md). Merges into `main` as each phase is 
   ([decision](decisions/2026-12-15-mcp-connectors.md)). Slice 1 (the server: connectors per
   member, an API key or no sign-in, tool switches, tools in chat, desktop voice and errands)
   merged (#896). Slice 2 (OAuth sign-in) merged (#898). Slice 3 (the web and phone screens,
-  with the small-model warning) in review. Next: shared-node voice and the check-in.
+  with the small-model warning) merged (#901, mobile #215). Shared voice nodes in review. Next:
+  the check-in, client ids entered by hand;
+  then G8.
 
 ### Phase 0 checklist
 

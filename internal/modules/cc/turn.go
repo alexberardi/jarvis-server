@@ -136,6 +136,7 @@ func (m *Module) processTurn(ctx context.Context, n *nodeCtx, in turnInput) (tur
 		turnSpeaker = m.applyTurnIdentity(ctx, conv)
 		endSpeaker(nil)
 	}
+	m.syncConnectorTools(ctx, conv) // a shared voice node learns its speaker here (G7 Q6)
 
 	if len(in.Images) == 0 && isSTTNoise(in.VoiceCommand) {
 		m.deps.Log.Info("cc: not_for_me_prefilter", "conversation_id", conv.id, "transcript", in.VoiceCommand)
