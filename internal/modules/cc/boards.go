@@ -40,6 +40,7 @@ var boardTileSizes = map[string][]string{
 	"camera":      {"wide", "large"},
 	"now_playing": {"wide"},
 	"heading":     {"full"},
+	"chart":       {"wide", "large"}, // a device chart (docs/CHART-TILES.md C8)
 	// A package tile's sizes are its shape's (boards_package.go); stored, any of these, so a
 	// tile whose shape changed keeps its size for a downgrade (P8).
 	packageTileType: {"small", "wide", "large"},
@@ -58,6 +59,16 @@ type boardTile struct {
 	// Node is the node a per-node package tile reads (a built-in's, PACKAGE-TILES.md B2); empty:
 	// the household's primary node.
 	Node string `json:"node,omitempty"`
+	// A device chart (docs/CHART-TILES.md step 3): its kind, range and the device fields it shows.
+	Chart  string        `json:"chart,omitempty"`
+	Range  string        `json:"range,omitempty"`
+	Series []chartSeries `json:"series,omitempty"`
+}
+
+// chartSeries is one line on a device chart: a device and one of its state fields.
+type chartSeries struct {
+	Device string `json:"device"`
+	Field  string `json:"field"`
 }
 
 type boardRow struct {
@@ -269,6 +280,9 @@ func checkBoardTile(t *boardTile, favorites bool) string {
 	if t.Type != packageTileType {
 		t.Params, t.Node = nil, ""
 	}
+	if t.Type != "chart" {
+		t.Chart, t.Range, t.Series = "", "", nil
+	}
 	if t.Title = strings.TrimSpace(t.Title); utf8.RuneCountInString(t.Title) > boardMaxNameLen {
 		return "a tile's title is up to 60 characters"
 	}
@@ -291,6 +305,9 @@ func checkBoardTile(t *boardTile, favorites bool) string {
 		}
 	case "now_playing":
 		t.Ref, t.Text, t.Title = "", "", ""
+	case "chart":
+		t.Ref, t.Text = "", ""
+		return checkChartTile(t)
 	default:
 		t.Text = ""
 		if t.Ref == "" || len(t.Ref) > boardMaxRefLen {

@@ -35,6 +35,8 @@ type boardItem struct{ id, name, room, domain string }
 type boardCatalog struct {
 	devices, routines, rooms []boardItem
 	tiles                    []packageTile // what the household's nodes offer (boards_package.go)
+	// units, when set, is a chart series' unit, for the one-unit check (boards_chart.go).
+	units func(chartSeries) string
 }
 
 func (m *Module) loadBoardCatalog(ctx context.Context, hh string) (*boardCatalog, error) {
@@ -210,6 +212,9 @@ func (c *boardCatalog) checkTileBody(t map[string]any, i int, bad func(string, .
 	if _, ok := t["tile"]; ok {
 		return c.checkPackageTile(t, i, bad, resolved)
 	}
+	if _, ok := t["chart"]; ok {
+		return c.checkChartDoc(t, i, bad, resolved)
+	}
 	var typ string
 	for _, k := range boardDocTypes {
 		if _, ok := t[k]; ok && k != "room" {
@@ -225,7 +230,7 @@ func (c *boardCatalog) checkTileBody(t map[string]any, i int, bad func(string, .
 		typ = "room"
 	}
 	if typ == "" {
-		bad("a tile needs one of "+strings.Join(boardDocTypes, ", ")+" or tile", "tiles", i)
+		bad("a tile needs one of "+strings.Join(boardDocTypes, ", ")+", chart or tile", "tiles", i)
 		return boardTile{}, false
 	}
 	qualified := hasRoom && typ != "room" // "room" next to a device, scene or camera
@@ -405,6 +410,9 @@ func (c *boardCatalog) tileDocument(t boardTile) map[string]any {
 	if t.Type == packageTileType {
 		return c.packageDocument(t)
 	}
+	if t.Type == "chart" {
+		return c.chartDocument(t)
+	}
 	out := map[string]any{}
 	switch t.Type {
 	case "heading":
@@ -463,6 +471,7 @@ func (m *Module) handleCheckBoard(w http.ResponseWriter, r *http.Request, u auth
 		m.internalError(w, err)
 		return
 	}
+	c.units = m.unitsFor(r.Context(), hh)
 	httpx.WriteJSON(w, http.StatusOK, c.check(doc))
 }
 

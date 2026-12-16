@@ -30,13 +30,13 @@ const (
 
 // sensorField is a numeric field of a device: a sensor's "state", a thermostat's
 // "current_temperature".
-type sensorField struct{ device, field string }
+type sensorField struct{ household, device, field string }
 
 // chartedSensors lists the fields a chart tile shows on any board. A device chart tile is
 // {"type": "chart", "series": [{"device": <id>, "field": <name>}]}; boards gain them in step 3
 // (device charts), so until then this finds none.
 func (m *Module) chartedSensors(ctx context.Context) ([]sensorField, error) {
-	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT tiles FROM cc_boards WHERE tiles LIKE '%"chart"%'`)
+	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT household_id, tiles FROM cc_boards WHERE tiles LIKE '%"chart"%'`)
 	if err != nil {
 		return nil, err
 	}
@@ -44,8 +44,8 @@ func (m *Module) chartedSensors(ctx context.Context) ([]sensorField, error) {
 	var out []sensorField
 	seen := map[sensorField]bool{}
 	for rows.Next() {
-		var raw string
-		if err := rows.Scan(&raw); err != nil {
+		var hh, raw string
+		if err := rows.Scan(&hh, &raw); err != nil {
 			return nil, err
 		}
 		var tiles []struct {
@@ -63,7 +63,7 @@ func (m *Module) chartedSensors(ctx context.Context) ([]sensorField, error) {
 				continue
 			}
 			for _, s := range t.Series {
-				f := sensorField{s.Device, s.Field}
+				f := sensorField{hh, s.Device, s.Field}
 				if f.field == "" {
 					f.field = "state"
 				}
@@ -89,11 +89,12 @@ func (m *Module) sampleReadings(ctx context.Context, now time.Time) error {
 		return err
 	}
 	for _, f := range charted {
-		// A chart can name a device that has since gone; only existing devices are recorded.
+		// A chart can name a device that has since gone, or (a hand-written board) another
+		// household's: only the board's household's existing devices are recorded.
 		if _, err := m.deps.DB.Write.ExecContext(ctx, `INSERT INTO cc_recorded_sensors (device_id, field, last_charted_at)
-			SELECT id, ?, ? FROM cc_devices WHERE id = ?
+			SELECT id, ?, ? FROM cc_devices WHERE id = ? AND household_id = ?
 			ON CONFLICT (device_id, field) DO UPDATE SET last_charted_at = excluded.last_charted_at`,
-			f.field, dbTime(now), f.device); err != nil {
+			f.field, dbTime(now), f.device, f.household); err != nil {
 			return err
 		}
 	}
