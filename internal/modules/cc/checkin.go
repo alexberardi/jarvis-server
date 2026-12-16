@@ -2,7 +2,9 @@ package cc
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -222,7 +224,95 @@ func (m *Module) collectCheckin(ctx context.Context, hh string, uid int64, sourc
 			out = append(out, it)
 		}
 	}
+	if on[checkinConnectorKind] {
+		out = append(out, m.connectorCheckinItems(ctx, hh, uid)...)
+	}
 	return out
+}
+
+// checkinConnectorKind is the source and item kind of what the member's connector tools return.
+const checkinConnectorKind = "connector"
+
+// connectorCheckinItems calls every connector tool the member switched into the check-in (G7)
+// with no arguments. A JSON list answer is an item per entry, anything else one item; an item's
+// id is its content's hash, so the ledger passes on only what changed since the last call.
+func (m *Module) connectorCheckinItems(ctx context.Context, hh string, uid int64) []checkinItem {
+	list, err := m.connectors.List(ctx, hh, uid)
+	if err != nil {
+		m.deps.Log.Warn("cc: check-in connectors", "err", err)
+		return nil
+	}
+	var out []checkinItem
+	for _, c := range list {
+		for _, t := range c.Tools {
+			if t.Off || !t.Checkin || !t.CheckinOK() {
+				continue
+			}
+			key, err := m.connectorKey(ctx, c)
+			var text string
+			if err == nil {
+				cctx, cancel := context.WithTimeout(ctx, connectorTimeout)
+				text, err = m.connectorClient().Call(cctx, c.URL, key, t.Name, map[string]any{})
+				cancel()
+			}
+			if err != nil {
+				m.deps.Log.Info("cc: check-in connector call failed", "connector", c.ID, "tool", t.Name, "err", err)
+				continue
+			}
+			for i, e := range checkinEntries(text) {
+				if i == 50 {
+					break
+				}
+				sum := sha256.Sum256([]byte(e))
+				out = append(out, checkinItem{ID: c.Slug + ":" + t.Name + ":" + hex.EncodeToString(sum[:12]),
+					Kind: checkinConnectorKind, Title: checkinEntryTitle(e), Sender: c.Name, Snippet: e, Source: c.Name})
+			}
+		}
+	}
+	return out
+}
+
+// checkinEntries splits a tool's answer into entries: a JSON list's elements (or the one list in
+// an object, like {"tasks": [...]}), else the whole text.
+func checkinEntries(text string) []string {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return nil
+	}
+	var list []json.RawMessage
+	if json.Unmarshal([]byte(text), &list) != nil {
+		var obj map[string]json.RawMessage
+		if json.Unmarshal([]byte(text), &obj) == nil && len(obj) == 1 {
+			for _, v := range obj {
+				_ = json.Unmarshal(v, &list)
+			}
+		}
+	}
+	if list == nil {
+		return []string{text}
+	}
+	out := make([]string, 0, len(list))
+	for _, e := range list {
+		out = append(out, string(e))
+	}
+	return out
+}
+
+// checkinEntryTitle is an entry's title, name, subject or summary when it has one, else its start.
+func checkinEntryTitle(e string) string {
+	var obj map[string]any
+	if json.Unmarshal([]byte(e), &obj) == nil {
+		for _, k := range []string{"title", "name", "subject", "summary"} {
+			if s, ok := obj[k].(string); ok && s != "" {
+				return s
+			}
+		}
+	}
+	var s string
+	if json.Unmarshal([]byte(e), &s) == nil {
+		e = s
+	}
+	return truncateRunes(e, 120)
 }
 
 // CheckinItems is every command's checkin_items for the member from every live node.

@@ -9,6 +9,11 @@ import { errorMessage } from '@/lib/errors'
 const SOURCES = [
   { kind: 'email', label: 'Email', description: 'Unread mail in your inbox. Needs the Email package on one of your nodes.' },
   { kind: 'event', label: 'Calendar', description: 'Your events today and tomorrow. Needs the Calendar package.' },
+  {
+    kind: 'connector',
+    label: 'Connectors',
+    description: 'What changed in the connector tools you set to “Use in check-in” on the Connectors page.',
+  },
 ]
 
 /** hourLabel is 7 → "7 AM", 0 and 24 → "midnight". */

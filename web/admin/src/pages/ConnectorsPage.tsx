@@ -162,10 +162,10 @@ function ConnectorCard({ hh, connector: c, onSignIn, onRemove }: { hh: string; c
     }
   }
 
-  async function toggle(name: string, value: boolean) {
+  async function toggle(name: string, change: { on: boolean } | { checkin: boolean }) {
     setSwitching(name)
     try {
-      await switchConnectorTool(hh, c.id, name, value)
+      await switchConnectorTool(hh, c.id, name, change)
       await qc.invalidateQueries({ queryKey: ['connectors', hh] })
     } catch (err) {
       toast.error(errorMessage(err, 'Could not switch it'))
@@ -237,11 +237,11 @@ function ConnectorCard({ hh, connector: c, onSignIn, onRemove }: { hh: string; c
             {open && (
               <ul id={toolsId} className="divide-y divide-border border-t border-border">
                 {c.tools.map((t) => (
-                  <li key={t.name} className="px-4 py-3">
+                  <li key={t.name} className="space-y-3 px-4 py-3">
                     <Switch
                       checked={t.on}
                       disabled={switching === t.name}
-                      onCheckedChange={(v) => void toggle(t.name, v)}
+                      onCheckedChange={(v) => void toggle(t.name, { on: v })}
                       label={
                         <span className="inline-flex flex-wrap items-center gap-1.5">
                           <span className="break-all">{t.name}</span>
@@ -250,6 +250,16 @@ function ConnectorCard({ hh, connector: c, onSignIn, onRemove }: { hh: string; c
                       }
                       description={t.description || undefined}
                     />
+                    {t.checkin_ok && (
+                      <Switch
+                        className="pl-12"
+                        checked={t.checkin}
+                        disabled={switching === t.name}
+                        onCheckedChange={(v) => void toggle(t.name, { checkin: v })}
+                        label="Use in check-in"
+                        description="Every hour, your check-in reads it and tells you what changed. Turn on Connectors in your check-in too."
+                      />
+                    )}
                   </li>
                 ))}
               </ul>

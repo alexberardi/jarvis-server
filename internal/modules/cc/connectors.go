@@ -266,7 +266,8 @@ func (m *Module) registerConnectorRoutes(mux *http.ServeMux) {
 func connectorJSON(c connectors.Connector) map[string]any {
 	tools := make([]map[string]any, 0, len(c.Tools))
 	for _, t := range c.Tools {
-		tools = append(tools, map[string]any{"name": t.Name, "description": t.Description, "read_only": t.ReadOnly, "on": !t.Off})
+		tools = append(tools, map[string]any{"name": t.Name, "description": t.Description, "read_only": t.ReadOnly, "on": !t.Off,
+			"checkin": t.Checkin && t.CheckinOK(), "checkin_ok": t.CheckinOK()})
 	}
 	return map[string]any{"id": c.ID, "name": c.Name, "url": c.URL, "auth": c.Auth, "has_key": c.Auth == connectors.AuthKey && c.SecretEnc != "",
 		"signed_in": c.Auth != connectors.AuthOAuth || c.SecretEnc != "",
@@ -438,11 +439,13 @@ func (m *Module) handleSwitchConnectorTool(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	var body struct {
-		Name string `json:"name"`
-		On   *bool  `json:"on"`
+		Name    string `json:"name"`
+		On      *bool  `json:"on"`
+		Checkin *bool  `json:"checkin"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&body); err != nil || body.Name == "" || body.On == nil {
-		detail(w, http.StatusBadRequest, "name and on: required")
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&body); err != nil || body.Name == "" ||
+		body.On == nil && body.Checkin == nil {
+		detail(w, http.StatusBadRequest, "name, and on or checkin: required")
 		return
 	}
 	c, err := m.connectors.Get(r.Context(), hh, u.ID, r.PathValue("id"))
@@ -455,8 +458,19 @@ func (m *Module) handleSwitchConnectorTool(w http.ResponseWriter, r *http.Reques
 	}
 	found := false
 	for i := range c.Tools {
-		if c.Tools[i].Name == body.Name {
-			c.Tools[i].Off, found = !*body.On, true
+		if c.Tools[i].Name != body.Name {
+			continue
+		}
+		found = true
+		if body.Checkin != nil && *body.Checkin && !c.Tools[i].CheckinOK() {
+			detail(w, http.StatusBadRequest, "The check-in can only use a tool that only reads and needs nothing filled in.")
+			return
+		}
+		if body.On != nil {
+			c.Tools[i].Off = !*body.On
+		}
+		if body.Checkin != nil {
+			c.Tools[i].Checkin = *body.Checkin
 		}
 	}
 	if !found {
@@ -481,12 +495,12 @@ func (m *Module) refreshConnectorTools(ctx context.Context, c connectors.Connect
 	if lerr != nil {
 		tools, c.LastError = c.Tools, lerr.Error()
 	} else {
-		off := map[string]bool{}
+		old := map[string]connectors.Tool{}
 		for _, t := range c.Tools {
-			off[t.Name] = t.Off
+			old[t.Name] = t
 		}
 		for i := range tools {
-			tools[i].Off = off[tools[i].Name]
+			tools[i].Off, tools[i].Checkin = old[tools[i].Name].Off, old[tools[i].Name].Checkin
 		}
 		c.LastError = ""
 	}

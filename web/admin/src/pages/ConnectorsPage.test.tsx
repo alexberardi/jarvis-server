@@ -22,8 +22,8 @@ const conn = (over: Record<string, unknown>) => ({
   has_key: false,
   signed_in: true,
   tools: [
-    { name: 'list_notes', description: 'Lists notes.', read_only: true, on: true },
-    { name: 'add_note', description: 'Adds a note.', read_only: false, on: true },
+    { name: 'list_notes', description: 'Lists notes.', read_only: true, on: true, checkin: false, checkin_ok: true },
+    { name: 'add_note', description: 'Adds a note.', read_only: false, on: true, checkin: false, checkin_ok: false },
   ],
   last_error: '',
   created_at: '2026-12-15T10:00:00Z',
@@ -53,7 +53,12 @@ describe('ConnectorsPage', () => {
     fireEvent.click(within(card).getByRole('button', { name: 'Show tools' }))
     expect(within(card).getByText('Read-only')).toBeInTheDocument()
     fireEvent.click(within(card).getByRole('switch', { name: /add_note/ }))
-    await vi.waitFor(() => expect(api.switchConnectorTool).toHaveBeenCalledWith('h1', 'cn_1', 'add_note', false))
+    await vi.waitFor(() => expect(api.switchConnectorTool).toHaveBeenCalledWith('h1', 'cn_1', 'add_note', { on: false }))
+    // Only the tool the check-in may call offers it.
+    const checkins = within(card).getAllByRole('switch', { name: /Use in check-in/ })
+    expect(checkins).toHaveLength(1)
+    fireEvent.click(checkins[0])
+    await vi.waitFor(() => expect(api.switchConnectorTool).toHaveBeenCalledWith('h1', 'cn_1', 'list_notes', { checkin: true }))
     expect(screen.queryByText('Many tools for a small model')).toBeNull()
   })
 
