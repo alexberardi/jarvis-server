@@ -55,8 +55,16 @@ class EverythingCommand(_Base):
         if hasattr(self, "tiles_changed"):
             self.tiles_changed()
             tiles = "sent"
+        device = "old sdk"  # device_state_changed is SDK 0.31.0
+        try:
+            from jarvis_command_sdk.device_events import device_state_changed
+            device_state_changed("sensor.bedroom")
+            device = "sent"
+        except ImportError:
+            pass
         return CommandResponse(success=True, context_data={
             "tiles": tiles,
+            "device": device,
             "llm": llm_chat_text("a joke"),
             "cc": cc_post("/api/v0/node/thing", {"a": 1}),
             "timer_set": tid,

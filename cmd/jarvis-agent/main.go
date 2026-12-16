@@ -784,6 +784,7 @@ func runAgent(ctx context.Context, args []string) error {
 	// tells jarvisd its tiles changed (docs/PACKAGE-TILES.md P9). The tiled commands are known
 	// once the tools are (SetTiled).
 	tilesChanged := &node.TilesChanged{CC: liveCC.Load, Log: log}
+	devicesChanged := &node.DevicesChanged{CC: liveCC.Load, Log: log}
 	var duck *music.Ducker // a Pi's music: ducked for each turn, taken over by a music "play"
 	if !p.desktop {
 		duck = newPiMusic(hat.Detected, fileExists, log)
@@ -795,6 +796,7 @@ func runAgent(ctx context.Context, args []string) error {
 		tf.host = &sdkhost.Host{Alerts: &sdkhost.Alerts{}, Log: log, Only: sdkhost.DesktopBackends}
 	}
 	tf.host.TilesChanged = tilesChanged.Changed
+	tf.host.DeviceChanged = devicesChanged.Changed
 	var note atomic.Pointer[func(string)] // the island's note, once it is up
 	if p.desktop {
 		// Computer tasks in the browser and on the desktop (plan P3 pieces 8 and 22): build

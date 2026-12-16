@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"math"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -21,6 +22,10 @@ const (
 	readingsKeep  = 30 * 24 * time.Hour  // 5-minute readings, and recording after the last chart goes (C3)
 	hourlyKeep    = 365 * 24 * time.Hour // hourly roll-ups (C4)
 	readingsLease = 4 * time.Minute      // a slow sample must not overlap the next
+	// A node's "device state changed" (C3): at most this many devices a POST, each read at most
+	// once a changeReadEvery.
+	devicesChangedMax = 50
+	changeReadEvery   = time.Minute
 )
 
 // sensorField is a numeric field of a device: a sensor's "state", a thermostat's
@@ -242,6 +247,80 @@ func (m *Module) cleanupReadings(ctx context.Context, now time.Time) error {
 	} {
 		if _, err := m.deps.DB.Write.ExecContext(ctx, s.q, s.args...); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// handleNodeDeviceStateChanged is POST /node/device-state-changed {entity_ids}: 204. A package
+// on the node said these devices changed (the SDK's device_state_changed); the ones a chart
+// records, in the node's own household, are read and recorded at once.
+func (m *Module) handleNodeDeviceStateChanged(w http.ResponseWriter, r *http.Request, n *nodeCtx) {
+	b, _, ok := readBody(w, r, false)
+	if !ok {
+		return
+	}
+	ids, _ := b.strList("entity_ids")
+	if len(ids) > devicesChangedMax {
+		b.fail("entity_ids", "List should have at most 50 items")
+	}
+	if !b.done(w) {
+		return
+	}
+	if n.HouseholdID != "" && len(ids) > 0 {
+		hh := n.HouseholdID
+		m.background("device state changed", func() {
+			ctx, cancel := context.WithTimeout(context.Background(), readingsLease)
+			defer cancel()
+			if err := m.recordChanged(ctx, hh, ids, m.now()); err != nil {
+				m.deps.Log.Warn("cc: recording a changed device", "err", err)
+			}
+		})
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// recordChanged reads and records, at now, the changed devices of household hh that a chart
+// records. Readings land at the moment of the change, between the 5-minute ticks.
+func (m *Module) recordChanged(ctx context.Context, hh string, entityIDs []string, now time.Time) error {
+	args := []any{hh, dbTime(now.Add(-readingsKeep))}
+	for _, e := range entityIDs {
+		args = append(args, e)
+	}
+	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT r.device_id, r.field
+		FROM cc_recorded_sensors r JOIN cc_devices d ON d.id = r.device_id
+		WHERE d.household_id = ? AND r.last_charted_at >= ? AND d.entity_id IN (?`+strings.Repeat(", ?", len(entityIDs)-1)+`)
+		ORDER BY r.device_id, r.field`, args...)
+	if err != nil {
+		return err
+	}
+	byDevice := map[string][]string{}
+	var order []string
+	for rows.Next() {
+		var id, field string
+		if err := rows.Scan(&id, &field); err != nil {
+			rows.Close()
+			return err
+		}
+		if _, ok := byDevice[id]; !ok {
+			order = append(order, id)
+		}
+		byDevice[id] = append(byDevice[id], field)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, id := range order {
+		if last, ok := m.changeReads.Load(id); ok && now.Sub(last.(time.Time)) < changeReadEvery {
+			continue
+		}
+		m.changeReads.Store(id, now)
+		state := m.sensorState(ctx, hh, id)
+		for _, field := range byDevice[id] {
+			if err := m.recordReading(ctx, id, field, now.UnixMilli(), state); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

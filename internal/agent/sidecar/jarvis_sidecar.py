@@ -374,8 +374,22 @@ def register_backends(only=None) -> None:
 
         set_tiles_backend(AgentTiles())
 
+    def devices():
+        # SDK 0.31.0: a package says a device's state changed (CHART-TILES.md C3). An older SDK
+        # has no such call: nothing to register.
+        try:
+            from jarvis_command_sdk.device_events import DeviceEventsBackend, set_device_events_backend
+        except ImportError:
+            return
+
+        class AgentDeviceEvents(DeviceEventsBackend):
+            def device_state_changed(self, entity_id):
+                _ask("devices.changed", {"entity_id": entity_id})
+
+        set_device_events_backend(AgentDeviceEvents())
+
     for family, register in (
-            ("tiles", tiles),
+            ("tiles", tiles), ("devices", devices),
             ("llm", lambda: set_llm_backend(AgentLLM())), ("cc", lambda: set_cc_backend(AgentCC())),
             ("timer", lambda: set_timer_backend(AgentTimer())),
             ("audio", lambda: set_audio_control_backend(AgentAudio())),

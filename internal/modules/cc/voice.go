@@ -33,6 +33,7 @@ func (m *Module) registerVoice(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+v0+"/node/inbox-attachment", m.node(m.handleNodeInboxAttachment))
 	mux.HandleFunc("POST "+v0+"/node/send-link", m.node(m.handleNodeSendLink))
 	mux.HandleFunc("POST "+v0+"/node/tiles-changed", m.node(m.handleNodeTilesChanged))
+	mux.HandleFunc("POST "+v0+"/node/device-state-changed", m.node(m.handleNodeDeviceStateChanged))
 
 	// Media proxy and the node-mic enrollment handoff.
 	mux.HandleFunc("POST "+v0+"/media/tts/speak", m.node(m.handleTTSSpeak))

@@ -65,12 +65,13 @@ func TestSidecarBackendsReachTheHost(t *testing.T) {
 		"alerts.pending": []any{map[string]any{"id": "a1", "source_agent": "news", "title": "Storm", "summary": "s",
 			"priority": 3, "created_at": "2026-10-18T09:00:00+00:00", "expires_at": "2099-01-01T00:00:00+00:00",
 			"dedupe_key": nil, "category": "weather", "target_user_id": nil}},
-		"alerts.count":  1,
-		"alerts.remove": 1,
-		"alerts.flush":  []any{},
-		"inbox.post":    "ok",
-		"signals.emit":  "ok",
-		"tiles.changed": nil,
+		"alerts.count":    1,
+		"alerts.remove":   1,
+		"alerts.flush":    []any{},
+		"inbox.post":      "ok",
+		"signals.emit":    "ok",
+		"tiles.changed":   nil,
+		"devices.changed": nil,
 	}}
 	logs := &syncWriter{w: &strings.Builder{}}
 	sc, err := StartWith(ctx, py, "testdata/backends", slog.New(slog.NewTextHandler(logs, nil)), Options{Host: h})
@@ -103,6 +104,16 @@ func TestSidecarBackendsReachTheHost(t *testing.T) {
 		t.Log("SDK without tiles_changed: not checked")
 	default:
 		t.Errorf("tiles = %v", out["tiles"])
+	}
+	switch out["device"] {
+	case "sent": // SDK 0.31.0: a package's device_state_changed (CHART-TILES.md C3)
+		if p := h.params["devices.changed"]; p["entity_id"] != "sensor.bedroom" {
+			t.Errorf("devices.changed params = %v", p)
+		}
+	case "old sdk":
+		t.Log("SDK without device_state_changed: not checked")
+	default:
+		t.Errorf("device = %v", out["device"])
 	}
 	if p := h.params["timer.set"]; p["seconds"] != 90.0 || p["label"] != "pasta" {
 		t.Errorf("timer.set params = %v", p)
