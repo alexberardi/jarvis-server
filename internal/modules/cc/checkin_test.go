@@ -205,16 +205,17 @@ func TestCheckinSortsOnceTellsNowAndBriefs(t *testing.T) {
 	}
 }
 
-// A small model only gathers for the brief (Q8): no sorting, no interruptions.
-func TestCheckinSmallModelBriefsOnly(t *testing.T) {
+// The check-in sorts on any model (decision 2026-12-15-checkin-sorts-on-any-model; was Q8).
+func TestCheckinSortsOnASmallModel(t *testing.T) {
 	ce := newCheckinEnv(t)
 	ce.fit = "qwen3.5-9b"
 	ce.enable("email")
 	ce.mailbox = []any{mail("m1", "School", "Pickup moved", "today")}
+	ce.model.sort = `{"items":[{"n":1,"decision":"brief","why":"Pickup moved"}]}`
 	ce.model.brief = "Pickup moved today."
 	ce.run(time.Date(2026, 12, 12, 7, 5, 0, 0, nyc))
-	if s, _ := ce.model.calls(); s != 0 {
-		t.Fatalf("a small model sorted %d times", s)
+	if s, _ := ce.model.calls(); s != 1 {
+		t.Fatalf("a small model sorted %d times, want 1", s)
 	}
 	if items := ce.items(); len(items) != 1 || !strings.Contains(items[0].Body, "Pickup moved") {
 		t.Fatalf("cards: %+v", items)

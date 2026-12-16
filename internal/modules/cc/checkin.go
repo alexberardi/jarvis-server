@@ -12,7 +12,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/alexberardi/jarvis-server/internal/modules/cc/computer"
 	"github.com/alexberardi/jarvis-server/internal/modules/llm"
 	"github.com/alexberardi/jarvis-server/internal/platform/authn"
 	"github.com/alexberardi/jarvis-server/internal/platform/httpx"
@@ -315,14 +314,14 @@ const checkinSortSystem = "You sort new items for one person's check-in. For eac
 	`{"items":[{"n":1,"decision":"brief","why":"Lease to sign by Friday"},` +
 	`{"n":2,"decision":"now","why":"Pickup moved earlier today","suggest":"Leave by 1:30."}]}`
 
-// sortCheckin decides now / brief / ignore for the new items. A small model doesn't sort (Q8):
-// everything new waits for the brief, and nothing interrupts.
+// sortCheckin decides now / brief / ignore for the new items, on any model (decision
+// 2026-12-15-checkin-sorts-on-any-model).
 func (m *Module) sortCheckin(ctx context.Context, hh string, uid int64, fresh []ledgeredItem, now time.Time) {
 	if len(fresh) > checkinNewMax {
 		fresh = fresh[:checkinNewMax] // the rest stay unsorted and go to the brief as they are
 	}
 	label := m.featureSlot(ctx, SettingCheckinModel, llm.LabelBackground)
-	if m.checkinModelSmall(ctx, label) || m.LLM == nil {
+	if m.LLM == nil {
 		m.decideCheckin(ctx, fresh, nil)
 		return
 	}
@@ -396,16 +395,6 @@ func (m *Module) decideCheckin(ctx context.Context, items []ledgeredItem, decide
 			m.deps.Log.Warn("cc: check-in decision not stored", "err", err)
 		}
 	}
-}
-
-// checkinModelSmall reports whether the slot's model is a small one (Q8). An unknown size
-// counts as large: a remote model named by a label, or the cloud slot.
-func (m *Module) checkinModelSmall(ctx context.Context, label string) bool {
-	if m.Endpoints == nil {
-		return false
-	}
-	ep, err := m.Endpoints(ctx, label)
-	return err == nil && computer.FitOf(ep.Model) == computer.FitSmall
 }
 
 const checkinBriefSystem = "You write one person's morning brief from the items below: the few things that matter " +

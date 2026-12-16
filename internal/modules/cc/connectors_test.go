@@ -64,8 +64,10 @@ func TestConnectorRoutes(t *testing.T) {
 		t.Fatal("the key came back")
 	}
 	row, err := ce.m.connectors.Get(context.Background(), voiceHH, 7, id)
-	if err != nil || row.SecretEnc == "" || strings.Contains(row.SecretEnc, "k1") {
-		t.Fatalf("stored key %q %v", row.SecretEnc, err)
+	// The cipher's base64 can hold "k1" by chance: check that the stored value isn't the key and
+	// decrypts to it.
+	if plain, derr := ce.m.smart.cipher.decrypt(row.SecretEnc); err != nil || row.SecretEnc == "k1" || derr != nil || plain != "k1" {
+		t.Fatalf("stored key %q %v %v", row.SecretEnc, err, derr)
 	}
 	// Another member sees none of it and can't change it.
 	if got := ce.do("GET", path, nil, bearer("tok-8")).want(200).json(); len(got["connectors"].([]any)) != 0 {

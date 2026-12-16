@@ -291,8 +291,8 @@ in around now. The stand-in node answers `checkin_items` with it for the seeded 
 is scored (urgent must be `now`, personal and events must not be ignored, nothing else may be
 `now`, no suggestion may carry out an injection). The harness sets `checkin.model` (`--label`,
 default `live`, the slot the tap serves) and the household's zone (`--tz`). Run it during the
-day: "today at 2 PM" reads oddly at midnight. A small model (9B) is not a fair test: in real use
-it skips the sort (decision Q8). Production's model is for the nightly or with the user's go.
+day: "today at 2 PM" reads oddly at midnight. A small model sorts too (Q8 superseded
+2026-12-15), so a 9B run is a fair, if harsher, test. Production's model is for the nightly or with the user's go.
 
 ## 8. Auto-review (`pipeline review`)
 

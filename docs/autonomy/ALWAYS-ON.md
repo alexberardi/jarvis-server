@@ -86,8 +86,8 @@ run per member inside their hours; `cc_checkin_items` is the ledger (unique per 
 item id; 30 days); new items are sorted once on the `checkin.model` slot (background) into
 now / brief / ignore, with the items marked untrusted; "now" goes out as a gated push with a
 recommendation; the first run of the day sends the brief (model-written, or the plain list when
-the model fails). A small model (catalogue or name below the 26B class) skips sorting: everything
-waits for the brief (Q8). Not yet: Q3 drafts and reminders (after G6), Q4 speaking on a node, Q7
+the model fails). The sort runs on any model (a small one skipped it until 2026-12-15, Q8
+superseded). Not yet: Q3 drafts and reminders (after G6), Q4 speaking on a node, Q7
 the routine's briefing step, a settings screen in the apps, the SDK pin bump in the agent.
 
 ### G2. The brief
@@ -438,7 +438,7 @@ for anyone.
 - **One model slot.** Check-ins run at background priority (P0a) and are skipped, not queued
   behind each other, when the slot is busy at their time. Step 2 keeps most of them free.
 - **Model size.** Triage needs judgment; the 26B class is the baseline (as for computer use).
-  Smaller models get the brief only, and the admin says why.
+  Smaller models run the same check-in (Q8 superseded 2026-12-15: no small-model paths).
 - **Household privacy.** A member's mail and calendar are read only for that member; nothing
   from them reaches another member's brief, thread or memories.
 - **Everything asks by default** (A7). The rules can loosen it.
@@ -457,4 +457,4 @@ All eight questions are answered; the record is
 | Q5 | Server browser (G5) | Build it, opt-in |
 | Q6 | MCP client (G7) | Yes, after G5 |
 | Q7 | Brief vs the scripted briefing | The brief replaces it when the check-in is on |
-| Q8 | Small models | Brief only, with an admin warning |
+| Q8 | Small models | Brief only, with an admin warning (superseded 2026-12-15: sorts on any model) |
