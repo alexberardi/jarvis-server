@@ -70,8 +70,8 @@ describe('BoardPage', () => {
     ] })], last_board_id: 'b1' })
     api.getTileData.mockResolvedValue([
       { index: 0, ref: 'inbox', state: 'ready', command: '', data: { shape: 'inbox', total: 5, items: [
-        { id: 'a1', title: 'Garage door open', created_at: new Date().toISOString(), high: true },
-        { id: 'a2', title: 'Restock the pantry', created_at: new Date().toISOString() },
+        { id: 'a1', title: 'Garage door open', created_at: new Date().toISOString(), category: 'alert', high: true },
+        { id: 'a2', title: 'Restock the pantry', created_at: new Date().toISOString(), category: 'interactive_list' },
       ] } },
       { index: 1, ref: 'inbox', state: 'ready', command: '', data: { shape: 'inbox', total: 0, items: [] } },
       { index: 2, ref: 'inbox', state: 'error', command: '', error: "The inbox couldn't be read" },

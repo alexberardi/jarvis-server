@@ -207,7 +207,9 @@ type UnreadItem struct {
 	ID        string `json:"id"`
 	Title     string `json:"title"`
 	CreatedAt string `json:"created_at"`
-	High      bool   `json:"high,omitempty"`
+	// Category picks the screen that opens the item (the phone's inbox routes by it).
+	Category string `json:"category"`
+	High     bool   `json:"high,omitempty"`
 }
 
 // UnreadInbox is a user's newest unread items, the ones their inbox shows (their own and their
@@ -223,7 +225,7 @@ func (m *Module) UnreadInbox(ctx context.Context, householdID string, userID int
 		householdID, userID).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT id, title, created_at, priority = 'high' FROM notifications_inbox_items
+	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT id, title, created_at, category, priority = 'high' FROM notifications_inbox_items
 		WHERE `+where+` ORDER BY created_at DESC, rowid DESC LIMIT ?`, householdID, userID, limit)
 	if err != nil {
 		return nil, 0, err
@@ -232,7 +234,7 @@ func (m *Module) UnreadInbox(ctx context.Context, householdID string, userID int
 	items := []UnreadItem{}
 	for rows.Next() {
 		var it UnreadItem
-		if err := rows.Scan(&it.ID, &it.Title, &it.CreatedAt, &it.High); err != nil {
+		if err := rows.Scan(&it.ID, &it.Title, &it.CreatedAt, &it.Category, &it.High); err != nil {
 			return nil, 0, err
 		}
 		items = append(items, it)

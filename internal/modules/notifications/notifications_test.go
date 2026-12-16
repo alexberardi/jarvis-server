@@ -1050,7 +1050,7 @@ func TestUnreadInbox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if total != 3 || len(items) != 2 || items[0].Title != "door left open" || !items[0].High || items[1].Title != "my card" || items[1].High {
+	if total != 3 || len(items) != 2 || items[0].Title != "door left open" || !items[0].High || items[1].Title != "my card" || items[1].High || items[1].Category != "c" {
 		t.Fatalf("total %d items %+v", total, items)
 	}
 	items, total, err = e.m.UnreadInbox(ctx, "hh", me, true, 5)

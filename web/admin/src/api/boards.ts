@@ -118,6 +118,7 @@ export interface InboxTileItem {
   id: string
   title: string
   created_at: string
+  category: string
   high?: boolean
 }
 
