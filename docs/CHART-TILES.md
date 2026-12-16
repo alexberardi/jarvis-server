@@ -86,6 +86,30 @@ they are kept, which charts exist, and how the apps draw them.
 - **C12: no history tool for Jarvis in v1.** A read-only tool over the readings is the natural next
   step after charts, with its own pipeline tests.
 
+## Decided (user, 2026-12-16): what comes after line charts
+
+- **C13: on/off timelines record every change** (Q26). Doors, lights and motion are charted as
+  timelines from the device-state change notices packages send (`device_state_changed`), with the
+  5-minute sample as a backstop. A sensor whose package only reports by sampling says so on the
+  chart, since short changes can be missed.
+- **C17: packages hear changes through an SDK watch hook** (Q30). An optional hook on device
+  protocols, like cameras' `watch_events()`, that the node runs for the package's lifetime and
+  that yields each changed `entity_id`; the node forwards it as `device_state_changed`. No package
+  keeps a live state connection today, so Zigbee2MQTT and Home Assistant adopt it first (both have
+  event streams), HomeKit later.
+- **C14: back-fill through an optional SDK `history(entity, since)`** (Q27). A package that can
+  (Home Assistant first) fills in a chart's history once, when the chart is created; one that can't
+  starts at the first recorded reading as today. Provider code stays in the package (core stays
+  provider-agnostic).
+- **C15: Jarvis gets a read-only history tool over recorded sensors only** (Q28; supersedes C12's
+  "not in v1"). "What was the low last night?" is answered from the readings of sensors already
+  being recorded; for any other sensor Jarvis says it isn't tracking it. Asking never starts
+  recording. It gets its own pipeline tests.
+- **C16: four kinds: line, bar, area and pie, plus a gauge** (Q29). Bar charts device history in
+  C6's buckets and functions; area is a filled line; pie shows each series' share of the sum over
+  the range (energy per device, say), so its series must sum meaningfully; the gauge is a `value`
+  tile option (today's reading against a range), not a chart.
+
 ## Questions
 
 Ask in order; each is one decision.
@@ -205,5 +229,6 @@ Ask in order; each is one decision.
    readings table. Jarvis's board builder (`boards/draft`) writes chart tiles too: its prompt
    teaches the shape and the one-unit rule, and its fix rounds run the same unit check as the
    editor (2026-12-16).
-4. **Later:** bar buckets over device history, on/off timelines, back-fill through an SDK
-   `history()`, a history tool for Jarvis (C12), more kinds (area, pie, gauge).
+4. **Next (decided 2026-12-16, C13–C16):** bar, area and pie over device history, the gauge
+   value option, on/off timelines from change notices, back-fill through an SDK `history()`, and
+   Jarvis's history tool.
