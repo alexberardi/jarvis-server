@@ -19,3 +19,8 @@ from what it read.
 Follows from the check-in's own rules (constraint "Household privacy"): a memory from a member's
 sources is that member's alone (user scope), never a household memory, and never reaches another
 member.
+3. **Lasting facts, and dated items that aren't calendar events.** Routines, people and their
+   roles, preferences, accounts and providers are kept with no expiry. A dated item from mail or a
+   connector ("the conference moved to Tuesday 4 pm") is kept until the day after its date
+   (`expires_at`; the nightly purge removes it). Calendar events are not copied: the calendar
+   already holds them. Chosen over lasting facts only and over copying every event.
