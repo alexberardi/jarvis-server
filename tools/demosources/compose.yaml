@@ -1,0 +1,44 @@
+# The staging demo sources (docs/dev/demo-sources.md). Start with scripts/demo-sources up.
+# Throwaway test servers with a known password: they hold made-up mail only.
+name: jarvis-demo-sources
+
+services:
+  mail:
+    image: greenmail/standalone:2.1.2
+    environment:
+      GREENMAIL_OPTS: >-
+        -Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0
+        -Dgreenmail.users=demo:${DEMO_PASSWORD:-demo}@demo.test -Dgreenmail.users.login=email
+        -Dgreenmail.verbose=false
+    ports:
+      - "${DEMO_BIND:-0.0.0.0}:${DEMO_IMAPS_PORT:-3993}:3993"   # IMAPS for the email package
+      - "${DEMO_BIND:-0.0.0.0}:465:3465"                        # SMTPS: the package uses implicit TLS on 465 only
+    restart: unless-stopped
+
+  calendar:
+    image: tomsquest/docker-radicale:3.5.4.0
+    volumes:
+      - ./radicale.conf:/config/config:ro
+      - ${DEMO_USERS_FILE:-./users.local}:/config/users:ro
+      - calendar:/data
+    ports:
+      - "${DEMO_BIND:-0.0.0.0}:${DEMO_CALDAV_PORT:-5232}:5232"
+    restart: unless-stopped
+
+  connector:
+    build: {context: ../.., dockerfile: tools/demosources/Dockerfile}
+    command: ["serve", "--addr", ":8790", "--key", "${DEMO_CONNECTOR_KEY:?set by scripts/demo-sources}"]
+    ports:
+      - "${DEMO_BIND:-0.0.0.0}:${DEMO_CONNECTOR_PORT:-8790}:8790"
+    restart: unless-stopped
+
+  feeder:
+    build: {context: ../.., dockerfile: tools/demosources/Dockerfile}
+    command: ["feed", "--smtp", "mail:3465", "--pass", "${DEMO_PASSWORD:-demo}",
+              "--caldav", "http://calendar:5232/demo/home/", "--cal-pass", "${DEMO_PASSWORD:-demo}",
+              "--every", "${DEMO_EVERY:-50m}", "--tz", "${DEMO_TZ:-America/New_York}"]
+    depends_on: [mail, calendar]
+    restart: unless-stopped
+
+volumes:
+  calendar:
