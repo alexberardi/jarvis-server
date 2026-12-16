@@ -415,6 +415,19 @@ let an untainted turn skip the question (DESKTOP-COMMANDS.md Q11) never shipped.
 turn must also count as tainted when a *server* tool returned outside text (a connector, a web
 page): the agent sees only its own tools' results, so cc has to pass that flag with the call.
 
+**As built (the check-in).** The member opts each tool in (the user's call, 2026-12-15: "you opt in
+for MCP tools to expose data"): a tool that only reads (the server's read-only hint) and needs no
+arguments gets a "Use in check-in" switch, any number of them, and the check-in's Connectors source
+turns them on as a group. Each run calls every switched-in tool with no arguments; a JSON list
+answer (or an object holding one list, `{"tasks": [...]}`) is an item per entry, anything else
+one item, with the entry's title, name, subject or summary as its title. An item's id is its
+content's hash, so the ledger passes on only entries that are new or changed since the last
+call, and a run where nothing changed still makes no model call. The items go to the sort as
+untrusted text like mail. Not yet: the switch on the phone (the phone has no check-in settings
+yet), servers that mark no tool read-only (none of their tools qualify). Seen on the sandbox with
+qwen3.5-9b and a demo tasks server: the first run ledgered both tasks and wrote the brief, an
+unchanged second run made no model call, and a third run sorted only the added task.
+
 ### G8. Memory from sources
 
 The check-in may save a memory from what it read ("Sam's school pickup moved to 3:15 on

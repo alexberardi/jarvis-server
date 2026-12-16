@@ -57,7 +57,7 @@ func TestConnectorRoutes(t *testing.T) {
 
 	c := ce.do("POST", path, map[string]any{"name": "Notes", "url": url, "key": "k1"}, bearer("tok-7")).want(201).json()
 	id := c["id"].(string)
-	if c["has_key"] != true || c["auth"] != "key" || fmt.Sprint(c["tools"]) != "[map[description:Look a note up. name:lookup on:true read_only:true]]" {
+	if c["has_key"] != true || c["auth"] != "key" || fmt.Sprint(c["tools"]) != "[map[checkin:false checkin_ok:false description:Look a note up. name:lookup on:true read_only:true]]" {
 		t.Fatalf("created = %v", c)
 	}
 	if _, ok := c["key"]; ok || strings.Contains(fmt.Sprint(c), "k1") {
@@ -75,6 +75,10 @@ func TestConnectorRoutes(t *testing.T) {
 	ce.do("PUT", path+"/"+id+"/tools", map[string]any{"name": "lookup", "on": false}, bearer("tok-8")).detail(404, "connector not found")
 
 	ce.do("PUT", path+"/"+id+"/tools", map[string]any{"name": "nope", "on": false}, bearer("tok-7")).detail(404, "tool not found")
+	// lookup needs an argument, so the check-in can't call it.
+	ce.do("PUT", path+"/"+id+"/tools", map[string]any{"name": "lookup", "checkin": true}, bearer("tok-7")).
+		detail(400, "The check-in can only use a tool that only reads and needs nothing filled in.")
+	ce.do("PUT", path+"/"+id+"/tools", map[string]any{"name": "lookup"}, bearer("tok-7")).detail(400, "name, and on or checkin: required")
 	ce.do("PUT", path+"/"+id+"/tools", map[string]any{"name": "lookup", "on": false}, bearer("tok-7")).want(200)
 	// A refresh keeps the switch.
 	if got := ce.do("POST", path+"/"+id+"/refresh", nil, bearer("tok-7")).want(200).json(); !strings.Contains(fmt.Sprint(got["tools"]), "on:false") || got["last_error"] != "" {

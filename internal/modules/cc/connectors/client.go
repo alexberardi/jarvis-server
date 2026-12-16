@@ -21,7 +21,17 @@ type Tool struct {
 	Description string          `json:"description,omitempty"`
 	Schema      json.RawMessage `json:"schema,omitempty"` // its input JSON schema
 	ReadOnly    bool            `json:"read_only,omitempty"`
-	Off         bool            `json:"off,omitempty"` // the member switched it off (Q4)
+	Off         bool            `json:"off,omitempty"`     // the member switched it off (Q4)
+	Checkin     bool            `json:"checkin,omitempty"` // the member's check-in calls it every hour
+}
+
+// CheckinOK reports whether the check-in may call t: it only reads, and needs no arguments,
+// since no model fills them in.
+func (t Tool) CheckinOK() bool {
+	var s struct {
+		Required []string `json:"required"`
+	}
+	return t.ReadOnly && (len(t.Schema) == 0 || json.Unmarshal(t.Schema, &s) == nil && len(s.Required) == 0)
 }
 
 // maxResultRunes caps what one call returns to the model.

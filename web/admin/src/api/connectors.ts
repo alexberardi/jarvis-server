@@ -10,6 +10,10 @@ export interface ConnectorTool {
   /** The server's own hint that the tool changes nothing. */
   read_only: boolean
   on: boolean
+  /** The check-in calls it every hour (only when checkin_ok). */
+  checkin: boolean
+  /** It only reads and needs nothing filled in, so the check-in may call it. */
+  checkin_ok: boolean
 }
 
 export interface Connector {
@@ -51,8 +55,13 @@ export async function refreshConnector(hh: string, id: string): Promise<Connecto
   return (await apiClient.post<Connector>(`${path(hh)}/${encodeURIComponent(id)}/refresh`)).data
 }
 
-export async function switchConnectorTool(hh: string, id: string, name: string, on: boolean): Promise<Connector> {
-  return (await apiClient.put<Connector>(`${path(hh)}/${encodeURIComponent(id)}/tools`, { name, on })).data
+export async function switchConnectorTool(
+  hh: string,
+  id: string,
+  name: string,
+  change: { on: boolean } | { checkin: boolean },
+): Promise<Connector> {
+  return (await apiClient.put<Connector>(`${path(hh)}/${encodeURIComponent(id)}/tools`, { name, ...change })).data
 }
 
 /** connectorSignIn returns the provider's sign-in address to open; it comes back to jarvisd. */
