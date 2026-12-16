@@ -131,3 +131,41 @@ func TestBoardDraftRejectsBadTurns(t *testing.T) {
 		t.Fatalf("%d model calls; bad turns must not reach the model", len(fake.reqs))
 	}
 }
+
+// The builder knows chart tiles: the prompt teaches the shape and lists the sensors, and the fix
+// rounds catch a chart mixing units (°F and %) as the editor's check would.
+func TestBoardDraftCharts(t *testing.T) {
+	fake := &scriptLLM{answers: []string{
+		`{"reply": "Added a chart.", "board": {"name": "Climate", "tiles": [{"chart": "line", "series": [{"sensor": "Bedroom temperature"}, {"sensor": "Bedroom humidity"}]}]}}`,
+		`{"reply": "Two charts: temperature and humidity.", "board": {"name": "Climate", "tiles": [` +
+			`{"chart": "line", "range": "7d", "series": [{"sensor": "Bedroom temperature"}, {"sensor": "Hall"}]},` +
+			`{"chart": "line", "series": [{"sensor": "Bedroom humidity"}]}]}}`,
+	}}
+	e := newEnv(t, envOpts{configure: func(m *Module) { m.LLM = fake }})
+	tok := e.auth.addUser(5, boardHH, authn.RoleMember)
+	seedChartSensors(t, e)
+	body := map[string]any{
+		"messages": []any{map[string]any{"role": "user", "content": "chart the bedroom temperature and humidity"}},
+		"document": map[string]any{"name": "Climate", "visibility": "private", "tiles": []any{}},
+	}
+	r := e.do("POST", boardsBase(boardHH)+"/draft", body, bearer(tok)).want(200).json()
+	sys := lastText(fake.reqs[0].Messages[0])
+	for _, want := range []string{`{"chart": "line"`, "share a unit", "Bedroom temperature (sensor) in Bedroom", "Hall (climate)"} {
+		if !strings.Contains(sys, want) {
+			t.Fatalf("system prompt lacks %q:\n%s", want, sys)
+		}
+	}
+	if len(fake.reqs) != 2 {
+		t.Fatalf("%d model calls, want the draft and one fix", len(fake.reqs))
+	}
+	fix := fake.reqs[1].Messages
+	if got := lastText(fix[len(fix)-1]); !strings.Contains(got, "°F") || !strings.Contains(got, "%") {
+		t.Fatalf("fix turn doesn't name the mixed units: %s", got)
+	}
+	check := r["check"].(map[string]any)
+	if check["ok"] != true || asJSON(t, check["board"].(map[string]any)["tiles"]) !=
+		`[{"chart":"line","range":"7d","series":[{"device":"d-temp","field":"state"},{"device":"d-therm","field":"current_temperature"}],"size":"wide","type":"chart"},`+
+			`{"chart":"line","range":"24h","series":[{"device":"d-hum","field":"state"}],"size":"wide","type":"chart"}]` {
+		t.Fatalf("check %v", check)
+	}
+}

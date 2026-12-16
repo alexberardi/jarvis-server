@@ -64,6 +64,7 @@ The mobile app's first tab becomes **Home**. Each device chooses whether Home op
   - Every tile but a heading (its text is its name) and now playing (it shows what's playing).
   - The name is optional, 1 to 60 characters; empty shows the tile's own name. It changes this board only: the device, routine or package keeps its name everywhere else.
   - It replaces the tile's own name on the tile, in Arrange and for screen readers. A tile whose item is gone still reads "Removed".
+  - A package value tile has no name line of its own (only its value and label), so a renamed one draws the name above the value (2026-12-16).
   - Renamed in Arrange (a pencil on the tile) and in the board's JSON as `"title"`.
   - Chosen over a per-chart detail line from the package (CHART-TILES.md): it works for every tile, not only charts.
 - **Q15: a board is "Only me" or "Household"**, and that can be changed at any time.
