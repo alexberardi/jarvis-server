@@ -780,15 +780,15 @@ jobs:
           test "$(jarvisd version)" = "$V"
           curl -fsS http://127.0.0.1:7700/health
           curl -fsSI http://127.0.0.1:7700/health | grep -i '^server: jarvisd'
-          sudo ufw status | grep -q '# jarvisd'
+          sudo ufw status | grep '# jarvisd' >/dev/null
           sudo jarvisd doctor
-          sudo jarvisd setup-link | grep -q '/setup#token='
+          sudo jarvisd setup-link | grep '/setup#token=' >/dev/null
           # Re-running the same version is a no-op.
           sh scripts/install.sh --base-url "$BASE" --yes | tee rerun.log
           grep -q 'already installed' rerun.log
           # ...and it fetches nothing but SHA256SUMS (A10 F21): a base with only that file works.
           mkdir -p dist/sumsonly && cp dist/SHA256SUMS dist/sumsonly/
-          sh scripts/install.sh --base-url "$BASE/sumsonly" --yes | grep -q 'already installed'
+          sh scripts/install.sh --base-url "$BASE/sumsonly" --yes | grep 'already installed' >/dev/null
           # Installed but stopped: the service comes back on the installed binary, no download.
           sudo jarvisd service stop
           sh scripts/install.sh --base-url "$BASE/sumsonly" --yes | tee restart.log
@@ -797,7 +797,7 @@ jobs:
           # Uninstall: service, binary and firewall rules go; data and account stay.
           sh scripts/install.sh --uninstall
           test ! -e /usr/local/bin/jarvisd && test ! -e /etc/systemd/system/jarvisd.service
-          if sudo ufw status | grep -q jarvisd; then exit 1; fi
+          if sudo ufw status | grep jarvisd >/dev/null; then exit 1; fi
           sudo test -f /var/lib/jarvisd/jarvis.db && id jarvisd
           # Reinstall over the kept data, as root through sudo: --stop-legacy reaches the
           # invoking user's admin unit through `systemctl --user -M $SUDO_USER@`.
@@ -806,7 +806,7 @@ jobs:
           grep -q "jarvis-admin.service of $(id -un)" legacy2.log
           test "$(systemctl --user is-active jarvis-admin.service || true)" = inactive
           test "$(systemctl --user is-enabled jarvis-admin.service || true)" = disabled
-          docker inspect -f '{{.State.Running}}' plex | grep -q true
+          docker inspect -f '{{.State.Running}}' plex | grep true >/dev/null
           # A re-run with a newer release hands over to `jarvisd upgrade` (system unit, run as
           # root through sudo): signature checked by the installed binary, snapshot, swap,
           # restart, health gate.
@@ -818,7 +818,7 @@ jobs:
           test "$(/usr/local/bin/jarvisd.prev version)" = "$V"
           sudo cat /var/lib/jarvisd/updates/last-upgrade.json | python3 -c 'import json,sys; assert json.load(sys.stdin)["outcome"] == "succeeded"'
           sudo sh -c 'ls /var/lib/jarvisd/backups/jarvis-v0.0.0_ci-*.db' # the version, file-name safe
-          sh scripts/install.sh --base-url "$BASE/next" --yes | grep -q 'already installed'
+          sh scripts/install.sh --base-url "$BASE/next" --yes | grep 'already installed' >/dev/null
           # An unsigned release: jarvisd refuses it, nothing changes.
           if sh scripts/install.sh --base-url "$BASE/unsigned" --yes 2>&1 | tee bad.log; then :; fi
           grep -q 'only installs signed releases' bad.log
@@ -837,7 +837,7 @@ jobs:
           if grep -q -- '--owner' /etc/systemd/system/jarvisd.service; then exit 1; fi
           stage/jarvisd-$V-${{ matrix.target }}/jarvisd service status --json | tee old.json || true
           grep -q '"definition_stale": true' old.json
-          stage/jarvisd-$V-${{ matrix.target }}/jarvisd service status | grep -q '^definition: outdated'
+          stage/jarvisd-$V-${{ matrix.target }}/jarvisd service status | grep '^definition: outdated' >/dev/null
           sh scripts/install.sh --base-url "$BASE/next" --yes | tee up-old.log
           grep -q "jarvisd $V2 is up and healthy" up-old.log
           grep -q 'Updating the jarvisd service definition' up-old.log
@@ -918,34 +918,34 @@ jobs:
           grep -qF "launchctl enable gui/$uid/com.jarvis.llm-proxy && launchctl bootstrap gui/$uid $HOME/Library/LaunchAgents/com.jarvis.llm-proxy.plist" legacy.log
           if launchctl print gui/$uid/com.jarvis.llm-proxy; then exit 1; fi
           launchctl print-disabled gui/$uid | grep -E '"com.jarvis.llm-proxy" => (disabled|true)'
-          launchctl print gui/$uid/com.jarvis.osx-api | grep -q 'state = running'
+          launchctl print gui/$uid/com.jarvis.osx-api | grep 'state = running' >/dev/null
           curl -fsS -o /dev/null http://127.0.0.1:7723/
           test "$(jarvisd version)" = "$V"
           curl -fsS http://127.0.0.1:7700/health
-          $fw --getappblocked /usr/local/bin/jarvisd | grep -q permitted
+          $fw --getappblocked /usr/local/bin/jarvisd | grep permitted >/dev/null
           # Block it so doctor --fix has work. macOS 15 may ignore the change (it re-admits a
           # running program after --remove); doctor reads the real state, so then it rightly
           # passes, and only --fix's result below is checked.
           sudo $fw --blockapp /usr/local/bin/jarvisd
           state=$($fw --getappblocked /usr/local/bin/jarvisd)
           echo "after --blockapp: $state"
-          if echo "$state" | grep -q blocked; then
+          if echo "$state" | grep blocked >/dev/null; then
             if sudo jarvisd doctor; then exit 1; fi
           else
             echo "::warning::macOS $(sw_vers -productVersion) kept jarvisd permitted after --blockapp; doctor's failing case not exercised"
           fi
           sudo jarvisd doctor --fix
-          $fw --getappblocked /usr/local/bin/jarvisd | grep -q permitted
+          $fw --getappblocked /usr/local/bin/jarvisd | grep permitted >/dev/null
           test "$(stat -f %Lp ~/.jarvisd)" = 700
-          sudo jarvisd setup-link | grep -q '/setup#token='
+          sudo jarvisd setup-link | grep '/setup#token=' >/dev/null
           sh scripts/install.sh --base-url "$BASE" --yes | tee rerun.log
           grep -q 'already installed' rerun.log
           sh scripts/install.sh --uninstall
           test ! -e /usr/local/bin/jarvisd && test ! -e /Library/LaunchDaemons/net.jarvisautomation.jarvisd.plist
-          if $fw --listapps | grep -q /usr/local/bin/jarvisd; then exit 1; fi
+          if $fw --listapps | grep /usr/local/bin/jarvisd >/dev/null; then exit 1; fi
           test -f ~/.jarvisd/jarvis.db
           sh scripts/install.sh --base-url "$BASE" --yes
-          $fw --getappblocked /usr/local/bin/jarvisd | grep -q permitted
+          $fw --getappblocked /usr/local/bin/jarvisd | grep permitted >/dev/null
           # A re-run with a newer release hands over to `sudo jarvisd upgrade`; the new build has
           # another ad-hoc signature, and the upgrade re-admits it to the firewall.
           sh scripts/install.sh --base-url "$BASE/next" --yes | tee up.log
@@ -954,7 +954,7 @@ jobs:
           test "$(/usr/local/bin/jarvisd.prev version)" = "$V"
           curl -fsS http://127.0.0.1:7710/health | python3 -c 'import json,sys,os; assert json.load(sys.stdin)["version"] == os.environ["V2"]'
           python3 -c 'import json,os; assert json.load(open(os.path.expanduser("~/.jarvisd/updates/last-upgrade.json")))["outcome"] == "succeeded"'
-          $fw --getappblocked /usr/local/bin/jarvisd | grep -q permitted
+          $fw --getappblocked /usr/local/bin/jarvisd | grep permitted >/dev/null
           sudo jarvisd doctor
           # The unsigned release is refused.
           if sh scripts/install.sh --base-url "$BASE/unsigned" --yes 2>&1 | tee bad.log; then :; fi
@@ -983,7 +983,7 @@ jobs:
           jarvisd service status | tee st.log
           grep -q 'updater: *net.jarvisautomation.jarvisd-updater (loaded' st.log
           if grep -q '^definition:' st.log; then exit 1; fi
-          jarvisd service status --json | grep -q '"definition_stale": false'
+          jarvisd service status --json | grep '"definition_stale": false' >/dev/null
           curl -fsS http://127.0.0.1:7710/health | python3 -c 'import json,sys,os; assert json.load(sys.stdin)["version"] == os.environ["V2"]'
           test "$(stat -f %Su ~/.jarvisd)" = "$(id -un)"
           sh scripts/install.sh --uninstall --purge --yes
