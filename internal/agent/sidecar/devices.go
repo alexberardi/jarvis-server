@@ -119,7 +119,8 @@ func (s *Sidecar) StoreAuth(provider string, values map[string]any, uid any) (st
 }
 
 // CameraWatcher is a configured camera family whose watch_events() the node runs (camera-link
-// D7): the package it came from and its file in it.
+// D7), or a configured family or manager whose watch_states() it runs (CHART-TILES.md C17): the
+// package it came from and its file in it.
 type CameraWatcher struct {
 	Package string `json:"package"`
 	Path    string `json:"path"`
@@ -127,9 +128,20 @@ type CameraWatcher struct {
 
 // CameraWatchers are the configured camera families with events, as last described.
 func (s *Sidecar) CameraWatchers() []CameraWatcher {
+	return watchers(s.Devices().Families, "camera_watcher")
+}
+
+// StateWatchers are the configured families and managers that hear their devices' changes
+// (watch_states), as last described.
+func (s *Sidecar) StateWatchers() []CameraWatcher {
+	d := s.Devices()
+	return append(watchers(d.Families, "state_watcher"), watchers(d.Managers, "state_watcher")...)
+}
+
+func watchers(comps []nodesettings.DeviceComponent, key string) []CameraWatcher {
 	var out []CameraWatcher
-	for _, f := range s.Devices().Families {
-		w, _ := f.Entry["camera_watcher"].(map[string]any)
+	for _, f := range comps {
+		w, _ := f.Entry[key].(map[string]any)
 		if w == nil || f.Entry["is_configured"] != true {
 			continue
 		}

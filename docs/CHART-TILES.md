@@ -97,6 +97,12 @@ they are kept, which charts exist, and how the apps draw them.
   that yields each changed `entity_id`; the node forwards it as `device_state_changed`. No package
   keeps a live state connection today, so Zigbee2MQTT and Home Assistant adopt it first (both have
   event streams), HomeKit later.
+
+  Built: SDK 0.32.0's `watch_states()` on `IJarvisDeviceProtocol` and `IJarvisDeviceManager`
+  (an async generator of entity ids; `watches_states()` tells the node). The jarvis-agent sidecar
+  describes such a family or manager as a `state_watcher`, and the node runs it as it runs a
+  camera's watcher: in a process of its own (`--state-watcher`), restarted when it ends, each id
+  sent as `devices.changed`. Zigbee2MQTT and Home Assistant adopting it is next.
 - **C14: back-fill through an optional SDK `history(entity, since)`** (Q27). A package that can
   (Home Assistant first) fills in a chart's history once, when the chart is created; one that can't
   starts at the first recorded reading as today. Provider code stays in the package (core stays

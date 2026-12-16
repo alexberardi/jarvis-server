@@ -223,16 +223,19 @@ type DaemonDef struct {
 	// Camera: Path is a camera device family whose watch_events() runs, not an IJarvisDaemon
 	// (sidecar.StartCameraWatcher).
 	Camera bool
+	// States: Path is a device family or manager whose watch_states() runs
+	// (sidecar.StartStateWatcher, CHART-TILES.md C17).
+	States bool
 }
 
 // Daemons are the installed packages' daemons (not a test install's: a Forge test runs none).
 // A configured camera family with events adds its watcher (camera-link D7).
 func (m *Manager) Daemons() []DaemonDef {
 	var out []DaemonDef
-	var watchers []sidecar.CameraWatcher
+	var watchers, states []sidecar.CameraWatcher
 	if ls, ok := m.Sidecars.(LiveSidecars); ok { // not m.served: m.mu is held for a whole install
 		if sc := ls.Live.Current(); sc != nil {
-			watchers = sc.CameraWatchers()
+			watchers, states = sc.CameraWatchers(), sc.StateWatchers()
 		}
 	}
 	for _, in := range m.List() {
@@ -253,6 +256,11 @@ func (m *Manager) Daemons() []DaemonDef {
 		for _, w := range watchers {
 			if w.Package == in.Manifest.Name {
 				out = append(out, DaemonDef{Package: w.Package, Name: "camera:" + w.Path, Root: in.Dir, Path: w.Path, Stamp: stamp, Camera: true})
+			}
+		}
+		for _, w := range states {
+			if w.Package == in.Manifest.Name {
+				out = append(out, DaemonDef{Package: w.Package, Name: "states:" + w.Path, Root: in.Dir, Path: w.Path, Stamp: stamp, States: true})
 			}
 		}
 	}

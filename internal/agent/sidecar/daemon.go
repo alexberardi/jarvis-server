@@ -41,6 +41,13 @@ func StartCameraWatcher(python, root, pkg, rel string, log *slog.Logger, o Optio
 	return startChild(python, root, pkg, rel, "--camera-watcher", log, o)
 }
 
+// StartStateWatcher runs the watch_states() of the device family or manager at path rel of
+// package pkg, in a process of its own as a daemon is: each changed device goes to jarvisd as
+// devices.changed through the node's devices backend (CHART-TILES.md C17).
+func StartStateWatcher(python, root, pkg, rel string, log *slog.Logger, o Options) (*Daemon, error) {
+	return startChild(python, root, pkg, rel, "--state-watcher", log, o)
+}
+
 func startChild(python, root, pkg, rel, mode string, log *slog.Logger, o Options) (*Daemon, error) {
 	cmd, dir, err := child(python, root, o, mode, pkg, rel)
 	if err != nil {
