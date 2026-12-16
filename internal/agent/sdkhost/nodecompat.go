@@ -113,7 +113,16 @@ func (h *Host) ccRequest(ctx context.Context, raw json.RawMessage) (any, error) 
 
 // devices answers devices.list: the household's direct devices as this node caches them
 // (devices.Registry, GET /api/v0/node/devices), for DirectDeviceService.
-func (h *Host) devices(method string) (any, error) {
+func (h *Host) devices(method string, p params) (any, error) {
+	if method == "devices.changed" {
+		if p.EntityID == "" {
+			return nil, errors.New("devices.changed without entity_id")
+		}
+		if h.DeviceChanged != nil {
+			h.DeviceChanged(p.EntityID)
+		}
+		return nil, nil
+	}
 	if method != "devices.list" {
 		return nil, fmt.Errorf("unknown method %q", method)
 	}

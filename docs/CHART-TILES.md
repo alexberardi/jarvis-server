@@ -2,8 +2,10 @@
 
 Status: **spec decided** (C1-C12, 2026-12-15). Step 0's spike passed (ECharts on the web and Android). Step 1 is
 built: package charts in the SDK (0.30.0), on the web, the phone and Pantry, and meteo's demo chart. Step 2, the
-recorder, is in progress: sampling, gaps, roll-up and retention are built
-([decision](decisions/2026-12-15-chart-recorder.md)); the SDK's device-state change notice follows. See **Build order**. The
+recorder, is built: sampling, gaps, roll-up and retention
+([decision](decisions/2026-12-15-chart-recorder.md)), and the SDK's `device_state_changed` (0.31.0), which the
+node batches to `POST /node/device-state-changed` so a charted device is read at once (at most once a minute).
+Step 3, device charts, is next. See **Build order**. The
 questions below are kept for their context; **Decided** supersedes them where they differ.
 
 ## Summary

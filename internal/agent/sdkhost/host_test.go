@@ -466,3 +466,23 @@ func TestTilesChangedFromAPackage(t *testing.T) {
 	}
 	ask(t, &Host{}, "tiles.changed", map[string]any{"command_name": "laundry"})
 }
+
+// A package's device_state_changed reaches the node's sender (CHART-TILES.md C3); without one
+// it is a no-op.
+func TestDeviceChangedFromAPackage(t *testing.T) {
+	var got []string
+	h := &Host{DeviceChanged: func(e string) { got = append(got, e) }}
+	if v := ask(t, h, "devices.changed", map[string]any{"entity_id": "sensor.bedroom"}); v != nil {
+		t.Fatalf("answer: %v", v)
+	}
+	if fmt.Sprint(got) != "[sensor.bedroom]" {
+		t.Fatalf("heard: %v", got)
+	}
+	if _, err := h.Answer(context.Background(), "devices.changed", []byte(`{}`)); err == nil {
+		t.Fatal("no entity id accepted")
+	}
+	ask(t, &Host{}, "devices.changed", map[string]any{"entity_id": "sensor.bedroom"})
+	if v := ask(t, &Host{}, "devices.list", nil); fmt.Sprint(v) != "[]" {
+		t.Fatalf("devices.list still answers: %v", v)
+	}
+}

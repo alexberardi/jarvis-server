@@ -221,3 +221,70 @@ func TestReadingsRollupRetentionAndDelete(t *testing.T) {
 		}
 	}
 }
+
+func TestReadingsOnDeviceStateChanged(t *testing.T) {
+	e, c, n, ids := readingsEnv(t)
+	bed := ids["sensor.bedroom"]
+	now := time.Date(2026, 12, 15, 21, 42, 17, 0, time.UTC)
+	e.d.Write.Exec(`INSERT INTO cc_recorded_sensors (device_id, field, last_charted_at) VALUES (?, 'state', ?)`, bed, dbTime(now))
+	changed := func(at time.Time, hh string, entities ...string) chan error {
+		done := make(chan error, 1)
+		go func() { done <- e.m.recordChanged(context.Background(), hh, entities, at) }()
+		return done
+	}
+	value := func(at time.Time) (float64, bool) {
+		var v sql.NullFloat64
+		err := e.d.Read.QueryRow(`SELECT value FROM cc_readings WHERE device_id = ? AND at = ?`, bed, at.UnixMilli()).Scan(&v)
+		return v.Float64, err == nil
+	}
+
+	// Recorded: read at once and stored at the moment of the change. Not recorded (the unused
+	// sensor) or unknown: nothing asked.
+	done := changed(now, "hh1", "sensor.unused", "sensor.bedroom", "sensor.nope")
+	p := payload(t, c.next())
+	if p["entity_id"] != "sensor.bedroom" {
+		t.Fatalf("asked %v", p)
+	}
+	e.do("POST", "/api/v0/device-state-results/"+p["request_id"].(string), map[string]any{"state": map[string]any{"state": 23.25}}, n.h()).want(200)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := value(now); !ok || v != 23.25 {
+		t.Fatalf("reading = %v %v", v, ok)
+	}
+
+	// Within a minute: not read again (an unanswered read would store a gap at that time).
+	if err := <-changed(now.Add(30*time.Second), "hh1", "sensor.bedroom"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := value(now.Add(30 * time.Second)); ok {
+		t.Fatal("read again within a minute")
+	}
+	// Another household's node naming the same entity: nothing.
+	if err := <-changed(now.Add(2*time.Minute), "hh2", "sensor.bedroom"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := value(now.Add(2 * time.Minute)); ok {
+		t.Fatal("another household's change was recorded")
+	}
+	// A minute on: read again.
+	done = changed(now.Add(61*time.Second), "hh1", "sensor.bedroom")
+	p = payload(t, c.next())
+	e.do("POST", "/api/v0/device-state-results/"+p["request_id"].(string), map[string]any{"state": map[string]any{"state": "23.5"}}, n.h()).want(200)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := value(now.Add(61 * time.Second)); !ok || v != 23.5 {
+		t.Fatalf("second reading = %v %v", v, ok)
+	}
+
+	// The route: the node key, a list of at most 50.
+	e.do("POST", "/api/v0/node/device-state-changed", map[string]any{"entity_ids": []any{}}, n.h()).want(204)
+	e.do("POST", "/api/v0/node/device-state-changed", map[string]any{"entity_ids": "sensor.bedroom"}, n.h()).want(400)
+	many := make([]any, 51)
+	for i := range many {
+		many[i] = "sensor.x"
+	}
+	e.do("POST", "/api/v0/node/device-state-changed", map[string]any{"entity_ids": many}, n.h()).want(400)
+	e.do("POST", "/api/v0/node/device-state-changed", map[string]any{"entity_ids": []any{"sensor.bedroom"}}, nil).want(400) // no node key, as every /node route
+}

@@ -44,6 +44,9 @@ type Host struct {
 	// TilesChanged, when set, hears a package's tiles_changed (tiles.changed): its command's
 	// board tiles may show something new (docs/PACKAGE-TILES.md P9).
 	TilesChanged func(command string)
+	// DeviceChanged, when set, hears a package's device_state_changed (devices.changed): the
+	// device's state changed, so a charted sensor is recorded at once (docs/CHART-TILES.md C3).
+	DeviceChanged func(entityID string)
 
 	cc   atomic.Pointer[node.CC]
 	info nodeInfo // node.info's answer, per server
@@ -105,7 +108,9 @@ type params struct {
 	Muted   bool            `json:"muted"`
 	Text    string          `json:"text"`
 	IDs     []string        `json:"ids"`
-	Payload json.RawMessage `json:"payload"`
+	// devices.changed
+	EntityID string          `json:"entity_id"`
+	Payload  json.RawMessage `json:"payload"`
 
 	// inbox.post
 	CommandName            string          `json:"command_name"`
@@ -203,7 +208,7 @@ func (h *Host) Answer(ctx context.Context, method string, raw json.RawMessage) (
 	case "node":
 		return h.node(ctx, method)
 	case "devices":
-		return h.devices(method)
+		return h.devices(method, p)
 	case "tiles":
 		if method != "tiles.changed" || p.CommandName == "" {
 			return nil, fmt.Errorf("unknown method %q", method)

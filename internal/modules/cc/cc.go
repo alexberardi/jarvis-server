@@ -280,6 +280,9 @@ type Module struct {
 	// tileFetches are the tile data entries being fetched now; tileNoAnswer, when a fetch last
 	// got no answer (boards_tiledata.go).
 	tileFetches, tileNoAnswer sync.Map
+	// changeReads: device id → when a "device state changed" last read it (CHART-TILES.md C3),
+	// so a device that changes constantly is read at most once a changeReadEvery.
+	changeReads sync.Map
 	// tileTapped is when a callback last ran per household and command (boards_tiledata.go).
 	tileTapped sync.Map
 	// tileViews: when each tile data entry was last asked for, and how to fetch it again
