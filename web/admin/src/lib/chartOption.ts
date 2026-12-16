@@ -28,6 +28,8 @@ export interface ChartTheme {
   grid: string
   surface: string
   fontFamily?: string
+  /** The chart's width in px, once known: the legend's rows (legendRows) depend on it. */
+  width?: number
 }
 
 /** One palette for both apps (C7), readable on light and dark surfaces. */
@@ -80,6 +82,25 @@ export function isChartData(x: unknown): x is ChartData {
     d.series.every((s) => Array.isArray(s?.points))
 }
 
+/**
+ * How many rows a legend of these labels wraps to at this width (12px text, a 10px swatch, 10px
+ * gaps). Estimated, so the plot can start below the legend: ECharts reserves no room for one, and
+ * a paging legend draws no items in the phone's SVG renderer.
+ */
+export function legendRows(labels: string[], width = 300): number {
+  let rows = 1
+  let x = 0
+  for (const l of labels) {
+    const w = 10 + 5 + l.length * 6.8 + 10
+    if (x > 0 && x + w > width) {
+      rows++
+      x = 0
+    }
+    x += w
+  }
+  return rows
+}
+
 export function chartOption(d: ChartData, t: ChartTheme): Record<string, unknown> {
   const many = d.series.length > 1
   const st = step(d)
@@ -92,11 +113,10 @@ export function chartOption(d: ChartData, t: ChartTheme): Record<string, unknown
     animationDuration: 250,
     textStyle: { fontFamily: t.fontFamily, color: t.text },
     color: t.dark ? CHART_PALETTE.dark : CHART_PALETTE.light,
-    grid: { left: 4, right: 8, top: many ? 28 : 10, bottom: 4, containLabel: true },
+    // The plot starts below every row of the legend (3 or 4 sensors wrap on a narrow tile).
+    grid: { left: 4, right: 8, top: many ? 8 + 20 * legendRows(d.series.map((s) => s.label), t.width) : 10, bottom: 4, containLabel: true },
     legend: many
-      // One line that pages, never a second row over the plot (3 or 4 sensors on a narrow tile).
-      ? { type: 'scroll', top: 0, left: 0, right: 0, icon: 'roundRect', itemWidth: 10, itemHeight: 10, textStyle: { color: t.text, fontSize: 12 },
-          pageIconColor: t.text, pageIconInactiveColor: t.grid, pageIconSize: 10, pageTextStyle: { color: t.muted, fontSize: 11 } }
+      ? { top: 0, left: 0, right: 0, icon: 'roundRect', itemWidth: 10, itemHeight: 10, itemGap: 10, textStyle: { color: t.text, fontSize: 12 } }
       : undefined,
     tooltip: {
       trigger: 'axis',
