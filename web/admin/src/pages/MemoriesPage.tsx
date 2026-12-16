@@ -68,6 +68,7 @@ export default function MemoriesPage() {
                   </Badge>
                 )}
                 {isAgent(m) && <Badge>Kept by an agent</Badge>}
+                {m.source === 'checkin' && <Badge>From your check-in</Badge>}
                 {!m.editable && (
                   <Badge>
                     <Lock size={12} aria-hidden /> Read-only
