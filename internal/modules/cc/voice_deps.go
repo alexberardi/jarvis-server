@@ -203,7 +203,8 @@ func voiceDefinitions(defaultPersona string) []settings.Definition {
 			Description: "Enable semantic search via the recall tool"},
 		{Key: settingExtractionEnabled, Category: "memory", Type: settings.Bool, Default: true,
 			Description: "Learn from voice: log transcripts of turns from a confidently identified speaker and " +
-				"extract memories from them (D19/D50; needs speaker recognition on)"},
+				"extract memories from them (D19/D50; needs speaker recognition on); also lets a member's check-in " +
+				"save memories from what it reads (G8)"},
 		{Key: settingPersona, Category: "persona", Type: settings.String, Default: defaultPersona,
 			Description: "Household speaking-voice persona injected into the voice prompt as a fenced <personality> " +
 				"block. Shapes tone and word choice ONLY — never tool-calling or safety, which stay non-overridable. " +

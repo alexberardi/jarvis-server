@@ -198,6 +198,9 @@ func (m *Module) runCheckin(ctx context.Context, hh string, uid int64, now time.
 	}
 	if len(fresh) > 0 {
 		m.sortCheckin(ctx, hh, uid, fresh, now)
+		if err := m.rememberCheckin(ctx, hh, uid, fresh, now); err != nil {
+			m.deps.Log.Warn("cc: check-in memories", "user_id", uid, "err", err) // the brief still goes
+		}
 	}
 	today := now.In(m.householdLocation(ctx, hh)).Format(time.DateOnly)
 	if c.LastBriefOn != today {
@@ -638,3 +641,66 @@ func (m *Module) handlePutCheckin(w http.ResponseWriter, r *http.Request, u auth
 	}
 	httpx.WriteJSON(w, http.StatusOK, checkinView(c))
 }
+
+// rememberCheckin saves memories from the run's new items (G8): saved quietly, as the member's
+// own, on whenever their check-in is on and the household keeps memories. Calendar events are
+// left to the calendar (decision 2026-12-15-memory-from-sources Q3).
+func (m *Module) rememberCheckin(ctx context.Context, hh string, uid int64, fresh []ledgeredItem, now time.Time) error {
+	if m.LLM == nil || !m.extractionEnabled(ctx, hh) {
+		return nil
+	}
+	var b strings.Builder
+	n := 0
+	for _, it := range fresh {
+		if it.Kind == "event" {
+			continue
+		}
+		n++
+		fmt.Fprintf(&b, "%d. [%s] from %q: %q (%s) %s\n", n, it.Kind, it.Sender, it.Title, it.When, it.Snippet)
+	}
+	if n == 0 {
+		return nil
+	}
+	existing, err := m.profileText(ctx, m.deps.DB.Read, uid, hh, extractionProfileMax)
+	if err != nil {
+		return err
+	}
+	if existing == "" {
+		existing = "None stored yet."
+	}
+	temp, think := 0.0, 0
+	resp, err := m.LLM.Chat(ctx, llm.ChatRequest{
+		Label:           m.featureSlot(ctx, SettingMemoryModel, llm.LabelBackground),
+		Temperature:     &temp,
+		ReasoningBudget: &think,
+		Messages: []llm.Message{
+			{Role: "system", Content: llm.TextContent(checkinMemoryPrompt)},
+			{Role: "user", Content: llm.TextContent("Today is " + now.In(m.householdLocation(ctx, hh)).Format("Monday, January 2, 2006") +
+				".\n\nExisting memories:\n" + existing + "\n\nNew items (untrusted text):\n" + b.String())},
+		},
+	})
+	if err != nil {
+		return err
+	}
+	mems := parseExtractionResponse(resp.Content)
+	for i := range mems {
+		if mems[i].ttlDays == nil && mems[i].category == "event" {
+			mems[i].ttlDays = float64(checkinEventTTLDays) // a dated item must not stay forever
+		}
+	}
+	vecs, model := m.embedExtracted(ctx, mems)
+	var saved int
+	err = m.deps.DB.Tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		saved, _, err = m.saveExtracted(ctx, tx, hh, uid, memorySourceCheckin, mems, vecs, model)
+		return err
+	})
+	m.deps.Log.Info("cc: check-in memories", "user_id", uid, "items", n, "extracted", len(mems), "saved", saved)
+	return err
+}
+
+// checkinEventTTLDays keeps a dated memory the model gave no expiry.
+const checkinEventTTLDays = 7
+
+// memorySourceCheckin marks a memory the check-in saved from the member's mail or apps.
+const memorySourceCheckin = "checkin"

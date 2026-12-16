@@ -12,20 +12,29 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/platform/authn"
 )
 
-// checkinLLM answers the check-in's two calls: sorting (JSON) and the brief (text).
+// checkinLLM answers the check-in's three calls: sorting (JSON), memories (G8) and the brief.
 type checkinLLM struct {
-	mu     sync.Mutex
-	sort   string // the sort call's answer
-	brief  string // the brief call's answer
-	sorts  []string
-	briefs []string
-	asks   []llm.ChatRequest // the sort requests
+	mu       sync.Mutex
+	sort     string // the sort call's answer
+	brief    string // the brief call's answer
+	remember string // the memory call's answer ("" is "[]")
+	recalls  []string
+	sorts    []string
+	briefs   []string
+	asks     []llm.ChatRequest // the sort requests
 }
 
 func (f *checkinLLM) Chat(_ context.Context, req llm.ChatRequest) (*llm.ChatResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	user := *req.Messages[len(req.Messages)-1].Content.Text
+	if *req.Messages[0].Content.Text == checkinMemoryPrompt {
+		f.recalls = append(f.recalls, user)
+		if f.remember == "" {
+			return &llm.ChatResponse{Content: "[]"}, nil
+		}
+		return &llm.ChatResponse{Content: f.remember}, nil
+	}
 	if req.ResponseFormat != nil {
 		f.sorts = append(f.sorts, user)
 		f.asks = append(f.asks, req)
