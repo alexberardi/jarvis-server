@@ -291,7 +291,9 @@ func (m *Module) chartData(ctx context.Context, hh string, t boardTile, rng stri
 		}
 		var first *int64
 		var u string
-		if err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT (SELECT MIN(at) FROM cc_readings WHERE device_id = r.device_id AND field = r.field),
+		if err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT (SELECT MIN(at) FROM ( -- hourly roll-ups outlive the 5-minute readings (30 days)
+				SELECT at FROM cc_readings WHERE device_id = r.device_id AND field = r.field
+				UNION ALL SELECT hour FROM cc_readings_hourly WHERE device_id = r.device_id AND field = r.field)),
 			COALESCE(r.unit, '') FROM cc_recorded_sensors r JOIN cc_devices d ON d.id = r.device_id
 			WHERE r.device_id = ? AND r.field = ? AND d.household_id = ?`, s.Device, s.Field, hh).Scan(&first, &u); err == nil {
 			if first != nil && (since == 0 || *first < since) {

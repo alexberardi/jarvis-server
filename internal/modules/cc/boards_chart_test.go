@@ -157,6 +157,12 @@ func TestBoardChartTileData(t *testing.T) {
 	if again := e.do("GET", url, nil, bearer(tok)).want(200).json()["tiles"].([]any)[0].(map[string]any)["data"].(map[string]any); again["range"] != "24h" {
 		t.Fatalf("saved range changed: %v", again["range"])
 	}
+	// Older history lives on as hourly roll-ups (5-minute readings go after 30 days): recording
+	// began then, so a 30-day chart doesn't say "Collecting since" forever.
+	e.d.Write.Exec(`INSERT INTO cc_readings_hourly (device_id, field, hour, avg, min, max) VALUES ('d-temp', 'state', ?, 61, 60, 62)`, at(-40*24*time.Hour))
+	if since := e.do("GET", url, nil, bearer(tok)).want(200).json()["tiles"].([]any)[0].(map[string]any)["data"].(map[string]any)["collecting_since"]; since != float64(at(-40*24*time.Hour)) {
+		t.Fatalf("collecting since with hourly history: %v", since)
+	}
 	e.do("GET", url+"?index=0", nil, bearer(tok)).want(400) // not a chart
 	e.do("GET", url+"?index=1&range=1y", nil, bearer(tok)).want(400)
 }

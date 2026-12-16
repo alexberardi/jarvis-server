@@ -182,7 +182,7 @@ Ask in order; each is one decision.
 - **Data:** `GET …/boards/{id}/tile-data` returns each chart as an entry like a package chart's (`shape: "chart"`,
   `data: {kind, unit, series: [{label, points}], range, collecting_since}`), so the apps draw both the same way.
   Up to 24 h comes from the 5-minute readings, 7 and 30 days from hourly averages. A missing stretch is a `null`
-  point (a break), and `collecting_since` is the first reading (epoch ms). `?index=N&range=R` is that one chart
+  point (a break), and `collecting_since` is the first reading (epoch ms), counting the hourly roll-ups that outlive the 5-minute readings. `?index=N&range=R` is that one chart
   over another range, for the larger view's chips; the saved board is unchanged.
 - **Households (C11):** only the board's household's devices are read or recorded, so a hand-written board
   naming another household's device id shows "Removed" with no points.
