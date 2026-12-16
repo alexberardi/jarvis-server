@@ -203,6 +203,18 @@ func (d *Driver) run(ctx context.Context, sc Scenario) (out ScenarioLog) {
 			}()
 		}
 	}
+	if err == nil && sc.Checkin != nil {
+		var restore func(context.Context) error
+		if restore, err = d.applyCheckin(ctx, sc.Checkin); err == nil {
+			defer func() {
+				if rerr := restore(context.WithoutCancel(ctx)); rerr != nil && len(out.Turns) > 0 {
+					last := &out.Turns[len(out.Turns)-1]
+					last.Failures = append(last.Failures, rerr.Error())
+					out.Pass = false
+				}
+			}()
+		}
+	}
 	tz := sc.Timezone
 	if tz == "" {
 		tz = "America/New_York"

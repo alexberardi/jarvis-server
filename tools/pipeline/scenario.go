@@ -62,6 +62,9 @@ type Scenario struct {
 	// driver puts them as the primary household admin before the conversation starts and puts
 	// the earlier values back afterwards (settings.go).
 	Settings map[string]any `json:"settings,omitempty"`
+	// Checkin, when set, is the primary's check-in sources for the run (e.g. ["email"]): put
+	// before the conversation starts and put back afterwards (settings.go).
+	Checkin []string `json:"checkin,omitempty"`
 	// Skip, when set, is why the scenario cannot run yet; it is reported, not played.
 	Skip string `json:"skip,omitempty"`
 	// Results is the node's output per tool name for every call in the scenario; a turn's own

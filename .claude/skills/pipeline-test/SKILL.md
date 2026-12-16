@@ -97,6 +97,7 @@ override it, or `"stt_vocabulary": ""` to send none. `say` does the same: `--stt
 overrides, `--stt-vocabulary ""` sends none.
 `"fresh_memories": true` deletes the primary's own memories before each run, so a memory scenario
 isn't answered from what an earlier run stored (it shows up in the prompt as a profile match).
+`"checkin": ["email"]` switches the primary's check-in on with those sources for the run and puts the earlier ones back (`scenarios/checkin_brief.json`).
 `"speaker"` (`primary`, a user id, or none) and `"home"` (a `tools/pipeline/homes` name, `none`, or a file) set who speaks and the device payload. `"node": "desktop"` (or `say --node desktop`) plays the turns as a desktop agent the primary signed in on (made once per sandbox, key in `.sandbox/<name>/desktop-node.json`), whose turns act as that owner with no voice match: leave `"speaker"` empty to test that. Add `"owner": "removed"` (or `say --owner removed`) for one whose owner left the household: a throwaway member pairs it and the primary removes them (key in `desktop-removed-owner-node.json`). `run` does not filter on
 them; `--filter` matches the name.
 

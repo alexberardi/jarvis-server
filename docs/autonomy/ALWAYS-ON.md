@@ -1,9 +1,8 @@
 # Always-on Jarvis: catching up with Claude Duet and OpenAI dots (spec)
 
 Status: **specified 2026-12-12; G1–G8 built (2026-12-16).** Questions Q1–Q8 are decided (end of
-this file); G4, G5, G7 and G8 have their own decision records. Next: the routine's briefing step
-(Q7) and the sample data for staging, then a few
-days on staging. Speaking on a node (Q4) is held.
+this file); G4, G5, G7 and G8 have their own decision records. Next: the sample data for staging,
+then a few days on staging. Speaking on a node (Q4) is held.
 
 Paths are relative to `internal/modules/cc/` unless they start with `internal/`, `web/` or `docs/`.
 
@@ -96,8 +95,11 @@ and as the member (the email package's `checkin_draft`, jarvis-cmd-email#8, whic
 Send/Ignore card; at most 5 a run). A deadline that isn't a calendar event gets a reminder at 9 am
 the day before (else the morning of), which the hourly tick sends as a push and inbox entry, never
 spoken; the brief lists both under "Done for you", with a Remove button per reminder
-(`checkin.remove_reminder`, the member's own only). Not yet: Q7
-the routine's briefing step. (The agent's SDK pin is past 0.24.0, which has `checkin_items`.)
+(`checkin.remove_reminder`, the member's own only). Asked for it, a known speaker hears their
+latest brief (`my_checkin_brief`, `checkin_voice.go`; offered like the connector tools, only once
+the speaker is known and their check-in is on); a scheduled briefing stays generic (Q7). Open: on a
+node, the Morning Briefing routine's trigger phrases ("give me my briefing", "catch me up") run the
+routine on the node before any model sees them (`internal/agent/builtins/routine.go` `Direct`). (The agent's SDK pin is past 0.24.0, which has `checkin_items`.)
 
 ### G2. The brief
 
@@ -502,5 +504,5 @@ All eight questions are answered; the record is
 | Q4 | Urgent items | Push + inbox; spoken only to a voice-identified member in the room, outside quiet hours. **Speaking held (2026-12-16):** the user doesn't want personal items or goals spoken unprompted on a shared device; push + inbox only |
 | Q5 | Server browser (G5) | Build it, opt-in |
 | Q6 | MCP client (G7) | Yes, after G5 |
-| Q7 | Brief vs the scripted briefing | The brief replaces it when the check-in is on |
+| Q7 | Brief vs the scripted briefing | The brief replaces it when the check-in is on; amended 2026-12-16: read only when a known member asks, never on a schedule |
 | Q8 | Small models | Brief only, with an admin warning (superseded 2026-12-15: sorts on any model) |
