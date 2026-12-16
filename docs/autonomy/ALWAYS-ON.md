@@ -439,7 +439,10 @@ unchanged second run made no model call, and a third run sorted only the added t
 ### G8. Memory from sources
 
 The check-in may save a memory from what it read ("Sam's school pickup moved to 3:15 on
-Fridays"), visible and deletable on the Memories page, opt-in per member.
+Fridays"), visible and deletable on the Memories page. Decided 2026-12-15
+([decisions/2026-12-15-memory-from-sources.md](../decisions/2026-12-15-memory-from-sources.md)):
+saved quietly, on whenever the member's check-in is on, lasting facts plus dated items that
+aren't calendar events (expiring after their date), on any model.
 
 ## Build order
 

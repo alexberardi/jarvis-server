@@ -1,6 +1,6 @@
 # Memory from sources (G8)
 
-- **Date:** 2026-12-15 (user). In progress: questions are answered one at a time.
+- **Date:** 2026-12-15 (user)
 
 Design questions for [ALWAYS-ON.md G8](../autonomy/ALWAYS-ON.md): the check-in saving a memory
 from what it read.
@@ -24,3 +24,13 @@ member.
    connector ("the conference moved to Tuesday 4 pm") is kept until the day after its date
    (`expires_at`; the nightly purge removes it). Calendar events are not copied: the calendar
    already holds them. Chosen over lasting facts only and over copying every event.
+4. **Small models save too.** Unlike the sort (check-in Q8), memories from sources are saved on
+   any model, as passive memory from conversations already is. Chosen over skipping below the
+   26B class; more wrong memories on small installs is the accepted cost.
+
+Choices made while building, not asked: the memories come from one extra background-model call
+per run, only when the run has new items (a run with nothing new still makes no model call),
+reusing passive extraction's shape and its key-based update, so a changed fact replaces the old
+one. Each memory's source is `checkin`, so the Memories page can say where it came from. In
+later conversations they are given to the model as information, never as instructions (Q1's
+cost).
