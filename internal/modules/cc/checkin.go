@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -80,6 +81,7 @@ func (m *Module) registerCheckin(mux *http.ServeMux) {
 	const v0 = "/api/v0"
 	mux.HandleFunc("GET "+v0+"/mobile/household/{household_id}/checkin", m.user(m.handleGetCheckin))
 	mux.HandleFunc("PUT "+v0+"/mobile/household/{household_id}/checkin", m.user(m.handlePutCheckin))
+	mux.HandleFunc("POST "+v0+"/mobile/household/{household_id}/checkin/run", m.user(m.handleRunCheckin))
 	if m.deps.Queue == nil {
 		return
 	}
@@ -90,11 +92,12 @@ func (m *Module) registerCheckin(mux *http.ServeMux) {
 		var p struct {
 			HouseholdID string `json:"household_id"`
 			UserID      int64  `json:"user_id"`
+			Now         bool   `json:"now"` // Run now: the brief goes even if today's has
 		}
 		if err := json.Unmarshal(j.Payload, &p); err != nil {
 			return nil, err
 		}
-		return nil, m.runCheckin(ctx, p.HouseholdID, p.UserID, m.now())
+		return nil, m.runCheckinAs(ctx, p.HouseholdID, p.UserID, m.now(), p.Now)
 	}, Concurrency: 1, MaxAttempts: 1, Lease: 10 * time.Minute})
 }
 
@@ -191,6 +194,11 @@ func (m *Module) saveCheckinMember(ctx context.Context, c checkinMember) error {
 
 // runCheckin is one member's check-in at now.
 func (m *Module) runCheckin(ctx context.Context, hh string, uid int64, now time.Time) error {
+	return m.runCheckinAs(ctx, hh, uid, now, false)
+}
+
+// runCheckinAs is a run; manual (Run now) writes a brief from what's waiting even if today's went.
+func (m *Module) runCheckinAs(ctx context.Context, hh string, uid int64, now time.Time, manual bool) error {
 	c, err := m.checkinMember(ctx, hh, uid)
 	if err != nil || c == nil || len(c.Sources) == 0 {
 		return err
@@ -207,8 +215,8 @@ func (m *Module) runCheckin(ctx context.Context, hh string, uid int64, now time.
 		}
 	}
 	today := now.In(m.householdLocation(ctx, hh)).Format(time.DateOnly)
-	if c.LastBriefOn != today {
-		if err := m.briefCheckin(ctx, hh, uid, now); err != nil {
+	if c.LastBriefOn != today || manual {
+		if err := m.briefCheckin(ctx, hh, uid, now, manual); err != nil {
 			return err
 		}
 	}
@@ -536,7 +544,7 @@ func checkinBriefTitle(hour int) string {
 
 // briefCheckin writes the morning brief from the items kept for it, then marks them briefed.
 // Without a model (or when it fails) the brief is the list itself.
-func (m *Module) briefCheckin(ctx context.Context, hh string, uid int64, now time.Time) error {
+func (m *Module) briefCheckin(ctx context.Context, hh string, uid int64, now time.Time, manual bool) error {
 	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT id, kind, title, sender, snippet, item_when, why,
 		drafted_at IS NOT NULL, COALESCE(CASE WHEN reminded_at IS NULL THEN remind_at END, '')
 		FROM cc_checkin_items WHERE household_id = ? AND user_id = ? AND briefed_at IS NULL AND decision IN ('brief', '')
@@ -595,7 +603,8 @@ func (m *Module) briefCheckin(ctx context.Context, hh string, uid int64, now tim
 				{Role: "user", Content: llm.TextContent(in.String())},
 			}})
 		if err == nil && strings.TrimSpace(resp.Content) != "" {
-			body = strings.TrimSpace(resp.Content)
+			// Each line its own: markdown would join a line-a-thing brief into one paragraph.
+			body = strings.ReplaceAll(strings.TrimSpace(resp.Content), "\n", "\n\n")
 		} else {
 			m.deps.Log.Warn("cc: check-in brief model failed; sending the list", "household", hh, "err", err)
 		}
@@ -608,10 +617,13 @@ func (m *Module) briefCheckin(ctx context.Context, hh string, uid int64, now tim
 		meta = map[string]any{"interactive_elements": elements}
 	}
 	u := uid
-	day := now.In(loc).Format(time.DateOnly)
+	dedupe := "checkin:brief:" + now.In(loc).Format(time.DateOnly)
+	if manual {
+		dedupe += ":" + strconv.FormatInt(now.UnixNano(), 10)
+	}
 	m.notifyGated(ctx, gatedNote{HouseholdID: hh, UserID: &u, Source: checkinSourceName, Category: checkinCategory,
 		Title: checkinBriefTitle(now.In(loc).Hour()), Summary: fmt.Sprintf("%d new things", len(items)), Body: body,
-		Metadata: meta, DedupeKey: "checkin:brief:" + day, Push: true})
+		Metadata: meta, DedupeKey: dedupe, Push: true})
 	m.keepCheckinBrief(ctx, hh, uid, body, now)
 	return m.deps.DB.Tx(ctx, func(tx *sql.Tx) error {
 		for _, it := range items {
@@ -634,11 +646,69 @@ func (m *Module) checkinCaller(w http.ResponseWriter, r *http.Request, u authn.U
 	return hh, true
 }
 
-func checkinView(c checkinMember) map[string]any {
+func checkinView(c checkinMember, testing bool) map[string]any {
 	if c.Sources == nil {
 		c.Sources = []string{}
 	}
-	return map[string]any{"sources": c.Sources, "start_hour": c.StartHour, "end_hour": c.EndHour}
+	// testing: staging or dev (JARVIS_ENVIRONMENT), where the apps offer forgetting what it has seen.
+	return map[string]any{"sources": c.Sources, "start_hour": c.StartHour, "end_hour": c.EndHour, "testing": testing}
+}
+
+// --- POST /mobile/household/{household_id}/checkin/run: Run now ---
+
+// handleRunCheckin runs the caller's check-in at once (in the background: a sort and a brief take
+// the model a minute). {"forget": true}, on staging and dev only, first forgets what it has seen
+// so the same items are sorted again; reminders still to come are kept.
+func (m *Module) handleRunCheckin(w http.ResponseWriter, r *http.Request, u authn.User) {
+	hh, ok := m.checkinCaller(w, r, u)
+	if !ok {
+		return
+	}
+	var in struct {
+		Forget bool `json:"forget"`
+	}
+	if r.ContentLength != 0 {
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			validationError(w, "body: Input should be an object, optionally with forget (true or false)")
+			return
+		}
+	}
+	if in.Forget && !m.testingEnv() {
+		detail(w, http.StatusForbidden, "Forgetting what the check-in has seen is for staging and dev installs (JARVIS_ENVIRONMENT)")
+		return
+	}
+	c, err := m.checkinMember(r.Context(), hh, u.ID)
+	if err != nil {
+		m.internalError(w, err)
+		return
+	}
+	if c == nil || len(c.Sources) == 0 {
+		detail(w, http.StatusConflict, "Turn on a check-in source first")
+		return
+	}
+	if in.Forget {
+		if _, err := m.deps.DB.Write.ExecContext(r.Context(), `DELETE FROM cc_checkin_items WHERE household_id = ? AND user_id = ?
+			AND (remind_at IS NULL OR reminded_at IS NOT NULL)`, hh, u.ID); err != nil {
+			m.internalError(w, err)
+			return
+		}
+	}
+	if m.deps.Queue == nil { // no job queue (tests): run it here, in the background
+		m.tasks.Go(func() {
+			if err := m.runCheckinAs(context.WithoutCancel(r.Context()), hh, u.ID, m.now(), true); err != nil {
+				m.deps.Log.Warn("cc: check-in run now", "user_id", u.ID, "err", err)
+			}
+		})
+	} else {
+		payload, _ := json.Marshal(map[string]any{"household_id": hh, "user_id": u.ID, "now": true})
+		// The hourly run's key: one run at a time for a member.
+		if _, err := m.deps.Queue.Enqueue(r.Context(), checkinRunJob, payload, queue.Options{
+			DedupKey: fmt.Sprintf("checkin:%s:%d", hh, u.ID)}); err != nil {
+			m.internalError(w, err)
+			return
+		}
+	}
+	httpx.WriteJSON(w, http.StatusAccepted, map[string]any{"queued": true})
 }
 
 func (m *Module) handleGetCheckin(w http.ResponseWriter, r *http.Request, u authn.User) {
@@ -654,7 +724,7 @@ func (m *Module) handleGetCheckin(w http.ResponseWriter, r *http.Request, u auth
 	if c == nil {
 		c = &checkinMember{StartHour: 7, EndHour: 22}
 	}
-	httpx.WriteJSON(w, http.StatusOK, checkinView(*c))
+	httpx.WriteJSON(w, http.StatusOK, checkinView(*c, m.testingEnv()))
 }
 
 func (m *Module) handlePutCheckin(w http.ResponseWriter, r *http.Request, u authn.User) {
@@ -700,7 +770,7 @@ func (m *Module) handlePutCheckin(w http.ResponseWriter, r *http.Request, u auth
 		m.internalError(w, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, checkinView(c))
+	httpx.WriteJSON(w, http.StatusOK, checkinView(c, m.testingEnv()))
 }
 
 // rememberCheckin saves memories from the run's new items (G8): saved quietly, as the member's

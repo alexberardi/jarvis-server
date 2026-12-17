@@ -292,3 +292,76 @@ func TestCheckinRoute(t *testing.T) {
 	ce.do("GET", base, nil, bearer(other)).want(403)
 	ce.do("PUT", base, map[string]any{"sources": []any{"email"}}, bearer(other)).want(403)
 }
+
+// Run now: a member runs their own check-in at once, and it always writes a brief, even after
+// today's; forgetting what it has seen (to sort the same items again) is for staging and dev only.
+func TestCheckinRunNow(t *testing.T) {
+	ce := newCheckinEnv(t)
+	ce.model.sort = `{"items":[{"n":1,"decision":"brief","why":"Lease"}]}`
+	ce.model.brief = "Brief."
+	base := "/api/v0/mobile/household/" + sigHH + "/checkin"
+	tok := ce.auth.addUser(checkinUser, sigHH, authn.RoleMember)
+	ce.do("POST", base+"/run", nil, bearer(tok)).want(409) // no source on yet
+
+	ce.mailbox = []any{mail("m1", "Dana", "Lease renewal", "Sign by Friday.")}
+	ce.enable("email")
+	briefs := func() int {
+		n := 0
+		for _, it := range ce.items() {
+			if it.Category == checkinCategory && strings.HasPrefix(it.Title, "Your ") {
+				n++
+			}
+		}
+		return n
+	}
+	ce.do("POST", base+"/run", nil, bearer(tok)).want(202)
+	ce.wait()
+	if s, b := ce.model.calls(); s != 1 || b != 1 || briefs() != 1 {
+		t.Fatalf("first run: %d sorts, %d briefs, %d brief notes", s, b, briefs())
+	}
+	// Again the same day, with nothing new: no sort, and the brief already went.
+	ce.do("POST", base+"/run", map[string]any{}, bearer(tok)).want(202)
+	ce.wait()
+	if s, _ := ce.model.calls(); s != 1 {
+		t.Fatalf("sorted with nothing new: %d", s)
+	}
+	// Forgetting is refused on a real install, and does nothing there.
+	ce.do("POST", base+"/run", map[string]any{"forget": true}, bearer(tok)).want(403)
+	if r := string(ce.do("GET", base, nil, bearer(tok)).want(200).body); !strings.Contains(r, `"testing":false`) {
+		t.Fatalf("GET on prod: %s", r)
+	}
+
+	ce.m.Environment = "staging"
+	if r := string(ce.do("GET", base, nil, bearer(tok)).want(200).body); !strings.Contains(r, `"testing":true`) {
+		t.Fatalf("GET on staging: %s", r)
+	}
+	ce.do("POST", base+"/run", map[string]any{"forget": true}, bearer(tok)).want(202)
+	ce.wait()
+	if s, b := ce.model.calls(); s != 2 || b != 2 || briefs() != 2 {
+		t.Fatalf("after forgetting: %d sorts, %d briefs, %d brief notes", s, b, briefs())
+	}
+
+	other := ce.auth.addUser(99, "hh-other", authn.RoleAdmin)
+	ce.do("POST", base+"/run", nil, bearer(other)).want(403)
+}
+
+// A brief written one item a line (as qwen3.5-9b writes it) keeps its lines: markdown joins
+// single newlines into one paragraph.
+func TestCheckinBriefKeepsItsLines(t *testing.T) {
+	ce := newCheckinEnv(t)
+	ce.model.sort = `{"items":[{"n":1,"decision":"brief","why":"Lease"},{"n":2,"decision":"brief","why":"Vet"}]}`
+	ce.model.brief = "Sign the lease (Dana)\nCall the vet (Sam)"
+	ce.mailbox = []any{mail("m1", "Dana", "Lease", "Sign it."), mail("m2", "Sam", "Vet", "Call them.")}
+	ce.enable("email")
+	ce.run(time.Date(2026, 12, 12, 7, 5, 0, 0, nyc))
+	ce.wait()
+	for _, it := range ce.items() {
+		if it.Category == checkinCategory && strings.HasPrefix(it.Title, "Your ") {
+			if !strings.Contains(it.Body, "Sign the lease (Dana)\n\nCall the vet (Sam)") {
+				t.Fatalf("brief body %q", it.Body)
+			}
+			return
+		}
+	}
+	t.Fatal("no brief")
+}

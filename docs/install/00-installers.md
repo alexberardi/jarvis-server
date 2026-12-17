@@ -406,6 +406,7 @@ From every `os.Getenv` in `cmd/jarvisd/main.go` and `phone.go`, plus the legacy 
 | `JARVIS_OSX_API_URL/KEY` | `main.go:138` | no Apple Vision OCR | — | Setting with env fallback (no installer involvement). |
 | `JARVIS_MQTT_ADDR`, `…_WS_ADDR`, `JARVIS_MQTT_ALLOW_ANONYMOUS`, `JARVIS_MQTT_WS_ALLOWED_ORIGINS` | `main.go` (`mqtt*` helpers) | `:1884`/`:9883`, anonymous off (on: read-only, publishes only under `jarvis/dev/`, WARN at start, doctor warns), no extra WebSocket origins | — | Bootstrap env. |
 | `JARVIS_MDNS` | `main.go:48` | advertise | — | Bootstrap env. |
+| `JARVIS_ENVIRONMENT` | `config.go` (`ParseEnvironment`) | `prod` (also for any unknown value) | — | Bootstrap env: `staging` or `dev` turn on testing features (WARN at start); today the check-in's "Forget what it has seen" on Run now. Never set on a household's real install. `scripts/sandbox` sets `dev`. |
 | `JARVIS_HOME`, `JARVIS_HOST`, `JARVIS_PORT_*` | `config.go:65-97` | defaults | — | Bootstrap env; `--home` flag added (I1). |
 | `JARVIS_BLOB_STORE`, `JARVIS_LOG_LEVEL`, `JARVIS_ADMIN_UI_DIR` | `main.go:253,267,77` | defaults | — | Bootstrap/dev env. |
 | Setup token (AQ2) | NEW (built) | — | — | jarvisd writes `<home>/setup-token` (0600) on first start while no superuser exists; the installer prints it through `jarvisd setup-link` (§8.3). |

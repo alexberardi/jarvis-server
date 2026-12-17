@@ -148,6 +148,8 @@ export interface Checkin {
   sources: string[]
   start_hour: number
   end_hour: number
+  /** A staging or dev install (JARVIS_ENVIRONMENT): Run now may forget what the check-in has seen. */
+  testing?: boolean
 }
 
 export async function getCheckin(id: string): Promise<Checkin> {
@@ -155,7 +157,13 @@ export async function getCheckin(id: string): Promise<Checkin> {
 }
 
 export async function putCheckin(id: string, c: Checkin): Promise<Checkin> {
-  return (await apiClient.put<Checkin>(`${root(id)}/checkin`, c)).data
+  const { sources, start_hour, end_hour } = c
+  return (await apiClient.put<Checkin>(`${root(id)}/checkin`, { sources, start_hour, end_hour })).data
+}
+
+/** runCheckin runs the caller's check-in now; forget (staging and dev only) sorts seen items again. */
+export async function runCheckin(id: string, forget = false): Promise<void> {
+  await apiClient.post(`${root(id)}/checkin/run`, forget ? { forget: true } : {})
 }
 
 /** An autonomy rule (docs/autonomy/PLAN.md §1): what a tool may do without asking. */

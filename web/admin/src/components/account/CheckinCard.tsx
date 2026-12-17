@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { getCheckin, putCheckin, type Checkin } from '@/api/household'
+import { getCheckin, putCheckin, runCheckin, type Checkin } from '@/api/household'
 import { Alert, Button, Card, CardHeader, Select, SkeletonList, Switch } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
 
@@ -38,6 +38,8 @@ export default function CheckinCard({ hh }: { hh: string }) {
   // The edits; until the first one, the card shows what was loaded.
   const [edited, setEdited] = useState<Checkin | null>(null)
   const [saving, setSaving] = useState(false)
+  const [running, setRunning] = useState(false)
+  const [forget, setForget] = useState(false)
   const draft = edited ?? data ?? null
   const edit = (f: (c: Checkin) => Checkin) =>
     setEdited((d) => {
@@ -70,6 +72,20 @@ export default function CheckinCard({ hh }: { hh: string }) {
       setSaving(false)
     }
   }
+
+  async function run() {
+    setRunning(true)
+    try {
+      await runCheckin(hh, forget)
+      toast.success('Check-in running. Your brief arrives in your inbox in a minute or two.')
+    } catch (err) {
+      toast.error(errorMessage(err, 'Could not run the check-in'))
+    } finally {
+      setRunning(false)
+    }
+  }
+  // Runs what is saved: with no source saved, or changes not yet saved, there is nothing to run yet.
+  const canRun = !!data && data.sources.length > 0 && !dirty
 
   return (
     <Card as="section" aria-labelledby="household-checkin" className="space-y-4">
@@ -126,7 +142,22 @@ export default function CheckinCard({ hh }: { hh: string }) {
               />
             </div>
           </fieldset>
-          <div className="flex justify-end">
+          {data?.testing && (
+            <Switch
+              label="Forget what it has seen"
+              description="Staging and dev installs only: Run now sorts the items it has already seen again."
+              checked={forget}
+              disabled={running}
+              onCheckedChange={setForget}
+            />
+          )}
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            <p className="mr-auto text-small text-text-muted">
+              {dirty ? 'Save to run it with these changes.' : 'Run it now for a brief from what’s new.'}
+            </p>
+            <Button type="button" variant="ghost" loading={running} disabled={!canRun || saving} onClick={() => void run()}>
+              Run now
+            </Button>
             <Button type="submit" loading={saving} disabled={!dirty || badHours}>
               Save
             </Button>

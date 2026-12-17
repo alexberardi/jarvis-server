@@ -664,7 +664,7 @@ cmd_up() {
   local phone_sim= phone_audio=
   [ "$PHONE_SIM" = 0 ] || phone_sim=http://127.0.0.1:$(port 7794)
   [ "$PHONE_SIM" != voice ] || phone_audio=voice
-  JARVIS_DEV_PHONE_SIM=$phone_sim JARVIS_DEV_PHONE_SIM_AUDIO=$phone_audio RELAY_URL=$relay_url JARVIS_LEGACY_PORTS=$legacy JARVIS_HOST=$bind JARVIS_MDNS=0 JARVIS_NO_BROWSER=1 JARVIS_ADMIN_UI_DIR=$ui JARVIS_DEV_SPEAKER_HINTS=1 \
+  JARVIS_DEV_PHONE_SIM=$phone_sim JARVIS_DEV_PHONE_SIM_AUDIO=$phone_audio RELAY_URL=$relay_url JARVIS_LEGACY_PORTS=$legacy JARVIS_HOST=$bind JARVIS_MDNS=0 JARVIS_NO_BROWSER=1 JARVIS_ADMIN_UI_DIR=$ui JARVIS_DEV_SPEAKER_HINTS=1 JARVIS_ENVIRONMENT=dev \
     ADMIN_API_KEY=$(cat "$DIR/admin-api-key") JARVIS_AUTH_ADMIN_TOKEN=$(cat "$DIR/auth-admin-token") \
     detach "$DIR/jarvisd" --home "$HOME_DIR" serve --port-offset "$(cat "$OFFSETF")" >>"$LOG" 2>&1 </dev/null &
   echo $! >"$PIDFILE"

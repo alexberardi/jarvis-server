@@ -260,6 +260,7 @@ var passRoutes = []passRoute{
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/signal-automations/{kind}"),
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/checkin"),
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/checkin"),
+	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/checkin/run"),
 	// The Autonomy page (PLAN.md P3): members read; cc lets only a household admin change rules.
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/autonomy"),
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/autonomy/rules"),
