@@ -188,3 +188,66 @@ func TestCheckinSortFitsManyLongItems(t *testing.T) {
 		t.Errorf("sort prompt %d bytes for one item: its text not capped", len(user))
 	}
 }
+
+// The same task from two of a connector's tools (Todoist's find-tasks and find-tasks-by-date,
+// each with its own fields) is one item; a changed title is new again.
+func TestCheckinConnectorSameItemFromTwoTools(t *testing.T) {
+	ce := newCheckinEnv(t)
+	ce.model.sort = `{"items":[]}`
+	ce.model.brief = "Brief."
+	var mu sync.Mutex
+	a := `{"tasks":[{"id":"t1","content":"Pay rent","priority":"p1"}]}`
+	b := `{"results":[{"id":"t1","content":"Pay rent","dueDate":"2026-12-12"},{"title":"No id"}]}`
+	s := mcp.NewServer(&mcp.Implementation{Name: "todo", Version: "1"}, nil)
+	for name, text := range map[string]*string{"find-tasks": &a, "find-tasks-by-date": &b} {
+		mcp.AddTool(s, &mcp.Tool{Name: name, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}},
+			func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
+				mu.Lock()
+				defer mu.Unlock()
+				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: *text}}}, nil, nil
+			})
+	}
+	srv := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, nil))
+	t.Cleanup(srv.Close)
+	ctx := context.Background()
+	c, err := ce.m.connectors.Create(ctx, connectors.Connector{HouseholdID: sigHH, UserID: checkinUser, Name: "Todo",
+		Slug: "todo", URL: srv.URL, Auth: connectors.AuthNone})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, err = ce.m.refreshConnectorTools(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	for i := range c.Tools {
+		c.Tools[i].Checkin = true
+	}
+	if err := ce.m.connectors.SetTools(ctx, sigHH, checkinUser, c.ID, c.Tools, ""); err != nil {
+		t.Fatal(err)
+	}
+	titles := func() string {
+		rows, err := ce.m.deps.DB.Read.Query(`SELECT title FROM cc_checkin_items WHERE kind = 'connector' ORDER BY title`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var s string
+			_ = rows.Scan(&s)
+			out = append(out, s)
+		}
+		return strings.Join(out, "|")
+	}
+	ce.enable("connector")
+	ce.run(time.Date(2026, 12, 12, 8, 5, 0, 0, nyc))
+	if got := titles(); got != "No id|Pay rent" {
+		t.Fatalf("first run: %q", got)
+	}
+	mu.Lock()
+	a = `{"tasks":[{"id":"t1","content":"Pay rent today","priority":"p1"}]}`
+	mu.Unlock()
+	ce.run(time.Date(2026, 12, 12, 9, 5, 0, 0, nyc))
+	if got := titles(); got != "No id|Pay rent|Pay rent today" {
+		t.Fatalf("after a rename: %q", got)
+	}
+}

@@ -277,9 +277,17 @@ func (m *Module) connectorCheckinItems(ctx context.Context, hh string, uid int64
 				if i == 50 {
 					break
 				}
-				sum := sha256.Sum256([]byte(e))
-				out = append(out, checkinItem{ID: c.Slug + ":" + t.Name + ":" + hex.EncodeToString(sum[:12]),
-					Kind: checkinConnectorKind, Title: checkinEntryTitle(e), Sender: c.Name, Snippet: e, Source: c.Name})
+				title := checkinEntryTitle(e)
+				// An entry with its own id is one item whichever tool returned it (Todoist's tools
+				// overlap, each with its own fields); a new title is new. Without one: the tool's
+				// entry as it is.
+				key := t.Name + ":" + e
+				if id := checkinEntryID(e); id != "" {
+					key = "id:" + id + ":" + title
+				}
+				sum := sha256.Sum256([]byte(key))
+				out = append(out, checkinItem{ID: c.Slug + ":" + hex.EncodeToString(sum[:12]),
+					Kind: checkinConnectorKind, Title: title, Sender: c.Name, Snippet: e, Source: c.Name})
 			}
 		}
 	}
@@ -318,6 +326,21 @@ func checkinEntries(text string) []string {
 		out = append(out, string(e))
 	}
 	return out
+}
+
+// checkinEntryID is an entry's own "id" (a string or a number), or "".
+func checkinEntryID(e string) string {
+	var obj struct {
+		ID json.RawMessage `json:"id"`
+	}
+	if json.Unmarshal([]byte(e), &obj) != nil || len(obj.ID) == 0 || string(obj.ID) == "null" {
+		return ""
+	}
+	var s string
+	if json.Unmarshal(obj.ID, &s) == nil {
+		return s
+	}
+	return string(obj.ID)
 }
 
 // checkinEntryTitle is an entry's title, name, subject, summary or content (Todoist) when it has one, else its start.
