@@ -2,6 +2,7 @@ package cc
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -136,5 +137,54 @@ func TestCheckinBriefTitle(t *testing.T) {
 		if got := checkinBriefTitle(h); got != want {
 			t.Errorf("%d: %q, want %q", h, got, want)
 		}
+	}
+}
+
+// A run with many items gives the sort room to answer every one, and a long item (an answer the
+// check-in can't split, up to the client's 16000 runes) goes to the model capped as the ledger keeps it.
+func TestCheckinSortFitsManyLongItems(t *testing.T) {
+	ce := newCheckinEnv(t)
+	ce.model.sort = `{"items":[]}`
+	ce.model.brief = "Brief."
+	var mu sync.Mutex
+	var tasks []string
+	for i := range checkinNewMax {
+		tasks = append(tasks, fmt.Sprintf(`{"title":"Task %d"}`, i))
+	}
+	due := `{"tasks":[` + strings.Join(tasks, ",") + `],"hasMore":false}`
+	ctx := context.Background()
+	c, err := ce.m.connectors.Create(ctx, connectors.Connector{HouseholdID: sigHH, UserID: checkinUser, Name: "Tasks",
+		Slug: "tasks", URL: tasksServer(t, &due, &mu), Auth: connectors.AuthNone})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, err = ce.m.refreshConnectorTools(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	for i := range c.Tools {
+		c.Tools[i].Checkin = c.Tools[i].Name == "due"
+	}
+	if err := ce.m.connectors.SetTools(ctx, sigHH, checkinUser, c.ID, c.Tools, ""); err != nil {
+		t.Fatal(err)
+	}
+	ce.enable("connector")
+	ce.run(time.Date(2026, 12, 12, 8, 5, 0, 0, nyc))
+	if len(ce.model.asks) != 1 {
+		t.Fatalf("%d sorts", len(ce.model.asks))
+	}
+	// An indented answer (what a model writes after a long prompt) takes about 40 tokens an item.
+	if got := *ce.model.asks[0].MaxTokens; got < 60*checkinNewMax {
+		t.Errorf("sort max tokens %d for %d items", got, checkinNewMax)
+	}
+
+	mu.Lock()
+	due = strings.Repeat("lorem ipsum ", 2000)
+	mu.Unlock()
+	ce.run(time.Date(2026, 12, 12, 9, 5, 0, 0, nyc))
+	if len(ce.model.asks) != 2 {
+		t.Fatalf("%d sorts", len(ce.model.asks))
+	}
+	if user := *ce.model.asks[1].Messages[len(ce.model.asks[1].Messages)-1].Content.Text; len(user) > 1500 {
+		t.Errorf("sort prompt %d bytes for one item: its text not capped", len(user))
 	}
 }
