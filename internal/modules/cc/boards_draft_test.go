@@ -80,6 +80,9 @@ func TestBoardDraftFixesWhatTheCheckFinds(t *testing.T) {
 	if first.Label != llm.LabelLive || first.ResponseFormat == nil || first.ResponseFormat.Type != llm.ResponseSchema {
 		t.Fatalf("draft request label %q format %+v", first.Label, first.ResponseFormat)
 	}
+	if first.MaxTokens != nil { // the whole board comes back: the context, not a fixed cap, bounds it
+		t.Fatalf("draft capped at %d tokens", *first.MaxTokens)
+	}
 	sys := lastText(first.Messages[0])
 	for _, want := range []string{"Lamp (light) in Bedroom", "Lamp (light) in Office", "Movie time", "Nursery", "Good night", `"name":"Bedtime"`} {
 		if !strings.Contains(sys, want) {
@@ -168,4 +171,59 @@ func TestBoardDraftCharts(t *testing.T) {
 			`{"chart":"line","range":"24h","series":[{"device":"d-hum","field":"state"}],"size":"wide","type":"chart"}]` {
 		t.Fatalf("check %v", check)
 	}
+}
+
+// finishLLM answers once with content and a finish reason.
+type finishLLM struct {
+	scriptLLM
+	content, finish string
+}
+
+func (f *finishLLM) Chat(context.Context, llm.ChatRequest) (*llm.ChatResponse, error) {
+	return &llm.ChatResponse{Content: f.content, FinishReason: f.finish}, nil
+}
+
+// An answer that isn't a board says why: cut off at the model's limit, or just not one. Staging
+// logs the answer itself; a real install only its size, since it names the household's things.
+func TestBoardDraftUnreadableAnswer(t *testing.T) {
+	for _, tc := range []struct {
+		env, finish, detail string
+		logged              bool
+	}{
+		{"prod", "length", "Jarvis couldn't draft the board: the model's answer was cut off before the board was complete", false},
+		{"staging", "stop", "Jarvis couldn't draft the board: the model's answer was not a board", true},
+	} {
+		t.Run(tc.env, func(t *testing.T) {
+			var logBuf safeBuffer
+			withEnvExtra(t, envExtra{log: &logBuf})
+			fake := &finishLLM{content: `{"reply": "Added the sports tile", "board": {"name": "Spo`, finish: tc.finish}
+			e := newEnv(t, envOpts{configure: func(m *Module) { m.LLM = fake; m.Environment = tc.env }})
+			tok := e.auth.addUser(5, boardHH, authn.RoleMember)
+			body := map[string]any{"messages": []any{map[string]any{"role": "user", "content": "add a sports tile"}}}
+			e.do("POST", boardsBase(boardHH)+"/draft", body, bearer(tok)).detail(502, tc.detail)
+			logs := logBuf.String()
+			if !strings.Contains(logs, "cc: board draft unreadable") || !strings.Contains(logs, "finish_reason="+tc.finish) ||
+				strings.Contains(logs, "Added the sports tile") != tc.logged {
+				t.Fatalf("logs:\n%s", logs)
+			}
+		})
+	}
+}
+
+// A model that can't do what was asked answers "board": null with its reason: the reply comes
+// back with the board as it was, or, with no board yet, as the error.
+func TestBoardDraftNullBoardKeepsTheReply(t *testing.T) {
+	const answer = `{"reply": "There is no stock ticker tile to add.", "board": null}`
+	fake := &scriptLLM{answers: []string{answer, answer}}
+	e := newEnv(t, envOpts{configure: func(m *Module) { m.LLM = fake }})
+	tok := e.auth.addUser(5, boardHH, authn.RoleMember)
+	ask := []any{map[string]any{"role": "user", "content": "add a stock ticker tile"}}
+	doc := map[string]any{"name": "Kitchen", "visibility": "household", "tiles": []any{}}
+	r := e.do("POST", boardsBase(boardHH)+"/draft", map[string]any{"messages": ask, "document": doc}, bearer(tok)).want(200).json()
+	if r["reply"] != "There is no stock ticker tile to add." || r["document"].(map[string]any)["name"] != "Kitchen" ||
+		r["check"].(map[string]any)["ok"] != true {
+		t.Fatal(r)
+	}
+	e.do("POST", boardsBase(boardHH)+"/draft", map[string]any{"messages": ask}, bearer(tok)).
+		detail(502, "Jarvis couldn't draft the board: There is no stock ticker tile to add.")
 }
