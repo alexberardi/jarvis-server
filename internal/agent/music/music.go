@@ -114,7 +114,36 @@ type Ducker struct {
 	saved       map[string]int // mute-only sink-input id → its volume before the duck
 	selfPlaying bool
 	pgaEngaged  bool
-	savedPGA    int // the gain before the music profile; -1: none saved
+	savedPGA    int       // the gain before the music profile; -1: none saved
+	ducked      bool      // between a Duck and its Restore: a turn is running (watch.go)
+	lastPlaying time.Time // when Watch last saw the music playing
+}
+
+// inTurn is whether a duck has not been restored yet.
+func (d *Ducker) inTurn() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.ducked
+}
+
+func (d *Ducker) setDucked(on bool) {
+	d.mu.Lock()
+	d.ducked = on
+	d.mu.Unlock()
+}
+
+func (d *Ducker) markPlaying() {
+	d.mu.Lock()
+	d.lastPlaying = time.Now()
+	d.mu.Unlock()
+}
+
+// stoppedFor is whether Watch last saw the music playing at least hold ago.
+func (d *Ducker) stoppedFor(hold time.Duration) (bool, time.Duration) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	since := time.Since(d.lastPlaying)
+	return since >= hold, since
 }
 
 // New is a Ducker with N:'s defaults over the real commands.
@@ -262,6 +291,7 @@ func (d *Ducker) ensureNullSink(ctx context.Context) {
 // Duck silences or lowers the players now (pause_active_playback). It may run several times in
 // one turn (the wake, then each follow-up): a stream's saved volume is read only once.
 func (d *Ducker) Duck(ctx context.Context) {
+	d.setDucked(true)
 	d.ensureNullSink(ctx)
 	items, failed := d.sinkInputs(ctx)
 	if failed != "" {
@@ -322,6 +352,7 @@ func (d *Ducker) Duck(ctx context.Context) {
 
 // Restore undoes Duck (resume_active_playback): SIGCONT first, then the streams back.
 func (d *Ducker) Restore(ctx context.Context) {
+	defer d.setDucked(false)
 	var resumed, moved, unmuted, unducked []string
 	for _, b := range sigstopPlayers {
 		if d.ok(ctx, "pkill", "-CONT", "-x", b) {
