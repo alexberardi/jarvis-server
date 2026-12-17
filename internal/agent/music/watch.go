@@ -67,6 +67,7 @@ func subscribe(ctx context.Context, events chan<- struct{}) error {
 // music is followed after settle; stopped music only once it has stayed stopped for offHold.
 func (d *Ducker) follow(ctx context.Context, events <-chan struct{}, settle, offHold time.Duration) {
 	var off <-chan time.Time
+	var stopped time.Time // when the music was first seen stopped; zero while it plays
 	for {
 		select {
 		case <-ctx.Done():
@@ -96,17 +97,19 @@ func (d *Ducker) follow(ctx context.Context, events <-chan struct{}, settle, off
 		}
 		playing := anyUncorked(items)
 		switch {
-		case playing && !d.SelfPlaying():
-			d.SetSelfPlaying(ctx, true, "watch")
-		case !playing && d.SelfPlaying():
-			if stopped, _ := d.stoppedFor(offHold); stopped {
-				d.SetSelfPlaying(ctx, false, "watch")
-			} else {
-				off = time.After(offHold)
+		case playing:
+			stopped = time.Time{}
+			if !d.SelfPlaying() {
+				d.SetSelfPlaying(ctx, true, "watch")
 			}
-		}
-		if playing {
-			d.markPlaying()
+		case !d.SelfPlaying():
+		case stopped.IsZero():
+			stopped = time.Now()
+			off = time.After(offHold)
+		case time.Since(stopped) >= offHold:
+			d.SetSelfPlaying(ctx, false, "watch")
+		default:
+			off = time.After(offHold - time.Since(stopped))
 		}
 	}
 }

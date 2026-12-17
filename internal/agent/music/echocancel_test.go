@@ -494,3 +494,25 @@ func waitFor(t *testing.T, ok func() bool, what string) {
 	}
 	t.Fatalf("never %s", what)
 }
+
+func TestTwoMicEngageOnlySwitchesCapture(t *testing.T) {
+	p := newECPulse(ecStream{7, "shairport-sync", "jarvis_output"})
+	ec, sw := newEC(p)
+	ec.TwoMic = true
+	if !ec.Engage(context.Background(), "test") {
+		t.Fatal("not engaged")
+	}
+	if got := sw.cur; got != "twomic:"+DefaultMic {
+		t.Fatalf("capture is %q", got)
+	}
+	if got := (&Ducker{EC: ec}).restoreSink(); got != "@DEFAULT_SINK@" {
+		t.Fatalf("a duck would restore the music to %q, a sink the null never made", got)
+	}
+	ec.Disengage(context.Background(), "test")
+	if got := sw.cur; got != "" || ec.Engaged() {
+		t.Fatalf("after disengage: capture %q, engaged %v", got, ec.Engaged())
+	}
+	if n := len(p.modules); n != 0 {
+		t.Fatalf("%d Pulse modules loaded, want none", n)
+	}
+}

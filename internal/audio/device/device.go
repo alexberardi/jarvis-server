@@ -53,6 +53,9 @@ func OpenCapture(name string, rate, channels int) (Capture, error) {
 	if p, ok := strings.CutPrefix(name, WAVPrefix); ok {
 		return OpenWAVCapture(p, rate, channels, true)
 	}
+	if p, ok := strings.CutPrefix(name, TwoMicPrefix); ok {
+		return openTwoMic(p, rate, channels)
+	}
 	if name == "" {
 		name = "default"
 	}

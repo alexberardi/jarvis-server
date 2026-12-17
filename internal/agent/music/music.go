@@ -77,7 +77,7 @@ const NullSink = "jarvis_duck_null"
 // restoreSink is where parked streams go back to: the canceller's sink while it is engaged (N:),
 // else the default sink.
 func (d *Ducker) restoreSink() string {
-	if d.EC.Engaged() {
+	if d.EC.Engaged() && !d.EC.TwoMic { // the two-mic null has no sink of its own
 		return ECSink
 	}
 	return "@DEFAULT_SINK@"
@@ -114,9 +114,8 @@ type Ducker struct {
 	saved       map[string]int // mute-only sink-input id → its volume before the duck
 	selfPlaying bool
 	pgaEngaged  bool
-	savedPGA    int       // the gain before the music profile; -1: none saved
-	ducked      bool      // between a Duck and its Restore: a turn is running (watch.go)
-	lastPlaying time.Time // when Watch last saw the music playing
+	savedPGA    int  // the gain before the music profile; -1: none saved
+	ducked      bool // between a Duck and its Restore: a turn is running (watch.go)
 }
 
 // inTurn is whether a duck has not been restored yet.
@@ -130,20 +129,6 @@ func (d *Ducker) setDucked(on bool) {
 	d.mu.Lock()
 	d.ducked = on
 	d.mu.Unlock()
-}
-
-func (d *Ducker) markPlaying() {
-	d.mu.Lock()
-	d.lastPlaying = time.Now()
-	d.mu.Unlock()
-}
-
-// stoppedFor is whether Watch last saw the music playing at least hold ago.
-func (d *Ducker) stoppedFor(hold time.Duration) (bool, time.Duration) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	since := time.Since(d.lastPlaying)
-	return since >= hold, since
 }
 
 // New is a Ducker with N:'s defaults over the real commands.
