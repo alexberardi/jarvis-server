@@ -1125,13 +1125,7 @@ def agent_run(params: dict) -> dict:
     if agent is None:
         raise RuntimeError(f"no agent {name!r} in this sidecar")
     set_current_user_id(None)
-    # As N:'s scheduler: the household's home_context (its location) for get_home_context().
-    try:
-        from jarvis_command_sdk import set_home_context
-
-        set_home_context(_node_info().get("home_context"))
-    except ImportError:  # an SDK before home_context
-        pass
+    _seed_home_context()
     package = AGENT_PACKAGE.get(name)
     started = time.monotonic()
     try:
@@ -2179,6 +2173,17 @@ def context_query(commands: dict, params: dict) -> dict:
     return {"result": {"ok": True, "data": result, "error": None}}
 
 
+def _seed_home_context() -> None:
+    """As N:'s scheduler: the household's home_context (its location) for get_home_context(),
+    before code that runs outside a voice request (an agent run, a board tile)."""
+    try:
+        from jarvis_command_sdk import set_home_context
+
+        set_home_context(_node_info().get("home_context"))
+    except ImportError:  # an SDK before home_context
+        pass
+
+
 def tile_data(commands: dict, params: dict) -> dict:
     """A board tile's data (jarvis-server docs/PACKAGE-TILES.md): the command's get_tile_data,
     as the viewer (a personal tile reads their own account). {"data": wire form}, or
@@ -2192,6 +2197,7 @@ def tile_data(commands: dict, params: dict) -> dict:
         return {"failed": "this node's SDK has no board tiles", "code": "unsupported"}
     uid = params.get("user_id")
     set_current_user_id(uid)
+    _seed_home_context()  # a drive-time tile's origin, a weather tile's place
     try:
         ri = RequestInformation(voice_command="", conversation_id="tile", user_id=uid)
         data = get_tile_data(params.get("tile_id") or "", params.get("params") or {}, ri)
