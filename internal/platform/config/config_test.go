@@ -135,7 +135,7 @@ func TestLoadEnvDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The WebSocket has no default here: main gives it 9883 when legacy ports are on.
-	if want := (Env{MDNS: true, MQTTAddr: ":1884"}); c.Env != want {
+	if want := (Env{MDNS: true, MQTTAddr: ":1884", Environment: "prod"}); c.Env != want {
 		t.Fatalf("Env = %+v, want %+v", c.Env, want)
 	}
 	c, _ = load(env(map[string]string{"JARVIS_HOME": "/d", "JARVIS_PORT_OFFSET": "10000"}))
@@ -155,7 +155,7 @@ func TestLoadEnv(t *testing.T) {
 	c, err := load(env(map[string]string{
 		"JARVIS_HOME": "/d", "JARVIS_PORT_OFFSET": "10000",
 		"JARVIS_CONFIG_ADMIN_TOKEN": "ct", "JARVIS_MDNS": "0", "ADMIN_API_KEY": "ak", "RELAY_HOUSEHOLD_JWT": "jwt",
-		"JARVIS_DEV_SPEAKER_HINTS": "1", "JARVIS_MQTT_ADDR": "127.0.0.1:2000", "JARVIS_MQTT_WS_ADDR": "",
+		"JARVIS_DEV_SPEAKER_HINTS": "1", "JARVIS_ENVIRONMENT": "staging", "JARVIS_MQTT_ADDR": "127.0.0.1:2000", "JARVIS_MQTT_WS_ADDR": "",
 		"JARVIS_MQTT_ALLOW_ANONYMOUS": "1", "JARVIS_MQTT_WS_ALLOWED_ORIGINS": "a.example, b.example", "JARVIS_AUTH_ADMIN_TOKEN": "at", "AUTH_SECRET_KEY": "hs",
 		"JARVIS_ADMIN_UI_DIR": "/ui", "JARVIS_APP_ID": "id", "JARVIS_APP_KEY": "key",
 		"JARVIS_OSX_API_URL": "http://mac", "JARVIS_OSX_API_KEY": "mk",
@@ -169,7 +169,7 @@ func TestLoadEnv(t *testing.T) {
 	}
 	// An explicit MQTT address wins over the offset, and "" still disables the listener.
 	// JARVIS_CONTAINER is trimmed and lower-cased.
-	want := Env{ConfigAdminToken: "ct", AdminAPIKey: "ak", RelayHouseholdJWT: "jwt", DevSpeakerHints: true,
+	want := Env{ConfigAdminToken: "ct", AdminAPIKey: "ak", RelayHouseholdJWT: "jwt", DevSpeakerHints: true, Environment: "staging",
 		MQTTAddr: "127.0.0.1:2000", MQTTWSAddr: "", MQTTAllowAnonymous: true, MQTTWSAllowedOrigins: "a.example, b.example", AuthAdminToken: "at",
 		AuthSecretKey: "hs", AdminUIDir: "/ui", AppID: "id", AppKey: "key", OSXAPIURL: "http://mac", OSXAPIKey: "mk",
 		TwilioAccountSID: "sid", TwilioAuthToken: "tt", TwilioFromNumber: "+1",

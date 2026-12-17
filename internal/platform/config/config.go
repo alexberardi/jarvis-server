@@ -81,6 +81,9 @@ type Env struct {
 	AdminAPIKey       string // ADMIN_API_KEY (notifications and cc)
 	RelayHouseholdJWT string // RELAY_HOUSEHOLD_JWT
 	DevSpeakerHints   bool   // JARVIS_DEV_SPEAKER_HINTS=1
+	// Environment is JARVIS_ENVIRONMENT: prod (the default, and for anything else), staging or dev.
+	// Staging and dev turn on features for testing, like forgetting what the check-in has seen.
+	Environment string
 	// MQTTAddr is JARVIS_MQTT_ADDR when set (even to "", which disables the listener), else the
 	// broker's default moved by JARVIS_PORT_OFFSET.
 	MQTTAddr string
@@ -197,6 +200,7 @@ func loadEnv(lookup func(string) (string, bool), getenv func(string) string, off
 		AdminAPIKey:          getenv("ADMIN_API_KEY"),
 		RelayHouseholdJWT:    getenv("RELAY_HOUSEHOLD_JWT"),
 		DevSpeakerHints:      getenv("JARVIS_DEV_SPEAKER_HINTS") == "1",
+		Environment:          ParseEnvironment(getenv("JARVIS_ENVIRONMENT")),
 		MQTTAddr:             envOr("JARVIS_MQTT_ADDR", ShiftAddr(DefaultMQTTAddr, offset)),
 		MQTTWSAddr:           envOr("JARVIS_MQTT_WS_ADDR", ""),
 		MQTTAllowAnonymous:   getenv("JARVIS_MQTT_ALLOW_ANONYMOUS") == "1",
@@ -272,4 +276,14 @@ func ShiftAddr(addr string, offset int) string {
 		return addr
 	}
 	return net.JoinHostPort(host, strconv.Itoa(p+offset))
+}
+
+// ParseEnvironment is JARVIS_ENVIRONMENT's value: staging or dev as set (any case), else prod, so a
+// typo never turns testing features on.
+func ParseEnvironment(v string) string {
+	switch v = strings.ToLower(strings.TrimSpace(v)); v {
+	case "staging", "dev":
+		return v
+	}
+	return "prod"
 }

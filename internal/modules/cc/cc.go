@@ -116,6 +116,8 @@ type Module struct {
 	// speaker_user_id as a voice match, so text-only pipeline tests can play a known speaker.
 	// Off, the field is ignored as D2 says: only jarvisd's own identification counts.
 	DevSpeakerHints bool
+	// Environment is JARVIS_ENVIRONMENT (prod, staging or dev); testingEnv says staging or dev.
+	Environment string
 	// ServiceID overrides the service grant nodes need (default ServiceName).
 	ServiceID string
 	MQTT      MQTTOptions
@@ -700,3 +702,6 @@ func (m *Module) PurgeUser(ctx context.Context, tx *sql.Tx, userID int64) error 
 	// Phone (D20): call drafts and call context go; sessions stay, de-identified.
 	return phone.PurgeUser(ctx, tx, "cc_settings", userID)
 }
+
+// testingEnv: this install is staging or dev (JARVIS_ENVIRONMENT), where testing features are on.
+func (m *Module) testingEnv() bool { return m.Environment == "staging" || m.Environment == "dev" }

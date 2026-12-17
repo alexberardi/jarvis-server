@@ -315,6 +315,16 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 	if code, out := call(t, "PUT", sa+h2+"/checkin", ck, bearer(m1)...); code != 403 {
 		t.Fatalf("member sets a check-in in another household: %d %v", code, out)
 	}
+	// Run now: a member runs only their own, in their household; forgetting is staging/dev only.
+	if code, out := call(t, "POST", sa+h2+"/checkin/run", map[string]any{}, bearer(m1)...); code != 403 {
+		t.Fatalf("member runs a check-in in another household: %d %v", code, out)
+	}
+	if code, out := call(t, "POST", sa+h1+"/checkin/run", map[string]any{"forget": true}, bearer(m1)...); code != 403 {
+		t.Fatalf("member forgets the check-in on a prod install: %d %v", code, out)
+	}
+	if code, out := call(t, "POST", sa+h1+"/checkin/run", map[string]any{}, bearer(m1)...); code != 202 {
+		t.Fatalf("member runs their check-in: %d %v", code, out)
+	}
 	// Autonomy rules: a household admin writes them; a member of the household, or an admin of
 	// another, is refused.
 	ar := map[string]any{"tool": "get_weather", "effect": "allow"}

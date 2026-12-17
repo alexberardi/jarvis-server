@@ -71,6 +71,7 @@ func modules(env config.Env) []module.Module {
 	cc := &ccmod.Module{
 		AdminKey:        env.AdminAPIKey,
 		DevSpeakerHints: env.DevSpeakerHints,
+		Environment:     env.Environment,
 		MQTT: ccmod.MQTTOptions{
 			TCPAddr:        env.MQTTAddr,
 			WSAddr:         env.MQTTWSAddr,
@@ -543,6 +544,9 @@ func serve(ctx context.Context, browser, allowDowngrade bool) error {
 			deps.Queue = queue.New(deps.DB, deps.Log)
 			deps.Scheduler = scheduler.New(deps.DB, deps.Queue, deps.Log)
 		}
+	}
+	if e := config.ParseEnvironment(os.Getenv("JARVIS_ENVIRONMENT")); e != "prod" {
+		deps.Log.Warn("JARVIS_ENVIRONMENT="+e+": testing features are on; never on a household's real install", "environment", e)
 	}
 	if os.Getenv("JARVIS_DEV_SPEAKER_HINTS") == "1" {
 		deps.Log.Warn("JARVIS_DEV_SPEAKER_HINTS=1: nodes can claim who is speaking; for dev sandboxes only")
