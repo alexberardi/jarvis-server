@@ -4,7 +4,7 @@ secret through its services.secret_service (the Go agent's store, as the app set
 
 from typing import List
 
-from jarvis_command_sdk import CommandResponse, IJarvisCommand, JarvisParameter
+from jarvis_command_sdk import BoardTile, CommandResponse, IJarvisCommand, JarvisParameter, ValueTile, get_home_context
 
 
 class Which(IJarvisCommand):
@@ -46,3 +46,11 @@ class Which(IJarvisCommand):
         return CommandResponse.success_response(
             context_data={"entities": ids, "secret_service": secret_service, "home": house.get("home")},
             wait_for_input=False)
+
+    @property
+    def board_tiles(self):
+        return [BoardTile(id="home", title="Home", shape="value")]
+
+    def tile_data(self, tile_id, params, request_info):
+        # A tile runs outside any agent run: the sidecar seeds home_context for it too.
+        return ValueTile(value=(get_home_context() or {}).get("location") or "unknown", label="Home")

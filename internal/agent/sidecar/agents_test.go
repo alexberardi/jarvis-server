@@ -224,6 +224,11 @@ func TestSidecarKeepsAgentContext(t *testing.T) {
 		}
 		return out
 	}
+	// A board tile sees the household's home_context without any agent having run.
+	tiles := &nodesettings.Tiles{Source: sc, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	if _, body := tiles.Handle(ctx, "jarvis/nodes/n1/tiles/data", []byte(`{"correlation_id":"c1","command_name":"homectx_which","tile_id":"home"}`)); !strings.Contains(string(body), `"value":"Springfield, IL"`) {
+		t.Fatalf("tile before any run = %s, want the household's home_context", body)
+	}
 	if a, err := sc.AgentContext(ctx); err != nil || a != nil {
 		t.Fatalf("context before any run = %s, %v", a, err)
 	}
