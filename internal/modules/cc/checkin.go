@@ -43,7 +43,7 @@ const (
 	checkinCategory   = "checkin"        // inbox category of the check-in's cards
 	checkinSourceName = "checkin"        // attention source
 	checkinBriefLimit = 600              // the brief's max tokens
-	checkinSortLimit  = 1200             // the sort's max tokens
+	checkinSortLimit  = 1200             // the sort's max tokens, at least (60 an item)
 	checkinNodeWait   = 45 * time.Second // a node's mailbox may be slow; nobody is waiting
 )
 
@@ -387,11 +387,12 @@ func (m *Module) ledgerCheckin(ctx context.Context, hh string, uid int64, items 
 	err := m.deps.DB.Tx(ctx, func(tx *sql.Tx) error {
 		for _, it := range items {
 			var id int64
+			// The models read what the ledger keeps: a connector's answer can be 16000 runes.
+			it.Title, it.Sender, it.Snippet = truncateRunes(it.Title, 300), truncateRunes(it.Sender, 200), truncateRunes(it.Snippet, 500)
 			err := tx.QueryRowContext(ctx, `INSERT INTO cc_checkin_items (household_id, user_id, kind, item_id, source,
 				title, sender, snippet, item_when, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 				ON CONFLICT (household_id, user_id, kind, item_id) DO NOTHING RETURNING id`,
-				hh, uid, it.Kind, it.ID, it.Source, truncateRunes(it.Title, 300), truncateRunes(it.Sender, 200),
-				truncateRunes(it.Snippet, 500), it.When, dbTime(now)).Scan(&id)
+				hh, uid, it.Kind, it.ID, it.Source, it.Title, it.Sender, it.Snippet, it.When, dbTime(now)).Scan(&id)
 			if errors.Is(err, sql.ErrNoRows) {
 				continue
 			}
@@ -446,7 +447,8 @@ func (m *Module) sortCheckin(ctx context.Context, hh string, uid int64, fresh []
 	for i, it := range fresh {
 		fmt.Fprintf(&b, "%d. [%s] from %q: %q (%s) %s\n", i+1, it.Kind, it.Sender, it.Title, it.When, it.Snippet)
 	}
-	temp, maxTokens, budget := 0.0, checkinSortLimit, 0
+	// An indented answer, which models write after a long prompt, takes about 40 tokens an item.
+	temp, maxTokens, budget := 0.0, max(checkinSortLimit, 60*len(fresh)), 0
 	resp, err := m.LLM.Chat(ctx, llm.ChatRequest{Label: label, Temperature: &temp, MaxTokens: &maxTokens,
 		ReasoningBudget: &budget, ResponseFormat: &llm.ResponseFormat{Type: llm.ResponseSchema, JSONSchema: checkinSortSchema}, // held to it where the engine can
 		Messages: []llm.Message{
