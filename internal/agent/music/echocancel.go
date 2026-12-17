@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/alexberardi/jarvis-server/internal/audio/device"
 )
 
 // Echo cancellation while the node's own music plays (17b; N:core/echo_cancel.py, reworked for
@@ -62,6 +64,10 @@ type EchoCancel struct {
 	// ("0" off, "1" on; "": left out, webrtc defaults both on). They may attenuate the wake
 	// word (#514); EnvNoiseSuppression and EnvHighPassFilter set them without a rebuild.
 	NoiseSuppression, HighPassFilter string
+	// TwoMic engages device.TwoMicPrefix's speaker null over Mic in place of Pulse's canceller,
+	// which suppressed the wake word along with loud music (2 of 9 at 70% volume, the null 9).
+	// shortcut: the Pulse path stays until the null is proven on hardware, then delete it.
+	TwoMic bool
 
 	mu          sync.Mutex
 	engaged     bool
@@ -72,7 +78,7 @@ type EchoCancel struct {
 
 // NewEchoCancel is the Pi's canceller over the real pactl, switching capture.
 func NewEchoCancel(capture Capture, log *slog.Logger) *EchoCancel {
-	e := &EchoCancel{Run: ExecRun, Log: log, Mic: DefaultMic, Sink: DefaultSink, Capture: capture}
+	e := &EchoCancel{Run: ExecRun, Log: log, Mic: DefaultMic, Sink: DefaultSink, Capture: capture, TwoMic: true}
 	e.NoiseSuppression = aecToggle(EnvNoiseSuppression, os.Getenv(EnvNoiseSuppression), e.log())
 	e.HighPassFilter = aecToggle(EnvHighPassFilter, os.Getenv(EnvHighPassFilter), e.log())
 	return e
@@ -128,6 +134,12 @@ func (e *EchoCancel) Engage(ctx context.Context, trigger string) bool {
 	}
 	if e.gaveUp || e.Capture.Base() != e.Mic {
 		return false
+	}
+	if e.TwoMic {
+		e.Capture.Use(device.TwoMicPrefix + e.Mic)
+		e.engaged = true
+		e.log().Info("music: two-mic speaker null engaged", "capture", device.TwoMicPrefix+e.Mic, "trigger", trigger)
+		return true
 	}
 	fail := func(step string, err error) bool {
 		e.unloadLocked(ctx)
@@ -187,6 +199,11 @@ func (e *EchoCancel) Disengage(ctx context.Context, trigger string) {
 
 func (e *EchoCancel) disengageLocked(ctx context.Context, trigger string) {
 	e.Capture.Use("")
+	if e.TwoMic {
+		e.engaged = false
+		e.log().Info("music: two-mic speaker null disengaged", "trigger", trigger)
+		return
+	}
 	// A default sink someone else set meanwhile (the Bluetooth node routing the output to
 	// headphones that connected, #469) stays, and the music goes there.
 	restore := e.prevDefault

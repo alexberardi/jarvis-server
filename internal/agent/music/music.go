@@ -77,7 +77,7 @@ const NullSink = "jarvis_duck_null"
 // restoreSink is where parked streams go back to: the canceller's sink while it is engaged (N:),
 // else the default sink.
 func (d *Ducker) restoreSink() string {
-	if d.EC.Engaged() {
+	if d.EC.Engaged() && !d.EC.TwoMic { // the two-mic null has no sink of its own
 		return ECSink
 	}
 	return "@DEFAULT_SINK@"
@@ -114,7 +114,21 @@ type Ducker struct {
 	saved       map[string]int // mute-only sink-input id → its volume before the duck
 	selfPlaying bool
 	pgaEngaged  bool
-	savedPGA    int // the gain before the music profile; -1: none saved
+	savedPGA    int  // the gain before the music profile; -1: none saved
+	ducked      bool // between a Duck and its Restore: a turn is running (watch.go)
+}
+
+// inTurn is whether a duck has not been restored yet.
+func (d *Ducker) inTurn() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.ducked
+}
+
+func (d *Ducker) setDucked(on bool) {
+	d.mu.Lock()
+	d.ducked = on
+	d.mu.Unlock()
 }
 
 // New is a Ducker with N:'s defaults over the real commands.
@@ -262,6 +276,7 @@ func (d *Ducker) ensureNullSink(ctx context.Context) {
 // Duck silences or lowers the players now (pause_active_playback). It may run several times in
 // one turn (the wake, then each follow-up): a stream's saved volume is read only once.
 func (d *Ducker) Duck(ctx context.Context) {
+	d.setDucked(true)
 	d.ensureNullSink(ctx)
 	items, failed := d.sinkInputs(ctx)
 	if failed != "" {
@@ -322,6 +337,7 @@ func (d *Ducker) Duck(ctx context.Context) {
 
 // Restore undoes Duck (resume_active_playback): SIGCONT first, then the streams back.
 func (d *Ducker) Restore(ctx context.Context) {
+	defer d.setDucked(false)
 	var resumed, moved, unmuted, unducked []string
 	for _, b := range sigstopPlayers {
 		if d.ok(ctx, "pkill", "-CONT", "-x", b) {

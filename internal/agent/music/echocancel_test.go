@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // ecPulse is a PulseAudio for the canceller: modules load and unload (their sinks with them),
@@ -441,5 +442,77 @@ func TestDuckerRearmsAFailedEngageWhenTheMusicStops(t *testing.T) {
 	d.SetSelfPlaying(ctx, true, "deferred_play")
 	if !ec.Engaged() {
 		t.Fatal("not engaged on the next start")
+	}
+}
+
+func TestWatchEngagesForMusicStartedElsewhereBeforeAnyWake(t *testing.T) {
+	// A phone starts AirPlay: no wake has fired, the stream event alone engages the canceller.
+	p := newECPulse()
+	ec, _ := newEC(p)
+	d := &Ducker{Run: p.run, EC: ec}
+	events := make(chan struct{}, 1)
+	done := make(chan struct{})
+	go func() { d.follow(context.Background(), events, 0, 0); close(done) }()
+
+	events <- struct{}{} // nothing plays yet
+	p.mu.Lock()
+	p.streams = []ecStream{{7, "shairport-sync", "jarvis_output"}}
+	p.mu.Unlock()
+	events <- struct{}{}
+	waitFor(t, func() bool { return ec.Engaged() && d.SelfPlaying() }, "engaged once the music started")
+
+	p.mu.Lock()
+	p.streams = nil
+	p.mu.Unlock()
+	events <- struct{}{}
+	waitFor(t, func() bool { return !ec.Engaged() && !d.SelfPlaying() }, "disengaged once it stopped")
+	close(events)
+	<-done
+}
+
+func TestWatchLeavesATurnToItsRestore(t *testing.T) {
+	p := newECPulse(ecStream{7, "mpv", "jarvis_output"})
+	ec, _ := newEC(p)
+	d := &Ducker{Run: p.run, EC: ec}
+	d.Duck(context.Background()) // a wake fired: the command is being recorded
+	events := make(chan struct{}, 1)
+	events <- struct{}{}
+	close(events)
+	d.follow(context.Background(), events, 0, 0)
+	if ec.Engaged() {
+		t.Fatal("the watcher engaged the canceller during a turn")
+	}
+}
+
+func waitFor(t *testing.T, ok func() bool, what string) {
+	t.Helper()
+	for i := 0; i < 400; i++ {
+		if ok() {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("never %s", what)
+}
+
+func TestTwoMicEngageOnlySwitchesCapture(t *testing.T) {
+	p := newECPulse(ecStream{7, "shairport-sync", "jarvis_output"})
+	ec, sw := newEC(p)
+	ec.TwoMic = true
+	if !ec.Engage(context.Background(), "test") {
+		t.Fatal("not engaged")
+	}
+	if got := sw.cur; got != "twomic:"+DefaultMic {
+		t.Fatalf("capture is %q", got)
+	}
+	if got := (&Ducker{EC: ec}).restoreSink(); got != "@DEFAULT_SINK@" {
+		t.Fatalf("a duck would restore the music to %q, a sink the null never made", got)
+	}
+	ec.Disengage(context.Background(), "test")
+	if got := sw.cur; got != "" || ec.Engaged() {
+		t.Fatalf("after disengage: capture %q, engaged %v", got, ec.Engaged())
+	}
+	if n := len(p.modules); n != 0 {
+		t.Fatalf("%d Pulse modules loaded, want none", n)
 	}
 }

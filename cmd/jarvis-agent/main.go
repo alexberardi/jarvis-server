@@ -1029,6 +1029,9 @@ func runAgent(ctx context.Context, args []string) error {
 		o.Mic = mic
 		o.Computer = activity // the wake word pauses a computer task, "stop" ends it
 		withPiMusic(&o, duck)
+		if duck != nil {
+			go duck.Watch(ctx) // music a phone started engages the canceller before any wake
+		}
 		_ = voice.Serve(ctx, o)
 	}
 	sw.persist = func(on bool) error { return saveVoice(*f.config, on) }
