@@ -495,6 +495,9 @@ func (t *refreshRow) expired() bool {
 //
 //   - A token rotated less than auth.token.refresh_grace_seconds ago gets the successor it
 //     already produced (a benign double submit), from the in-process cache.
+//   - A later replay of a rotated token whose successor was never used is the same device that
+//     lost the successor: it gets a new token and the unused one is retired
+//     (recoverUnusedSuccessor). Not with auth.token.revoke_family_on_reuse on.
 //   - Any other replay of a rotated or revoked token is a 401. The family is revoked too only
 //     when auth.token.revoke_family_on_reuse is on (default off: replays are far likelier
 //     benign), and never on a grace miss (rotated inside the window, cache lost to a restart).
@@ -572,6 +575,11 @@ func (m *Module) handleRefresh(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			revoke := reason != "grace_miss" && m.settings.Bool(ctx, settingRevokeFamilyOnReuse, noScope)
+			if reason == "reused_after_grace" && !revoke {
+				if newPlain, err = m.recoverUnusedSuccessor(ctx, tx, rec); err != nil || newPlain != "" {
+					return err
+				}
+			}
 			m.refreshRejected(reason, rec, "rotated_at", rec.rotatedAt.String, "revoked_family", revoke)
 			if revoke {
 				return errReuse
@@ -623,6 +631,46 @@ func (m *Module) refreshRejected(reason string, rec *refreshRow, extra ...any) {
 		args = append(args, "user_id", rec.userID, "token_id", rec.id, "family_id", rec.familyID)
 	}
 	m.deps.Log.Warn("refresh_rejected", append(args, extra...)...)
+}
+
+// recoverUnusedSuccessor answers a replay of rotated token rec whose one live successor was
+// never presented: the client lost that successor (a reply dropped while the app was
+// suspended, or a fall-back to an older stored copy), so the replay is the same device. The
+// successor is retired and a new one issued from rec. "" when it doesn't apply: the successor
+// was used, or there is none. A thief replaying a stolen rotated token wins only until the
+// device uses its successor, as with any replay before the device refreshes.
+func (m *Module) recoverUnusedSuccessor(ctx context.Context, tx *sql.Tx, rec *refreshRow) (string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT `+refreshCols+` FROM auth_refresh_tokens
+		WHERE parent_id = ? AND revoked = 0`, rec.id)
+	if err != nil {
+		return "", err
+	}
+	var live []*refreshRow
+	for rows.Next() {
+		c, err := scanRefresh(rows)
+		if err != nil {
+			rows.Close()
+			return "", err
+		}
+		live = append(live, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	if len(live) != 1 || live[0].rotatedAt.Valid || live[0].expired() {
+		return "", nil
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE auth_refresh_tokens SET revoked = 1 WHERE id = ?`, live[0].id); err != nil {
+		return "", err
+	}
+	plain, id, err := m.insertRefresh(ctx, tx, rec.userID, rec.familyID, rec.id)
+	if err != nil {
+		return "", err
+	}
+	m.deps.Log.Info("refresh_recovered", "user_id", rec.userID, "token_id", rec.id, "family_id", rec.familyID,
+		"unused_successor", live[0].id, "new_token", id)
+	return plain, nil
 }
 
 // errReuse aborts the refresh transaction; the family revocation is then committed alone.

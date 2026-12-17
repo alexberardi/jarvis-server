@@ -337,10 +337,12 @@ func TestRefreshRotationGraceAndReuse(t *testing.T) {
 	if r2["refresh_token"] != next {
 		t.Fatal("grace replay should return the cached successor")
 	}
-	// After the window: a plain 401, and the family survives (legacy default).
+	// After the window, once the successor has been used: a plain 401, and the family survives
+	// (legacy default). (An unused successor recovers: TestRefreshReplayWithUnusedSuccessorRecovers.)
 	*clock = clock.Add(10 * time.Second)
-	e.expect(401, "Invalid refresh token", "POST", "/auth/refresh", map[string]any{"refresh_token": u.refresh}, nil)
 	r3 := e.expect(200, "", "POST", "/auth/refresh", map[string]any{"refresh_token": next}, nil)
+	e.expect(401, "Invalid refresh token", "POST", "/auth/refresh", map[string]any{"refresh_token": u.refresh}, nil)
+	e.expect(200, "", "POST", "/auth/refresh", map[string]any{"refresh_token": r3["refresh_token"]}, nil)
 
 	// Grace is tunable via the settings DB.
 	if err := e.m.settings.Set(context.Background(), settingGraceSeconds, float64(0), settings.Scope{}); err != nil {
@@ -390,9 +392,9 @@ func TestRefreshRejectionsLogTheReason(t *testing.T) {
 
 	r1 := e.expect(200, "", "POST", "/auth/refresh", map[string]any{"refresh_token": u.refresh}, nil)
 	*clock = clock.Add(time.Minute)
+	r2 := e.expect(200, "", "POST", "/auth/refresh", map[string]any{"refresh_token": r1["refresh_token"]}, nil)
 	reject(u.refresh, "Invalid refresh token", "reused_after_grace")
 
-	r2 := e.expect(200, "", "POST", "/auth/refresh", map[string]any{"refresh_token": r1["refresh_token"]}, nil)
 	e.m.grace = newGraceCache() // "restart" inside the grace window
 	reject(r1["refresh_token"].(string), "Invalid refresh token", "grace_miss")
 
@@ -1577,4 +1579,33 @@ func TestDisplayName(t *testing.T) {
 	if !found {
 		t.Fatal("superuser list lacks display_name")
 	}
+}
+
+// A phone that never kept the token a refresh handed it (the reply was lost while the app was
+// suspended, or it fell back to an older stored copy) presents the old one again later. While
+// that successor was never used, the replay is the same device: it gets a fresh token and the
+// unused successor is retired. Once the successor has been used, the replay stays refused.
+func TestRefreshReplayWithUnusedSuccessorRecovers(t *testing.T) {
+	clock := withClock(t, time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC))
+	e := newEnv(t)
+	var logs bytes.Buffer
+	e.m.deps.Log = slog.New(slog.NewTextHandler(&logs, nil))
+	u := e.register()
+	lost := e.expect(200, "", "POST", "/auth/refresh", map[string]any{"refresh_token": u.refresh}, nil)["refresh_token"].(string)
+
+	*clock = clock.Add(4 * time.Minute) // well past the grace window
+	got := e.expect(200, "", "POST", "/auth/refresh", map[string]any{"refresh_token": u.refresh}, nil)["refresh_token"].(string)
+	if got == lost || got == u.refresh {
+		t.Fatal("the replay should get a new token")
+	}
+	if !strings.Contains(logs.String(), "msg=refresh_recovered") {
+		t.Fatalf("want refresh_recovered in the log, got %q", logs.String())
+	}
+	e.expect(401, "Invalid refresh token", "POST", "/auth/refresh", map[string]any{"refresh_token": lost}, nil)
+	next := e.expect(200, "", "POST", "/auth/refresh", map[string]any{"refresh_token": got}, nil)["refresh_token"].(string)
+
+	// got has now been used: replaying u.refresh again is refused, and the session lives on.
+	*clock = clock.Add(4 * time.Minute)
+	e.expect(401, "Invalid refresh token", "POST", "/auth/refresh", map[string]any{"refresh_token": u.refresh}, nil)
+	e.expect(200, "", "POST", "/auth/refresh", map[string]any{"refresh_token": next}, nil)
 }
