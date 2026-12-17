@@ -113,12 +113,28 @@ func TestCheckinConnectorTools(t *testing.T) {
 }
 
 func TestCheckinEntries(t *testing.T) {
-	for in, want := range map[string]int{`[1,2,3]`: 3, `{"a":[1,2]}`: 2, `{"a":1,"b":2}`: 1, "plain text": 1, " ": 0} {
+	for in, want := range map[string]int{`[1,2,3]`: 3, `{"a":[1,2]}`: 2, `{"a":1,"b":2}`: 1, "plain text": 1, " ": 0,
+		// Real connectors (Linear, Todoist) wrap their one list in paging fields.
+		`{"issues":[{"id":"JAR-3"},{"id":"JAR-4"}],"hasNextPage":false}`: 2,
+		`{"tasks":[{"id":"t1"}],"nextCursor":null,"totalCount":1}`:       1,
+		`{"projects":[],"hasNextPage":false}`:                            0,
+		`{"a":[1],"b":[2]}`:                                              1, // two lists: no telling which is the answer
+	} {
 		if got := len(checkinEntries(in)); got != want {
 			t.Errorf("%q: %d entries, want %d", in, got, want)
 		}
 	}
-	if got := checkinEntryTitle(`{"subject":"Lease"}`); got != "Lease" {
-		t.Errorf("title %q", got)
+	for e, want := range map[string]string{`{"subject":"Lease"}`: "Lease", `{"id":"t1","content":"Text dad about pickle ball"}`: "Text dad about pickle ball"} {
+		if got := checkinEntryTitle(e); got != want {
+			t.Errorf("title %q, want %q", got, want)
+		}
+	}
+}
+
+func TestCheckinBriefTitle(t *testing.T) {
+	for h, want := range map[int]string{7: "Your morning brief", 11: "Your morning brief", 12: "Your afternoon brief", 22: "Your evening brief"} {
+		if got := checkinBriefTitle(h); got != want {
+			t.Errorf("%d: %q, want %q", h, got, want)
+		}
 	}
 }
