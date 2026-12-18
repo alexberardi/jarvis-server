@@ -1063,6 +1063,11 @@ func (m *Module) handlePackageResults(op pkgOp) nodeHandler {
 				// D40 12.Q10: the node's commands and FieldSpecs may have changed.
 				m.cmdData.invalidateNode(nodeID)
 			}
+			if p.status == "completed" {
+				// Its board tiles may have changed too: the builder offers new ones at once,
+				// not when the last report goes stale.
+				m.refreshTileReport(nodeID)
+			}
 		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"status": "ok"})
 	}

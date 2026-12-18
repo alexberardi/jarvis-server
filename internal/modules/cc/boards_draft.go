@@ -23,15 +23,15 @@ const (
 	// SettingBoardsModel is the slot the builder drafts on (auto: live, since you wait on it).
 	SettingBoardsModel = "boards.model"
 
-	boardDraftTimeout   = 90 * time.Second
-	boardDraftMaxTokens = 3000
-	boardDraftFixes     = 2 // extra rounds when the check finds problems
-	boardDraftTurns     = 20
-	boardDraftTurnLen   = 4000
-	boardDraftCatalog   = 400 // names per kind put in the prompt
+	boardDraftTimeout = 90 * time.Second
+	boardDraftFixes   = 2 // extra rounds when the check finds problems
+	boardDraftTurns   = 20
+	boardDraftTurnLen = 4000
+	boardDraftCatalog = 400  // names per kind put in the prompt
+	boardDraftLogLen  = 4000 // characters of an unreadable answer logged on staging and dev
 )
 
-const boardDraftSystem = `You build boards for a smart-home app. A board is a page of tiles, written as JSON:
+const boardDraftSystem = `You build boards for a smart-home app. A board is a page of tiles, written as JSON. This example shows the form only: its names are made up, so never copy its tiles:
 
 {"name": "Bedtime", "visibility": "private", "tiles": [
   {"heading": "Bedroom"},
@@ -149,16 +149,20 @@ func (m *Module) draftBoard(ctx context.Context, c *boardCatalog, current map[st
 	if current != nil {
 		cur, _ := json.Marshal(current)
 		sys += "\nThe board as it is now (change it as asked; keep what wasn't mentioned):\n" + string(cur) + "\n"
+	} else {
+		// "Add the thermostat" with no board made models start from the example's tiles.
+		sys += "\nThere is no board yet: start a new one holding only what the user asks for, named for it.\n"
 	}
 	msgs := []llm.Message{{Role: "system", Content: llm.TextContent(sys)}}
 	for _, t := range turns {
 		msgs = append(msgs, llm.Message{Role: t.Role, Content: llm.TextContent(t.Content)})
 	}
-	temp, maxTok, budget := 0.2, boardDraftMaxTokens, 0
+	// No max tokens: the answer is the whole board, so it may use what the context leaves.
+	temp, budget := 0.2, 0
 	label := m.featureSlot(ctx, SettingBoardsModel, llm.LabelLive)
 	var out *BoardDraft
 	for round := 0; round <= boardDraftFixes; round++ {
-		resp, err := m.LLM.Chat(ctx, llm.ChatRequest{Label: label, Messages: msgs, Temperature: &temp, MaxTokens: &maxTok,
+		resp, err := m.LLM.Chat(ctx, llm.ChatRequest{Label: label, Messages: msgs, Temperature: &temp,
 			ReasoningBudget: &budget, ResponseFormat: &llm.ResponseFormat{Type: llm.ResponseSchema, JSONSchema: boardDraftSchema}})
 		if err != nil {
 			if out != nil {
@@ -170,9 +174,25 @@ func (m *Module) draftBoard(ctx context.Context, c *boardCatalog, current map[st
 			Reply string         `json:"reply"`
 			Board map[string]any `json:"board"`
 		}
-		if err := json.Unmarshal([]byte(unfence(resp.Content)), &ans); err != nil || ans.Board == nil {
+		err = json.Unmarshal([]byte(unfence(resp.Content)), &ans)
+		if err == nil && ans.Board == nil && strings.TrimSpace(ans.Reply) != "" {
+			// "board": null with a reply: the model couldn't do what was asked ("there is no
+			// stock ticker tile"). Its reply stands; the board stays as it was.
+			if current == nil {
+				return nil, errors.New(strings.TrimSpace(ans.Reply))
+			}
+			ans.Board = make(map[string]any, len(current))
+			for k, v := range current {
+				ans.Board[k] = v
+			}
+		}
+		if err != nil || ans.Board == nil {
+			m.logUnreadableDraft(round, resp)
 			if out != nil {
 				return out, nil
+			}
+			if resp.FinishReason == "length" {
+				return nil, errors.New("the model's answer was cut off before the board was complete")
 			}
 			return nil, errors.New("the model's answer was not a board")
 		}
@@ -199,9 +219,25 @@ func (m *Module) draftBoard(ctx context.Context, c *boardCatalog, current map[st
 		msgs = append(msgs,
 			llm.Message{Role: "assistant", Content: llm.TextContent(resp.Content)},
 			llm.Message{Role: "user", Content: llm.TextContent("The board check found these problems:\n" +
-				strings.Join(probs, "\n") + "\nAnswer again with the whole corrected board, in the same JSON form.")})
+				strings.Join(probs, "\n") + "\nAnswer again with the whole corrected board, in the same JSON form. " +
+				"Your reply still tells the user what you did about their request; don't mention this check.")})
 	}
 	return out, nil
+}
+
+// logUnreadableDraft says why a draft couldn't be read. Staging and dev (JARVIS_ENVIRONMENT) log
+// the answer itself; a real install only its size, as it names the household's things.
+func (m *Module) logUnreadableDraft(round int, resp *llm.ChatResponse) {
+	args := []any{"round", round, "finish_reason", resp.FinishReason, "chars", len(resp.Content),
+		"completion_tokens", resp.Usage.CompletionTokens}
+	if m.testingEnv() {
+		a := resp.Content
+		if r := []rune(a); len(r) > boardDraftLogLen {
+			a = string(r[:boardDraftLogLen]) + "…"
+		}
+		args = append(args, "answer", a)
+	}
+	m.deps.Log.Warn("cc: board draft unreadable", args...)
 }
 
 // handleDraftBoard is one turn of the builder's chat: {messages, document?} → {reply, document, check}.

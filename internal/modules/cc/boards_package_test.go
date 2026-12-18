@@ -236,3 +236,37 @@ func TestPackageTileChartShape(t *testing.T) {
 		t.Fatal("a small chart tile is kept")
 	}
 }
+
+// A finished install asks the node for its tiles at once, though its last report is still fresh:
+// a tile the package just added is on offer before that report goes stale.
+func TestPackageTilesRefreshAfterAnInstall(t *testing.T) {
+	e := newEnv(t)
+	enablePantry(t, e, boardHH, true)
+	tok := e.auth.addUser(7, boardHH, authn.RoleMember)
+	n := e.createNode("n1", boardHH)
+	c := e.dialNode(n)
+	c.subscribe("jarvis/nodes/n1/#")
+	raw, _ := json.Marshal(map[string]any{"available_commands": []any{}})
+	e.m.recordTileReport(context.Background(), "n1", raw) // fresh, and without the shopping tiles
+
+	const base = "/api/v0/nodes/n1/package-install"
+	rid := e.do("POST", base, map[string]any{"command_name": "shopping", "github_repo_url": "https://example.com/r.git", "git_tag": "abc123"},
+		bearer(tok)).want(201).json()["id"].(string)
+	if pk := c.next(); pk.TopicName != "jarvis/nodes/n1/package-install" {
+		t.Fatal(pk.TopicName)
+	}
+	e.do("POST", base+"/"+rid+"/results", map[string]any{"success": true}, n.h()).want(200)
+
+	verb, details := command(t, c.next())
+	if verb != "report_tools" {
+		t.Fatalf("after the install: %s", verb)
+	}
+	rep := details["request_id"].(string)
+	e.do("POST", "/api/v0/commands/"+rep+"/verify", nil, n.h()).want(200)
+	e.do("POST", "/api/v0/mobile/node-tool-reports/"+rep, shoppingTiles(), n.h()).want(200)
+	e.m.tasks.settle()
+	doc := map[string]any{"name": "Kitchen", "tiles": []any{map[string]any{"tile": "shopping.items", "params": map[string]any{"list_name": "Groceries"}}}}
+	if r := e.do("POST", boardsBase(boardHH)+"/check", doc, bearer(tok)).want(200).json(); r["ok"] != true {
+		t.Fatalf("after the report: %v", r)
+	}
+}
