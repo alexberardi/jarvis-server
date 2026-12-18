@@ -128,8 +128,8 @@ func TestBoardDraftRejectsBadTurns(t *testing.T) {
 	} {
 		e.do("POST", boardsBase(boardHH)+"/draft", map[string]any{"messages": msgs}, bearer(tok)).want(400)
 	}
-	// The model failing outright is a 502 with nothing saved.
-	e.do("POST", boardsBase(boardHH)+"/draft", map[string]any{"messages": []any{turn("user", "hi")}}, bearer(tok)).want(502)
+	// The model failing outright is a 422 with nothing saved.
+	e.do("POST", boardsBase(boardHH)+"/draft", map[string]any{"messages": []any{turn("user", "hi")}}, bearer(tok)).want(422)
 	if len(fake.reqs) != 1 {
 		t.Fatalf("%d model calls; bad turns must not reach the model", len(fake.reqs))
 	}
@@ -200,7 +200,7 @@ func TestBoardDraftUnreadableAnswer(t *testing.T) {
 			e := newEnv(t, envOpts{configure: func(m *Module) { m.LLM = fake; m.Environment = tc.env }})
 			tok := e.auth.addUser(5, boardHH, authn.RoleMember)
 			body := map[string]any{"messages": []any{map[string]any{"role": "user", "content": "add a sports tile"}}}
-			e.do("POST", boardsBase(boardHH)+"/draft", body, bearer(tok)).detail(502, tc.detail)
+			e.do("POST", boardsBase(boardHH)+"/draft", body, bearer(tok)).detail(422, tc.detail)
 			logs := logBuf.String()
 			if !strings.Contains(logs, "cc: board draft unreadable") || !strings.Contains(logs, "finish_reason="+tc.finish) ||
 				strings.Contains(logs, "Added the sports tile") != tc.logged {
@@ -225,5 +225,5 @@ func TestBoardDraftNullBoardKeepsTheReply(t *testing.T) {
 		t.Fatal(r)
 	}
 	e.do("POST", boardsBase(boardHH)+"/draft", map[string]any{"messages": ask}, bearer(tok)).
-		detail(502, "Jarvis couldn't draft the board: There is no stock ticker tile to add.")
+		detail(422, "Jarvis couldn't draft the board: There is no stock ticker tile to add.")
 }
