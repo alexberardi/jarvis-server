@@ -277,7 +277,8 @@ func (m *Module) handleDraftBoard(w http.ResponseWriter, r *http.Request, u auth
 	d, err := m.draftBoard(r.Context(), c, in.Document, in.Messages)
 	if err != nil {
 		m.deps.Log.Warn("cc: board draft failed", "household", hh, "err", err)
-		detail(w, http.StatusBadGateway, "Jarvis couldn't draft the board: "+err.Error())
+		// Not a 502: Cloudflare swaps an origin 502 for its own page, hiding this message.
+		detail(w, http.StatusUnprocessableEntity, "Jarvis couldn't draft the board: "+err.Error())
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, d)
