@@ -54,11 +54,11 @@ func TestStrangerAlertBacksOffAcrossSessions(t *testing.T) {
 				} else {
 					w.check(ctx, map[int][]faceSample{1: faceSamplesOf(s.face, faceSamples)}, map[int]bool{1: true}, doorFrame)
 				}
-				dt.wait()
 				if c.visits > 0 {
 					waitFor(t, func() bool { return dt.door.n() == i+1 })
 				}
-				w.end()
+				w.end() // the session ends (a visit runs until then)
+				dt.wait()
 			}
 			var pushed int
 			for _, it := range dt.items() {
