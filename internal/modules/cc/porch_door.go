@@ -186,6 +186,7 @@ func (w *doorWatch) ring(ctx context.Context, seen []porch.Track) {
 	if w.live != nil {
 		w.live.Rang() // the press broke any open talk connection; speak on a fresh one
 	}
+	w.m.greets.forget(strangerKey(w.hh, w.dev)) // a ring is a new visit: the next stranger is told
 	w.mu.Lock()
 	v := w.visit
 	w.mu.Unlock()

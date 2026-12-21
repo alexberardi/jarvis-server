@@ -97,6 +97,10 @@ removes them:
   connection and starts a porch session, which opens the main stream with the URL the watch holds
   (no node lookup). A session on a watched camera ends with its stream (closed unless a member is
   viewing it), and the watch comes back. `porch: handover … ms` logs confirmation → first frame.
+  A person confirmed in the first 10 s back where one was at the last handover (IoU ≥ 0.3) is the
+  same one still there (or a static false find): no second handover for them (loop #7, 2026-12-21:
+  one per ~20 s session, all night). The doorbell.stranger alert also backs off per doorbell for
+  greetBackoff (15 min) across sessions; a ring resets it.
 - **Detector threads:** the watch's detector runs on 1 onnxruntime thread. With 2 (as sessions
   use), onnxruntime spins its pool between runs: at 2 fps on 640×480 that measured ~0.77 of a core
   on an i7-13700KF; with 1, ~0.15 (≈0.04 RTSP + decoding, ≈0.11 detection at ~60 ms a frame).

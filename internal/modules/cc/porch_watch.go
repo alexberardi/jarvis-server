@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -27,6 +28,10 @@ const porchWatchFPS = 4
 
 // porchWatchBackoff caps the wait before reconnecting a watch the camera dropped.
 const porchWatchBackoff = time.Minute
+
+// porchWatchStayFrames is how soon after the watch reconnects a person confirmed where one was at
+// the last handover is taken for the same one, still there: one visit, not one per session.
+const porchWatchStayFrames = 10 * porchWatchFPS
 
 // porchWatchNoSubRetry is how long a watch whose node gave no sub stream waits to ask again: the
 // node may have been mid-start (its packages not loaded yet) or its package updated since.
@@ -134,8 +139,9 @@ type porchWatch struct {
 	done            chan struct{}
 
 	mu       sync.Mutex
-	src      liveSource // the node's URLs; zero when not held
-	handover time.Time  // when the watch confirmed a person, until the session's first frame
+	src      liveSource  // the node's URLs; zero when not held
+	handover time.Time   // when the watch confirmed a person, until the session's first frame
+	stay     []porch.Box // the people in view at the last handover, for the next connection
 }
 
 // watchingEntity reports whether the household's camera entity has a watch running on its
@@ -419,6 +425,11 @@ func (m *Module) watchFrames(ctx context.Context, w *porchWatch, lv *camera.Live
 	remove := lv.AddVideoSink(func(au [][]byte, _ int64) { dec.Write(au) })
 	defer remove()
 	tracks := porch.Tracker{Areas: w.areas}
+	w.mu.Lock()
+	stay := w.stay
+	w.stay = nil
+	w.mu.Unlock()
+	frames := 0
 	for {
 		select {
 		case f, ok := <-dec.Frames():
@@ -432,14 +443,28 @@ func (m *Module) watchFrames(ctx context.Context, w *porchWatch, lv *camera.Live
 			}
 			tracks.W, tracks.H = f.W, f.H
 			confirmed, _ := tracks.Update(f.N, boxes)
+			frames++
 			for _, k := range confirmed {
-				if porch.Family(k.Class) == "person" {
-					w.mu.Lock()
-					w.handover = time.Now()
-					w.mu.Unlock()
-					m.deps.Log.Info("porch: watch saw a person; handing over", "device", w.dev, "areas", k.Areas)
-					return true
+				if porch.Family(k.Class) != "person" {
+					continue
 				}
+				// a track is confirmed once: one skipped here stays skipped while it is tracked
+				if frames <= porchWatchStayFrames && slices.ContainsFunc(stay, func(b porch.Box) bool { return porch.IoU(b, k.Box) >= 0.3 }) {
+					m.deps.Log.Info("porch: watch sees the person of the last session still there; no handover", "device", w.dev)
+					continue
+				}
+				var people []porch.Box
+				for _, tr := range tracks.Seen(f.N) {
+					if porch.Family(tr.Class) == "person" {
+						people = append(people, tr.Box)
+					}
+				}
+				w.mu.Lock()
+				w.handover = time.Now()
+				w.stay = people
+				w.mu.Unlock()
+				m.deps.Log.Info("porch: watch saw a person; handing over", "device", w.dev, "areas", k.Areas)
+				return true
 			}
 		case <-lv.Done():
 			return false

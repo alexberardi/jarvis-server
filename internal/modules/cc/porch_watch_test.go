@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -377,5 +378,31 @@ func TestCamGateWaitsForEveryStream(t *testing.T) {
 	wg.Wait()
 	if !g.waitFree(ctx) {
 		t.Fatal("free: waitFree returns at once")
+	}
+}
+
+// Loop #7 (prod 2026-12-21 22:41): a person (or a static false find) who stays in view through a
+// session is one visit: the watch doesn't hand over again for them when it comes back. Someone
+// new, elsewhere in the areas, still hands over.
+func TestPorchWatchDoesNotHandOverAgainForThePersonStillThere(t *testing.T) {
+	var log safeBuffer
+	withEnvExtra(t, envExtra{log: &log})
+	handovers := func() int { return strings.Count(log.String(), "watch saw a person; handing over") }
+	we := newPorchWatchEnv(t, true)
+	we.put(map[string]any{"enabled": true, "areas": watchAreas, "watch": true})
+	we.watching(2)
+	we.setScene(personOnPorch)
+	we.sessionStarted()
+	we.endSession() // they are still there
+	we.watching(12)
+	if n := handovers(); n != 1 || we.m.cams.streaming(we.dev) {
+		t.Fatalf("%d handovers for one person still in view, want 1", n)
+	}
+
+	other := porch.Box{X0: 500, X1: 540, Y0: 400, Y1: 600, Class: "person", Score: 0.9}
+	we.setScene(append(slices.Clone(personOnPorch), other))
+	we.sessionStarted()
+	if n := handovers(); n != 2 {
+		t.Fatalf("%d handovers after someone new came, want 2", n)
 	}
 }
