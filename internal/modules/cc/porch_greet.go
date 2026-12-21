@@ -111,6 +111,17 @@ func (g *doorGreets) due(key string, now time.Time) bool {
 	return true
 }
 
+// forget drops key's last time, so it is due again.
+func (g *doorGreets) forget(key string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	delete(g.last, key)
+}
+
+// strangerKey is the per-doorbell backoff of the doorbell.stranger alert, unknown or unsure alike:
+// a person who stays in view through several sessions is one alert, not one per session (loop #7).
+func strangerKey(hh, dev string) string { return hh + ":alert-stranger:" + dev }
+
 // Naming at the door (decision 2026-12-07-light-aware-faces).
 const (
 	// faceMargin is how far ahead of every other member and guest the best one must be to be
@@ -397,7 +408,7 @@ func (w *doorWatch) check(ctx context.Context, faceOf map[int][]faceSample, conf
 			w.mu.Lock()
 			skip := w.named || w.noFaces
 			w.mu.Unlock()
-			if !skip && m.greets.due(hh+":alert-unsure:"+dev, m.now()) {
+			if !skip && m.greets.due(strangerKey(hh, dev), m.now()) {
 				pic := copyFrame(f)
 				m.background("doorbell.stranger", func() { m.doorStranger(context.Background(), hh, dev, pic, true) })
 			}
@@ -426,7 +437,8 @@ func (w *doorWatch) unknown(ctx context.Context, id, n int, match faceMatch, f p
 		}
 	}
 	skip := w.visited[id] || w.welcomed || w.noFaces
-	raise := !skip && n >= faceSamples && !w.strangers[id]
+	// due last: it records the alert, so only one that would be raised may consume it
+	raise := !skip && n >= faceSamples && !w.strangers[id] && w.m.greets.due(strangerKey(w.hh, w.dev), w.m.now())
 	if raise {
 		if w.strangers == nil {
 			w.strangers = map[int]bool{}
