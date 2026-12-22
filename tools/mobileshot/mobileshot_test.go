@@ -287,6 +287,13 @@ func TestScreenOrder(t *testing.T) {
 	if modals["inbox_detail"] != "inbox-button" {
 		t.Fatalf("inbox_detail opens from %q, want inbox-button", modals["inbox_detail"])
 	}
+	// The app has no Nodes tab: Nodes is a tile on the Household tab.
+	if _, ok := tabs["nodes"]; ok {
+		t.Fatal("nodes is a tab, want a Household tile")
+	}
+	if got := tiles["nodes"]; got != [2]string{"Household", "household-tile-nodes"} {
+		t.Fatalf("nodes opens from %v, want Household's household-tile-nodes", got)
+	}
 }
 
 // inboxDump is the inbox modal in select mode: the checkboxes and select-all must not count as
