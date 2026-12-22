@@ -112,7 +112,7 @@ node is offline.
    and the session survives in SecureStore. Before each shot it waits until two dumps in a
    row agree and no spinner or "Loading…" is showing (20 s at most). Bottom tabs are found by
    React Navigation's `"<label>, tab, i of n"` description, and Settings and Inbox by the
-   `settings-button` and `inbox-button` testIDs. `mobileshot dump --serial S` prints what is on
+   `settings-button` and `inbox-button` testIDs; Nodes is the Household tab's `household-tile-nodes` tile. `mobileshot dump --serial S` prints what is on
    screen right now, which helps when adding a screen.
 
 **Why not Maestro:** it would add a second runtime (a JVM CLI plus an on-device driver APK)

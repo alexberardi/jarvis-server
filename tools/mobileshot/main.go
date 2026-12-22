@@ -31,10 +31,13 @@ import (
 var allScreens = []string{"landing", "login", "home", "devices", "pantry", "routines", "nodes", "settings", "inbox", "inbox_detail", "chat"}
 
 // tabs maps a screen to its bottom-tab label.
-var tabs = map[string]string{"home": "Home", "devices": "Devices", "pantry": "Pantry", "routines": "Routines", "nodes": "Nodes"}
+var tabs = map[string]string{"home": "Home", "devices": "Devices", "pantry": "Pantry", "routines": "Routines"}
 
 // modals are reached from buttons on Home's header (testIDs), closed with Back.
 var modals = map[string]string{"settings": "settings-button", "inbox": "inbox-button", "inbox_detail": "inbox-button"}
+
+// tiles are reached from a tile (testID) on a tab's screen, left with Back: {tab label, testID}.
+var tiles = map[string][2]string{"nodes": {"Household", "household-tile-nodes"}}
 
 // selInboxItem is an inbox list card (InboxListScreen's testID inbox-item-<id>), not its
 // selection checkbox.
@@ -457,12 +460,15 @@ func (r *runner) visit(ctx context.Context, screen string, l look) error {
 		}
 		return r.shootScreen(ctx, screen, l)
 	}
-	id := modals[screen]
-	_, home, err := r.waitTab(ctx, "Home", 20*time.Second)
+	tab, id := "Home", modals[screen]
+	if t, ok := tiles[screen]; ok {
+		tab, id = t[0], t[1]
+	}
+	_, tabNode, err := r.waitTab(ctx, tab, 20*time.Second)
 	if err != nil {
 		return err
 	}
-	if err := r.d.Tap(ctx, home); err != nil {
+	if err := r.d.Tap(ctx, tabNode); err != nil {
 		return err
 	}
 	_, btn, err := r.waitFor(ctx, 20*time.Second, MustSelector("id="+id))
