@@ -3,7 +3,7 @@ import { chromium, expect } from '../../e2e/web/node_modules/@playwright/test/in
 import { readFile, mkdir } from 'node:fs/promises'
 let input = ''
 for await (const chunk of process.stdin) input += chunk
-const { url, settings, output } = JSON.parse(input)
+const { url, settings, secrets, output } = JSON.parse(input)
 const browser = await chromium.launch({ headless: true })
 try {
  const page = await browser.newPage()
@@ -31,6 +31,26 @@ try {
  await expect(form.getByLabel('Speaker device')).toHaveValue('wav:/tmp/private')
  await form.getByRole('button', { name: 'Discard changes and reload' }).click()
  await expect(form.getByLabel('Speaker device')).toHaveValue('default')
+ // Secrets: a provider's preset fills the server; a sensitive value is stored, never shown again.
+ const sec = page.locator('#secrets-form')
+ await expect(sec.getByRole('group', { name: 'Email' })).toBeVisible()
+ await expect(page.locator('#secrets-step')).toContainText('1 personal setting is set by each person in the Jarvis app.')
+ await sec.getByLabel('Provider (required)').selectOption('icloud')
+ await expect(sec.getByLabel('Mail server')).toHaveValue('imap.mail.me.com')
+ await sec.getByLabel('App password (required)').fill('app-pw-123')
+ await sec.getByLabel('Days ahead').fill('7')
+ await sec.getByRole('button', { name: 'Save changes' }).click()
+ await expect(page.locator('#secrets-result')).toContainText('Saved on this computer.')
+ const stored = JSON.parse(await readFile(secrets, 'utf8')).secrets
+ const value = k => stored.find(s => s.key === k)?.value
+ expect([value('EMAIL_PROVIDER'), value('EMAIL_IMAP_HOST'), value('EMAIL_PASSWORD'), value('CALENDAR_DAYS_AHEAD')]).toEqual(['icloud', 'imap.mail.me.com', 'app-pw-123', '7'])
+ await page.reload()
+ await expect(sec.getByLabel('App password (required)')).toHaveValue('')
+ expect(await page.content()).not.toContain('app-pw-123')
+ await sec.getByRole('button', { name: 'Clear Days ahead' }).click()
+ await sec.getByRole('button', { name: 'Save changes' }).click()
+ await expect(page.locator('#secrets-result')).toContainText('Saved')
+ expect(JSON.parse(await readFile(secrets, 'utf8')).secrets.find(s => s.key === 'CALENDAR_DAYS_AHEAD')).toBeUndefined()
  for (const colorScheme of ['light', 'dark']) {
   for (const width of [390, 820, 1440]) {
    await page.emulateMedia({ colorScheme })
@@ -40,6 +60,7 @@ try {
    if (output) {
     await mkdir(output, { recursive: true })
     await page.locator('#settings-step').screenshot({ path: `${output}/desktop-settings-${width}-${colorScheme}.png` })
+    await page.locator('#secrets-step').screenshot({ path: `${output}/desktop-secrets-${width}-${colorScheme}.png` })
    }
   }
  }

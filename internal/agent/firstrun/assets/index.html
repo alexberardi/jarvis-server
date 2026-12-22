@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="app.css">
 <script src="app.js" defer></script>
 <script src="settings.js" defer></script>
+<script src="secrets.js" defer></script>
 </head>
 <body>
 <main id="app" aria-live="polite">
@@ -28,6 +29,7 @@
       <a href="#browser-step">Browser</a>
       <a href="#voice-step" id="running-voice">Voice and microphone</a>
       <a href="#settings-step">Settings</a>
+      <a href="#secrets-step">Secrets</a>
       <a href="#server-step">Server and sign-in</a>
     </p>
   </nav>
@@ -172,6 +174,24 @@
     <p class="error" id="settings-error" role="alert" hidden></p>
     <p id="settings-result" role="status"></p>
     <button type="button" id="settings-restart" hidden>Restart Jarvis to apply desktop changes</button>
+  </section>
+
+  <section class="card" id="secrets-step" aria-labelledby="secrets-title">
+    <h2 id="secrets-title">Secrets</h2>
+    <p class="muted">Accounts, keys and options for the packages on this computer. They are kept on this computer, never on the server, and the Jarvis app shows the same values. A saved password or key is never shown again.</p>
+    <p id="secrets-loading" role="status">Loading…</p>
+    <p id="secrets-stopped" class="muted" hidden>Start Jarvis to see and change its packages' settings.</p>
+    <p id="secrets-none" class="muted" hidden>No package on this computer has settings.</p>
+    <p id="secrets-no-k2" class="muted" hidden>The Jarvis app shows these once it has set up encryption for this computer.</p>
+    <form id="secrets-form" autocomplete="off" hidden>
+      <div id="secrets-fields"></div>
+      <div class="inline">
+        <button type="submit" id="secrets-save" disabled>Save changes</button>
+        <button type="button" class="link" id="secrets-reload">Reload</button>
+      </div>
+    </form>
+    <p class="error" id="secrets-error" role="alert" hidden></p>
+    <p id="secrets-result" role="status"></p>
   </section>
 
   <section class="card finish" id="finished" hidden>

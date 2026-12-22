@@ -1,4 +1,5 @@
-// Local settings use the same protected origin as setup. No server credentials or K2.
+// Local settings use the same protected origin as setup. No server credentials; the packages'
+// secrets are secrets.js's, and K2 stays with the running agent.
 "use strict";
 let settingsView = null;
 let settingsPatch = {};
