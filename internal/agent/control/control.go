@@ -64,11 +64,16 @@ const (
 	Permissions = "permissions"
 	SettingsGet = "settings-get"
 	SettingsSet = "settings-set"
+	// SecretsGet and SecretsSet list and set the packages' secrets for the setup page's Secrets
+	// section (the request's settings: key → value, "" clears); the answer is JSON, and never
+	// holds a sensitive value.
+	SecretsGet = "secrets-get"
+	SecretsSet = "secrets-set"
 )
 
 // Commands is every command the agent accepts.
 var Commands = []string{ShowRunning, Quit, Ping, VoiceOn, VoiceOff, Health, ComputerStop, ComputerStatus, ComputerOn, ComputerOff,
-	ComputerRecordStart, ComputerRecordStop, ComputerRecordDesktop, Permissions, SettingsGet, SettingsSet}
+	ComputerRecordStart, ComputerRecordStop, ComputerRecordDesktop, Permissions, SettingsGet, SettingsSet, SecretsGet, SecretsSet}
 
 // IOTimeout bounds a request and its answer.
 const IOTimeout = 3 * time.Second
@@ -200,6 +205,18 @@ func AskSettings(dial Dialer, values map[string]any) (Reply, error) {
 	return ask(dial, cmd, values, true)
 }
 
+// AskSecrets is AskSettings for the packages' secrets: values nil lists them.
+func AskSecrets(dial Dialer, values map[string]any) (Reply, error) {
+	cmd := SecretsGet
+	if values != nil {
+		cmd = SecretsSet
+	}
+	return ask(dial, cmd, values, true)
+}
+
+// maxAnswer bounds an answer line (the secrets list carries the packages' setup guides).
+const maxAnswer = 1 << 20
+
 func ask(dial Dialer, cmd string, values map[string]any, strict bool) (Reply, error) {
 	c, err := dial()
 	if err != nil {
@@ -214,7 +231,7 @@ func ask(dial Dialer, cmd string, values map[string]any, strict bool) (Reply, er
 	if _, err := c.Write(append(b, '\n')); err != nil {
 		return Reply{}, err
 	}
-	line, err := bufio.NewReader(io.LimitReader(c, 64<<10)).ReadBytes('\n')
+	line, err := bufio.NewReader(io.LimitReader(c, maxAnswer)).ReadBytes('\n')
 	if err != nil {
 		return Reply{}, fmt.Errorf("the agent didn't answer: %w", err)
 	}

@@ -266,6 +266,8 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/state", a.getState)
 	m.HandleFunc("GET /api/settings", a.getSettings)
 	m.HandleFunc("POST /api/settings", a.postSettings)
+	m.HandleFunc("GET /api/secrets", a.getSecrets)
+	m.HandleFunc("POST /api/secrets", a.postSecrets)
 	m.HandleFunc("POST /api/restart", a.postRestart)
 	m.HandleFunc("GET /api/servers", a.getServers)
 	m.HandleFunc("POST /api/servers/search", a.postSearch)

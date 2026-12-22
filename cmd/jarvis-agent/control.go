@@ -113,7 +113,7 @@ func serveControl(ctx context.Context, ln net.Listener, log *slog.Logger, pill *
 	go func() {
 		defer close(done)
 		err := control.ServeRequests(ctx, ln, func(cmd string, values map[string]any) (string, error) {
-			if cmd == control.SettingsGet || cmd == control.SettingsSet {
+			if cmd == control.SettingsGet || cmd == control.SettingsSet || cmd == control.SecretsGet || cmd == control.SecretsSet {
 				if len(configs) == 0 {
 					return "", errors.New("settings are not available yet")
 				}

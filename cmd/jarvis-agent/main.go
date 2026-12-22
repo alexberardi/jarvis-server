@@ -746,6 +746,7 @@ func runAgent(ctx context.Context, args []string) error {
 	var recReady atomic.Pointer[computer.Recorder]
 	var runner atomic.Pointer[node.Runner]
 	var configReady atomic.Pointer[desktopSettings]
+	var secretsReady atomic.Pointer[localSecrets]
 	if ctl != nil {
 		// Healthy (the self-update's check) once connected to jarvisd's broker.
 		health := func() error {
@@ -755,6 +756,16 @@ func runAgent(ctx context.Context, args []string) error {
 			return errors.New("not connected to jarvisd yet")
 		}
 		defer serveControl(ctx, ctl, log, pill, quit, swReady.Load, health, activity, computerSw, recReady.Load, func(cmd string, values map[string]any) (string, error) {
+			if cmd == control.SecretsGet || cmd == control.SecretsSet {
+				ls := secretsReady.Load()
+				if ls == nil {
+					return "", errors.New("Jarvis is still starting; try again in a moment")
+				}
+				if cmd == control.SecretsGet {
+					values = nil
+				}
+				return ls.answer(ctx, values)
+			}
 			d := configReady.Load()
 			if d == nil {
 				return "", errors.New("settings are still starting")
@@ -983,6 +994,7 @@ func runAgent(ctx context.Context, args []string) error {
 		}
 	}
 	wireNodeSettings(r, st, tools, nodeConfig, devs, secrets, log)
+	secretsReady.Store(&localSecrets{store: st, commands: settingsCommands(tools), changed: secrets, log: log})
 	wirePackages(r, tf.pkgs, tf.live, log)
 	if tf.agents != nil {
 		// The Forge test page's "Run agents now" (jarvisd's run_test_agents).

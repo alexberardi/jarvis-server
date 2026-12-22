@@ -157,6 +157,7 @@ func setupDeps(log *slog.Logger, o setupOptions) firstrun.Deps {
 	d := firstrun.Deps{
 		Log:          log,
 		Settings:     localSettings,
+		Secrets:      localSecretsView,
 		Restart:      func(ctx context.Context) error { return restartCmd(ctx, nil, io.Discard) },
 		GOOS:         runtime.GOOS,
 		ComputerName: name,
