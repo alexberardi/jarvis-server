@@ -201,8 +201,12 @@ internal/audio/device/  mic + speaker: ALSA (purego, Linux), AudioQueue (purego,
                       "Jarvis is running" pill), ping, quit, voice-on/voice-off
   firstrun/           the setup page (install plan 1.5, DESIGN.md §13 "The setup page"): loopback
                       server + security checks (firstrun.go), state and handlers (app.go), server
-                      search (discover.go, mdns.go), mic meter, embedded assets/ (no CDN);
-                      cmd/jarvis-agent/setup.go wires it to this computer
+                      search (discover.go, mdns.go), mic meter, embedded assets/ (no CDN; the
+                      Secrets section is secrets.js, answered by the running agent,
+                      cmd/jarvis-agent/localsecrets.go); cmd/jarvis-agent/setup.go wires it
+  keychain/           K2 in the OS credential store: macOS /usr/bin/security, Windows Credential
+                      Manager, Secret Service (godbus); ErrUnavailable elsewhere (k2.json stays);
+                      Memory for tests (JARVIS_KEYCHAIN_NATIVE=1 runs the real one)
   install/            `jarvis-agent install|uninstall|start`: Plan (steps as data, golden per OS) +
                       Apply (files, HKCU, SMAppService, commands; fakes in tests)
   selfupdate/         self-update (install plan 1.7, DESIGN.md §13 "Self-update"): Stage (fetch +

@@ -14,4 +14,6 @@ in-memory relay to the agent's authenticated pull. No key at pairing or sign-in,
 needs the phone. Sidecar packages read the settings through `JarvisStorage`, as on a Pi.
 
 Design, threat model and what is not built: [agent/DESIGN.md §16](../agent/DESIGN.md).
-Supersedes the earlier plan for a web-app node settings page for agents.
+Supersedes the earlier plan for a web-app node settings page for agents. Amended by
+[2026-12-22](2026-12-22-desktop-agent-local-secrets-and-k2-keychain.md): the computer's own
+local settings page may set its packages' secrets too, and K2 is kept in the OS keychain.
