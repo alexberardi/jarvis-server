@@ -5,14 +5,35 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"sync"
 
 	"github.com/alexberardi/jarvis-server/internal/agent/browser"
 	"github.com/alexberardi/jarvis-server/internal/agent/builtins"
+	"github.com/alexberardi/jarvis-server/internal/agent/keychain"
 	"github.com/alexberardi/jarvis-server/internal/agent/node"
 	"github.com/alexberardi/jarvis-server/internal/agent/nodesettings"
 	"github.com/alexberardi/jarvis-server/internal/agent/sidecar"
 )
+
+// agentKeyring is where K2 is kept: the OS keychain (k2.json where there is none). The tests
+// replace it (TestMain), so none reaches this computer's keychain.
+var agentKeyring = keychain.Native()
+
+// openNodeSettings opens the node settings store of the agent's config dir, K2 in agentKeyring.
+func openNodeSettings(dir, nodeID string, log *slog.Logger) (*nodesettings.Store, error) {
+	return nodesettings.OpenStoreKeyring(dir, nodeID, agentKeyring, log)
+}
+
+// forgetAgentK2 deletes the agent's K2 from the OS keychain: uninstall --purge removes the config
+// dir (node.json, any k2.json), and the keychain item with it.
+func forgetAgentK2() error {
+	p, err := node.DefaultCredsPath()
+	if err != nil {
+		return err
+	}
+	return nodesettings.ForgetKeyringK2(agentKeyring, filepath.Dir(p))
+}
 
 // settingsCommands is what the settings snapshot lists: every tool this node has right now,
 // enabled or not, with the sidecar's declared secrets (built-in tools declare none).

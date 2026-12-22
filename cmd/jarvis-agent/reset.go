@@ -38,7 +38,7 @@ func wirePiTasks(r *node.Runner, st *nodesettings.Store, dir string, pm *package
 		r.Topics = map[string]func(context.Context, *node.CC, []byte){}
 	}
 	fr := &reset.Handler{NodeID: r.Creds.NodeID, Log: log, Reboot: func() error { return rebootPi() }, Exit: quit,
-		Wipe: func(context.Context) ([]string, error) { return reset.Wipe(dir) },
+		Wipe: func(context.Context) ([]string, error) { return reset.WipeKeyring(dir, agentKeyring) },
 		Freeze: func() {
 			st.Seal()
 			if tm != nil {

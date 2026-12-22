@@ -293,6 +293,7 @@ func uninstallCmd(ctx context.Context, args []string, w io.Writer) error {
 	}
 	err = install.Apply(ctx, ops, s, install.ApplyOptions{FilesOnly: *filesOnly, BestEffort: true})
 	if *purge {
+		err = errors.Join(err, forgetAgentK2())
 		fmt.Fprintf(w, "Removed %s and its data.\n", appid.DisplayName)
 	} else {
 		fmt.Fprintf(w, "Removed %s. Its sign-in and settings are kept (uninstall --purge deletes them).\n", appid.DisplayName)

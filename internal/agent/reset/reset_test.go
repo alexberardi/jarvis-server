@@ -15,6 +15,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/alexberardi/jarvis-server/internal/agent/keychain"
 	"github.com/alexberardi/jarvis-server/internal/agent/node"
 )
 
@@ -255,6 +256,35 @@ func TestWipeListsWhatItCleared(t *testing.T) {
 	// A second reset finds nothing and is not an error.
 	if cleared, err := Wipe(dir); err != nil || len(cleared) != 0 {
 		t.Fatalf("second wipe = %v, %v; want nothing and no error", cleared, err)
+	}
+}
+
+// The node's K2 in the OS keychain goes too (listed once, with or without a k2.json), and only
+// this state dir's.
+func TestWipeKeyringDeletesK2(t *testing.T) {
+	for _, withFile := range []bool{true, false} {
+		dir, other := stateDir(t), t.TempDir()
+		if !withFile {
+			os.Remove(filepath.Join(dir, "k2.json"))
+		}
+		kr := &keychain.Memory{}
+		_ = kr.Set(keychain.Account(dir), []byte(`{"node_id":"n1"}`))
+		_ = kr.Set(keychain.Account(other), []byte(`{"node_id":"n9"}`))
+		cleared, err := WipeKeyring(dir, kr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cleared[0] != "k2_key" || slices.Index(cleared[1:], "k2_key") >= 0 {
+			t.Fatalf("file %v: cleared = %v", withFile, cleared)
+		}
+		if _, err := kr.Get(keychain.Account(dir)); !errors.Is(err, keychain.ErrNotFound) || kr.Len() != 1 {
+			t.Fatalf("file %v: item %v, %d left", withFile, err, kr.Len())
+		}
+	}
+	// No keychain on this computer (a Pi): the rest of the wipe as before.
+	dir := stateDir(t)
+	if cleared, err := WipeKeyring(dir, &keychain.Memory{Unavailable: true}); err != nil || cleared[0] != "k2_key" || len(cleared) != 8 {
+		t.Fatalf("no keychain: %v %v", cleared, err)
 	}
 }
 
