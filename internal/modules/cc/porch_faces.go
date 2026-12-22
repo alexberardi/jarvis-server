@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/image/draw"
 
@@ -34,6 +35,9 @@ import (
 const (
 	faceSamples = 3   // a visit's best faces kept to match with
 	faceCropMax = 160 // a kept face crop's longest side, px
+	// unsureWait holds an unsure track's nameless greeting this long after its first face (or
+	// until it has faceSamples faces): its later faces often name the person.
+	unsureWait = 2 * time.Second
 )
 
 // facePipeline is a session's face models.

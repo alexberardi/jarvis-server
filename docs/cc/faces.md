@@ -169,7 +169,11 @@ stranger listed; who may view it widened by D3 below), D8 (ignore deletes; group
   know with its guesses (`cc_face_sightings.candidates`, `kind:id` best first); `GET
   /faces/strangers` gives each entry `guesses` (`[{kind, id, name}]`, empty unless unsure), shown
   as "Who was this?". Resolving it keeps the face's light. Each match logs `porch: face match`
-  with the verdict, light, winner and runner-up.
+  with the verdict, light, winner and runner-up. At the door an unsure match is not final
+  (2026-12-22): the track keeps being matched, and the nameless greeting waits until it has
+  `faceSamples` (3) faces or 2 s (`unsureWait`) have passed since its first, whichever comes
+  first. Named by then, or at any point later in the session, it takes the named path
+  (`doorbell.face`, the greeting by name); one already greeted without a name is not greeted again.
 
 ## Open questions (asked one at a time, with a recommendation)
 

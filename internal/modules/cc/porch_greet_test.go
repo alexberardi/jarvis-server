@@ -89,7 +89,7 @@ func TestDoorGreetingsAreWrittenAhead(t *testing.T) {
 		t.Fatalf("written again while fresh: %d", n)
 	}
 
-	se.m.doorFace(ctx, "hh1", dev, lv, faces.Enrolled{Kind: "guest", PersonID: "g1"}, 0.5)
+	se.m.doorFace(ctx, "hh1", dev, lv, faces.Enrolled{Kind: "guest", PersonID: "g1"}, 0.5, true)
 	if s := tone.texts(); len(s) != 3 || !slices.Contains(s, "Welcome, Dana.") || model.n() != 2 {
 		t.Fatalf("spoke %q after %d model calls; want the greeting written and spoken ahead", s, model.n())
 	}
@@ -235,7 +235,7 @@ func TestDoorGreetingPlaysOnTheCameraSpeaker(t *testing.T) {
 	dev := porchCamera(t, se.env, "hh1")
 	member := faces.Enrolled{Kind: "member", PersonID: "5"}
 
-	se.m.doorFace(ctx, "hh1", dev, lv, member, 0.5)
+	se.m.doorFace(ctx, "hh1", dev, lv, member, 0.5, true)
 	want := 4000 + int(door.LeadIn/time.Millisecond)*8 + int(door.Trail/time.Millisecond)*8 // 0.5 s of speech at 8 kHz, plus the lead-in and tail
 	waitFor(t, func() bool { return len(received()) >= want })
 	if s := tone.texts(); len(s) != 1 || !strings.HasPrefix(s[0], "Hello, ") {
@@ -245,7 +245,7 @@ func TestDoorGreetingPlaysOnTheCameraSpeaker(t *testing.T) {
 		t.Fatalf("%d bytes heard (want %d, not silence)", len(a), want)
 	}
 
-	se.m.doorFace(ctx, "hh1", dev, lv, member, 0.5) // within the backoff
+	se.m.doorFace(ctx, "hh1", dev, lv, member, 0.5, true) // within the backoff
 	if s := tone.texts(); len(s) != 1 {
 		t.Fatalf("greeted again within the backoff: %q", s)
 	}
