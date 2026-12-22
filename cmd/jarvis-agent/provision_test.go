@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/alexberardi/jarvis-server/internal/agent/node"
-	"github.com/alexberardi/jarvis-server/internal/agent/nodesettings"
 	"github.com/alexberardi/jarvis-server/internal/agent/provisioning"
 )
 
@@ -34,7 +33,7 @@ func TestProvisionOptionsKeepK2ForTheRegisteredNode(t *testing.T) {
 	if !o.Provisioned() || o.Identity().NodeID != "cc-node-1" {
 		t.Errorf("after creds: provisioned %v, id %q", o.Provisioned(), o.Identity().NodeID)
 	}
-	st, err := nodesettings.OpenStore(filepath.Dir(path), "cc-node-1")
+	st, err := openNodeSettings(filepath.Dir(path), "cc-node-1", nil)
 	if err != nil || !st.HasK2() {
 		t.Errorf("K2 lost: %v", err)
 	}
