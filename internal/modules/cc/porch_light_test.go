@@ -106,9 +106,10 @@ func TestNightVisitAmbiguousWithAGuestIsUnsure(t *testing.T) {
 	walkUp := faceLike(map[int]float32{0: 0.40, 2: 0.46})
 
 	w := &doorWatch{m: e.m, hh: "hh1", dev: e.dev, model: testFaceModel, live: lv}
-	w.check(ctx, map[int][]faceSample{1: {{emb: walkUp, q: 1, light: faces.Night}}}, map[int]bool{1: true}, porch.Frame{})
+	walkUps := []faceSample{{emb: walkUp, q: 1, light: faces.Night}, {emb: walkUp, q: 1, light: faces.Night}, {emb: walkUp, q: 1, light: faces.Night}}
+	w.check(ctx, map[int][]faceSample{1: walkUps}, map[int]bool{1: true}, porch.Frame{})
 	e.wait()
-	if !w.greeted[1] {
+	if !w.nameless[1] {
 		t.Fatal("the unsure visit wasn't greeted")
 	}
 	if s := tone.texts(); len(s) != 1 || !strings.Contains(s[0], "welcome") || strings.Contains(s[0], "Nana") || strings.Contains(s[0], "Alex") {
@@ -120,7 +121,8 @@ func TestNightVisitAmbiguousWithAGuestIsUnsure(t *testing.T) {
 	// The 2026-12-08 17:33 walk-up: the next session 24 s later is unsure between the same
 	// people the other way round. One nameless greeting is enough.
 	again := &doorWatch{m: e.m, hh: "hh1", dev: e.dev, model: testFaceModel, live: lv}
-	again.check(ctx, map[int][]faceSample{1: {{emb: faceLike(map[int]float32{0: 0.44, 2: 0.42}), q: 1, light: faces.Night}}}, map[int]bool{1: true}, porch.Frame{})
+	next := faceSample{emb: faceLike(map[int]float32{0: 0.44, 2: 0.42}), q: 1, light: faces.Night}
+	again.check(ctx, map[int][]faceSample{1: {next, next, next}}, map[int]bool{1: true}, porch.Frame{})
 	e.wait()
 	if s := tone.texts(); len(s) != 1 {
 		t.Fatalf("greeted %q; want the unsure visitor greeted once", s)

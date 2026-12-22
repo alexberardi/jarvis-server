@@ -277,8 +277,12 @@ type doorWatch struct {
 	live    *camera.Live
 	known   []faces.Enrolled
 	loaded  bool
-	noFaces bool // the known faces didn't load: no one counts as unknown
-	greeted map[int]bool
+	noFaces bool         // the known faces didn't load: no one counts as unknown
+	greeted map[int]bool // tracks recognised by name
+	// An unsure track keeps being matched: firstFace is when a track was first matched, nameless
+	// the tracks greeted without a name.
+	firstFace map[int]time.Time
+	nameless  map[int]bool
 
 	// The door's one speaker (porch_door.go); check, ring and gone run on the session's goroutine,
 	// greetings and visits on their own.
@@ -381,19 +385,30 @@ func (w *doorWatch) check(ctx context.Context, faceOf map[int][]faceSample, conf
 			}
 			w.known = known
 		}
+		m, hh, dev := w.m, w.hh, w.dev
+		if w.firstFace == nil {
+			w.firstFace, w.nameless, w.greeted = map[int]time.Time{}, map[int]bool{}, map[int]bool{}
+		}
+		first, seen := w.firstFace[id]
+		if !seen {
+			first = m.now()
+			w.firstFace[id] = first
+		}
 		match := matchFaces(w.known, samples)
 		named, unsure := match.named(), match.unsure()
 		if !named && !unsure {
-			w.unknown(ctx, id, len(samples), match, f)
+			if !w.nameless[id] { // greeted without a name already: not a visit either
+				w.unknown(ctx, id, len(samples), match, f)
+			}
 			continue
 		}
-		if w.greeted == nil {
-			w.greeted = map[int]bool{}
-		}
-		w.greeted[id] = true
-		m, hh, dev := w.m, w.hh, w.dev
-		m.logFaceMatch("door", dev, match)
 		if !named {
+			// Not final (2026-12-22): wait for the track's later faces, which may name them.
+			if w.nameless[id] || (len(samples) < faceSamples && m.now().Sub(first) < unsureWait) {
+				continue
+			}
+			w.nameless[id] = true
+			m.logFaceMatch("door", dev, match)
 			// Unsure (decision 2026-12-07-light-aware-faces): a greeting without a name, and no
 			// doorbell.face, so no routine (an unlock) fires on a guess. Not a visit either: an
 			// unsure match is most often a member or guest in poor light, who should not be asked
@@ -414,13 +429,16 @@ func (w *doorWatch) check(ctx context.Context, faceOf map[int][]faceSample, conf
 			}
 			continue
 		}
+		w.greeted[id] = true
+		m.logFaceMatch("door", dev, match)
 		b, _ := match.best()
 		w.mu.Lock()
 		w.named = true
 		w.mu.Unlock()
 		w.ringAgain() // their press rings outdoors like at any doorbell
 		w.recognised()
-		w.greet("door face", func(ctx context.Context, lv *camera.Live) { m.doorFace(ctx, hh, dev, lv, b.Enrolled, b.Sim) })
+		speak := !w.nameless[id] // greeted once already, without the name
+		w.greet("door face", func(ctx context.Context, lv *camera.Live) { m.doorFace(ctx, hh, dev, lv, b.Enrolled, b.Sim, speak) })
 	}
 }
 
@@ -494,9 +512,9 @@ func (m *Module) doorStranger(ctx context.Context, hh, dev string, f *porch.Fram
 	m.deps.Log.Info("porch: someone unknown at the door", "device", dev, "unsure", unsure)
 }
 
-// doorFace raises doorbell.face for one visit and greets the person unless they were greeted
+// doorFace raises doorbell.face for one visit and, when speak, greets the person unless they were greeted
 // within greetBackoff.
-func (m *Module) doorFace(hush context.Context, hh, dev string, lv *camera.Live, who faces.Enrolled, sim float32) {
+func (m *Module) doorFace(hush context.Context, hh, dev string, lv *camera.Live, who faces.Enrolled, sim float32, speak bool) {
 	ctx := context.WithoutCancel(hush) // a ring stops the greeting, not the signal
 	name := m.doorFaceName(ctx, hh, who)
 	var camName, entity string
@@ -531,6 +549,9 @@ func (m *Module) doorFace(hush context.Context, hh, dev string, lv *camera.Live,
 		m.dispatchSignal(reactionCtx{HouseholdID: hh, UserID: userID, Kind: doorFaceKind, Facts: factsText(facts), Summary: summary})
 	}
 	m.deps.Log.Info("porch: recognised", "device", dev, "kind", who.Kind, "similarity", fmt.Sprintf("%.2f", sim))
+	if !speak {
+		return
+	}
 	m.greetAtDoor(hush, hh, dev, lv, subject, name, who.Kind == "member")
 }
 

@@ -504,7 +504,7 @@ func TestAnUnsureFaceRaisesANamelessStranger(t *testing.T) {
 	ctx := context.Background()
 	dt.set(settingSignalAutomations, `{"doorbell.stranger": {"instruction": "", "enabled": true, "delivery": "notification", "push": true}}`, "hh1")
 	unsure := faceLike(map[int]float32{0: 0.45, 1: 0.38})
-	samples := []faceSample{{emb: unsure, q: 1}}
+	samples := []faceSample{{emb: unsure, q: 1}, {emb: unsure, q: 1}, {emb: unsure, q: 1}} // a full set: no wait
 	dt.w.check(ctx, map[int][]faceSample{1: samples}, map[int]bool{1: true}, doorFrame)
 	dt.wait()
 	again := &doorWatch{m: dt.m, hh: "hh1", dev: dt.w.dev, model: testFaceModel, live: dt.w.live} // the next session
@@ -523,5 +523,110 @@ func TestAnUnsureFaceRaisesANamelessStranger(t *testing.T) {
 	if len(pushed) != 1 || pushed[0].Title != "Someone I don't know is at the front door" ||
 		!strings.HasPrefix(pushed[0].Summary, "Someone is at ") || strings.Contains(pushed[0].Summary, "don't know") {
 		t.Fatalf("pushed %+v; want one nameless alert", pushed)
+	}
+}
+
+// The 2026-12-22 walk-up: the member's first face at the door scored 0.41 (unsure) and was greeted
+// without a name; their later faces scored 0.76. An unsure face is not final: the nameless
+// greeting waits for a full set of faces (or unsureWait), and a name found by then wins.
+func TestAnUnsureFirstFaceIsNamedByTheLaterOnes(t *testing.T) {
+	dt := newDoorTest(t, doorModeOff)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 22, 17, 0, 0, 0, time.UTC)
+	dt.m.now = func() time.Time { return now }
+	unsure := faceSample{emb: faceLike(map[int]float32{0: 0.41, 1: 0.30}), q: 1}
+	dt.w.check(ctx, map[int][]faceSample{1: {unsure}}, map[int]bool{1: true}, doorFrame)
+	dt.wait()
+	if s := dt.tone.texts(); len(s) != 0 {
+		t.Fatalf("greeted %q on one unsure face", s)
+	}
+	now = now.Add(time.Second)
+	dt.w.check(ctx, map[int][]faceSample{1: faceSamplesOf(0, faceSamples)}, map[int]bool{1: true}, doorFrame)
+	dt.wait()
+	if s := dt.tone.texts(); len(s) != 1 || strings.Contains(s[0], "welcome") {
+		t.Fatalf("greeted %q; want the member by name once", s)
+	}
+	if n := countSignals(t, dt.sigEnv, doorFaceKind); n != 1 {
+		t.Fatalf("%d doorbell.face signals; want 1", n)
+	}
+	if n := countSignals(t, dt.sigEnv, doorStrangerKind); n != 0 {
+		t.Fatalf("%d doorbell.stranger signals for a member named in time", n)
+	}
+}
+
+// Unsure on every face: one nameless greeting (and one nameless alert), after a full set of faces
+// or unsureWait since the first, whichever comes first.
+func TestAnUnsureFaceIsGreetedOnceAfterTheWait(t *testing.T) {
+	unsure := faceSample{emb: faceLike(map[int]float32{0: 0.45, 1: 0.38}), q: 1}
+	for _, c := range []struct {
+		name  string
+		steps []struct {
+			at time.Duration
+			n  int
+		}
+		greetAt int // the step the greeting comes at
+	}{
+		{"by time", []struct {
+			at time.Duration
+			n  int
+		}{{0, 1}, {unsureWait - time.Millisecond, 1}, {unsureWait, 1}, {3 * time.Second, faceSamples}}, 2},
+		{"by faces", []struct {
+			at time.Duration
+			n  int
+		}{{0, 1}, {500 * time.Millisecond, 2}, {time.Second, faceSamples}, {3 * time.Second, faceSamples}}, 2},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dt := newDoorTest(t, doorModeOff)
+			dt.set(settingSignalAutomations, `{"doorbell.stranger": {"instruction": "", "enabled": true, "delivery": "notification", "push": true}}`, "hh1")
+			ctx := context.Background()
+			start := time.Date(2026, 12, 22, 17, 0, 0, 0, time.UTC)
+			for i, s := range c.steps {
+				now := start.Add(s.at)
+				dt.m.now = func() time.Time { return now }
+				samples := make([]faceSample, s.n)
+				for j := range samples {
+					samples[j] = unsure
+				}
+				dt.w.check(ctx, map[int][]faceSample{1: samples}, map[int]bool{1: true}, doorFrame)
+				dt.wait()
+				want := 0
+				if i >= c.greetAt {
+					want = 1
+				}
+				if s := dt.tone.texts(); len(s) != want || (want == 1 && !strings.Contains(s[0], "welcome")) {
+					t.Fatalf("step %d: greeted %q; want %d nameless greeting", i, s, want)
+				}
+				if n := countSignals(t, dt.sigEnv, doorStrangerKind); n != want {
+					t.Fatalf("step %d: %d doorbell.stranger signals; want %d", i, n, want)
+				}
+			}
+			if n := countSignals(t, dt.sigEnv, doorFaceKind); n != 0 {
+				t.Fatalf("%d doorbell.face signals for an unsure face", n)
+			}
+		})
+	}
+}
+
+// Named after the nameless greeting: the member still gets their doorbell.face (routines, the
+// alert), but is not greeted a second time.
+func TestANameAfterTheNamelessGreetingIsNotGreetedAgain(t *testing.T) {
+	dt := newDoorTest(t, doorModeOff)
+	ctx := context.Background()
+	unsure := faceSample{emb: faceLike(map[int]float32{0: 0.45, 1: 0.38}), q: 1}
+	dt.w.check(ctx, map[int][]faceSample{1: {unsure, unsure, unsure}}, map[int]bool{1: true}, doorFrame)
+	dt.wait()
+	if s := dt.tone.texts(); len(s) != 1 {
+		t.Fatalf("greeted %q; want one nameless greeting", s)
+	}
+	dt.w.check(ctx, map[int][]faceSample{1: faceSamplesOf(0, faceSamples)}, map[int]bool{1: true}, doorFrame)
+	dt.wait()
+	if n := countSignals(t, dt.sigEnv, doorFaceKind); n != 1 {
+		t.Fatalf("%d doorbell.face signals; want 1", n)
+	}
+	if !dt.w.greeted[1] || !dt.w.named {
+		t.Fatal("the member wasn't recognised")
+	}
+	if s := dt.tone.texts(); len(s) != 1 {
+		t.Fatalf("greeted %q; want only the nameless greeting", s)
 	}
 }
