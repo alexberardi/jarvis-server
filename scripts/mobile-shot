@@ -72,7 +72,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 case $NAME in *[!a-zA-Z0-9_-]*|'') die "--sandbox: letters, digits, - and _ only" ;; esac
-[ "$(uname -s)" = Linux ] || die "Linux only (Android emulator + KVM); macOS/iOS: docs/dev/mobile-shots.md"
+case $(uname -s) in Linux | Darwin) ;; *) die "Linux or macOS only (the Android emulator); iOS: docs/dev/mobile-shots.md" ;; esac
 [ -x "$ADB" ] || die "no adb at $ADB (Android SDK platform-tools; set ANDROID_HOME)"
 WORK=$ROOT/.sandbox/$NAME/mobile
 STATEF=$WORK/emulator.port

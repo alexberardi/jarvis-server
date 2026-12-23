@@ -202,9 +202,11 @@ real_push_missing() {
     echo "no push config for the APK: set E2E_PUSH_GOOGLE_SERVICES to the app's google-services.json in the environment or $PUSH_ENV"; return
   fi
   [ -r "$E2E_PUSH_GOOGLE_SERVICES" ] || { echo "E2E_PUSH_GOOGLE_SERVICES: $E2E_PUSH_GOOGLE_SERVICES is not readable"; return; }
+  local why
   # shellcheck source=lib/mobile.sh
-  (. "$ROOT/scripts/lib/mobile.sh" && play_image >/dev/null) ||
-    { echo "no Google Play system image (FCM needs Play services): sdkmanager 'system-images;android-36;google_apis_playstore;x86_64'"; return; }
+  why=$(. "$ROOT/scripts/lib/mobile.sh" && { play_image >/dev/null ||
+    echo "no Google Play system image (FCM needs Play services): sdkmanager 'system-images;android-36;google_apis_playstore;$ABI'"; })
+  [ -z "$why" ] || { echo "$why"; return; }
   # Any HTTP answer will do (an empty register is refused): only no answer at all stops the lane.
   local code
   code=$(curl -s -m 10 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' \
@@ -246,7 +248,7 @@ run_real_push() {
     # shellcheck disable=SC2030
     if [ -n "$MOBILE_REPO_ARG" ]; then MOBILE_REPO=$MOBILE_REPO_ARG REF=HEAD FETCH=0; fi
     WORK=$mdir STATEF=$mdir/emulator.port KEEP=0
-    [ "$(uname -s)" = Linux ] || die "Linux only (the Android emulator needs KVM)"
+    case $(uname -s) in Linux | Darwin) ;; *) die "Linux or macOS only (the Android emulator)" ;; esac
     [ -x "$ADB" ] || die "no adb at $ADB (Android SDK platform-tools; set ANDROID_HOME)"
     # shellcheck disable=SC1090
     source "$ROOT/.sandbox/$NAME/sandbox.env"
@@ -406,7 +408,7 @@ run_mobile() {
     REF=origin/main FETCH=1
     if [ -n "$MOBILE_REPO_ARG" ]; then MOBILE_REPO=$MOBILE_REPO_ARG REF=HEAD FETCH=0; fi
     WORK=$mdir STATEF=$mdir/emulator.port KEEP=0
-    [ "$(uname -s)" = Linux ] || die "Linux only (the Android emulator needs KVM)"
+    case $(uname -s) in Linux | Darwin) ;; *) die "Linux or macOS only (the Android emulator)" ;; esac
     [ -x "$ADB" ] || die "no adb at $ADB (Android SDK platform-tools; set ANDROID_HOME)"
     command -v go >/dev/null || die "go not on PATH"
     # shellcheck disable=SC1090
