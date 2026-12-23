@@ -6,6 +6,8 @@ one record per test, e2e/web/reporter.ts and tools/e2emobile) and scripts/e2e wr
 report.json schema is in docs/dev/e2e.md; loop item #149 reads it, so keep it stable (add
 fields, don't rename them). Exits 1 when a test failed or a suite did not run to the end.
 """
+from __future__ import annotations  # macOS's /usr/bin/python3 is 3.9
+
 import argparse
 import datetime
 import json
