@@ -1,6 +1,6 @@
 # Jarvis as an MCP server, slice 1: choices made while building it
 
-- **Date:** 2026-12-23. The spec's questions (M1–M5) were decided by the user in
+- **Date:** 2026-12-22. The spec's questions (M1–M5) were decided by the user in
   [SKILLS-AND-MCP-SERVER.md](../autonomy/SKILLS-AND-MCP-SERVER.md); these are the smaller choices
   the build made inside them. M4 as corrected after review: an MCP call is a live chat turn, with
   no confirmation and no policy check (chat calls none).
@@ -18,8 +18,10 @@
    passes any proxy and the web app's gateway. Endpoint `/api/v0/mcp` on cc: `:7700/cc/api/v0/mcp`
    and, through the web app, `/api/cc/api/v0/mcp` (the address the token pages show).
 4. **Tokens.** `jat_` + 32 random bytes; only the SHA-256 is stored; membership is re-checked on
-   every request, so a member who leaves loses their tokens' use at once. 20 failed sign-ins a
-   minute from one address get 429 (the socket peer; behind a tunnel everyone shares it).
+   every request, so a member who leaves loses their tokens' use at once, and a desktop agent's
+   owner-or-admin rule on every call. After 20 failed sign-ins a minute from one address, further
+   failures get 429 (the socket peer; behind a tunnel everyone shares it). A valid token is
+   checked first and never limited, so outsiders' bad tokens can't lock members out.
 5. **Documents as links (M5).** No chat tool returns a document today. A node tool's output may
    carry `file_attachments: [{name, data}]` (like `image_attachments`); over MCP each becomes a
    `download_url` valid 15 minutes, whose random 256-bit id is the capability. Held in memory only

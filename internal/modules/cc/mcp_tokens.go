@@ -261,5 +261,10 @@ func (f *mcpFailures) fail(from string, now time.Time) {
 	if f.fails == nil {
 		f.fails = map[string][]time.Time{}
 	}
+	for k, ts := range f.fails { // sweep addresses whose failures have all aged out
+		if len(recent(ts, now, mcpAuthFailWindow)) == 0 {
+			delete(f.fails, k)
+		}
+	}
 	f.fails[from] = append(recent(f.fails[from], now, mcpAuthFailWindow), now)
 }

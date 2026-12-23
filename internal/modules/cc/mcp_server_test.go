@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"github.com/alexberardi/jarvis-server/internal/platform/authn"
 	"image"
 	"image/png"
 	"io"
@@ -139,6 +140,7 @@ func TestMCPAuth(t *testing.T) {
 	ce.auth.removeMember(8, voiceHH)
 	post(left).want(401)
 
+	good := ce.newMCPToken("tok-7", voiceHH, 0)["token"].(string)
 	for range mcpAuthFailLimit {
 		post("bad")
 	}
@@ -146,6 +148,7 @@ func TestMCPAuth(t *testing.T) {
 	if r.header.Get("Retry-After") == "" {
 		t.Fatal("no Retry-After")
 	}
+	post(good).want(200) // outsiders' failures never lock out a valid token (shared public-route peer)
 	ce.advance(mcpAuthFailWindow)
 	post("bad").want(401)
 }
@@ -179,6 +182,23 @@ func TestMCPServer(t *testing.T) {
 	if got := ce.pub.commands("action"); len(got) != 1 || got[0]["action_name"] != "turn_on" {
 		t.Fatalf("node got %v", got)
 	}
+
+	// The node turns out to be someone else's computer while the toolset is cached: each call
+	// re-checks, so nothing reaches it.
+	ce.auth.addUser(7, voiceHH, authn.RoleMember)
+	setKind := func(kind, owner any) {
+		if _, err := ce.d.Write.Exec(`UPDATE cc_nodes SET node_kind = ?, owner_user_id = ? WHERE node_id = ?`, kind, owner, ce.node.id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setKind("desktop", 8)
+	if text, _ := mcpCallText(t, s, "control_device", map[string]any{"device_name": "kitchen light", "action": "turn_off"}); !strings.Contains(text, "no longer use this computer") {
+		t.Fatalf("desktop not re-checked: %s", text)
+	}
+	if got := ce.pub.commands("action"); len(got) != 1 {
+		t.Fatalf("node got %v", got)
+	}
+	setKind(nil, nil)
 
 	if text, _ := mcpCallText(t, s, "mcp_notes__lookup", map[string]any{"q": "wifi"}); !strings.Contains(text, "found: wifi") {
 		t.Fatalf("connector = %s", text)

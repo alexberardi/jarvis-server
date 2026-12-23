@@ -94,14 +94,16 @@ type mcpSessionKey struct{}
 // mcpAuth authenticates the token and puts the member's session on the request.
 func (m *Module) mcpAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		from, now := peerAddr(r), m.now()
-		if m.mcpFails.blocked(from, now) {
-			w.Header().Set("Retry-After", strconv.Itoa(int(mcpAuthFailWindow.Seconds())))
-			detail(w, http.StatusTooManyRequests, "Too many failed sign-ins from this address. Try again later.")
-			return
-		}
+		// The limiter is consulted only after a failure: behind the public route every caller
+		// shares the loopback peer, and outsiders' bad tokens must not lock members out.
 		tok, err := m.mcpAuthenticate(r.Context(), authn.BearerToken(r))
 		if errors.Is(err, errMCPAuth) {
+			from, now := peerAddr(r), m.now()
+			if m.mcpFails.blocked(from, now) {
+				w.Header().Set("Retry-After", strconv.Itoa(int(mcpAuthFailWindow.Seconds())))
+				detail(w, http.StatusTooManyRequests, "Too many failed sign-ins from this address. Try again later.")
+				return
+			}
 			m.mcpFails.fail(from, now)
 			m.deps.Log.Info("cc: mcp request refused", "from", from)
 			w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
@@ -133,7 +135,14 @@ func (m *Module) mcpSessionFor(ctx context.Context, tok mcpToken) (*mcpSession, 
 	if err != nil {
 		return nil, err
 	}
-	s := &mcpSession{tok: tok, conv: conv, built: m.now()}
+	now := m.now()
+	m.mcpSessions.Range(func(k, v any) bool { // sweep: revoked or idle tokens' toolsets
+		if now.Sub(v.(*mcpSession).built) >= mcpSessionTTL {
+			m.mcpSessions.Delete(k)
+		}
+		return true
+	})
+	s := &mcpSession{tok: tok, conv: conv, built: now}
 	m.mcpSessions.Store(tok.ID, s)
 	return s, nil
 }
@@ -235,7 +244,10 @@ func (m *Module) mcpCall(ctx context.Context, s *mcpSession, base, name string, 
 	}
 	var out any
 	var imgs []chatImage
-	if conv.serverNames[name] {
+	if !m.mcpMayUseNode(ctx, s) {
+		// Re-checked per call (server tools act on the node too): the cached toolset may predate a demotion.
+		out = servertools.Obj("success", false, "error", "you can no longer use this computer", "error_code", "forbidden")
+	} else if conv.serverNames[name] {
 		out = m.tools.Execute(ctx, servertools.Call{ID: id, Name: name, Args: argsObject(raw)}, m.toolTurn(conv, ""))
 	} else if row, err := m.nodeByID(ctx, conv.nodeID); err != nil || !m.nodeReachable(row) {
 		out = servertools.Obj("success", false, "error", "the node is offline", "offline", true, "error_code", "offline")
@@ -253,6 +265,16 @@ func (m *Module) mcpCall(ctx context.Context, s *mcpSession, base, name string, 
 		}
 	}
 	return res
+}
+
+// mcpMayUseNode: the member may still use the session's node (a desktop agent: its owner or an
+// admin). No node, or one gone, is left to the call's own offline answer.
+func (m *Module) mcpMayUseNode(ctx context.Context, s *mcpSession) bool {
+	if s.conv.nodeID == "" {
+		return true
+	}
+	row, err := m.nodeByID(ctx, s.conv.nodeID)
+	return err != nil || m.canUseDesktop(ctx, authn.User{ID: s.tok.UserID}, row, "not yours") == nil
 }
 
 // mcpImage decodes a tool image and fits it within mcpImageMax (M5); one already small enough
