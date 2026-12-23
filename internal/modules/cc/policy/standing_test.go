@@ -72,10 +72,11 @@ func TestSendsToOthers(t *testing.T) {
 		{"send_sms", map[string]any{"to": "jo@example.com"}, false},   // "text me the Costco result"
 		{"slack", map[string]any{"guests": []any{"jo@example.com", "sam"}}, true},
 		{"postMessage", map[string]any{"body": "x"}, true},
+		{"send_sms", map[string]any{"to": "Jo"}, true}, // a contact named like the member is someone else
 		{"gas_price", map[string]any{"address": "Costco, Main St"}, false},
 		{"search_photos", map[string]any{"query": "x"}, false},
 	} {
-		if got := SendsToOthers(c.tool, c.args, "jo@example.com", "Jo"); got != c.want {
+		if got := SendsToOthers(c.tool, c.args, "jo@example.com"); got != c.want {
 			t.Errorf("SendsToOthers(%s, %v) = %v, want %v", c.tool, c.args, got, c.want)
 		}
 	}

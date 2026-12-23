@@ -46,7 +46,7 @@ already re-plan each firing, but every run waited for a Run tap unless an admin 
   `phone_number`, `person`, `chat_id`… or one with a recipient word in it, in snake or camel case
   (`to`, `cc`, `bcc`, `recipient`, `attendees`, `invitees`, `participants`, `guests`, `phone`,
   `contact`, `channel`: `to_email`, `recipientEmail`). If any names someone other than the
-  member ("me", or the schedule owner's own email, username or display name), the step sends to
+  member ("me", or the schedule owner's own email; not a name, which a contact can share), the step sends to
   others. If every recipient is the member ("text me the result"), it doesn't, whatever the
   tool is called. With no recipient named, an `action`/`operation` that sends (send, reply,
   forward, post, share…) or a tool named for sending (`send_sms`, `slack__post_message`,

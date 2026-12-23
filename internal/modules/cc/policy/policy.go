@@ -59,7 +59,7 @@ type Action struct {
 	// Asked is what the person asked for (an errand's goal, a trigger's instruction), for
 	// auto-review; "" when nothing was recorded.
 	Asked string
-	// Self is the member's own email and names: sending to them isn't sending to others.
+	// Self is the member's own addresses (their email): sending to them isn't sending to others.
 	Self []string
 }
 
@@ -296,7 +296,7 @@ func recipientKey(k string) bool {
 }
 
 // toSelf reports whether a recipient value names only the member: "me", or one of self (their
-// own email or name); a list counts when every entry does.
+// own email); a list counts when every entry does.
 func toSelf(v any, self map[string]bool) bool {
 	switch x := v.(type) {
 	case nil:
@@ -339,7 +339,7 @@ func argKeys(args any) []string {
 }
 
 // SendsToOthers reports whether a tool call sends something to someone other than the member:
-// a recipient argument that isn't "me" or one of self (the member's own email or name); with no
+// a recipient argument that isn't "me" or one of self (the member's own email); with no
 // recipient named, an action argument that sends (send, reply, forward, post…) or a tool named
 // for sending (send_sms, slack__post_message, postMessage). Fail-safe: a false positive only makes the step
 // ask; the member's own results reach them on the run's card.
