@@ -5,6 +5,7 @@
 #   scripts/e2e [web|mobile|all|voice|computer] [--filter RE] [--keep] [--name N] [--mobile-repo PATH]
 #               [--llm shared|scripted] [--audio wav|pipewire|pi] [--pi-host USER@HOST] [--pi-card N]
 #               [--voices DIR] [--repeat N] [--agent-arg FLAG] [--label live|background] [--include-pending]
+#   scripts/e2e mobile [--filter RE] [--record DIR] ...
 #   scripts/e2e mobile --real-push [--keep] [--name N] [--mobile-repo PATH]
 #   scripts/e2e ios --sandbox-env FILE [--filter RE] [--mobile-repo PATH]
 #
@@ -35,6 +36,8 @@
 #            report (docs/decisions/2026-10-18-e2e-push.md)
 #   --filter RE  run only the tests whose title matches RE (Playwright --grep; for mobile, the
 #            flow's name or file name; voice, computer: case names)
+#   --record DIR  mobile: film every flow (adb screenrecord, in 170 s chunks joined by ffmpeg)
+#            and keep DIR/<flow>.mp4 whether it passed or failed; the paths end mobile.log
 #   --mobile-repo PATH  the jarvis-node-mobile checkout or worktree whose HEAD commit gives the
 #            APK and the flows (to test a branch); default: origin/main of $JARVIS_MOBILE_REPO
 #            (or ../jarvis-node-mobile), fetched first
@@ -69,14 +72,15 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 say() { echo "e2e: $*" >&2; }
 die() { say "$*"; exit 1; }
-usage() { sed -n '2,66p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,69p' "$0" | sed 's/^# \{0,1\}//'; }
 
-SUITE=all FILTER='' KEEP=0 REAL_PUSH=0 NAME='' MOBILE_REPO_ARG='' VLLM=shared AUDIO=wav REPEAT='' AGENT_ARGS=() PI_HOST=${JARVIS_E2E_PI:-} PI_CARD=auto VOICES='' SANDBOX_ENV=''
+SUITE=all FILTER='' KEEP=0 REAL_PUSH=0 NAME='' MOBILE_REPO_ARG='' VLLM=shared AUDIO=wav REPEAT='' AGENT_ARGS=() PI_HOST=${JARVIS_E2E_PI:-} PI_CARD=auto VOICES='' SANDBOX_ENV='' RECORD=''
 LABEL='' PENDING=0
 while [ $# -gt 0 ]; do
   case $1 in
     web|mobile|all|voice|computer|ios) SUITE=$1; shift ;;
     --filter) FILTER=$2; shift 2 ;;
+    --record) RECORD=$(mkdir -p "$2" && cd "$2" && pwd) || die "--record: cannot make $2"; shift 2 ;;
     --keep) KEEP=1; shift ;;
     --real-push) REAL_PUSH=1; shift ;;
     --name) NAME=$2; shift 2 ;;
@@ -101,6 +105,7 @@ case $AUDIO in wav | pipewire | pi) ;; *) die "--audio: wav, pipewire or pi" ;; 
 [ "$AUDIO" != pi ] || [ -n "$PI_HOST" ] || die "--audio pi needs --pi-host USER@HOST (or JARVIS_E2E_PI)"
 case $REPEAT in '') ;; *[!0-9]* | 0) die "--repeat: a positive number" ;; esac
 case $LABEL in '' | live | background) ;; *) die "--label: live or background" ;; esac
+[ -z "$RECORD" ] || { [ "$SUITE" = mobile ] && [ "$REAL_PUSH" = 0 ]; } || die "--record goes with the mobile suite's flows: scripts/e2e mobile --record DIR"
 [ "$REAL_PUSH" = 0 ] || [ "$SUITE" = mobile ] || die "--real-push goes with the mobile suite: scripts/e2e mobile --real-push"
 if [ "$SUITE" = ios ]; then
   [ -n "$SANDBOX_ENV" ] || die "ios: --sandbox-env FILE (the sandbox-lan.env of a sandbox up with --lan) is required"
@@ -424,7 +429,7 @@ run_mobile() {
 
     "$mdir/e2emobile" run --flows "$mdir/src/.maestro" --out "$mdir" --serial "$SERIAL" \
       --maestro "$maestro" --adb "$ADB" "${REVERSE_ARGS[@]}" --coverage "$ROOT/e2e/coverage.json" --nav "$mdir/src/src/navigation" \
-      ${FILTER:+--filter "$FILTER"} "${FLOW_ENV[@]}"
+      ${FILTER:+--filter "$FILTER"} ${RECORD:+--record "$RECORD"} "${FLOW_ENV[@]}"
   ) 2>&1 | tee "$OUT/mobile.log"
   rc=${PIPESTATUS[0]}
   set -e

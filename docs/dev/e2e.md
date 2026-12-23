@@ -48,6 +48,9 @@ Everything a run leaves is under `.e2e/<run>/` (gitignored), `<run>` = `YYYYMMDD
   `screenshot.png`, `window.xml` (uiautomator dump), `logcat.txt`, `maestro.log` and Maestro's
   debug output `maestro/`. Skipped flows carry `skip_reason`; a record's `attachments` lists
   the files beyond the screenshot.
+- With `scripts/e2e mobile --record DIR`: `DIR/<flow>.mp4`, a film of every flow played, passed
+  or failed (an earlier try of a retried flow is `DIR/<flow>.tryN.mp4`); `mobile.log` ends with
+  `e2emobile: recorded <path>` per file.
 - `web.log` (Playwright's own output), `mobile.log` (APK build, emulator, Maestro),
   `sandbox-<name>.log` (sandbox start-up).
 
@@ -301,6 +304,12 @@ Why, and the contract the flows follow (which files run, the `skip` tag and
   `~/.cache/jarvis-harness/maestro/2.11.0/maestro/bin/maestro --device emulator-<port> test
   -e EMAIL=… -e PASSWORD=… .maestro/my-flow.yaml`), then the whole suite with
   `scripts/e2e mobile --mobile-repo <checkout> --filter my-flow`.
+- `--record DIR` films each flow: `tools/e2emobile` runs `adb -s <serial> shell screenrecord
+  --time-limit 170` from just before Maestro starts until it ends (screenrecord stops by itself at
+  170 s, so a longer flow gets further chunks, joined with `ffmpeg -f concat -c copy`; ffmpeg must
+  be on PATH then), ends it with `pkill -INT screenrecord` so the MP4 is finalized, pulls it and
+  keeps `DIR/<flow slug>.mp4`. A recording that fails is logged and never fails the flow. Without
+  the flag nothing is recorded. The loop's automated QA uses it for a ticket's video.
 
 ## Push notifications
 
