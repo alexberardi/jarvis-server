@@ -70,6 +70,12 @@ func TestBuildRecurrence(t *testing.T) {
 			t.Errorf("%q: got %s want %s", in, got, want)
 		}
 	}
+	// A repeat said only in fire_at is kept, "each" included.
+	for _, fa := range []string{"each morning at 7", "every Friday at 9"} {
+		if RecurrenceFrom(fa, "") != fa {
+			t.Errorf("RecurrenceFrom(%q) dropped the repeat", fa)
+		}
+	}
 	// The first fire moves onto the schedule: Thursday 9:00 for "every monday" first runs
 	// Monday 9:00; a daily or one-shot fire stays as asked.
 	if got := FirstFire(BuildRecurrence("every monday", fire, ny), fire, ny); got.Format(time.RFC3339) != "2026-10-12T13:00:00Z" {

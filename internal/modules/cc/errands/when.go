@@ -65,7 +65,7 @@ func parseISOInstant(s string, loc *time.Location) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-var statedRepeatRE = regexp.MustCompile(`(?i)\b(every|daily|nightly|weekdays|weekends|weekly|monthly|hourly)\b`)
+var statedRepeatRE = regexp.MustCompile(`(?i)\b(every|each|daily|nightly|weekdays|weekends|weekly|monthly|hourly)\b`)
 
 // dailyPartRE is a daily repeat said by the part of the day ("every evening", "each morning",
 // "nightly"): staging's Gemma made a one-off of "every evening look up …" (2026-12-23).

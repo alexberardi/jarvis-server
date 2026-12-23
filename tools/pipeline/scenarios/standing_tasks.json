@@ -325,5 +325,24 @@
         }
       }
     ]
+  },
+  {
+    "name": "standing tasks (G9): each morning at 7, weather digest",
+    "speaker": "primary",
+    "settings": {
+      "web_search.enabled": true,
+      "goals.enabled": true
+    },
+    "turns": [
+      {
+        "say": "each morning at 7 look up the weather and tell me if I need a jacket",
+        "expect": {
+          "server_tool": "schedule_errand",
+          "args_match": {
+            "goal": "(?i)weather"
+          }
+        }
+      }
+    ]
   }
 ]
