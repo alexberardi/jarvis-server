@@ -99,6 +99,25 @@ buildx() {
   if command -v mise >/dev/null; then mise exec node@22 java@temurin-17 -- "$@"; else "$@"; fi
 }
 
+# Homebrew's openjdk@17 is keg-only (not on PATH): the build and Maestro use it when JAVA_HOME is
+# unset and there is no mise. macOS's own /usr/bin/java is a stub that runs nothing without a JDK.
+if [ -z "${JAVA_HOME:-}" ] && ! command -v mise >/dev/null; then
+  for keg in /opt/homebrew/opt/openjdk@17 /usr/local/opt/openjdk@17; do
+    [ -x "$keg/bin/java" ] && { export JAVA_HOME=$keg/libexec/openjdk.jdk/Contents/Home; break; }
+  done
+  unset keg
+fi
+[ -z "${JAVA_HOME:-}" ] || export PATH=$JAVA_HOME/bin:$PATH
+
+# java17 dies unless the java on PATH is 17 or later ("17.0.9" is 17, Java 8's "1.8.0_392" is 1).
+java17() {
+  local v
+  v=$(java -version 2>&1 | awk -F'"' '/ version "/ {print $2; exit}')
+  v=${v%%.*}
+  case $v in '' | *[!0-9]*) v=0 ;; esac
+  [ "$v" -ge 17 ] || die "java 17 not found (on a Mac: brew install openjdk@17, or set JAVA_HOME)"
+}
+
 # build_lock waits for, then takes, the one APK build at a time: flock where there is one
 # (util-linux), else a lock directory holding the pid of the shell that took it (macOS), stale once
 # that shell is gone. build_unlock releases it.
@@ -146,8 +165,10 @@ build_apk() {
   fi
   if [ "$rebuild" = 0 ] && [ -f "$apk" ]; then say "APK (cached): $apk"; echo "$apk"; return; fi
 
-  command -v mise >/dev/null || { command -v node >/dev/null && command -v java >/dev/null; } ||
-    die "mise not found (it provides node 22 and java 17), nor node and java on PATH"
+  if ! command -v mise >/dev/null; then
+    command -v node >/dev/null || die "mise not found (it provides node 22 and java 17), nor node on PATH"
+    java17
+  fi
   if [ "$(uname -s)" = Linux ]; then command -v flock >/dev/null || die "flock not found (util-linux)"; fi
   src=$CACHE/build
   mkdir -p "$CACHE/apk" "$src"
@@ -357,7 +378,7 @@ MAESTRO_HOME=${XDG_CACHE_HOME:-$HOME/.cache}/jarvis-harness/maestro/$MAESTRO_VER
 
 ensure_maestro() { # → prints the maestro binary, downloading the release once
   local bin=$MAESTRO_HOME/maestro/bin/maestro tmp
-  command -v java >/dev/null || die "java not found (Maestro needs Java 17+)"
+  java17 # Maestro needs Java 17+
   if [ -x "$bin" ]; then echo "$bin"; return; fi
   command -v unzip >/dev/null || die "unzip not found"
   mkdir -p "$(dirname "$MAESTRO_HOME")"

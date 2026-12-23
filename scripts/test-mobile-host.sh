@@ -23,6 +23,7 @@ echo 'image.sysdir.1=system-images/android-36/google_apis/x86_64/' >"$T/home/.an
 probe() {
   local sh=$1 os=$2 machine=$3 bin=$T/bin-$2-$3
   mkdir -p "$bin"
+  # shellcheck disable=SC2016 # $1 is the fake uname's argument
   printf '#!/bin/sh\ncase $1 in -m) echo %s ;; *) echo %s ;; esac\n' "$machine" "$os" >"$bin/uname"
   chmod +x "$bin/uname"
   # shellcheck disable=SC2016 # expanded by the probed shell
@@ -68,6 +69,29 @@ check_host bash Linux aarch64 arm64-v8a
 if [ -x /bin/bash ] && [ "$(/bin/bash -c 'echo ${BASH_VERSINFO[0]}')" -lt 4 ]; then
   check_host /bin/bash Darwin arm64 arm64-v8a
 fi
+
+# check_java OUTPUT WANT: java17 with a JAVA_HOME whose java prints OUTPUT ends in WANT (ok or die).
+check_java() {
+  local jh=$T/jdk-$RANDOM got
+  mkdir -p "$jh/bin"
+  printf '#!/bin/sh\ncat >&2 <<"OUT"\n%s\nOUT\n' "$1" >"$jh/bin/java"
+  chmod +x "$jh/bin/java"
+  # shellcheck disable=SC2016 # expanded by the probed shell
+  got=$(JAVA_HOME=$jh HOME=$T/home ANDROID_HOME=$SDK XDG_CACHE_HOME=$T/cache ROOT=$ROOT bash -c '
+    set -euo pipefail
+    say() { :; }; die() { echo die; exit 1; }
+    . "$ROOT/scripts/lib/mobile.sh"
+    java17 && echo ok
+  ') || true
+  [ "$got" = "$2" ] || err "java17 with java -version '$1': got '$got', want '$2'"
+}
+check_java 'openjdk version "17.0.9" 2023-10-17' ok
+check_java 'Picked up JAVA_TOOL_OPTIONS: -Dx=y
+openjdk version "21.0.1" 2023-10-17' ok
+check_java 'openjdk version "1.8.0_392"' die
+check_java 'openjdk version "11.0.21" 2023-10-17' die
+# macOS's /usr/bin/java with no JDK installed.
+check_java 'The operation couldn'"'"'t be completed. Unable to locate a Java Runtime.' die
 
 [ "$fail" = 0 ] && echo "mobile-host: ok"
 exit "$fail"
