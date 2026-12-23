@@ -74,8 +74,12 @@ func TestOneCameraFeedsHLSAndWebRTCViewers(t *testing.T) {
 	}
 	defer live.Close()
 
+	// The viewers' ICE gathering can outlast the 300 ms idle timer (a host with many interfaces,
+	// under -race): hold the stream until both peers hold it, as openLive's caller does in jarvisd.
+	setup := live.Hold()
 	a, pa, _ := viewer(t, live)
 	b, pb, _ := viewer(t, live)
+	setup()
 	wait(t, a, "video at viewer a")
 	wait(t, b, "video at viewer b")
 	if w := get(t, live, "main_stream.m3u8"); w.Code != 200 {
