@@ -1,0 +1,41 @@
+{
+  "skills": [
+    {"name": "Morning inbox sweep", "when": "Going through this morning's email and pulling out what needs me", "examples": ["sweep my inbox", "what needs me in my email", "go through my email"], "instructions": "Look at recent email; list what needs an answer."},
+    {"name": "Weekly groceries", "when": "Ordering the week's groceries from the shopping list", "examples": ["do the weekly groceries", "order the groceries for Saturday", "time for the big shop"], "instructions": "Read the shopping list and put it in the cart."},
+    {"name": "Bin night", "when": "Working out which bin goes out on collection night", "examples": ["is it bin night", "which bin is it", "bins tonight?"], "instructions": "Check the bins page and say which bin."},
+    {"name": "Frost check", "when": "Checking whether frost is coming so the plants get covered", "examples": ["is there frost coming", "do I need to cover the plants"], "instructions": "Read the weather page; note frost days."},
+    {"name": "Kid admin", "when": "Tracking forms and payments the school wants", "examples": ["do the kid admin", "school admin", "what does the school want"], "instructions": "Check school email; note forms and money due."},
+    {"name": "Soup night", "when": "Planning soup night and its shopping", "examples": ["plan soup night", "soup night"], "instructions": "Get the soup recipe and note its ingredients."},
+    {"name": "Weekend", "when": "Seeing what the weekend holds", "examples": ["what's on this weekend", "weekend plans"], "instructions": "Calendar for Saturday and Sunday plus the weather."},
+    {"name": "Landlord replies", "when": "Answering emails from the landlord", "examples": ["reply to the landlord", "answer Priya"], "instructions": "Reply to the latest landlord email confirming."},
+    {"name": "Parking", "when": "Remembering where I parked the car", "examples": ["I parked on level 3", "remember my parking spot"], "instructions": "Remember where I parked, as I say it."},
+    {"name": "Coffee", "when": "Re-ordering coffee beans when we run out", "examples": ["we're out of coffee", "order coffee"], "instructions": "Put one bag of beans in the cart."}
+  ],
+  "cases": [
+    {"say": "sweep my inbox", "want": "Morning inbox sweep"},
+    {"say": "anything in my email I need to deal with this morning?", "want": "Morning inbox sweep"},
+    {"say": "run the morning inbox sweep", "want": "Morning inbox sweep"},
+    {"say": "let's do the big shop", "want": "Weekly groceries"},
+    {"say": "can you sort out this week's groceries", "want": "Weekly groceries"},
+    {"say": "which bin goes out tonight", "want": "Bin night"},
+    {"say": "is it recycling or rubbish this week", "want": "Bin night"},
+    {"say": "should I cover the tomatoes tonight, is it going to freeze", "want": "Frost check"},
+    {"say": "has the school asked for any money or forms", "want": "Kid admin"},
+    {"say": "soup night tonight, sort it out", "want": "Soup night"},
+    {"say": "what have we got on saturday and sunday", "want": "Weekend"},
+    {"say": "write back to Priya and say we'll be in", "want": "Landlord replies"},
+    {"say": "I left the car in bay 42 on the second floor", "want": "Parking"},
+    {"say": "we've run out of coffee beans", "want": "Coffee"},
+    {"say": "use my coffee skill", "want": "Coffee"},
+    {"say": "set a timer for ten minutes", "want": ""},
+    {"say": "what's the capital of Portugal", "want": ""},
+    {"say": "tell me a joke", "want": ""},
+    {"say": "what time is it", "want": ""},
+    {"say": "how many grams in an ounce", "want": ""},
+    {"say": "remind me to call mum at 6", "want": ""},
+    {"say": "who won the world cup in 2018", "want": ""},
+    {"say": "do the thing with the bins", "want": "Bin night"},
+    {"say": "do I have a skill for the school stuff? use it", "want": "Kid admin"},
+    {"say": "go through my emails and tell me what's urgent", "want": "Morning inbox sweep"}
+  ]
+}

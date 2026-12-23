@@ -22,6 +22,10 @@ import (
 
 const maxAutorunSteps = 3
 
+// maxSkillSteps is a skill run's autorun cap: the member described the flow, so a longer plan
+// still runs on its own (S6); past it, the plan card asks.
+const maxSkillSteps = 8
+
 // IsAutorunEligible is is_autorun_eligible: whether a fresh plan may run without a tap, given
 // each step's verdict (in step order). Fail-closed: a missing verdict asks.
 func IsAutorunEligible(steps []Step, verdicts []policy.Verdict) (bool, string) {
@@ -52,7 +56,7 @@ func autorunEligible(steps []Step, verdicts []policy.Verdict, maxSteps int) (boo
 // decideSteps resolves each step against the household's rules (goal is what was asked, for
 // auto-review). A control step (replan) is not
 // a capability and is allowed without asking the policy.
-func (s *Service) decideSteps(ctx context.Context, hh, sched string, steps []Step, source, goal string) []policy.Verdict {
+func (s *Service) decideSteps(ctx context.Context, hh, sched string, steps []Step, source, goal string, skill *SkillScope) []policy.Verdict {
 	out := make([]policy.Verdict, len(steps))
 	for i, st := range steps {
 		cmd := strings.TrimSpace(st.Command)
@@ -62,7 +66,7 @@ func (s *Service) decideSteps(ctx context.Context, hh, sched string, steps []Ste
 		case s.Policy == nil:
 			out[i] = policy.Verdict{Effect: policy.Ask, Reason: "no rules; asks"}
 		default:
-			out[i] = s.decideStep(ctx, hh, sched, policy.Action{Tool: cmd, Args: st.Args, IsRisky: st.IsRisky,
+			out[i] = s.decideStep(ctx, hh, sched, skill, policy.Action{Tool: cmd, Args: st.Args, IsRisky: st.IsRisky,
 				RunWithoutConfirmation: st.RunWithoutConfirmation, Source: source, Asked: goal})
 		}
 	}

@@ -1,6 +1,17 @@
 {
   "fallback": "Scripted model: no rule matched that.",
   "rules": [
+    {"match": "(?i)make a skill for my e2e notes", "tool_calls": [{"name": "make_skill", "arguments": {"description": "when I tell you something for my e2e notes, remember it as a note and tell me it's noted"}}]},
+    {"after_tool": "make_skill", "match": "\"status\":\\s*\"drafted\"", "reply": "I drafted the skill E2E notes. Try it or save it on the card."},
+    {"after_tool": "make_skill", "reply": "Sorry, I couldn't draft that skill."},
+    {"match": "(?i)^Make a skill: .*e2e notes", "reply": "{\"reply\": \"Here's a skill for your notes.\", \"skill\": {\"name\": \"E2E notes\", \"when_to_use\": \"Keeping a note of something I tell you\", \"examples\": [\"note that the e2e gate code is 4512\", \"e2e note: buy stamps\", \"make an e2e note\"], \"instructions\": \"1. Remember what I tell you, as a note.\\n2. Tell me it's noted.\", \"uses\": [\"remember\"], \"missing\": []}}"},
+    {"match": "(?i)^e2e note:", "tool_calls": [{"name": "use_skill", "arguments": {"skill": "E2E notes", "request": "e2e note: the gate code is 4512"}}]},
+    {"after_tool": "use_skill", "match": "\"status\":\\s*\"started\"", "reply": "On it, with your skill E2E notes."},
+    {"after_tool": "use_skill", "reply": "Sorry, that skill didn't start."},
+    {"match": "(?s)You are Jarvis's errand planner.*E2E notes", "reply": "{\"summary\": \"Note it down\", \"steps\": [{\"command\": \"remember\", \"args\": {\"content\": \"The e2e gate code is 4512\", \"category\": \"fact\"}, \"label\": \"Note the gate code\"}]}"},
+    {"match": "(?s)What was asked: .*E2E notes.*The action: remember ", "reply": "{\"why\": \"Notes what they asked to note\", \"ok\": true}"},
+    {"match": "(?s)FINAL report on a background errand.*E2E notes", "reply": "Noted: the e2e gate code is 4512."},
+    {"match": "(?s)You check an errand plan for Jarvis.*E2E notes", "reply": "{\"covered\": true}"},
     {"match": "(?i)e2e board builder: movie night", "reply": "{\"reply\": \"Put movie night under a Tonight heading, with what's playing.\", \"board\": {\"name\": \"E2E evening\", \"visibility\": \"household\", \"tiles\": [{\"heading\": \"Tonight\"}, {\"routine\": \"E2E movie night\", \"size\": \"wide\"}, {\"now_playing\": true}]}}"},
     {
       "match": "(?i)add oat milk to the shopping list",

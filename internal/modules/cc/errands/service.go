@@ -174,6 +174,11 @@ type Service struct {
 	// SelfContacts is a schedule owner's own email, so a standing task that sends
 	// its result to them isn't "sending to others". Nil: only "me" counts.
 	SelfContacts func(ctx context.Context, scheduleID string) []string
+	// UserContacts is a member's own email, the same for a skill's run. Nil: only "me" counts.
+	UserContacts func(ctx context.Context, userID int64) []string
+	// SkillLive reports whether the member may still run the skill under its sign-off (saved,
+	// theirs or still shared). Nil: always.
+	SkillLive func(ctx context.Context, hh, skillID string, userID int64) bool
 	// Activity is the autonomy activity log. Nil: nothing is recorded.
 	Activity interface {
 		Record(ctx context.Context, e policy.Event) error

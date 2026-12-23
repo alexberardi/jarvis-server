@@ -1,6 +1,6 @@
 # Skills and Jarvis as an MCP server (spec, in progress)
 
-Status: **specified 2026-12-22** (S1–S7, M1–M5 decided by the user). Not built. Inspiration: Hermes Agent and OpenClaw (self-written skills), the MCP
+Status: **specified 2026-12-22** (S1–S7, M1–M5 decided by the user). Slice 1 (skills core) built, in review ([decision](../decisions/2026-12-22-skills-core.md)); slice 4 (MCP server, tokens) built (#944); slices 2, 3 and 5 not built. Inspiration: Hermes Agent and OpenClaw (self-written skills), the MCP
 connector work of G7 ([ALWAYS-ON.md](ALWAYS-ON.md)), and standing tasks (being built, 2026-12-22).
 
 ## Why

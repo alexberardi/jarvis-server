@@ -40,6 +40,8 @@ type planRow struct {
 	NewSince string
 	// Held (not stored): why auto-review held back a step the approval covers, for its card.
 	Held string
+	// Skill is the member's skill it runs (S6), or nil.
+	Skill *SkillScope
 }
 
 const planCols = `id, household_id, user_id, node_id, goal, summary, steps, state, revision, inbox_item_id, workflow_id, COALESCE(schedule_id, '')`
@@ -91,10 +93,12 @@ func nullText(s string) any {
 func (s *Service) insertPlan(ctx context.Context, p *planRow) error {
 	now := s.now()
 	_, err := s.DB.Write.ExecContext(ctx, `INSERT INTO cc_errand_plans
-		(id, household_id, user_id, node_id, goal, summary, steps, state, revision, created_at, updated_at, expires_at, goal_id, schedule_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', 1, ?, ?, ?, ?, ?)`,
+		(id, household_id, user_id, node_id, goal, summary, steps, state, revision, created_at, updated_at, expires_at, goal_id, schedule_id,
+		skill_id, skill_may_send)
+		VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', 1, ?, ?, ?, ?, ?, ?, ?)`,
 		p.ID, p.HouseholdID, nullInt(p.UserID), nullText(p.NodeID), p.Goal, p.Summary, stepsDumps(p.Steps),
-		dbTime(now), dbTime(now), dbTime(now.Add(s.DraftTTL)), nullText(p.GoalID), nullText(p.ScheduleID))
+		dbTime(now), dbTime(now), dbTime(now.Add(s.DraftTTL)), nullText(p.GoalID), nullText(p.ScheduleID),
+		nullText(skillID(p.Skill)), p.Skill != nil && p.Skill.MaySend)
 	p.State, p.Revision = "draft", 1
 	return err
 }
@@ -190,4 +194,23 @@ func (s *Service) saveSteps(ctx context.Context, id string, steps []Step, bumpRe
 	}
 	_, err := s.DB.Write.ExecContext(ctx, q, stepsDumps(steps), dbTime(s.now()), id)
 	return err
+}
+
+func skillID(k *SkillScope) string {
+	if k == nil {
+		return ""
+	}
+	return k.ID
+}
+
+// runSkill is the skill scope of the plan a run came from (nil: not a skill's run).
+func (s *Service) runSkill(ctx context.Context, workflowID string) *SkillScope {
+	var id sql.NullString
+	var maySend bool
+	var uid sql.NullInt64
+	if err := s.DB.Read.QueryRowContext(ctx, `SELECT skill_id, skill_may_send, user_id FROM cc_errand_plans WHERE workflow_id = ?`,
+		workflowID).Scan(&id, &maySend, &uid); err != nil || id.String == "" {
+		return nil
+	}
+	return &SkillScope{ID: id.String, MaySend: maySend, UserID: uid.Int64}
 }

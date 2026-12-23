@@ -283,7 +283,8 @@ func TestServerCallbackWiring(t *testing.T) {
 		"errand.stop_errand", "goal.keep_goal", "goal.stop_goal", "jarvis.proposable_action.dismiss", "jarvis.proposable_action.execute",
 		"jarvis.proposable_action.suppress", "jarvis.signal_automation.dismiss", "jarvis.signal_automation.execute",
 		"make_phone_call.cancel_call", "make_phone_call.confirm_call", "make_phone_call.escalation_answer",
-		"schedule.cancel_schedule", "watch.cancel_watch", "watch.pause_watch", "watch.resume_watch",
+		"schedule.cancel_schedule", "skill.discard_skill", "skill.edit_skill", "skill.save_skill", "skill.try_skill",
+		"watch.cancel_watch", "watch.pause_watch", "watch.resume_watch",
 	}
 	if got := ce.m.ServerCallbackNames(); !slices.Equal(got, want) {
 		t.Fatalf("got %v", got)

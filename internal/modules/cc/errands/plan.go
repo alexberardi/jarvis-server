@@ -57,6 +57,24 @@ type DraftRequest struct {
 	// SetupEvery, when set, makes this a standing task's setup draft: the plan is shown with
 	// "Run this <SetupEvery>" and never runs now.
 	SetupEvery string
+	// Skill is the member's skill it runs (S6): its steps carry the skill's policy scope.
+	Skill *SkillScope
+}
+
+// SkillScope is the skill a plan runs: ID is cc_skills.id, MaySend its "may send to others"
+// (only ever set for the skill's owner), UserID the member it runs as.
+type SkillScope struct {
+	ID      string `json:"id"`
+	MaySend bool   `json:"may_send,omitempty"`
+	UserID  int64  `json:"user_id,omitempty"`
+}
+
+// scope is the skill's inline policy scope (S6): allow, except what policy.skillCovers leaves out.
+func (k *SkillScope) scope() *policy.Scope {
+	if k == nil || k.ID == "" {
+		return nil
+	}
+	return &policy.Scope{Kind: policy.ScopeSkill, ID: k.ID, Effect: policy.Allow, MaySend: k.MaySend}
 }
 
 type planJob struct {
@@ -70,6 +88,7 @@ type planJob struct {
 	GoalID      string          `json:"goal_id,omitempty"`
 	ScheduleID  string          `json:"schedule_id,omitempty"`
 	SetupEvery  string          `json:"setup_every,omitempty"`
+	Skill       *SkillScope     `json:"skill,omitempty"`
 }
 
 func planDedupPrefix(uid *int64) string {
@@ -138,7 +157,7 @@ func (s *Service) DraftErrand(ctx context.Context, r DraftRequest) error {
 	}
 	payload, err := json.Marshal(planJob{HouseholdID: r.HouseholdID, NodeID: r.NodeID, UserID: r.UserID,
 		Goal: r.Goal, Menu: menuJSON(r.Menu), TurnAt: r.TurnAt, Live: r.Live, GoalID: r.GoalID,
-		ScheduleID: r.ScheduleID, SetupEvery: r.SetupEvery})
+		ScheduleID: r.ScheduleID, SetupEvery: r.SetupEvery, Skill: r.Skill})
 	if err != nil {
 		return err
 	}
@@ -177,9 +196,13 @@ func (s *Service) CreatePlan(ctx context.Context, r DraftRequest) (*planRow, err
 	if err != nil {
 		return nil, err
 	}
+	if r.Skill != nil && s.SkillLive != nil && !s.SkillLive(ctx, r.HouseholdID, r.Skill.ID, r.Skill.UserID) {
+		r.Skill = nil // deleted or unshared since it was asked for: no sign-off, the plan asks
+	}
 	markWatched(plan.Steps, !r.TurnAt.IsZero())
 	row := &planRow{ID: hexID("pl_"), HouseholdID: r.HouseholdID, UserID: r.UserID, NodeID: r.NodeID,
-		Goal: r.Goal, Summary: plan.Summary, Steps: plan.Steps, GoalID: r.GoalID, ScheduleID: r.ScheduleID}
+		Goal: r.Goal, Summary: plan.Summary, Steps: plan.Steps, GoalID: r.GoalID, ScheduleID: r.ScheduleID,
+		Skill: r.Skill}
 	sched := ""
 	if r.ScheduleID != "" && s.standing(ctx, r.HouseholdID) {
 		if r.SetupEvery != "" {
@@ -191,9 +214,12 @@ func (s *Service) CreatePlan(ctx context.Context, r DraftRequest) (*planRow, err
 	// a standing task's own rules decide its runs either way.
 	var asked *policy.Event
 	autonomous := s.autonomous(ctx, r.HouseholdID)
+	// A skill run is the member's sign-off (S6): its plan is decided like an autonomous one
+	// even with autonomy off, under the skill's scope.
+	decided := autonomous || sched != "" || (r.Skill.scope() != nil && s.Policy != nil)
 	var verdicts []policy.Verdict
-	if autonomous || sched != "" {
-		verdicts = s.decideSteps(ctx, r.HouseholdID, sched, plan.Steps, policy.SourceErrandPlan, r.Goal)
+	if decided {
+		verdicts = s.decideSteps(ctx, r.HouseholdID, sched, plan.Steps, policy.SourceErrandPlan, r.Goal, r.Skill)
 		for _, v := range verdicts {
 			if v.Effect == policy.Block {
 				return s.blockPlan(ctx, row, verdicts)
@@ -211,20 +237,27 @@ func (s *Service) CreatePlan(ctx context.Context, r DraftRequest) (*planRow, err
 		// rules, and a risky moment still asks (C2, C8).
 		return s.autorunPlan(ctx, row, "asked for by voice at this computer")
 	}
-	if autonomous || sched != "" {
+	if decided {
 		maxSteps := maxAutorunSteps
-		if sched != "" {
+		switch {
+		case sched != "":
 			maxSteps = standingMaxSteps
+		case r.Skill != nil:
+			maxSteps = maxSkillSteps
 		}
 		ok, reason := autorunEligible(plan.Steps, verdicts, maxSteps)
 		if ok && desktop && !s.attended(ctx, r) {
 			ok, reason = false, "a desktop task runs on its own only when you ask for it at that computer"
 		}
 		if ok {
-			if sched != "" {
-				return s.autorunPlan(ctx, row, "every step is allowed by this standing task's approval")
+			why := "every step is allowed by the household's rules"
+			switch {
+			case sched != "":
+				why = "every step is allowed by this standing task's approval"
+			case r.Skill != nil:
+				why = "the member's skill covers every step"
 			}
-			return s.autorunPlan(ctx, row, "every step is allowed by the household's rules")
+			return s.autorunPlan(ctx, row, why)
 		}
 		if sched != "" {
 			row.NewSince, row.Held = newSince(plan.Steps, verdicts)
@@ -403,7 +436,7 @@ func (s *Service) runPlanJob(ctx context.Context, job queue.Job) ([]byte, error)
 	}
 	_, err := s.CreatePlan(ctx, DraftRequest{HouseholdID: r.HouseholdID, NodeID: r.NodeID, UserID: r.UserID,
 		Goal: r.Goal, Menu: menuFromJSON(r.Menu), TurnAt: r.TurnAt, Live: r.Live, GoalID: r.GoalID,
-		ScheduleID: r.ScheduleID, SetupEvery: r.SetupEvery})
+		ScheduleID: r.ScheduleID, SetupEvery: r.SetupEvery, Skill: r.Skill})
 	switch {
 	case err == nil:
 	case ctx.Err() != nil:

@@ -56,17 +56,26 @@ func (s *Service) scheduleOf(ctx context.Context, hh, workflowID string) string 
 }
 
 // decideStep resolves one errand step, in the schedule's scope when it has one (sched ""
-// otherwise). With errands.autonomous_enabled off only the schedule's own rules allow: any
-// other allow asks.
-func (s *Service) decideStep(ctx context.Context, hh, sched string, a policy.Action) policy.Verdict {
-	if sched != "" {
+// otherwise), else in the skill's (nil otherwise). With errands.autonomous_enabled off only the
+// schedule's own rules or the skill's sign-off allow: any other allow asks.
+func (s *Service) decideStep(ctx context.Context, hh, sched string, skill *SkillScope, a policy.Action) policy.Verdict {
+	switch {
+	case sched != "":
 		a.Scope = &policy.Scope{Kind: policy.ScopeSchedule, ID: sched}
 		a.Self = s.self(ctx, sched)
+	case skill.scope() != nil:
+		a.Scope = skill.scope()
+		if s.UserContacts != nil && skill.UserID != 0 {
+			a.Self = s.UserContacts(ctx, skill.UserID)
+		}
 	}
 	v := s.Policy.Decide(ctx, hh, a)
-	if v.Effect == policy.Allow && v.Scope != policy.ScopeSchedule && !s.autonomous(ctx, hh) {
-		return policy.Verdict{Effect: policy.Ask, Scope: v.Scope,
-			Reason: "only this standing task's approved steps run on their own here"}
+	if v.Effect == policy.Allow && v.Scope != policy.ScopeSchedule && v.Scope != policy.ScopeSkill && !s.autonomous(ctx, hh) {
+		why := "only this standing task's approved steps run on their own here"
+		if sched == "" {
+			why = "only the steps the skill covers run on their own here"
+		}
+		return policy.Verdict{Effect: policy.Ask, Scope: v.Scope, Reason: why}
 	}
 	return v
 }

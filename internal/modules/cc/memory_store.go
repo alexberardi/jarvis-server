@@ -8,6 +8,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -194,6 +195,14 @@ func (m *Module) embedTexts(ctx context.Context, texts []string) ([][]byte, stri
 
 // embedOne embeds a single text: (vector, model) or (nil, "") on any failure.
 func (m *Module) embedOne(ctx context.Context, text string, timeout time.Duration) ([]float32, string) {
+	memo, _ := ctx.Value(embedMemoKey{}).(*embedMemo)
+	if memo != nil {
+		memo.mu.Lock()
+		defer memo.mu.Unlock() // the turn's second caller waits for the first's result
+		if memo.text == text && memo.vec != nil {
+			return memo.vec, memo.model
+		}
+	}
 	ectx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	vecs, model, err := m.embedTexts(ectx, []string{text})
@@ -203,7 +212,27 @@ func (m *Module) embedOne(ctx context.Context, text string, timeout time.Duratio
 		}
 		return nil, ""
 	}
-	return unpackVector(vecs[0]), model
+	vec := unpackVector(vecs[0])
+	if memo != nil {
+		memo.text, memo.vec, memo.model = text, vec, model
+	}
+	return vec, model
+}
+
+// embedMemo holds a turn's last embedding, so memory recall and the skills shortlist embed the
+// utterance once (withEmbedMemo).
+type (
+	embedMemoKey struct{}
+	embedMemo    struct {
+		mu    sync.Mutex
+		text  string
+		vec   []float32
+		model string
+	}
+)
+
+func withEmbedMemo(ctx context.Context) context.Context {
+	return context.WithValue(ctx, embedMemoKey{}, &embedMemo{})
 }
 
 // --- candidates and search ---

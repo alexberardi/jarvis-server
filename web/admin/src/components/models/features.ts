@@ -62,6 +62,13 @@ const UNSORTED: Feature[] = [
     notice: (p) => `Your request and the names of your devices, rooms, scenes and routines are sent to ${p}.`,
   },
   {
+    key: 'skills.model',
+    service: 'cc',
+    title: 'Skill drafting',
+    auto: 'live',
+    notice: (p) => `Your description of the skill and the names of your tools are sent to ${p}.`,
+  },
+  {
     key: 'memory.model',
     service: 'cc',
     title: 'Memory',

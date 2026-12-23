@@ -306,6 +306,12 @@ var passRoutes = []passRoute{
 	{pattern: "GET /api/cc/api/v0/mcp", listener: pconfig.ListenerCC, strip: "/api/cc", tier: tierOpen},
 	{pattern: "DELETE /api/cc/api/v0/mcp", listener: pconfig.ListenerCC, strip: "/api/cc", tier: tierOpen},
 	{pattern: "GET /api/cc/api/v0/mcp/files/{id}", listener: pconfig.ListenerCC, strip: "/api/cc", tier: tierOpen},
+	// Skills (SKILLS-AND-MCP-SERVER.md S2, S5): each member's own and the household's shared.
+	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/skills"),
+	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/skills/{id}"),
+	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/skills/{id}"),
+	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/skills/{id}/revise"),
+	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/skills/{id}/try"),
 	// Its live view: cc lets in the errand's member and household admins only.
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/tasks/errand/{task_id}/live"),
 	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/tasks/errand/{task_id}/live"),
