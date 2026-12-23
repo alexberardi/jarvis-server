@@ -10,10 +10,11 @@ Edit it only when the state changes: an item is ticked or added, or the Next lin
 
 ### Skills and Jarvis as an MCP server (2026-12-22)
 
-Spec: [autonomy/SKILLS-AND-MCP-SERVER.md](autonomy/SKILLS-AND-MCP-SERVER.md) (S1–S7 decided).
+Spec: [autonomy/SKILLS-AND-MCP-SERVER.md](autonomy/SKILLS-AND-MCP-SERVER.md) (S1–S7, M1–M5 decided).
 
 - [ ] 1 skills core: storage, use/find/make tools, name match + shortlist, chat generator, S6 skill scope, Skills page (web + phone), `pipeline skills` flows + routing suites (PR open; [decision](decisions/2026-12-22-skills-core.md))
-- [ ] 2 Make it exact and success rate · 3 suggestions · 4–5 Jarvis as an MCP server (tokens, then OAuth)
+- [x] 4 Jarvis as an MCP server with access tokens (#944)
+- [ ] 2 Make it exact and success rate · 3 suggestions · 5 MCP OAuth
 
 ### Web inbox parity (2026-11-15, top priority)
 

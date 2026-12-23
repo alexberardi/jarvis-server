@@ -21,9 +21,10 @@ Building slice 1 needed these smaller choices, each the smallest one the spec al
    up to 8 steps (3 for other plans). What it doesn't cover — risky steps (a connector tool
    without a read-only hint counts as risky), a business counterparty, purchases and payments,
    phone calls, sends to others without "may send to others" — is decided as any action (the
-   household's rules, else ask). A household block blocks; auto-review still reviews an allow.
-   A draft's Try it carries no scope: it shows its plan card, since nothing was signed off yet.
-   Purchases and sends are recognised by the tool's name words and a recipient argument (a
+   household's rules, else ask); with autonomy off those ask, as for a standing task. A
+   household block blocks; auto-review still reviews an allow. A draft's Try it carries no
+   scope: it shows its plan card, since nothing was signed off yet. Sends are recognised by
+   `policy.SendsToOthers` (shared with standing tasks), purchases by the tool's name words (a
    shortcut until tools declare categories).
 5. **"May send to others"** is the owner's switch on the Skills page (web and phone), not on the
    chat card; only the owner may change it or the sharing. A household admin may edit or delete
