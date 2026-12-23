@@ -8,7 +8,7 @@ text without needing vision. The user's own emulator is never touched. Its emula
 APK and adb reverse code is in `scripts/lib/mobile.sh`, which `scripts/e2e mobile` (the
 Maestro suite, [`e2e.md`](e2e.md)) shares.
 
-## Run it (Linux)
+## Run it (Linux x86_64 or macOS arm64)
 
 ```sh
 scripts/sandbox up --name mob --llm shared      # chat needs a model; --llm none + --no-chat otherwise
@@ -76,13 +76,15 @@ node is offline.
    It takes a `git archive` of the mobile repo's commit into
    `~/.cache/jarvis-harness/mobile/build`, and keeps `node_modules` there while
    `package-lock.json` is unchanged. Then it runs `npx expo prebuild --platform android
-   --clean` and `./gradlew assembleRelease -PreactNativeArchitectures=x86_64`. Expo's template
-   signs the release build with the debug key. Node 22 (from the repo's `mise.toml`) and Java
-   17 come from mise. The result is cached as
-   `~/.cache/jarvis-harness/mobile/apk/jarvis-mobile-<sha>-r<recipe>.apk`. The user's checkout
+   --clean` and `./gradlew assembleRelease -PreactNativeArchitectures=<abi>`, the host's ABI
+   (`x86_64`, or `arm64-v8a` on Apple silicon). Expo's template signs the release build with
+   the debug key. Node 22 (from the repo's `mise.toml`) and Java 17 come from mise, or without
+   mise from `node` and `java` on PATH (Homebrew's node and openjdk@17 on a Mac). The result is
+   cached as `~/.cache/jarvis-harness/mobile/apk/jarvis-mobile-<sha>-<abi>-r<recipe>.apk`. The user's checkout
    is only read (`git archive`, and `git fetch` unless `--no-fetch`), and its `android/`
    directory is never regenerated. No git worktree is registered in their repo. One build runs
-   at a time (a `flock` on `build.lock`, see Concurrent runs).
+   at a time (a `flock` on `build.lock`, or the `build.lock.d` directory where there is no
+   flock, see Concurrent runs).
 2. **Server URL.** The build bakes in `EXPO_PUBLIC_DEV_MODE=true` and
    `EXPO_PUBLIC_MANUAL_CONFIG_URL=http://localhost:7700`, the same pair the repo's
    `development-e2e` EAS profile uses (see `src/config/env.ts` and
@@ -91,7 +93,8 @@ node is offline.
    instead. `DEV_MODE` also shows the dev toggle on the node-scan screen, which is the only
    other effect it has.
 3. **Emulator.** The AVD is `jarvis-harness`: the same system image as the user's
-   `jarvis-pixel8` (android-36 google_apis x86_64), a pixel_8 profile, 3 GB of RAM, no
+   `jarvis-pixel8` (android-36 google_apis, of the host's ABI: x86_64 on Linux with KVM,
+   arm64-v8a on Apple silicon with the Hypervisor framework), a pixel_8 profile, 3 GB of RAM, no
    camera or audio, and a hardware keyboard so the soft keyboard never covers the screen. It
    is created in `~/.cache/jarvis-harness/mobile/avd` (`ANDROID_AVD_HOME`), so it never shows
    up in the user's AVD list or Android Studio. Each run starts it with `-read-only

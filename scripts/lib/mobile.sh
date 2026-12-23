@@ -14,6 +14,9 @@ SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
 export ANDROID_HOME=$SDK ANDROID_SDK_ROOT=$SDK
 export ANDROID_AVD_HOME=$CACHE/avd # never the user's ~/.android/avd
 AVD=jarvis-harness
+# The emulator's ABI is the host's: arm64 on Apple silicon (the Hypervisor framework), else x86_64
+# (KVM). The system image and the APK's native libraries follow it.
+case $(uname -m) in arm64 | aarch64) ABI=arm64-v8a ;; *) ABI=x86_64 ;; esac
 IMAGE_FLAVOR=google_apis # use_play_store: google_apis_playstore, for real FCM delivery
 PKG=com.jarvis.nodemobile
 # The config URL baked into the APK. The emulator's localhost:7700 is adb-reversed to the
@@ -30,21 +33,22 @@ AVDMANAGER=$SDK/cmdline-tools/latest/bin/avdmanager
 system_image() {
   local cfg=$HOME/.android/avd/jarvis-pixel8.avd/config.ini dir=
   if [ "$IMAGE_FLAVOR" = google_apis_playstore ]; then
-    dir=$(play_image) || die "no Google Play x86_64 system image under $SDK/system-images (sdkmanager 'system-images;android-36;google_apis_playstore;x86_64')"
+    dir=$(play_image) || die "no Google Play $ABI system image under $SDK/system-images (sdkmanager 'system-images;android-36;google_apis_playstore;$ABI')"
     echo "${dir//\//;}"
     return
   fi
   dir=$(sed -n 's/^image.sysdir.1=//p' "$cfg" 2>/dev/null || true)
-  [ -n "$dir" ] || dir=$(cd "$SDK" && ls -d system-images/android-*/google_apis/x86_64/ 2>/dev/null | sort -V | tail -1)
-  [ -n "$dir" ] && [ -d "$SDK/$dir" ] || die "no x86_64 system image under $SDK/system-images (sdkmanager 'system-images;android-36;google_apis;x86_64')"
+  case $dir in */"$ABI"/ | */"$ABI") ;; *) dir= ;; esac # only an image of the host's ABI boots
+  [ -n "$dir" ] || dir=$(cd "$SDK" && ls -d system-images/android-*/google_apis/"$ABI"/ 2>/dev/null | sort -V | tail -1)
+  [ -n "$dir" ] && [ -d "$SDK/$dir" ] || die "no $ABI system image under $SDK/system-images (sdkmanager 'system-images;android-36;google_apis;$ABI')"
   dir=${dir%/}
   echo "${dir//\//;}"
 }
 
-# play_image prints the newest Google Play x86_64 system image (relative to $SDK), if any.
+# play_image prints the newest Google Play system image of the host's ABI (relative to $SDK), if any.
 play_image() {
   local dir
-  dir=$(cd "$SDK" 2>/dev/null && ls -d system-images/android-*/google_apis_playstore/x86_64/ 2>/dev/null | sort -V | tail -1)
+  dir=$(cd "$SDK" 2>/dev/null && ls -d system-images/android-*/google_apis_playstore/"$ABI"/ 2>/dev/null | sort -V | tail -1)
   [ -n "$dir" ] && [ -d "$SDK/$dir" ] && echo "${dir%/}"
 }
 
@@ -56,7 +60,10 @@ use_play_store() { AVD=jarvis-harness-play IMAGE_FLAVOR=google_apis_playstore; }
 ensure_avd() {
   [ -x "$EMULATOR" ] || die "no emulator at $EMULATOR (sdkmanager emulator)"
   [ -x "$AVDMANAGER" ] || die "no avdmanager at $AVDMANAGER (sdkmanager 'cmdline-tools;latest')"
-  [ -r /dev/kvm ] && [ -w /dev/kvm ] || die "/dev/kvm is not usable (add yourself to the kvm group)"
+  # macOS needs no device: the emulator uses the Hypervisor framework.
+  if [ "$(uname -s)" = Linux ]; then
+    [ -r /dev/kvm ] && [ -w /dev/kvm ] || die "/dev/kvm is not usable (add yourself to the kvm group)"
+  fi
   if [ -f "$ANDROID_AVD_HOME/$AVD.ini" ]; then return; fi
   local img
   img=$(system_image)
@@ -66,7 +73,9 @@ ensure_avd() {
   # Headless and lean: no camera/audio, 3 GB of RAM (the host also runs gradle and jarvisd), a
   # hardware keyboard so the soft keyboard never covers the screen.
   local cfg=$ANDROID_AVD_HOME/$AVD.avd/config.ini
-  sed -i -E '/^(hw\.ramSize|hw\.camera\.(back|front)|hw\.audio(Input|Output)|hw\.keyboard|showDeviceFrame)=/d' "$cfg"
+  # (-i.bak: BSD sed wants the suffix, GNU sed takes it too.)
+  sed -i.bak -E '/^(hw\.ramSize|hw\.camera\.(back|front)|hw\.audio(Input|Output)|hw\.keyboard|showDeviceFrame)=/d' "$cfg"
+  rm -f "$cfg.bak"
   cat >>"$cfg" <<CFG
 hw.ramSize=3072
 hw.camera.back=none
@@ -80,14 +89,68 @@ CFG
 }
 
 # --- the APK: a release build (JS bundled in, no Metro) from a git archive of the mobile repo --
-apk_path() { echo "$CACHE/apk/jarvis-mobile-$1-r$RECIPE.apk"; }
+apk_path() { echo "$CACHE/apk/jarvis-mobile-$1-$ABI-r$RECIPE.apk"; }
+
+sha256() { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi; }
+
+# buildx runs a build tool with node 22 and java 17: through mise where there is one, else as
+# found on PATH (and JAVA_HOME), as on a Mac with Homebrew's node and openjdk@17.
+buildx() {
+  if command -v mise >/dev/null; then mise exec node@22 java@temurin-17 -- "$@"; else "$@"; fi
+}
+
+# Homebrew's openjdk@17 is keg-only (not on PATH): the build and Maestro use it when JAVA_HOME is
+# unset and there is no mise. macOS's own /usr/bin/java is a stub that runs nothing without a JDK.
+if [ -z "${JAVA_HOME:-}" ] && ! command -v mise >/dev/null; then
+  for keg in /opt/homebrew/opt/openjdk@17 /usr/local/opt/openjdk@17; do
+    [ -x "$keg/bin/java" ] && { export JAVA_HOME=$keg/libexec/openjdk.jdk/Contents/Home; break; }
+  done
+  unset keg
+fi
+[ -z "${JAVA_HOME:-}" ] || export PATH=$JAVA_HOME/bin:$PATH
+
+# java17 dies unless the java on PATH is 17 or later ("17.0.9" is 17, Java 8's "1.8.0_392" is 1).
+java17() {
+  local v
+  v=$(java -version 2>&1 | awk -F'"' '/ version "/ {print $2; exit}')
+  v=${v%%.*}
+  case $v in '' | *[!0-9]*) v=0 ;; esac
+  [ "$v" -ge 17 ] || die "java 17 not found (on a Mac: brew install openjdk@17, or set JAVA_HOME)"
+}
+
+# build_lock waits for, then takes, the one APK build at a time: flock where there is one
+# (util-linux), else a lock directory holding the pid of the shell that took it (macOS), stale once
+# that shell is gone. build_unlock releases it.
+build_lock() {
+  if command -v flock >/dev/null; then
+    exec {BUILD_LOCKFD}>"$CACHE/build.lock"
+    if ! flock -n "$BUILD_LOCKFD"; then
+      say "another mobile-shot is building in $CACHE/build; waiting for it"
+      flock "$BUILD_LOCKFD"
+    fi
+    return
+  fi
+  # The pid of this (sub)shell, which $$ is not: a build in $(...) that dies frees the lock.
+  local d=$CACHE/build.lock.d me pid said=0
+  me=$(exec sh -c 'echo $PPID')
+  until mkdir "$d" 2>/dev/null; do
+    pid=$(cat "$d/pid" 2>/dev/null || true)
+    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then rm -rf "$d"; continue; fi
+    [ "$said" = 1 ] || { say "another mobile-shot is building in $CACHE/build; waiting for it"; said=1; }
+    sleep 2
+  done
+  echo "$me" >"$d/pid"
+}
+build_unlock() {
+  if [ -n "${BUILD_LOCKFD:-}" ]; then exec {BUILD_LOCKFD}>&-; BUILD_LOCKFD=; else rm -rf "$CACHE/build.lock.d"; fi
+}
 
 # build_apk REF REBUILD FETCH [PUSH_CONFIG] → prints the APK path. PUSH_CONFIG is a
 # google-services.json (the real push lane): it goes into the build as ./google-services.json
 # and $GOOGLE_SERVICES_JSON, for the app config's android.googleServicesFile, and the APK is
 # cached apart (by the file's hash) from the default one.
 build_apk() {
-  local ref=$1 rebuild=$2 fetch=$3 push=${4:-} sha apk src lockhash lockfd
+  local ref=$1 rebuild=$2 fetch=$3 push=${4:-} sha apk src lockhash
   # Any git repo: a checkout, a worktree (.git is a file) or a bare repo (no .git at all).
   git -C "$MOBILE_REPO" rev-parse --git-dir >/dev/null 2>&1 ||
     die "no jarvis-node-mobile git repo at $MOBILE_REPO (set JARVIS_MOBILE_REPO)"
@@ -98,36 +161,35 @@ build_apk() {
   apk=$(apk_path "$sha")
   if [ -n "$push" ]; then
     [ -r "$push" ] || die "push config $push is not readable"
-    apk=$(apk_path "$sha-push-$(sha256sum <"$push" | cut -c1-8)")
+    apk=$(apk_path "$sha-push-$(sha256 <"$push" | cut -c1-8)")
   fi
   if [ "$rebuild" = 0 ] && [ -f "$apk" ]; then say "APK (cached): $apk"; echo "$apk"; return; fi
 
-  command -v mise >/dev/null || die "mise not found (it provides node 22 and java 17)"
-  command -v flock >/dev/null || die "flock not found (util-linux)"
+  if ! command -v mise >/dev/null; then
+    command -v node >/dev/null || die "mise not found (it provides node 22 and java 17), nor node on PATH"
+    java17
+  fi
+  if [ "$(uname -s)" = Linux ]; then command -v flock >/dev/null || die "flock not found (util-linux)"; fi
   src=$CACHE/build
   mkdir -p "$CACHE/apk" "$src"
   # One build at a time: the build dir, its node_modules and build.log are shared by every run.
-  exec {lockfd}>"$CACHE/build.lock"
-  if ! flock -n "$lockfd"; then
-    say "another mobile-shot is building in $src; waiting for it"
-    flock "$lockfd"
-  fi
+  build_lock
   # It may have just built this very commit.
   if [ "$rebuild" = 0 ] && [ -f "$apk" ]; then
-    exec {lockfd}>&-
+    build_unlock
     say "APK (cached): $apk"; echo "$apk"; return
   fi
   say "building the APK for jarvis-node-mobile $sha ($ref) in $src (log: $CACHE/build.log)"
   local t0=$SECONDS
   (
     # Fresh sources each time, but keep node_modules while package-lock.json is unchanged.
-    lockhash=$(git -C "$MOBILE_REPO" show "$sha:package-lock.json" | sha256sum | cut -c1-16)
+    lockhash=$(git -C "$MOBILE_REPO" show "$sha:package-lock.json" | sha256 | cut -c1-16)
     if [ "$(cat "$src/.lockhash" 2>/dev/null)" != "$lockhash" ]; then rm -rf "$src/node_modules"; fi
     find "$src" -mindepth 1 -maxdepth 1 ! -name node_modules ! -name .lockhash -exec rm -rf {} +
     git -C "$MOBILE_REPO" archive --format=tar "$sha" | tar -x -C "$src"
     cd "$src"
     if [ ! -d node_modules ]; then
-      mise exec node@22 -- npm ci --no-audit --no-fund
+      buildx npm ci --no-audit --no-fund
       echo "$lockhash" >.lockhash
     fi
     if [ -n "$push" ]; then
@@ -136,20 +198,20 @@ build_apk() {
     fi
     export EXPO_PUBLIC_DEV_MODE=true EXPO_PUBLIC_MANUAL_CONFIG_URL=$BAKED_CONFIG
     export NODE_ENV=production EXPO_NO_TELEMETRY=1 CI=1
-    mise exec node@22 -- npx expo prebuild --platform android --clean --no-install
+    buildx npx expo prebuild --platform android --clean --no-install
     cd android
-    # x86_64 only (the emulator's ABI), no daemon left behind; release = debug-signed in
-    # Expo's template, JS bundle embedded.
-    mise exec node@22 java@temurin-17 -- ./gradlew --no-daemon -q assembleRelease \
-      -PreactNativeArchitectures=x86_64 -Dorg.gradle.jvmargs=-Xmx3g
-  ) >"$CACHE/build.log" 2>&1 || { tail -40 "$CACHE/build.log" >&2; die "APK build failed; see $CACHE/build.log"; }
+    # The emulator's ABI only, no daemon left behind; release = debug-signed in Expo's template,
+    # JS bundle embedded.
+    buildx ./gradlew --no-daemon -q assembleRelease \
+      -PreactNativeArchitectures="$ABI" -Dorg.gradle.jvmargs=-Xmx3g
+  ) >"$CACHE/build.log" 2>&1 || { build_unlock; tail -40 "$CACHE/build.log" >&2; die "APK build failed; see $CACHE/build.log"; }
   # Expo's prebuild copies the file into the native project only when the app config names it.
   [ -z "$push" ] || [ -f "$src/android/app/google-services.json" ] ||
     die "the APK has no push config: jarvis-node-mobile's app config sets no android.googleServicesFile (./google-services.json or \$GOOGLE_SERVICES_JSON)"
   # Atomic, so a run checking the cache without the lock never installs half a file.
   cp "$src/android/app/build/outputs/apk/release/app-release.apk" "$apk.tmp.$$"
   mv -f "$apk.tmp.$$" "$apk"
-  exec {lockfd}>&-
+  build_unlock
   say "APK built in $((SECONDS - t0))s: $apk"
   echo "$apk"
 }
@@ -157,7 +219,23 @@ build_apk() {
 # --- the emulator -------------------------------------------------------------------------------
 STATEF= SERIAL= PORT= STARTED=0 KEEP=0
 
-port_free() { ! ss -Hltn "sport = :$1" 2>/dev/null | grep -q . && ! ss -Hltn "sport = :$(($1 + 1))" 2>/dev/null | grep -q .; }
+# port_busy: is something listening on TCP port $1? ss on Linux, lsof where there is no ss (macOS).
+port_busy() {
+  if command -v ss >/dev/null; then
+    ss -Hltn "sport = :$1" 2>/dev/null | grep -q .
+  else
+    lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
+  fi
+}
+port_free() { ! port_busy "$1" && ! port_busy "$(($1 + 1))"; }
+
+# detach runs a command as its own session and process-group leader, so kill_emulator can kill the
+# whole group (kill -- -PID): setsid(1) on Linux, perl's POSIX::setsid where there is none
+# (macOS). It execs, so call it only in the background (`detach cmd ... &`): $! is the leader.
+detach() {
+  if command -v setsid >/dev/null; then exec setsid "$@"; fi
+  exec perl -MPOSIX -e 'POSIX::setsid() or die "setsid: $!\n"; exec @ARGV or die "exec $ARGV[0]: $!\n"' -- "$@"
+}
 
 is_ours() { # SERIAL: a harness emulator (by its AVD name), never the user's
   [ "$1" != "$USER_SERIAL" ] || return 1
@@ -191,7 +269,7 @@ boot_emulator() {
   say "booting $AVD on $SERIAL (log: $WORK/emulator.log)"
   local t0=$SECONDS
   # -read-only: several harness runs can share the AVD, and nothing is written back to it.
-  setsid "$EMULATOR" -avd "$AVD" -port "$PORT" -read-only -no-window -no-audio -no-boot-anim \
+  detach "$EMULATOR" -avd "$AVD" -port "$PORT" -read-only -no-window -no-audio -no-boot-anim \
     -no-snapshot -gpu swiftshader_indirect -no-metrics -camera-back none -camera-front none \
     >"$WORK/emulator.log" 2>&1 </dev/null &
   echo $! >"$WORK/emulator.pid"
@@ -251,12 +329,11 @@ url_port() {
 # the config port), plus the baked localhost:7700 → the sandbox's config port. MQTT's 9883 is
 # reversed either way: a tunnel to a closed port is harmless.
 reverse_pairs() {
-  local v p
-  local -A seen=()
+  local v p seen=' ' # (a list, not an associative array: macOS's bash is 3.2)
   for v in SBX_CONFIG SBX_AUTH SBX_LOGS SBX_CC SBX_LLM SBX_WHISPER SBX_TTS SBX_NOTIFICATIONS SBX_RECIPES SBX_OCR SBX_ADMIN; do
     p=$(url_port "${!v}")
-    [ -n "${seen[$p]:-}" ] && continue
-    seen[$p]=1
+    case $seen in *" $p "*) continue ;; esac
+    seen="$seen$p "
     echo "tcp:$p=tcp:$p"
   done
   for p in 1884 9883; do echo "tcp:$((p + JARVIS_PORT_OFFSET))=tcp:$((p + JARVIS_PORT_OFFSET))"; done
@@ -301,7 +378,7 @@ MAESTRO_HOME=${XDG_CACHE_HOME:-$HOME/.cache}/jarvis-harness/maestro/$MAESTRO_VER
 
 ensure_maestro() { # → prints the maestro binary, downloading the release once
   local bin=$MAESTRO_HOME/maestro/bin/maestro tmp
-  command -v java >/dev/null || die "java not found (Maestro needs Java 17+)"
+  java17 # Maestro needs Java 17+
   if [ -x "$bin" ]; then echo "$bin"; return; fi
   command -v unzip >/dev/null || die "unzip not found"
   mkdir -p "$(dirname "$MAESTRO_HOME")"
