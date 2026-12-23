@@ -15,10 +15,13 @@ import (
 	"time"
 
 	"github.com/alexberardi/jarvis-server/internal/agent/browser"
+	"github.com/alexberardi/jarvis-server/internal/agent/keychain"
 )
 
 // TestMain lets a test run this binary's main() in a child process (as a browser would).
 func TestMain(m *testing.M) {
+	// No test reaches this computer's keychain.
+	agentKeyring = &keychain.Memory{}
 	if os.Getenv("JARVIS_AGENT_TEST_MAIN") == "1" {
 		main()
 		os.Exit(0)

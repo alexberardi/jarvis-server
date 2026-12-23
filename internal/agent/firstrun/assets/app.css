@@ -221,3 +221,8 @@ button.primary { padding: 8px 32px; font-weight: 600; }
 .settings-group input[type=checkbox] { width: 1.25rem; min-height: 1.25rem; }
 .settings-group .muted { margin: .25rem 0 0; }
 .settings-group select { font: inherit; color: inherit; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; padding: .65rem; max-width: 100%; }
+.secret-head { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; }
+.secret-state { font-size: var(--text-small); color: var(--color-text-muted); white-space: nowrap; }
+.secret-state.set { color: var(--color-success); font-weight: 600; }
+.settings-group details { margin: 0 0 12px; }
+.settings-group details ol { margin: 8px 0 0; padding-left: 1.25rem; }

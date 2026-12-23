@@ -2226,11 +2226,19 @@ did not respond in time" (jarvis-node-mobile #105 fixes it: it says the key is m
   `StorageBackend` whose calls go to the agent over the sidecar's JSON-lines pipes (child →
   agent requests between a request and its reply, §6's draft), and the requesting user is set
   around each call for user-scoped secrets.
-- **Storage.** `k2.json` and `node-settings.json` (secrets, disabled commands, command data),
-  0600 next to `node.json`, each tagged with the node id. A new sign-in (another node id) drops
-  them at start, so the next person never inherits a key, secrets or data. The Pi encrypts its
-  K2 file with a local Fernet key kept beside it; the agent relies on the file mode, the same
-  protection in practice.
+- **Storage.** K2 in the OS keychain (macOS login keychain, Windows Credential Manager, Secret
+  Service on Linux; `internal/agent/keychain`), and `node-settings.json` (secrets, disabled
+  commands, command data) 0600 next to `node.json`, each tagged with the node id. A new sign-in
+  (another node id) drops them at start, so the next person never inherits a key, secrets or
+  data. Where there is no keychain (a Pi, a server) K2 stays in a 0600 `k2.json` with a warning;
+  an older agent's `k2.json` moves into the keychain at start
+  ([decision 2026-12-22](../decisions/2026-12-22-desktop-agent-local-secrets-and-k2-keychain.md)).
+  The Pi encrypts its K2 file with a local Fernet key kept beside it.
+- **The computer's own page.** `jarvis-agent setup`'s Secrets section lists and sets the
+  packages' non-personal secrets through the running agent (control socket `secrets-get` /
+  `secrets-set`, `nodesettings.Store.LocalSecrets` / `SetLocalSecrets`): the same store the
+  snapshot reads, so the phone sees them; a sensitive value never goes back to the page. Never
+  in the web admin, never through jarvisd (same decision).
 
 **Threat model.**
 

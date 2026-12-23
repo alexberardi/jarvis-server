@@ -107,7 +107,9 @@ new barge-in tuning and new audio processing behavior are outside this change.
   Opening an editor in admin does not authorize operating another household's
   node. Hide or explain controls the signed-in user cannot use.
 - Keep K2, API keys, package secrets, node credentials, URLs and broker settings
-  out of the non-secret view. Preserve the encrypted mobile workflows.
+  out of the non-secret view. Preserve the encrypted mobile workflows. (The local
+  page's separate Secrets section, through the running agent, is
+  [decision 2026-12-22](../decisions/2026-12-22-desktop-agent-local-secrets-and-k2-keychain.md).)
 - Retain the local setup page's token, origin and loopback protections. No new
   LAN listener, generic config-file editor or arbitrary file path access.
 - Follow the repository's user-review hold for any new API route or change to

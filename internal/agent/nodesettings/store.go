@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -12,10 +13,13 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/alexberardi/jarvis-server/internal/agent/keychain"
 )
 
 // Files in the agent's config dir, next to node.json. Both carry the node id they belong to: a
-// new sign-in (another node id) starts without the previous node's key, secrets and data.
+// new sign-in (another node id) starts without the previous node's key, secrets and data. K2
+// is in k2.json only where the OS has no keychain (OpenStoreKeyring).
 const (
 	K2File       = "k2.json"
 	SettingsFile = "node-settings.json"
@@ -31,10 +35,13 @@ type K2 struct {
 
 // Store holds the node's K2 and its settings: command secrets (keyed by key, scope and, for
 // scope "user", the user), the disabled commands and the commands' stored data. Everything is
-// in two 0600 JSON files. Safe for concurrent use.
+// in 0600 JSON files, K2 in the OS keychain where there is one (OpenStoreKeyring). Safe for
+// concurrent use.
 type Store struct {
 	dir    string
 	nodeID string
+	kr     keychain.Keyring // nil: K2 is in k2.json
+	log    *slog.Logger
 
 	mu     sync.Mutex
 	k2     *K2
@@ -85,25 +92,21 @@ type settingsFile struct {
 	NextSeq          int64                        `json:"next_seq,omitempty"`
 }
 
-// OpenStore loads the store for nodeID from dir. Files written for another node (an earlier sign-in)
-// are removed, so their key, secrets and data never reach the new node.
-func OpenStore(dir, nodeID string) (*Store, error) {
-	st := &Store{dir: dir, nodeID: nodeID, s: settingsFile{NodeID: nodeID}}
-	var k K2
-	switch err := readJSON(filepath.Join(dir, K2File), &k); {
-	case errors.Is(err, os.ErrNotExist):
-	case err != nil:
+// OpenStore loads the store for nodeID from dir, with K2 in k2.json. Files written for another
+// node (an earlier sign-in) are removed, so their key, secrets and data never reach the new node.
+func OpenStore(dir, nodeID string) (*Store, error) { return OpenStoreKeyring(dir, nodeID, nil, nil) }
+
+// OpenStoreKeyring is OpenStore with K2 in kr, the OS keychain (decision
+// 2026-12-22-desktop-agent-local-secrets-and-k2-keychain): a k2.json of this node is moved into
+// it (read back before the file goes). Where kr has no keychain, or can't be read or written
+// this run, K2 stays in the 0600 k2.json, with a warning. kr nil is OpenStore.
+func OpenStoreKeyring(dir, nodeID string, kr keychain.Keyring, log *slog.Logger) (*Store, error) {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	st := &Store{dir: dir, nodeID: nodeID, s: settingsFile{NodeID: nodeID}, log: log}
+	if err := st.loadK2(kr); err != nil {
 		return nil, err
-	case k.NodeID != nodeID:
-		if err := os.Remove(filepath.Join(dir, K2File)); err != nil {
-			return nil, err
-		}
-	default:
-		key, err := DecodeKey(k.K2)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", K2File, err)
-		}
-		st.k2, st.key = &k, key
 	}
 	var s settingsFile
 	switch err := readJSON(filepath.Join(dir, SettingsFile), &s); {
@@ -118,6 +121,113 @@ func OpenStore(dir, nodeID string) (*Store, error) {
 		st.s = s
 	}
 	return st, nil
+}
+
+// loadK2 reads K2 from k2.json and kr and moves a file's key into kr.
+func (st *Store) loadK2(kr keychain.Keyring) error {
+	path := filepath.Join(st.dir, K2File)
+	var file *K2
+	var k K2
+	switch err := readJSON(path, &k); {
+	case errors.Is(err, os.ErrNotExist):
+	case err != nil:
+		return err
+	case k.NodeID != st.nodeID:
+		if err := os.Remove(path); err != nil {
+			return err
+		}
+	default:
+		if _, err := DecodeKey(k.K2); err != nil {
+			return fmt.Errorf("%s: %w", K2File, err)
+		}
+		file = &k
+	}
+	if kr == nil {
+		return st.useK2(file)
+	}
+	acct := keychain.Account(st.dir)
+	var stored *K2
+	b, err := kr.Get(acct)
+	switch {
+	case errors.Is(err, keychain.ErrUnavailable):
+		st.log.Warn("k2: this computer has no OS keychain; the settings key stays in "+K2File+" (0600)", "err", err)
+		return st.useK2(file)
+	case errors.Is(err, keychain.ErrNotFound):
+	case err != nil && file == nil:
+		st.log.Warn("k2: couldn't read the OS keychain; this run has no settings key until the phone sends it again", "err", err)
+		return nil
+	case err != nil:
+		st.log.Warn("k2: couldn't read the OS keychain; the settings key is in "+K2File+" (0600) this run", "err", err)
+		return st.useK2(file)
+	default:
+		var kk K2
+		if json.Unmarshal(b, &kk) != nil || kk.NodeID != st.nodeID {
+			// Another node's key (an earlier sign-in), or not one of ours: it never reaches this node.
+			if err := kr.Delete(acct); err != nil {
+				st.log.Warn("k2: couldn't delete an earlier key from the OS keychain", "err", err)
+			}
+		} else if _, err := DecodeKey(kk.K2); err != nil {
+			return fmt.Errorf("keychain K2: %w", err)
+		} else {
+			stored = &kk
+		}
+	}
+	st.kr = kr
+	if file == nil {
+		return st.useK2(stored)
+	}
+	// A k2.json of this node is newer than the keychain's (a run without one wrote it): move it.
+	if err := st.putKeyring(*file); err != nil {
+		st.log.Warn("k2: couldn't move the settings key into the OS keychain; it stays in "+K2File+" (0600)", "err", err)
+		st.kr = nil
+		return st.useK2(file)
+	}
+	if err := os.Remove(path); err != nil {
+		return err
+	}
+	st.log.Info("k2: moved the settings key from " + K2File + " into the OS keychain")
+	return st.useK2(file)
+}
+
+func (st *Store) useK2(k *K2) error {
+	if k == nil {
+		return nil
+	}
+	key, err := DecodeKey(k.K2)
+	if err != nil {
+		return err
+	}
+	st.k2, st.key = k, key
+	return nil
+}
+
+// putKeyring stores k in the keychain and reads it back.
+func (st *Store) putKeyring(k K2) error {
+	b, err := json.Marshal(k)
+	if err != nil {
+		return err
+	}
+	acct := keychain.Account(st.dir)
+	if err := st.kr.Set(acct, b); err != nil {
+		return err
+	}
+	got, err := st.kr.Get(acct)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(got, b) {
+		return errors.New("the keychain item reads back different")
+	}
+	return nil
+}
+
+// ForgetKeyringK2 deletes dir's K2 from kr (a factory reset, uninstall --purge). A computer with
+// no keychain, or no key in it, is no error.
+func ForgetKeyringK2(kr keychain.Keyring, dir string) error {
+	if err := kr.Delete(keychain.Account(dir)); err != nil && !errors.Is(err, keychain.ErrUnavailable) {
+		return err
+	}
+	return nil
 }
 
 func readJSON(path string, v any) error {
@@ -184,20 +294,38 @@ func (st *Store) SaveK2(k2, kid, createdAt string) error {
 	if st.sealed {
 		return ErrSealed
 	}
-	if err := writeJSON(filepath.Join(st.dir, K2File), k); err != nil {
+	path := filepath.Join(st.dir, K2File)
+	if st.kr != nil {
+		err := st.putKeyring(k)
+		if err == nil {
+			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			st.k2, st.key = &k, key
+			return nil
+		}
+		// The next start moves it into the keychain.
+		st.log.Warn("k2: couldn't store the settings key in the OS keychain; it is in "+K2File+" (0600) for now", "err", err)
+	}
+	if err := writeJSON(path, k); err != nil {
 		return err
 	}
 	st.k2, st.key = &k, key
 	return nil
 }
 
-// ForgetK2 deletes K2 from disk and memory (a reset from the web app, decision
+// ForgetK2 deletes K2 from the keychain, disk and memory (a reset from the web app, decision
 // 2026-12-06-k2-reset); the stored settings stay. Forgetting a key that isn't there is no error.
 func (st *Store) ForgetK2() error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	if st.sealed {
 		return ErrSealed
+	}
+	if st.kr != nil {
+		if err := ForgetKeyringK2(st.kr, st.dir); err != nil {
+			return err
+		}
 	}
 	if err := os.Remove(filepath.Join(st.dir, K2File)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err

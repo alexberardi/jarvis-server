@@ -28,3 +28,7 @@ Local desktop options that need a restart are marked and offer an explicit resta
 
 The new admin route registrations trigger the repository's user-review merge
 hold. See the [implementation specification](../agent/NODE-SETTINGS.md).
+
+Amended by [2026-12-22](2026-12-22-desktop-agent-local-secrets-and-k2-keychain.md): the local
+page (only) also edits the packages' secrets, through the running agent; the admin panel still
+never sees them.

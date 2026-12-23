@@ -13,9 +13,11 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 
 	"github.com/alexberardi/jarvis-server/internal/agent/bluetooth"
+	"github.com/alexberardi/jarvis-server/internal/agent/keychain"
 	"github.com/alexberardi/jarvis-server/internal/agent/node"
 	"github.com/alexberardi/jarvis-server/internal/agent/nodesettings"
 )
@@ -51,9 +53,27 @@ var removeAll = os.RemoveAll
 // its unit, the settings file (agent.json: the node's config, as N: keeps config.json), the
 // volume, the self-update records and the packages' Python environment. A file that is not
 // there is not an error. Every entry is tried; the error joins the ones that failed.
-func Wipe(dir string) ([]string, error) {
+func Wipe(dir string) ([]string, error) { return WipeKeyring(dir, nil) }
+
+// WipeKeyring is Wipe that also deletes the node's K2 from kr (the OS keychain,
+// nodesettings.OpenStoreKeyring), listed as k2_key when it was there.
+func WipeKeyring(dir string, kr keychain.Keyring) ([]string, error) {
 	cleared := []string{}
 	var errs []error
+	if kr != nil {
+		_, err := kr.Get(keychain.Account(dir))
+		switch {
+		case err == nil:
+			if err := nodesettings.ForgetKeyringK2(kr, dir); err != nil {
+				errs = append(errs, fmt.Errorf("k2_key: %w", err))
+			} else {
+				cleared = append(cleared, "k2_key")
+			}
+		case errors.Is(err, keychain.ErrNotFound), errors.Is(err, keychain.ErrUnavailable):
+		default:
+			errs = append(errs, fmt.Errorf("k2_key: %w", err))
+		}
+	}
 	for _, w := range wiped {
 		p := filepath.Join(dir, w.path)
 		if _, err := os.Lstat(p); errors.Is(err, os.ErrNotExist) {
@@ -63,7 +83,11 @@ func Wipe(dir string) ([]string, error) {
 			errs = append(errs, fmt.Errorf("%s: %w", w.labels[0], err))
 			continue
 		}
-		cleared = append(cleared, w.labels...)
+		for _, l := range w.labels {
+			if !slices.Contains(cleared, l) { // k2_key: the keychain's and a k2.json
+				cleared = append(cleared, l)
+			}
+		}
 	}
 	return cleared, errors.Join(errs...)
 }

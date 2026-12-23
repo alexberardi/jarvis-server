@@ -28,7 +28,10 @@ disposable agents and scripted jarvisd sandboxes; no installed agent or producti
 - `JARVIS_SETTINGS_BROWSER=1 go test ./cmd/jarvis-agent -run '^TestLocalSettingsBrowser$'`
   passes against the protected local HTTP page and a disposable settings file:
   chime/follow-up/desktop saves, reload, invalid audio-device rejection, error recovery,
-  both themes at 390/820/1440 widths, no page errors or horizontal overflow.
+  both themes at 390/820/1440 widths, no page errors or horizontal overflow. Since
+  2026-12-22 it also drives the Secrets section through the agent's own handler and store
+  (a provider preset, a sensitive value saved and never shown again, a clear) and saves
+  `desktop-secrets-*.png` next to the settings shots (`JARVIS_SETTINGS_SHOTS=<dir>`).
 
 Use the toolchain and cache configuration in the repository guide. Browser integration
 requires `npm ci` in `e2e/web` and its Playwright Chromium installation.

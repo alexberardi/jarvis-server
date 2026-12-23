@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/alexberardi/jarvis-server/internal/agent/node"
-	"github.com/alexberardi/jarvis-server/internal/agent/nodesettings"
 	"github.com/alexberardi/jarvis-server/internal/agent/provisioning"
 	"github.com/alexberardi/jarvis-server/internal/agent/reset"
 	"github.com/alexberardi/jarvis-server/internal/buildinfo"
@@ -210,7 +209,7 @@ func provisionOptions(path string, w provisioning.WiFi, apSSID string, log *slog
 		},
 		SaveCreds: func(c node.Creds) error { return node.SaveCreds(path, c) },
 		SaveK2: func(nodeID, k2, kid, createdAt string) error {
-			st, err := nodesettings.OpenStore(filepath.Dir(path), nodeID)
+			st, err := openNodeSettings(filepath.Dir(path), nodeID, log)
 			if err != nil {
 				return err
 			}
@@ -218,6 +217,6 @@ func provisionOptions(path string, w provisioning.WiFi, apSSID string, log *slog
 		},
 		Provisioned: func() bool { _, ok := enrolled(); return ok },
 		// The same wipe as jarvisd's factory-reset task (reset.Wipe); the node stays in setup mode.
-		FactoryReset: func(context.Context) ([]string, error) { return reset.Wipe(filepath.Dir(path)) },
+		FactoryReset: func(context.Context) ([]string, error) { return reset.WipeKeyring(filepath.Dir(path), agentKeyring) },
 	}
 }
