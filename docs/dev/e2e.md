@@ -229,6 +229,8 @@ Why, and the contract the flows follow (which files run, the `skip` tag and
   Apple silicon, the Android SDK, mise or node 22 and Java 17 for the APK build)
   plus Java 17+ for Maestro, which the first run installs into
   `~/.cache/jarvis-harness/maestro/<version>/` (pinned, sha256-checked).
+  The macOS arm64 lane was first proven on 2026-12-23 (Mac mini, android-36 `arm64-v8a`):
+  boot in 32 s, `--filter auth-logout` passed, one `mobile-shot` page.
 - The flows and the APK come from one commit: `origin/main` of `$JARVIS_MOBILE_REPO` (default
   `../jarvis-node-mobile` next to the main checkout), or the `HEAD` of `--mobile-repo PATH`.
   Commit flow changes before running them; uncommitted edits are not picked up.
