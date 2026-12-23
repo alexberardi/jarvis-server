@@ -65,7 +65,11 @@ func parseISOInstant(s string, loc *time.Location) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-var statedRepeatRE = regexp.MustCompile(`(?i)\b(every|daily|weekdays|weekends|weekly|monthly|hourly)\b`)
+var statedRepeatRE = regexp.MustCompile(`(?i)\b(every|daily|nightly|weekdays|weekends|weekly|monthly|hourly)\b`)
+
+// dailyPartRE is a daily repeat said by the part of the day ("every evening", "each morning",
+// "nightly"): staging's Gemma made a one-off of "every evening look up …" (2026-12-23).
+var dailyPartRE = regexp.MustCompile(`\b(every|each)\s+(morning|afternoon|evening|night)\b|\bnightly\b`)
 
 // RecurrenceFrom is the repeat to build: recurrence as given, or else fire_at when it states
 // one. Models often put "every Monday at 9am" in fire_at and leave recurrence empty, which made
@@ -180,7 +184,7 @@ func BuildRecurrence(descriptor string, fireUTC time.Time, tzName string) string
 		return recJSON("type", "cron", "cron", strconv.Itoa(mm)+" "+strconv.Itoa(hh)+" * * "+strconv.Itoa(int(local.Weekday())))
 	case strings.Contains(d, "month"):
 		return recJSON("type", "cron", "cron", strconv.Itoa(mm)+" "+strconv.Itoa(hh)+" "+strconv.Itoa(local.Day())+" * *")
-	case strings.Contains(d, "daily"), strings.Contains(d, "day"):
+	case strings.Contains(d, "daily"), strings.Contains(d, "day"), dailyPartRE.MatchString(d):
 		return recJSON("type", "cron", "cron", strconv.Itoa(mm)+" "+strconv.Itoa(hh)+" * * *")
 	}
 	return ""

@@ -60,6 +60,10 @@ func TestBuildRecurrence(t *testing.T) {
 		"mondays and thursdays": `{"type": "cron", "cron": "0 9 * * 1,4"}`,
 		"every sunday at 9am":   `{"type": "cron", "cron": "0 9 * * 0"}`,
 		"weekends":              `{"type": "cron", "cron": "0 9 * * 0,6"}`,
+		// The part of the day says daily (staging, 2026-12-23: "every evening" made a one-off).
+		"every evening": `{"type": "cron", "cron": "0 9 * * *"}`,
+		"each morning":  `{"type": "cron", "cron": "0 9 * * *"}`,
+		"nightly":       `{"type": "cron", "cron": "0 9 * * *"}`,
 	}
 	for in, want := range cases {
 		if got := BuildRecurrence(in, fire, ny); got != want {

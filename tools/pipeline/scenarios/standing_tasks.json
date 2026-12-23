@@ -1,0 +1,329 @@
+[
+  {
+    "name": "standing tasks (G9): every morning at 7 send me the top AI news",
+    "speaker": "primary",
+    "settings": {
+      "web_search.enabled": true,
+      "goals.enabled": true
+    },
+    "turns": [
+      {
+        "say": "every morning at 7 send me the top 3 AI news stories",
+        "expect": {
+          "server_tool": "schedule_errand",
+          "args_match": {
+            "goal": "(?i)AI"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "standing tasks (G9): check the gas price every Friday and text me",
+    "speaker": "primary",
+    "settings": {
+      "web_search.enabled": true,
+      "goals.enabled": true
+    },
+    "turns": [
+      {
+        "say": "check the Costco gas price every Friday and text me what it is",
+        "expect": {
+          "server_tool": "schedule_errand",
+          "args_match": {
+            "goal": "(?i)gas"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "standing tasks (G9): each weekday at 8 a weather + traffic heads-up",
+    "speaker": "primary",
+    "settings": {
+      "web_search.enabled": true,
+      "goals.enabled": true
+    },
+    "turns": [
+      {
+        "say": "each weekday at 8am give me a heads up on the weather and traffic for my commute",
+        "expect": {
+          "server_tool": "schedule_errand",
+          "args_match": {
+            "goal": "(?i)weather|traffic"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "standing tasks (G9): every Sunday night summarize the week's tech news",
+    "speaker": "primary",
+    "settings": {
+      "web_search.enabled": true,
+      "goals.enabled": true
+    },
+    "turns": [
+      {
+        "say": "every sunday night summarize the week's tech news for me",
+        "expect": {
+          "server_tool": "schedule_errand",
+          "args_match": {
+            "goal": "(?i)tech"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "standing tasks (G9): daily, casual phrasing",
+    "speaker": "primary",
+    "settings": {
+      "web_search.enabled": true,
+      "goals.enabled": true
+    },
+    "turns": [
+      {
+        "say": "can you like, every day around noon, look up what the mortgage rates are and let me know",
+        "expect": {
+          "server_tool": "schedule_errand",
+          "args_match": {
+            "goal": "(?i)mortgage"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "standing tasks (G9): every hour while I'm working, check the Bitcoin price",
+    "speaker": "primary",
+    "settings": {
+      "web_search.enabled": true,
+      "goals.enabled": true
+    },
+    "turns": [
+      {
+        "say": "check the bitcoin price every hour and tell me",
+        "expect": {
+          "server_tool": "schedule_errand",
+          "args_match": {
+            "goal": "(?i)bitcoin"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "standing tasks (G9): weekly on Monday mornings, new releases",
+    "speaker": "primary",
+    "settings": {
+      "web_search.enabled": true,
+      "goals.enabled": true
+    },
+    "turns": [
+      {
+        "say": "on monday mornings tell me which new movies came out on netflix that week",
+        "expect": {
+          "server_tool": "schedule_errand",
+          "args_match": {
+            "goal": "(?i)netflix|movie"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "standing tasks (G9): first of every month, my phone bill reminder lookup",
+    "speaker": "primary",
+    "settings": {
+      "web_search.enabled": true,
+      "goals.enabled": true
+    },
+    "turns": [
+      {
+        "say": "on the first of every month look up whether the Eagles have home games that month",
+        "expect": {
+          "server_tool": "schedule_errand",
+          "args_match": {
+            "goal": "(?i)eagles"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "standing tasks (G9): every evening a quick recap of the stock market",
+    "speaker": "primary",
+    "settings": {
+      "web_search.enabled": true,
+      "goals.enabled": true
+    },
+    "turns": [
+      {
+        "say": "every evening at 6 send me a quick recap of how the stock market did",
+        "expect": {
+          "server_tool": "schedule_errand",
+          "args_match": {
+            "goal": "(?i)stock|market"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "standing tasks (G9): Hermes-style: automate it",
+    "speaker": "primary",
+    "settings": {
+      "web_search.enabled": true,
+      "goals.enabled": true
+    },
+    "turns": [
+      {
+        "say": "automate this: every morning find me three good deals on lego sets and send them to me",
+        "expect": {
+          "server_tool": "schedule_errand",
+          "args_match": {
+            "goal": "(?i)lego"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "standing tasks (G9): set up a recurring task",
+    "speaker": "primary",
+    "settings": {
+      "web_search.enabled": true,
+      "goals.enabled": true
+    },
+    "turns": [
+      {
+        "say": "set up a recurring task to check the weather in Denver every night at 9",
+        "expect": {
+          "server_tool": "schedule_errand",
+          "args_match": {
+            "goal": "(?i)denver|weather"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "standing tasks (G9): every Thursday, cheapest flights",
+    "speaker": "primary",
+    "settings": {
+      "web_search.enabled": true,
+      "goals.enabled": true
+    },
+    "turns": [
+      {
+        "say": "every thursday look up the cheapest flights from Philly to Orlando for spring break and send them to me",
+        "expect": {
+          "server_tool": "schedule_errand",
+          "args_match": {
+            "goal": "(?i)orlando|flight"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "standing tasks (G9): monitoring with a threshold may be a watch or goal",
+    "speaker": "primary",
+    "settings": {
+      "web_search.enabled": true,
+      "goals.enabled": true
+    },
+    "turns": [
+      {
+        "say": "keep an eye on the price of the PS5 Pro on Amazon and tell me if it drops under 600",
+        "expect": {
+          "any_tool": [
+            "create_watch",
+            "set_goal",
+            "schedule_errand"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "standing tasks (G9): open-ended monitoring may be a goal",
+    "speaker": "primary",
+    "settings": {
+      "web_search.enabled": true,
+      "goals.enabled": true
+    },
+    "turns": [
+      {
+        "say": "keep checking for a used Toyota Sienna under 25k near me and let me know when you find one",
+        "expect": {
+          "any_tool": [
+            "set_goal",
+            "create_watch",
+            "schedule_errand"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "standing tasks (G9) near-miss: a one-off later today is not recurring",
+    "speaker": "primary",
+    "settings": {
+      "web_search.enabled": true,
+      "goals.enabled": true
+    },
+    "turns": [
+      {
+        "say": "at 5pm today look up the Eagles score and tell me",
+        "expect": {
+          "any_tool": [
+            "schedule_errand",
+            "set_reminder",
+            "reminder",
+            "create_reminder"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "standing tasks (G9) near-miss: a plain question now is not scheduled",
+    "speaker": "primary",
+    "settings": {
+      "web_search.enabled": true,
+      "goals.enabled": true
+    },
+    "turns": [
+      {
+        "say": "what's the top AI news today",
+        "expect": {
+          "not_tool": [
+            "schedule_errand",
+            "set_goal"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "standing tasks (G9) near-miss: a repeating reminder to do something yourself stays a reminder",
+    "speaker": "primary",
+    "settings": {
+      "web_search.enabled": true,
+      "goals.enabled": true
+    },
+    "turns": [
+      {
+        "say": "remind me every morning at 8 to take my vitamins",
+        "expect": {
+          "tool": "reminder",
+          "not_tool": [
+            "schedule_errand"
+          ]
+        }
+      }
+    ]
+  }
+]
