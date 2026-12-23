@@ -1,4 +1,4 @@
-// Standing tasks (ALWAYS-ON.md G9, decision 2026-12-23-standing-tasks): a repeating errand asked
+// Standing tasks (ALWAYS-ON.md G9, decision 2026-12-22-standing-tasks): a repeating errand asked
 // for in chat (scripted model, e2e/llm/web.json, which also plans it) gets a setup card at once;
 // one tap approves it, and Tasks says it runs on its own. A run firing on its own is proved by
 // internal/modules/cc/errands/standing_test.go (the schedule's clock isn't the test's).

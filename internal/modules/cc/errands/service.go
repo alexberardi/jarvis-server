@@ -171,6 +171,9 @@ type Service struct {
 	Rules interface {
 		PutRule(ctx context.Context, r policy.Rule) (policy.Rule, error)
 	}
+	// SelfContacts is a schedule owner's own email and names, so a standing task that sends
+	// its result to them isn't "sending to others". Nil: only "me" counts.
+	SelfContacts func(ctx context.Context, scheduleID string) []string
 	// Activity is the autonomy activity log. Nil: nothing is recorded.
 	Activity interface {
 		Record(ctx context.Context, e policy.Event) error

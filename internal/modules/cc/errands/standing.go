@@ -10,7 +10,7 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/platform/settings"
 )
 
-// Standing tasks (docs/decisions/2026-12-23-standing-tasks.md): a member approves a recurring
+// Standing tasks (docs/decisions/2026-12-22-standing-tasks.md): a member approves a recurring
 // scheduled errand once, on a setup card drafted when the schedule is made, and rules scoped to
 // that schedule (policy.ScopeSchedule) let its later runs go without a tap. Risky steps, a
 // business counterparty and (unless approved) sending to someone else are never covered
@@ -61,6 +61,7 @@ func (s *Service) scheduleOf(ctx context.Context, hh, workflowID string) string 
 func (s *Service) decideStep(ctx context.Context, hh, sched string, a policy.Action) policy.Verdict {
 	if sched != "" {
 		a.Scope = &policy.Scope{Kind: policy.ScopeSchedule, ID: sched}
+		a.Self = s.self(ctx, sched)
 	}
 	v := s.Policy.Decide(ctx, hh, a)
 	if v.Effect == policy.Allow && v.Scope != policy.ScopeSchedule && !s.autonomous(ctx, hh) {
@@ -72,14 +73,14 @@ func (s *Service) decideStep(ctx context.Context, hh, sched string, a policy.Act
 
 // approvable splits a plan's steps into the tools a standing-task approval may cover, and
 // whether any step sends to someone else (covered only with "may send to others").
-func approvable(steps []Step, others bool) (tools []string, sends bool) {
+func approvable(steps []Step, others bool, self []string) (tools []string, sends bool) {
 	seen := map[string]bool{}
 	for _, st := range steps {
 		cmd := strings.TrimSpace(st.Command)
 		if cmd == "" || controlCommands[cmd] || st.IsRisky || policy.HasBusiness(st.Args) || seen[cmd] {
 			continue
 		}
-		if policy.SendsToOthers(cmd, st.Args) {
+		if policy.SendsToOthers(cmd, st.Args, self...) {
 			sends = true
 			if !others {
 				continue
@@ -96,7 +97,7 @@ func (s *Service) allowForSchedule(ctx context.Context, p *planRow, by int64, ot
 	if s.Rules == nil {
 		return fmt.Errorf("errands: no rule store")
 	}
-	tools, _ := approvable(p.Steps, others)
+	tools, _ := approvable(p.Steps, others, s.self(ctx, p.ScheduleID))
 	if others {
 		tools = append(tools, policy.ToolSendToOthers)
 	}
@@ -112,9 +113,21 @@ func (s *Service) allowForSchedule(ctx context.Context, p *planRow, by int64, ot
 // postSetupCard stores a standing task's setup plan as a draft and asks for the one approval.
 // Nothing in the plan approvable (every step risky, say): no card, the schedule asks each time.
 func (s *Service) postSetupCard(ctx context.Context, p *planRow, every string) (*planRow, error) {
-	tools, sends := approvable(p.Steps, false)
+	self := s.self(ctx, p.ScheduleID)
+	tools, sends := approvable(p.Steps, false, self)
+	summary := firstNonEmpty(p.Summary, p.Goal)
 	if len(tools) == 0 && !sends {
+		// The tool's reply promised a plan: say why there's nothing to approve.
 		s.log().Info("errands: standing task has nothing to approve; it asks each time", "schedule", p.ScheduleID)
+		if s.Cards != nil {
+			s.Cards.Post(ctx, Card{
+				HouseholdID: p.HouseholdID, UserID: p.UserID, Title: standingTitlePrefix + summary, Summary: summary,
+				Body: "I'll do this " + every + ", but every step in it needs your OK each time (" + stepLabels(p.Steps) +
+					"), so I'll send you the plan to approve before each run.",
+				Category: planCategory, Metadata: map[string]any{"household_id": p.HouseholdID, "schedule_id": p.ScheduleID},
+				Push: true, TargetType: targetType(p.UserID),
+			})
+		}
 		return p, nil
 	}
 	if err := s.insertPlan(ctx, p); err != nil {
@@ -123,7 +136,6 @@ func (s *Service) postSetupCard(ctx context.Context, p *planRow, every string) (
 	if s.Cards == nil {
 		return p, nil
 	}
-	summary := firstNonEmpty(p.Summary, p.Goal)
 	lines := []string{"I'll do this " + every + ". Here's what each run will do:", ""}
 	for i, st := range p.Steps {
 		line := fmt.Sprintf("%d. %s", i+1, stepLabel(st))
@@ -132,7 +144,7 @@ func (s *Service) postSetupCard(ctx context.Context, p *planRow, every string) (
 		case controlCommands[cmd]:
 		case st.IsRisky || policy.HasBusiness(st.Args):
 			line += " (asks every time)"
-		case policy.SendsToOthers(cmd, st.Args):
+		case policy.SendsToOthers(cmd, st.Args, self...):
 			line += " (sends to someone else: asks every time unless you allow it)"
 		}
 		lines = append(lines, line)
@@ -216,4 +228,34 @@ func newSince(steps []Step, verdicts []policy.Verdict) (uncovered, held string) 
 		}
 	}
 	return strings.Join(out, ", "), strings.Join(why, "; ")
+}
+
+// RedoSetup asks again for a standing task whose goal changed (Tasks' Edit): the old approval
+// was for other steps, so the caller dropped it; with standing tasks on, a fresh setup card is
+// drafted for the new goal. It reports whether one was.
+func (s *Service) RedoSetup(ctx context.Context, r DraftRequest, recurrence string) bool {
+	if !s.standing(ctx, r.HouseholdID) || r.UserID == nil || recurrence == "" {
+		return false
+	}
+	r.SetupEvery = friendlyRecurrence(recurrence)
+	if err := s.DraftErrand(ctx, r); err != nil {
+		s.log().Warn("errands: standing task redo", "schedule", r.ScheduleID, "err", err)
+		return false
+	}
+	return true
+}
+
+func stepLabels(steps []Step) string {
+	out := make([]string, len(steps))
+	for i, st := range steps {
+		out[i] = stepLabel(st)
+	}
+	return strings.Join(out, ", ")
+}
+
+func (s *Service) self(ctx context.Context, sched string) []string {
+	if s.SelfContacts == nil || sched == "" {
+		return nil
+	}
+	return s.SelfContacts(ctx, sched)
 }

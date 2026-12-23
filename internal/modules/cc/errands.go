@@ -32,6 +32,7 @@ func (m *Module) registerErrands() {
 		Nodes: errandNodes{m}, Cards: errandCards{m}, Phone: phoneCalls, Schedules: schedules,
 		Timezone: m.householdTimezone, Now: m.now, Policy: m.policy, Activity: m.autonomy, GoalChild: m.goalErrandDone,
 		Computer: m.computerTasks(), Extra: m.connectorMenu, Rules: m.autonomy,
+		SelfContacts: m.scheduleOwnerContacts,
 	}
 	if m.deps.Queue != nil {
 		s.Register(m.deps.Queue)

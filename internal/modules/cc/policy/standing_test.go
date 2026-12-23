@@ -55,7 +55,8 @@ func TestSendsToOthers(t *testing.T) {
 	}{
 		{"quick_search", map[string]any{"query": "AI news"}, false},
 		{"email", map[string]any{"action": "list"}, false},
-		{"email", map[string]any{"action": "send", "to": "me"}, true},
+		{"email", map[string]any{"action": "send", "to": "me"}, false}, // "email me the result"
+		{"email", map[string]any{"action": "send"}, true},
 		{"email", map[string]any{"action": "reply"}, true},
 		{"send_sms", map[string]any{"body": "hi"}, true},
 		{"notes", map[string]any{"to": "Me"}, false},
@@ -64,8 +65,17 @@ func TestSendsToOthers(t *testing.T) {
 		{"messages", map[string]any{"action": "read"}, false},
 		{"extract_text", nil, false},
 		{"discord", map[string]any{"channel": "general"}, true},
+		{"calendar", map[string]any{"attendees": []any{"sam@example.com"}}, true},
+		{"calendar", map[string]any{"invitees": []any{}}, false},
+		{"gmail", map[string]any{"recipient_email": "sam@example.com"}, true},
+		{"gmail", map[string]any{"toEmail": "Jo@Example.com"}, false}, // the member's own
+		{"send_sms", map[string]any{"to": "jo@example.com"}, false},   // "text me the Costco result"
+		{"slack", map[string]any{"guests": []any{"jo@example.com", "sam"}}, true},
+		{"postMessage", map[string]any{"body": "x"}, true},
+		{"gas_price", map[string]any{"address": "Costco, Main St"}, false},
+		{"search_photos", map[string]any{"query": "x"}, false},
 	} {
-		if got := SendsToOthers(c.tool, c.args); got != c.want {
+		if got := SendsToOthers(c.tool, c.args, "jo@example.com", "Jo"); got != c.want {
 			t.Errorf("SendsToOthers(%s, %v) = %v, want %v", c.tool, c.args, got, c.want)
 		}
 	}

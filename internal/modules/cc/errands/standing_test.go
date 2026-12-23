@@ -176,3 +176,17 @@ func TestStandingTaskAutoReviewStillAsks(t *testing.T) {
 		t.Fatalf("card %q", last.Body)
 	}
 }
+
+// A plan with nothing an approval can cover gets a card saying it asks each time, not silence
+// after the tool promised a plan.
+func TestStandingTaskNothingToApprove(t *testing.T) {
+	e, _, menu := standingEnv(t)
+	e.llm.say("plan", planJSON("Book", step("quick_search", "Call the dentist's office", `{"query": "x", "business": "Dr. Lee"}`)))
+	e.draftFor("sch_1", "every week", menu)
+	cards := e.cards.all()
+	last := cards[len(cards)-1]
+	if !strings.HasPrefix(last.Title, standingTitlePrefix) || !strings.Contains(last.Body, "needs your OK each time (Call the dentist's office)") ||
+		last.Metadata["interactive_elements"] != nil {
+		t.Fatalf("card %q %q %v", last.Title, last.Body, last.Metadata)
+	}
+}

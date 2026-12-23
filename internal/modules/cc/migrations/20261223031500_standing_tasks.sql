@@ -1,4 +1,4 @@
--- Standing tasks (docs/decisions/2026-12-23-standing-tasks.md): a member approves a recurring
+-- Standing tasks (docs/decisions/2026-12-22-standing-tasks.md): a member approves a recurring
 -- scheduled errand once, and rules scoped to that schedule (scope_kind 'schedule', scope_id =
 -- cc_schedules.id) let its later runs go without a tap. SQLite can't change a CHECK in place, so
 -- cc_tool_rules is rebuilt with the same columns (ids kept). A plan drafted for a schedule

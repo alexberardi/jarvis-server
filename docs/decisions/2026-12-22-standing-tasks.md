@@ -42,12 +42,22 @@ already re-plan each firing, but every run waited for a Run tap unless an admin 
   allow: a member's approval doesn't override an admin's block (unlike goal/watch scopes, which
   A7 puts first).
 - **Point 3, "to someone else".** Tool metadata has no recipient field, so it is read from the
-  call (`policy.SendsToOthers`): a recipient argument (`to`, `recipient(s)`, `cc`, `bcc`, `phone`,
-  `phone_number`, `number`, `email`, `email_address`, `contact`, `contact_name`, `person`,
-  `channel`, `channel_id`, `chat_id`) whose value isn't "me"; an `action`/`operation` argument that
-  sends (send, reply, forward, post, share, message…); or a tool named for sending
-  (`send_sms`, `slack__post_message`). It errs toward asking: a false positive only costs a tap.
-  "Sending included" is stored as a schedule rule for the pseudo-tool `*send_to_others`.
+  call (`policy.SendsToOthers`). A recipient argument is a key named `email`, `number`,
+  `phone_number`, `person`, `chat_id`… or one with a recipient word in it, in snake or camel case
+  (`to`, `cc`, `bcc`, `recipient`, `attendees`, `invitees`, `participants`, `guests`, `phone`,
+  `contact`, `channel`: `to_email`, `recipientEmail`). If any names someone other than the
+  member ("me", or the schedule owner's own email, username or display name), the step sends to
+  others. If every recipient is the member ("text me the result"), it doesn't, whatever the
+  tool is called. With no recipient named, an `action`/`operation` that sends (send, reply,
+  forward, post, share…) or a tool named for sending (`send_sms`, `slack__post_message`,
+  `postMessage`) counts. A bare `address` doesn't (lookups use it). It errs toward asking: a
+  false positive only costs a tap. Members have no phone number on file, so "text me" counts as
+  "me" only when the model says "me" or the member's email. "Sending included" is stored as a
+  schedule rule for the pseudo-tool `*send_to_others`.
+- **Changing the task.** Tasks' Edit (`change_scheduled_errand`) keeps the approval for a new
+  time, but a new goal drops it (it was for other steps, and an admin's edit must not inherit a
+  member's choice) and sends the owner a fresh setup card. Stop, account deletion and leaving
+  the household delete the schedule's rules too.
 - **Point 5, the master switch.** `errands.autonomous_enabled` stays default off and keeps its
   meaning (household rules run errands). A new household setting, `errands.standing_tasks`
   (default **on**), lets a member's own approval work with the master switch off; with it off,

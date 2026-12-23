@@ -6,6 +6,7 @@ import (
 	"context"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/alexberardi/jarvis-server/internal/modules/llm/pyjson"
 )
@@ -31,7 +32,7 @@ const ( // rule scopes
 	ScopeGoal       = "goal"
 	ScopeWatch      = "watch"
 	ScopeAutomation = "automation"
-	// ScopeSchedule is a standing task's rules (decision 2026-12-23-standing-tasks): what the
+	// ScopeSchedule is a standing task's rules (decision 2026-12-22-standing-tasks): what the
 	// member approved once for one recurring schedule (ID = cc_schedules.id).
 	ScopeSchedule = "schedule"
 )
@@ -58,6 +59,8 @@ type Action struct {
 	// Asked is what the person asked for (an errand's goal, a trigger's instruction), for
 	// auto-review; "" when nothing was recorded.
 	Asked string
+	// Self is the member's own email and names: sending to them isn't sending to others.
+	Self []string
 }
 
 // Rule is one row of cc_tool_rules.
@@ -175,7 +178,7 @@ func (p *Policy) scheduleCovers(ctx context.Context, hh, id string, a Action) (b
 	if a.IsRisky || HasBusiness(a.Args) {
 		return false, nil
 	}
-	if !SendsToOthers(a.Tool, a.Args) {
+	if !SendsToOthers(a.Tool, a.Args, a.Self...) {
 		return true, nil
 	}
 	r, err := p.Rules.Rule(ctx, hh, ScopeSchedule, id, ToolSendToOthers, "")
@@ -237,31 +240,129 @@ func arg(args any, k string) (any, bool) {
 	return nil, false
 }
 
-// recipientArgs name who a message goes to; sendVerbs are what a tool name or its action
-// argument says when it sends, posts or shares (decision 2026-12-23-standing-tasks, point 3).
+// recipientKeys are argument names, whole, that say who a message goes to; recipientTokens
+// are words in an argument name that do (to_email, recipientEmail, attendees). sendVerbs are
+// what a tool name or its action argument says when it sends, posts or shares (decision
+// 2026-12-22-standing-tasks, point 3). A bare "address" or "number" is left out: lookups use
+// them (a weather or gas-price address), and only the recipient words make them a recipient.
 var (
-	recipientArgs = []string{"to", "recipient", "recipients", "cc", "bcc", "phone", "phone_number", "number",
-		"email", "email_address", "contact", "contact_name", "person", "channel", "channel_id", "chat_id"}
+	recipientKeys = map[string]bool{"phone_number": true, "number": true, "email": true, "email_address": true,
+		"contact_name": true, "person": true, "chat_id": true}
+	recipientTokens = map[string]bool{"to": true, "cc": true, "bcc": true, "recipient": true, "recipients": true,
+		"attendee": true, "attendees": true, "invitee": true, "invitees": true, "participant": true,
+		"participants": true, "guest": true, "guests": true, "phone": true, "contact": true, "contacts": true,
+		"channel": true}
 	sendVerbs = map[string]bool{"send": true, "reply": true, "forward": true, "post": true, "publish": true,
 		"share": true, "invite": true, "sms": true, "text": true, "tweet": true, "message": true, "email": true,
 		"dm": true}
 	selfWords = map[string]bool{"": true, "me": true, "myself": true, "self": true, "user": true}
 )
 
-// SendsToOthers reports whether a tool call sends something to someone other than the member:
-// a recipient argument that isn't "me", an action argument that sends (send, reply, forward,
-// post…), or a tool named for sending (send_sms, slack__post_message). Fail-safe: a false
-// positive only makes the step ask; the member's own results reach them on the run's card.
-func SendsToOthers(tool string, args any) bool {
-	for _, k := range recipientArgs {
-		v, ok := arg(args, k)
-		if !ok || v == nil {
-			continue
+// words splits a name into lower-case words: snake, kebab and camel case (postMessage, to_email).
+func words(name string) []string {
+	var out []string
+	var cur []rune
+	flush := func() {
+		if len(cur) > 0 {
+			out = append(out, strings.ToLower(string(cur)))
+			cur = cur[:0]
 		}
-		if s, isStr := v.(string); isStr && selfWords[strings.ToLower(strings.TrimSpace(s))] {
-			continue
+	}
+	for i, r := range name {
+		switch {
+		case unicode.IsUpper(r) && i > 0 && len(cur) > 0 && unicode.IsLower(cur[len(cur)-1]):
+			flush()
+			cur = append(cur, r)
+		case unicode.IsLetter(r):
+			cur = append(cur, r)
+		default:
+			flush()
+		}
+	}
+	flush()
+	return out
+}
+
+func recipientKey(k string) bool {
+	if recipientKeys[strings.ToLower(k)] {
+		return true
+	}
+	for _, w := range words(k) {
+		if recipientTokens[w] {
+			return true
+		}
+	}
+	return false
+}
+
+// toSelf reports whether a recipient value names only the member: "me", or one of self (their
+// own email or name); a list counts when every entry does.
+func toSelf(v any, self map[string]bool) bool {
+	switch x := v.(type) {
+	case nil:
+		return true
+	case string:
+		s := strings.ToLower(strings.TrimSpace(x))
+		return selfWords[s] || self[s]
+	case []any:
+		for _, e := range x {
+			if !toSelf(e, self) {
+				return false
+			}
 		}
 		return true
+	case []string:
+		for _, e := range x {
+			if !toSelf(e, self) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+func argKeys(args any) []string {
+	switch a := args.(type) {
+	case *pyjson.Object:
+		if a != nil {
+			return a.Keys()
+		}
+	case map[string]any:
+		out := make([]string, 0, len(a))
+		for k := range a {
+			out = append(out, k)
+		}
+		return out
+	}
+	return nil
+}
+
+// SendsToOthers reports whether a tool call sends something to someone other than the member:
+// a recipient argument that isn't "me" or one of self (the member's own email or name); with no
+// recipient named, an action argument that sends (send, reply, forward, post…) or a tool named
+// for sending (send_sms, slack__post_message, postMessage). Fail-safe: a false positive only makes the step
+// ask; the member's own results reach them on the run's card.
+func SendsToOthers(tool string, args any, self ...string) bool {
+	me := map[string]bool{}
+	for _, s := range self {
+		if s = strings.ToLower(strings.TrimSpace(s)); s != "" {
+			me[s] = true
+		}
+	}
+	named := false
+	for _, k := range argKeys(args) {
+		if !recipientKey(k) {
+			continue
+		}
+		if v, _ := arg(args, k); v != nil && !toSelf(v, me) {
+			return true
+		} else if v != nil {
+			named = true
+		}
+	}
+	if named { // every recipient is the member: "text me the result" sends to no one else
+		return false
 	}
 	for _, k := range []string{"action", "operation", "op"} {
 		if v, _ := arg(args, k); v != nil {
@@ -270,7 +371,7 @@ func SendsToOthers(tool string, args any) bool {
 			}
 		}
 	}
-	for _, w := range strings.FieldsFunc(strings.ToLower(tool), func(r rune) bool { return !('a' <= r && r <= 'z') }) {
+	for _, w := range words(tool) {
 		if sendVerbs[w] && w != "text" && w != "message" && w != "email" { // "extract_text", "messages", "email" (a reader) don't send
 			return true
 		}

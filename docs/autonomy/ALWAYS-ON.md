@@ -475,7 +475,7 @@ real deadlines and plans, every one expiring; none from the scams. The Memories 
 at that interval without a tap. Built from scheduled errands (cc/08 §1), the errand planner and
 Custom Rules: the approval stores rules scoped to the schedule. Decisions, including what never
 runs without asking and how "sending to someone else" is detected:
-[decisions/2026-12-23-standing-tasks.md](../decisions/2026-12-23-standing-tasks.md).
+[decisions/2026-12-22-standing-tasks.md](../decisions/2026-12-22-standing-tasks.md).
 
 **Slices:** (1) the schedule scope, setup card, approval and autorun path (server; the card
 renders on web and phone through the generic card buttons); (2) web Tasks says "Runs on its own";

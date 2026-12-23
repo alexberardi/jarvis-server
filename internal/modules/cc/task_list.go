@@ -644,7 +644,17 @@ func (t *changeScheduleTool) Execute(ctx context.Context, call servertools.Call,
 	m.disarmSchedule(ctx, row.id)
 	m.armSchedule(ctx, row.id, fire)
 	desc := describeSchedule(map[string]any{"intent": goal, "recurrence": recVal, "next_fire_at": naiveTS(dbTime(fire)), "timezone": tz})
-	return servertools.Obj("status", "changed", "message", "Changed. Now: "+desc+"."), nil
+	msg := "Changed. Now: " + desc + "."
+	// A standing task's approval was for the old goal's steps (and maybe another member's
+	// choice): a new goal drops it and asks its owner again.
+	if goal != row.intent && m.dropStanding(ctx, turn.HouseholdID, row.id) {
+		msg += " It no longer runs on its own: its old approval was for the old task."
+		if m.errands != nil && m.errands.RedoSetup(ctx, errands.DraftRequest{HouseholdID: turn.HouseholdID,
+			NodeID: row.nodeID.String, UserID: optInt(row.userID), Goal: goal, ScheduleID: row.id}, describeRecurrence(recVal)) {
+			msg += " I'm sending its owner the new plan to approve once."
+		}
+	}
+	return servertools.Obj("status", "changed", "message", msg), nil
 }
 
 func errObjCC(code, msg string) *pyjson.Object { return servertools.Obj("error", code, "message", msg) }

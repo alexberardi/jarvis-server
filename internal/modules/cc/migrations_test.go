@@ -577,3 +577,69 @@ func TestMorningBriefingShortcutMigration(t *testing.T) {
 		}
 	}
 }
+
+// TestStandingTasksMigration: 20261223031500 lets cc_tool_rules hold schedule-scoped rules (ids
+// and the other scopes kept, CHECKs intact) and adds cc_errand_plans.schedule_id; Down drops the
+// schedule rules and the column.
+func TestStandingTasksMigration(t *testing.T) {
+	const version = 20261223031500
+	ctx := context.Background()
+	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "jarvis.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	store, err := database.NewStore(database.DialectSQLite3, "goose_cc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := goose.NewProvider("", d.Write, Migrations(), goose.WithStore(store), goose.WithAllowOutofOrder(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(ctx, version-1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Write.ExecContext(ctx, `INSERT INTO cc_tool_rules (id, household_id, scope_kind, scope_id, tool, target, effect, note, updated_by, updated_at)
+		VALUES (41, 'hh-1', 'goal', 'gl_1', 'notify', 'site:example.com', 'allow', 'kept', 7, '2026-10-01T00:00:00.000Z')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Write.ExecContext(ctx, `INSERT INTO cc_tool_rules (household_id, scope_kind, scope_id, tool, effect, updated_at)
+		VALUES ('hh-1', 'schedule', 'sch_1', 'quick_search', 'allow', 'x')`); err == nil {
+		t.Fatal("schedule scope accepted before the migration")
+	}
+	if _, err := p.UpTo(ctx, version); err != nil {
+		t.Fatal(err)
+	}
+	var target, note string
+	if err := d.Read.QueryRowContext(ctx, `SELECT target, note FROM cc_tool_rules WHERE id = 41 AND scope_kind = 'goal'`).Scan(&target, &note); err != nil ||
+		target != "site:example.com" || note != "kept" {
+		t.Fatalf("kept row: %q %q %v", target, note, err)
+	}
+	ins := `INSERT INTO cc_tool_rules (household_id, scope_kind, scope_id, tool, effect, updated_at) VALUES ('hh-1', ?, 'sch_1', 'quick_search', ?, 'x')`
+	if _, err := d.Write.ExecContext(ctx, ins, "schedule", "allow"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Write.ExecContext(ctx, ins, "schedule", "allow"); err == nil {
+		t.Fatal("UNIQUE lost in the rebuild")
+	}
+	if _, err := d.Write.ExecContext(ctx, ins, "nonsense", "allow"); err == nil {
+		t.Fatal("scope_kind CHECK lost in the rebuild")
+	}
+	if _, err := d.Write.ExecContext(ctx, `UPDATE cc_errand_plans SET schedule_id = 'sch_1'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.DownTo(ctx, version-1); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := d.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM cc_tool_rules`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("after down: %d rules %v, want only the goal's", n, err)
+	}
+	if _, err := d.Write.ExecContext(ctx, `UPDATE cc_errand_plans SET schedule_id = 'x'`); err == nil {
+		t.Fatal("schedule_id left after down")
+	}
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
