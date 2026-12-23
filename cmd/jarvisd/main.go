@@ -54,7 +54,8 @@ var crashForTest string
 // modules lists every module jarvisd serves, wired from env (cfg.Env). Modules are added here as
 // they are ported. The slice's order is the listeners', the migrations' and the start order.
 func modules(env config.Env) []module.Module {
-	cfgm := &configmod.Module{AdminToken: env.ConfigAdminToken, Advertise: env.MDNS}
+	vcs, _ := buildinfo.Read()
+	cfgm := &configmod.Module{AdminToken: env.ConfigAdminToken, Advertise: env.MDNS, Version: version, Commit: vcs.Revision}
 	logs := &logsmod.Module{}
 	ocrm := &ocrmod.Module{}
 	llm := &llmmod.Module{}

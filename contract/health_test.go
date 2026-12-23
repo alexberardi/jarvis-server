@@ -11,7 +11,8 @@ import (
 // service's health_path and only looks at the status code, so the bodies are frozen loosely
 // (key presence and types) except where a field is a literal identity that callers may read.
 var healthShapes = map[string]Matcher{
-	Config: Obj{"status": Eq("ok")},
+	// jarvisd additions (legacy omits them): the build's version and full commit SHA.
+	Config: Obj{"status": Eq("ok"), "version": Optional(String), "commit": Optional(String)},
 	Auth:   Obj{"status": Eq("ok")},
 	// LEGACY-BUG: logs reports "degraded" (Loki down) with HTTP 200, and its timestamp is naive
 	// (datetime.utcnow().isoformat()), unlike auth's zoned timestamps.

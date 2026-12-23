@@ -126,6 +126,10 @@ type Module struct {
 	// Advertise announces _jarvis-config._tcp over mDNS so the desktop agent finds this server
 	// (phones and nodes are given its address).
 	Advertise bool
+	// Version and Commit identify this build in GET /health (the API gateway's own health), so a
+	// deploy check can tell which commit a server runs. Set by main; Commit is the full
+	// vcs.revision, empty when the build recorded none.
+	Version, Commit string
 	// SettingsGuard protects /settings (legacy: superuser JWT for reads and writes). Nil
 	// leaves /settings unmounted.
 	SettingsGuard settings.Guard
@@ -173,7 +177,7 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"service": "jarvis-config-service"})
 	})
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"status": "ok", "version": m.Version, "commit": m.Commit})
 	})
 	mux.HandleFunc("GET /services", m.list)
 	mux.HandleFunc("GET /services/health", m.healthAll)

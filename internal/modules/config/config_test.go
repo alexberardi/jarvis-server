@@ -95,11 +95,12 @@ func services(m map[string]any) map[string]map[string]any {
 }
 
 func TestInfoAndHealth(t *testing.T) {
-	_, h := setup(t)
+	mod, h := setup(t)
+	mod.Version, mod.Commit = "v1.2.3", "0123456789abcdef0123456789abcdef01234567"
 	if c, m := do(t, h, "GET", "/info", ""); c != 200 || m["service"] != "jarvis-config-service" {
 		t.Fatalf("%d %v", c, m)
 	}
-	if c, m := do(t, h, "GET", "/health", ""); c != 200 || m["status"] != "ok" {
+	if c, m := do(t, h, "GET", "/health", ""); c != 200 || m["status"] != "ok" || m["version"] != mod.Version || m["commit"] != mod.Commit {
 		t.Fatalf("%d %v", c, m)
 	}
 }
