@@ -8,8 +8,8 @@ Writing or choosing to use a skill is the sign-off; no skill approvals exist (a 
 tested by its outcome, and each skill shows its own success rate.
 
 Jarvis also becomes an **MCP server**: a member's token (one member in one household) gives an
-MCP client that member's full chat toolset, connectors included; calls act like a chat turn with
-no confirmations and no policy check, like a live chat turn; images inline, files as short-lived links.
+MCP client that member's full chat toolset, connectors included; calls act like a live chat turn,
+with no confirmations and no policy check; images inline, files as short-lived links.
 Personal tokens first, OAuth 2.1 second. Web and phone screens are built together.
 
 Spec and build order: [autonomy/SKILLS-AND-MCP-SERVER.md](../autonomy/SKILLS-AND-MCP-SERVER.md).
