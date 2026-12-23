@@ -175,7 +175,11 @@ func TestSidecarStorageReachesTheAgentsSettings(t *testing.T) {
 	if len(cmds) != 1 || cmds[0].Name != "secretive" || len(cmds[0].Secrets) != 2 {
 		t.Fatalf("commands = %+v", cmds)
 	}
-	if s := cmds[0].Secrets[1]; s.Key != "NICKNAME" || s.Scope != "user" || s.IsSensitive || s.FriendlyName != "Nickname" {
+	if s := cmds[0].Secrets[0]; s.ShowWhen != nil {
+		t.Fatalf("show_when on a secret that declares none: %+v", s)
+	}
+	if s := cmds[0].Secrets[1]; s.Key != "NICKNAME" || s.Scope != "user" || s.IsSensitive || s.FriendlyName != "Nickname" ||
+		!slices.Equal(s.ShowWhen["TEST_API_KEY"], []string{"abc123"}) {
 		t.Fatalf("secret spec = %+v", s)
 	}
 	out, ok := sc.Call(ctx, "secretive", map[string]any{"note": "hello"}, node.Request{UserID: &seven})

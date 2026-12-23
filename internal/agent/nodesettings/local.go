@@ -34,6 +34,7 @@ type LocalSecret struct {
 	FriendlyName string                       `json:"friendly_name,omitempty"`
 	EnumValues   []string                     `json:"enum_values,omitempty"`
 	Presets      map[string]map[string]string `json:"presets,omitempty"`
+	ShowWhen     map[string][]string          `json:"show_when,omitempty"`
 	IsSet        bool                         `json:"is_set"`
 	Value        string                       `json:"value,omitempty"` // never for a sensitive one
 }
@@ -79,7 +80,7 @@ func (st *Store) LocalSecrets(cmds []Command) []LocalPackage {
 			value := st.Secret(s.Key, s.Scope, nil)
 			ls := LocalSecret{Key: s.Key, Scope: s.Scope, Description: s.Description, ValueType: s.ValueType,
 				Required: s.Required, IsSensitive: s.IsSensitive, FriendlyName: s.FriendlyName,
-				EnumValues: s.EnumValues, Presets: s.Presets, IsSet: value != ""}
+				EnumValues: s.EnumValues, Presets: s.Presets, ShowWhen: s.ShowWhen, IsSet: value != ""}
 			if !s.IsSensitive {
 				ls.Value = value
 			}

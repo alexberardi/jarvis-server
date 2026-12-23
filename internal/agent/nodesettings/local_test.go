@@ -14,7 +14,8 @@ var mailCmds = []Command{
 			{Key: "EMAIL_PROVIDER", Scope: "integration", Description: "Provider", ValueType: "string", Required: true,
 				EnumValues: []string{"gmail", "icloud", "other"},
 				Presets:    map[string]map[string]string{"gmail": {"EMAIL_IMAP_HOST": "imap.gmail.com"}}},
-			{Key: "EMAIL_IMAP_HOST", Scope: "integration", Description: "IMAP server", ValueType: "string"},
+			{Key: "EMAIL_IMAP_HOST", Scope: "integration", Description: "IMAP server", ValueType: "string",
+				ShowWhen: map[string][]string{"EMAIL_PROVIDER": {"other"}}},
 			{Key: "EMAIL_PASSWORD", Scope: "integration", Description: "App password", ValueType: "string", Required: true, IsSensitive: true},
 			{Key: "EMAIL_SIGNATURE", Scope: "user", Description: "Your signature", ValueType: "string"},
 		}},
@@ -48,7 +49,7 @@ func TestLocalSecretsListsByPackageAndNeverEchoesSensitiveValues(t *testing.T) {
 	if s := p.Secrets[2]; !s.IsSet || s.Value != "" || !s.IsSensitive {
 		t.Errorf("password = %+v", s)
 	}
-	if s := p.Secrets[1]; !s.IsSet || s.Value != "imap.example.com" {
+	if s := p.Secrets[1]; !s.IsSet || s.Value != "imap.example.com" || s.ShowWhen["EMAIL_PROVIDER"][0] != "other" {
 		t.Errorf("host = %+v", s)
 	}
 	if s := p.Secrets[0]; s.IsSet || len(s.EnumValues) != 3 || s.Presets["gmail"]["EMAIL_IMAP_HOST"] != "imap.gmail.com" {
