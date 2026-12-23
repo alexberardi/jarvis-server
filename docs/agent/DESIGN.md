@@ -2239,6 +2239,11 @@ did not respond in time" (jarvis-node-mobile #105 fixes it: it says the key is m
   `secrets-set`, `nodesettings.Store.LocalSecrets` / `SetLocalSecrets`): the same store the
   snapshot reads, so the phone sees them; a sensitive value never goes back to the page. Never
   in the web admin, never through jarvisd (same decision).
+- **Other nodes from the computer (design, awaiting approval).** An admin's phone pairs with the
+  agent once by a QR on this page and sends it the household nodes' K2 keys, HPKE-sealed to a key
+  pair the agent keeps in the keychain; jarvisd relays ciphertext only. The agent then edits
+  those nodes' secrets as a phone would. Pairing, revocation, K2 reset and threat model:
+  [decision 2026-12-22](../decisions/2026-12-22-pair-phone-with-desktop-agent-by-qr.md).
 
 **Threat model.**
 
