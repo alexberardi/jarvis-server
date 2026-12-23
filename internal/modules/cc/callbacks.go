@@ -138,6 +138,10 @@ func (m *Module) buildServerCallbacks() map[string]serverCallbackFunc {
 	for key, f := range m.goalCallbacks() {
 		out[key] = f
 	}
+	// Skills' preview card: Try it / Save / Edit / Discard (SKILLS-AND-MCP-SERVER.md S5).
+	for key, f := range m.skillCallbacks() {
+		out[key] = f
+	}
 	return out
 }
 

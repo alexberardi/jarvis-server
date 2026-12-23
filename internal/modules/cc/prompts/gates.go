@@ -79,6 +79,8 @@ func ServerToolAllowed(name string, g ToolGates) bool {
 		return g.Watches && g.SpeakerKnown
 	case "set_goal", "list_goals", "change_goal":
 		return g.Goals && g.SpeakerKnown
+	case "use_skill", "find_skill", "make_skill": // a member's own skills (SKILLS-AND-MCP-SERVER.md S2)
+		return g.SpeakerKnown
 	case "change_scheduled_errand": // the Tasks page's Edit: it acts on the speaker's own schedules
 		return g.SpeakerKnown
 	case "start_recording", "stop_recording", "enable_computer_control", "disable_computer_control", "computer_control_status":

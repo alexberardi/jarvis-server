@@ -198,7 +198,8 @@ func (s *Service) ranCard(ctx context.Context, w *workflowRow, results []Result,
 	if c.Started {
 		return c // the user started it: no rule allowed anything
 	}
-	verdicts := s.decideSteps(ctx, w.HouseholdID, s.scheduleOf(ctx, w.HouseholdID, w.ID), steps, policy.SourceErrandStep, w.Goal)
+	verdicts := s.decideSteps(ctx, w.HouseholdID, s.scheduleOf(ctx, w.HouseholdID, w.ID), steps, policy.SourceErrandStep, w.Goal,
+		s.runSkill(ctx, w.ID).scope())
 	seen := map[string]bool{}
 	for i, st := range steps {
 		if seen[st.Command] || controlCommands[st.Command] {

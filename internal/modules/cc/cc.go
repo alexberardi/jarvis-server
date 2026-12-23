@@ -21,6 +21,7 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/prompts"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/serverbrowser"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/servertools"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/skills"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/watches"
 	"github.com/alexberardi/jarvis-server/internal/modules/llm"
 	"github.com/alexberardi/jarvis-server/internal/platform/authn"
@@ -297,6 +298,7 @@ type Module struct {
 	policy   *policy.Policy
 	watches  *watches.Store // watches (docs/autonomy/PLAN.md §2, watches.go)
 	goals    *goals.Store   // goals (ALWAYS-ON.md G4, goals.go)
+	skills   *skills.Store  // skills (SKILLS-AND-MCP-SERVER.md S1–S5, skills.go)
 	// connectors: members' MCP servers (ALWAYS-ON.md G7, connectors.go).
 	connectors *connectors.Store
 	// connectorSignIns: OAuth sign-ins under way, by state; connectorRefresh: a *sync.Mutex per
@@ -507,7 +509,8 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	m.registerSignals(mux)
 	// Watches (docs/autonomy/PLAN.md §2).
 	m.registerWatches(mux)
-	m.registerGoals(mux) // goals (ALWAYS-ON.md G4, goals.go)
+	m.registerGoals(mux)  // goals (ALWAYS-ON.md G4, goals.go)
+	m.registerSkills(mux) // skills (SKILLS-AND-MCP-SERVER.md, skills.go)
 	// The check-in (docs/autonomy/ALWAYS-ON.md G1, G2).
 	m.registerCheckin(mux)
 	m.registerAutonomyAPI(mux) // the Autonomy page (PLAN.md P3)
@@ -671,6 +674,9 @@ func (m *Module) PurgeUser(ctx context.Context, tx *sql.Tx, userID int64) error 
 		}
 	}
 	if err := connectors.PurgeUser(ctx, tx, userID); err != nil {
+		return err
+	}
+	if err := skills.PurgeUser(ctx, tx, userID); err != nil {
 		return err
 	}
 	if m.autonomy != nil {

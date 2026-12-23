@@ -231,6 +231,7 @@ func (m *Module) processTurn(ctx context.Context, n *nodeCtx, in turnInput) (tur
 		pageSummaryHint(conv, in.VoiceCommand),
 		computerActivityHint(in.Computer, in.VoiceCommand),
 		m.pendingConfirmHint(conv),
+		m.skillsHint(ctx, conv, in.VoiceCommand),
 	}
 	if in.photoOnly() {
 		hints = append(hints, prompts.PhotoOnlyHint)

@@ -35,6 +35,9 @@ const ( // rule scopes
 	// ScopeSchedule is a standing task's rules (decision 2026-12-22-standing-tasks): what the
 	// member approved once for one recurring schedule (ID = cc_schedules.id).
 	ScopeSchedule = "schedule"
+	// ScopeSkill is a skill run's inline scope (S6, docs/autonomy/SKILLS-AND-MCP-SERVER.md): ID
+	// is the skill's id, Effect allow. See skillCovers for what still asks.
+	ScopeSkill = "skill"
 )
 
 // ToolSendToOthers is the schedule-scoped rule a member sets by approving a standing task with
@@ -45,6 +48,8 @@ const ToolSendToOthers = "*send_to_others"
 type Scope struct {
 	Kind, ID string
 	Effect   Effect
+	// MaySend: a skill whose member ticked "may send to others" (ScopeSkill only).
+	MaySend bool
 }
 
 // Action is one background tool call to decide on.
@@ -105,6 +110,25 @@ func (p *Policy) Decide(ctx context.Context, hh string, a Action) Verdict {
 }
 
 func (p *Policy) decide(ctx context.Context, hh string, a Action) Verdict {
+	if s := a.Scope; s != nil && s.Kind == ScopeSkill {
+		// A skill's sign-off never lifts a household block, and what it doesn't cover decides
+		// as any other action (household rules, then ask).
+		if p.Rules != nil {
+			r, err := p.lookup(ctx, hh, ScopeHousehold, "", a.Tool, a.Target)
+			if err != nil {
+				return unavailable()
+			}
+			if r != nil && r.Effect == Block {
+				return Verdict{Effect: Block, Rule: r, Scope: ScopeHousehold, Reason: ScopeHousehold + " rule"}
+			}
+		}
+		if s.Effect != "" && skillCovers(a, s.MaySend) {
+			return Verdict{Effect: s.Effect, Scope: s.Kind, Reason: "the member's skill"}
+		}
+		inner := a
+		inner.Scope = nil
+		return p.decide(ctx, hh, inner)
+	}
 	if s := a.Scope; s != nil && s.Effect != "" {
 		return Verdict{Effect: s.Effect, Scope: s.Kind, Reason: "set on the " + s.Kind}
 	}

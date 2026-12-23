@@ -17,6 +17,7 @@ const (
 	SettingWatchesModel      = "watches.model"
 	SettingWorkflowsModel    = "workflows.model"
 	SettingResearchModel     = "research.model"
+	SettingSkillsModel       = "skills.model"
 )
 
 func slotDefinitions() []settings.Definition {
@@ -54,6 +55,10 @@ func slotDefinitions() []settings.Definition {
 		llm.SlotSetting(SettingBoardsModel, "boards",
 			"Which model drafts a board in the board builder: auto (live), live, background or cloud (the "+
 				"optional cloud slot: your request and the names of your devices, rooms, scenes and routines go to its provider). "+
+				"You wait on it, so a slow slot is felt."),
+		llm.SlotSetting(SettingSkillsModel, "skills",
+			"Which model drafts and rewrites a skill from your description: auto (live), live, background or "+
+				"cloud (the optional cloud slot: your description and the names of your tools go to its provider). "+
 				"You wait on it, so a slow slot is felt."),
 		llm.SlotSetting(SettingWorkflowsModel, "workflows",
 			"Which model learns a workflow from what you did: auto (background), live, background or cloud "+

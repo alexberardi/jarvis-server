@@ -101,6 +101,8 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 		return runReviewBench(ctx, args[1:], stdout)
 	case "goals":
 		return runGoalsBench(ctx, args[1:], stdout)
+	case "skills":
+		return runSkillsBench(ctx, args[1:], stdout)
 	case "call-report":
 		return runCallReport(args[1:], stdout)
 	case "toolset":

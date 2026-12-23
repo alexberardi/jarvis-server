@@ -338,6 +338,7 @@ SEED_MARKERS = (
     ("cc_routines", "id LIKE '5eed0003-%'"),
     ("cc_phone_contacts", "id LIKE '5eed0002-%'"),
     ("cc_boards", "id LIKE 'brd_5eed%'"),
+    ("cc_skills", "id LIKE 'sk_5eed%'"),
     ("cc_devices", "id LIKE '5eed0001-%'"),  # their readings go with them (ON DELETE CASCADE)
     ("cc_rooms", "id LIKE '5eed0000-%'"),
 )
@@ -1183,6 +1184,38 @@ def seed_rich(cx: sqlite3.Connection, household_id: str, node_id: str, primary: 
                 updated_at) VALUES (?, 'schedule', ?, 'quick_search', '', 'allow', 'approved for this standing task', ?, ?)
                 ON CONFLICT DO NOTHING""", (household_id, sid, primary, stamp))
     counts["schedules"] = n
+    # Skills (SKILLS-AND-MCP-SERVER.md S1, S2, S5): the primary's own, one shared by the partner and
+    # a draft from chat waiting for Save, for the Skills page on the web and the phone.
+    skills = [
+        ("sk_5eed000000000001", primary, "Weekly groceries", "household", 1,
+         "Ordering the week's groceries from the shopping list",
+         ["do the weekly groceries", "order the groceries for Saturday", "time for the big shop"],
+         "1. Read what's on the shopping list.\n2. Add milk, eggs and bread if they're not there.\n"
+         "3. Order it all for Saturday morning delivery.\n4. Tell me the total."),
+        ("sk_5eed000000000002", primary, "Morning inbox sweep", "private", 1,
+         "Going through this morning's email and pulling out what needs me",
+         ["sweep my inbox", "what needs me in my email", "go through my email"],
+         "Look at email from the last 12 hours. Skip newsletters and receipts. List anything from a person "
+         "that needs an answer, oldest first, with one line on what they want."),
+        ("sk_5eed000000000003", partner, "Bin night", "household", 1,
+         "Getting the bins out on collection night",
+         ["is it bin night", "remind us about the bins", "bins tonight?"],
+         "Check whether recycling or rubbish goes out this week (recycling on even weeks). "
+         "Remind everyone at 8pm which bin to take out."),
+        ("sk_5eed000000000004", primary, "Plant watering", "private", 0,
+         "Watering the house plants on schedule",
+         ["water the plants", "do the plants need water", "plant care"],
+         "1. Check the soil sensors in the living room and office.\n2. If any reads below 30%, remind me to water it."),
+    ]
+    n = 0
+    for sid, owner, name, vis, saved, when, examples, steps in skills:
+        n += cx.execute(
+            """INSERT INTO cc_skills (id, household_id, user_id, name, when_to_use, examples, instructions, visibility,
+            may_send, saved, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING""",
+            (sid, household_id, owner, name, when, json.dumps(examples), steps, vis,
+             int(name == "Bin night"),  # it reminds everyone: "may send to others" (S6)
+             saved, stamp, stamp)).rowcount
+    counts["skills"] = n
 
     # A deactivated account, in no household (so no role login picks it), for the admin's
     # Users page (e2e/web/tests/admin/users.spec.ts). No API deactivates a user; its password

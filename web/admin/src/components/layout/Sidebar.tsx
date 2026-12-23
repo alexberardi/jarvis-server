@@ -29,6 +29,7 @@ import {
   Star,
   LayoutGrid,
   Plus,
+  Sparkles,
 } from 'lucide-react'
 import { useState } from 'react'
 import { FAVORITES_ID } from '@/api/boards'
@@ -58,6 +59,7 @@ const memberNav: NavItem[] = [
   { label: 'Add-ons', icon: Puzzle, path: '/addons' },
   { label: 'Connectors', icon: Plug, path: '/connectors' },
   { label: 'Access tokens', icon: KeyRound, path: '/access-tokens' },
+  { label: 'Skills', icon: Sparkles, path: '/skills' },
   { label: 'Inbox', icon: Inbox, path: '/inbox' },
   { label: 'Tasks', icon: ListChecks, path: '/tasks' },
   { label: 'Recent commands', icon: History, path: '/recent' },
