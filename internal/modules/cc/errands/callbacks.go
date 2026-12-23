@@ -52,6 +52,8 @@ func (s *Service) Callbacks() map[string]CallbackFunc {
 		CallbackStop:        s.handleStop,
 		CallbackApproveStep: s.handleApproveStep,
 		CallbackAnswerStep:  s.handleAnswerStep,
+
+		CallbackApproveStanding: s.handleApproveStanding,
 	}
 }
 
@@ -129,6 +131,15 @@ func (s *Service) handleApprove(ctx context.Context, c CallbackContext) Callback
 		_, _ = s.DB.Write.ExecContext(ctx, `UPDATE cc_errand_plans SET state = 'failed', error = 'no steps to run',
 			updated_at = ? WHERE id = ? AND state = 'draft'`, dbTime(s.now()), p.ID)
 		return fail("This errand has no steps to run.")
+	}
+	if c.Data["allow_from_now_on"] == true && p.ScheduleID != "" {
+		if !s.standing(ctx, c.HouseholdID) || !ownsPlan(p, c.UserID) {
+			return fail("Only the member who set this up can allow it from now on.")
+		}
+		if err := s.allowForSchedule(ctx, p, c.UserID, false); err != nil {
+			s.log().Error("errands: standing task rules", "plan", p.ID, "err", err)
+			return fail("I couldn't save that — try again in a bit.")
+		}
 	}
 	wfID := hexID("wf_")
 	raced, err := s.launch(ctx, p, wfID, "errand", "", nil)

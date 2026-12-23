@@ -24,6 +24,8 @@ export interface Task {
   goal_id?: string
   /** A goal's log, newest first. */
   timeline?: TimelineEntry[]
+  /** A scheduled errand approved once that runs on its own (a standing task). */
+  standing?: boolean
   /** An errand open in Jarvis's own browser: it has a live view. */
   live?: boolean
   /** The household admins watching it (the member sees who). */

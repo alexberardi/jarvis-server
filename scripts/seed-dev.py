@@ -327,6 +327,8 @@ KEYFRAME_CROP_JPEG_B64 = (
 SEED_MARKERS = (
     ("cc_signals", "source_agent = 'seed'"),
     ("cc_mcp_tokens", "id LIKE 'mt_5eed%'"),
+    ("cc_tool_rules", "scope_kind = 'schedule' AND scope_id LIKE 'sch_5eed%'"),
+    ("cc_schedules", "id LIKE 'sch_5eed%'"),
     # The seeded suggestion card's "Never suggest this" records one of these when a test taps it.
     ("cc_proposal_suppressions", "source_key LIKE 'seed:%'"),
     ("notifications_inbox_attachments", "id LIKE '5eed0006-%'"),
@@ -1155,6 +1157,32 @@ def seed_rich(cx: sqlite3.Connection, household_id: str, node_id: str, primary: 
         """INSERT INTO cc_boards (id, household_id, owner_user_id, kind, name, visibility, tiles, created_at,
         updated_at) VALUES ('brd_5eed000000000002', ?, ?, 'custom', 'Today', 'household', ?, ?, ?)
         ON CONFLICT DO NOTHING""", (household_id, primary, json.dumps(today), stamp, stamp)).rowcount
+
+    # Scheduled errands for Tasks: a standing task (approved once, runs on its own: its
+    # schedule-scoped rule) and one that still asks each run (ALWAYS-ON.md G9). jarvisd arms
+    # their triggers when it starts (reconcileScheduleTriggers).
+    # Next fires in UTC for America/New_York (12:00 and 13:00 UTC in winter; jarvisd recomputes
+    # them from the cron after each fire).
+    tomorrow = (now + timedelta(days=1)).replace(minute=0, second=0, microsecond=0)
+    friday = tomorrow + timedelta(days=(4 - tomorrow.weekday()) % 7)
+    schedules = [
+        ("sch_5eed0000000000000000000000000001", "Send me the top 3 AI news stories",
+         '{"type": "cron", "cron": "0 7 * * *"}', tomorrow.replace(hour=12), True),
+        ("sch_5eed0000000000000000000000000002", "Check the Costco gas price and tell me",
+         '{"type": "cron", "cron": "0 8 * * 5"}', friday.replace(hour=13), False),
+    ]
+    n = 0
+    for sid, intent, rec, nxt, standing in schedules:
+        n += cx.execute(
+            """INSERT INTO cc_schedules (id, household_id, user_id, node_id, intent, timezone, next_fire_at,
+            recurrence, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'America/New_York', ?, ?, 'active', ?, ?)
+            ON CONFLICT DO NOTHING""", (sid, household_id, primary, node_id, intent, ts(nxt), rec, stamp, stamp)).rowcount
+        if standing:
+            cx.execute(
+                """INSERT INTO cc_tool_rules (household_id, scope_kind, scope_id, tool, target, effect, note, updated_by,
+                updated_at) VALUES (?, 'schedule', ?, 'quick_search', '', 'allow', 'approved for this standing task', ?, ?)
+                ON CONFLICT DO NOTHING""", (household_id, sid, primary, stamp))
+    counts["schedules"] = n
 
     # A deactivated account, in no household (so no role login picks it), for the admin's
     # Users page (e2e/web/tests/admin/users.spec.ts). No API deactivates a user; its password

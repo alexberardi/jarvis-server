@@ -31,7 +31,7 @@ func (m *Module) registerErrands() {
 		DB: m.deps.DB, Log: m.deps.Log, LLM: m.LLM, Tools: m.tools, Settings: m.settings,
 		Nodes: errandNodes{m}, Cards: errandCards{m}, Phone: phoneCalls, Schedules: schedules,
 		Timezone: m.householdTimezone, Now: m.now, Policy: m.policy, Activity: m.autonomy, GoalChild: m.goalErrandDone,
-		Computer: m.computerTasks(), Extra: m.connectorMenu,
+		Computer: m.computerTasks(), Extra: m.connectorMenu, Rules: m.autonomy,
 	}
 	if m.deps.Queue != nil {
 		s.Register(m.deps.Queue)
@@ -43,7 +43,7 @@ func (m *Module) registerErrands() {
 	// (doc 11) resumes the run.
 	m.rt.scheduleFire = func(ctx context.Context, sch ScheduledErrand) error {
 		return s.DraftErrand(ctx, errands.DraftRequest{HouseholdID: sch.HouseholdID, NodeID: sch.NodeID,
-			UserID: sch.UserID, Goal: sch.Intent})
+			UserID: sch.UserID, Goal: sch.Intent, ScheduleID: sch.ScheduleID})
 	}
 	if m.phone != nil && m.phone.Errands == nil {
 		m.phone.Errands = phoneErrandHook{m}

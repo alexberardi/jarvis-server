@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/policy"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/prompts"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/servertools"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/watches"
@@ -274,5 +275,34 @@ func TestChangeWatch(t *testing.T) {
 	if got := get(); got.Condition.Value != "80" || got.Condition.Op != watches.OpLT || got.CadenceSeconds != 7200 ||
 		got.FirePolicy != watches.FireEveryChange || got.Source.Extract != "the price" || got.State != watches.StateActive {
 		t.Fatalf("after: %+v", got)
+	}
+}
+
+// Standing tasks: a schedule its member approved once says so in Tasks; stopping it drops the
+// approval and a setup card still waiting with it.
+func TestTaskListStandingSchedule(t *testing.T) {
+	te := newTaskEnv(t)
+	sched := te.schedule(7, "top 3 AI news", time.Hour, `{"type":"interval","interval_seconds":86400}`)
+	if _, err := te.m.autonomy.PutRule(te.ctx, policy.Rule{HouseholdID: voiceHH, ScopeKind: policy.ScopeSchedule, ScopeID: sched,
+		Tool: "quick_search", Effect: policy.Allow}); err != nil {
+		t.Fatal(err)
+	}
+	row := te.list("tok-7", "")["tasks"].([]any)[0].(map[string]any)
+	if row["standing"] != true || !strings.HasSuffix(row["detail"].(string), "· Runs on its own") {
+		t.Fatalf("row = %v", row)
+	}
+	now := dbTime(te.clock())
+	if _, err := te.d.Write.Exec(`INSERT INTO cc_errand_plans (id, household_id, user_id, goal, state, created_at, updated_at, schedule_id)
+		VALUES ('pl_setup', ?, 7, 'top 3 AI news', 'draft', ?, ?, ?)`, voiceHH, now, now, sched); err != nil {
+		t.Fatal(err)
+	}
+	te.do("POST", tasksPath+"/schedule/"+sched+"/stop", nil, bearer("tok-7")).want(200)
+	var state string
+	if err := te.d.Read.QueryRow(`SELECT state FROM cc_errand_plans WHERE id = 'pl_setup'`).Scan(&state); err != nil || state != "cancelled" {
+		t.Fatalf("setup draft %q %v", state, err)
+	}
+	var n int
+	if err := te.d.Read.QueryRow(`SELECT COUNT(*) FROM cc_tool_rules WHERE scope_id = ?`, sched).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("rules left %d %v", n, err)
 	}
 }

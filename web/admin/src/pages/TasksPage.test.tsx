@@ -113,6 +113,14 @@ describe('TasksPage', () => {
     expect(api.stopTask).toHaveBeenCalledWith('h1', 'watch', 'wt_1')
   })
 
+  it("a standing task's Stop says its approval goes too", async () => {
+    const news = task({ id: 'sch_9', kind: 'schedule', title: 'AI news', standing: true, detail: 'Every day at 7:00 AM · Runs on its own' })
+    api.listTasks.mockResolvedValue({ tasks: [news], can_see_household: false })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop: AI news' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('what you approved for it is forgotten')
+  })
+
   it('a goal is a row with its own Stop confirm', async () => {
     const minivan = task({
       id: 'gl_1',

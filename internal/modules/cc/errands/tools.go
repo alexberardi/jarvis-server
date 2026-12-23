@@ -214,12 +214,24 @@ func (t *ScheduleErrandTool) Execute(ctx context.Context, call servertools.Call,
 		}
 		fire = rolled
 	}
-	if _, err := s.Schedules.CreateSchedule(ctx, NewSchedule{HouseholdID: turn.HouseholdID, NodeID: turn.NodeID,
-		UserID: speakerPtr(turn), Intent: goal, FireAt: fire, Timezone: tz, Recurrence: rec}); err != nil {
+	id, err := s.Schedules.CreateSchedule(ctx, NewSchedule{HouseholdID: turn.HouseholdID, NodeID: turn.NodeID,
+		UserID: speakerPtr(turn), Intent: goal, FireAt: fire, Timezone: tz, Recurrence: rec})
+	if err != nil {
 		return errObj("task_failed", "I couldn't schedule that: "+err.Error()), nil
 	}
 	s.log().Info("errands: schedule created", "household", turn.HouseholdID, "fire_at", fire, "recurrence", rec)
 	when := friendlyWhen(fire, tz)
+	if rec != "" && speakerPtr(turn) != nil && s.standing(ctx, turn.HouseholdID) {
+		// A standing task: the plan is drafted now, for one approval (standing.go).
+		every := friendlyRecurrence(recRaw)
+		if err := s.DraftErrand(ctx, DraftRequest{HouseholdID: turn.HouseholdID, NodeID: turn.NodeID, UserID: speakerPtr(turn),
+			Goal: goal, ScheduleID: id, SetupEvery: every}); err == nil {
+			return servertools.Obj("status", "accepted", "message", fmt.Sprintf(
+				"Okay — I'll do that %s, starting %s. I'm sending you the plan now: approve it once and it runs on its own after that.",
+				every, when)), nil
+		}
+		s.log().Warn("errands: standing task draft", "schedule", id, "err", err)
+	}
 	if rec != "" {
 		return servertools.Obj("status", "accepted", "message", fmt.Sprintf(
 			"Okay — I'll do that %s, starting %s. Each time, I'll send a plan to your phone to approve first.",

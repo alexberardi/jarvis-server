@@ -31,7 +31,14 @@ const ( // rule scopes
 	ScopeGoal       = "goal"
 	ScopeWatch      = "watch"
 	ScopeAutomation = "automation"
+	// ScopeSchedule is a standing task's rules (decision 2026-12-23-standing-tasks): what the
+	// member approved once for one recurring schedule (ID = cc_schedules.id).
+	ScopeSchedule = "schedule"
 )
+
+// ToolSendToOthers is the schedule-scoped rule a member sets by approving a standing task with
+// "may send to others": its steps that send to someone else then count as approved too.
+const ToolSendToOthers = "*send_to_others"
 
 // Scope is a per-task scope. Effect, when set, is an inline rule (an automation's delivery).
 type Scope struct {
@@ -103,17 +110,32 @@ func (p *Policy) decide(ctx context.Context, hh string, a Action) Verdict {
 		scopes := []scope{{ScopeHousehold, ""}}
 		if s := a.Scope; s != nil && s.ID != "" {
 			scopes = []scope{{s.Kind, s.ID}, {ScopeHousehold, ""}}
-		}
-		targets := targetChain(a.Target)
-		for _, s := range scopes {
-			for _, t := range targets {
-				r, err := p.Rules.Rule(ctx, hh, s.kind, s.id, a.Tool, t)
+			if s.Kind == ScopeSchedule {
+				// A member's standing task never lifts a household block, and never covers a
+				// risky step, a business counterparty or (unless approved) sending to others.
+				r, err := p.lookup(ctx, hh, ScopeHousehold, "", a.Tool, a.Target)
 				if err != nil {
 					return unavailable()
 				}
-				if r != nil {
-					return Verdict{Effect: r.Effect, Rule: r, Scope: s.kind, Reason: s.kind + " rule"}
+				if r != nil && r.Effect == Block {
+					return Verdict{Effect: Block, Rule: r, Scope: ScopeHousehold, Reason: ScopeHousehold + " rule"}
 				}
+				covers, err := p.scheduleCovers(ctx, hh, s.ID, a)
+				if err != nil {
+					return unavailable()
+				}
+				if !covers {
+					scopes = scopes[1:]
+				}
+			}
+		}
+		for _, s := range scopes {
+			r, err := p.lookup(ctx, hh, s.kind, s.id, a.Tool, a.Target)
+			if err != nil {
+				return unavailable()
+			}
+			if r != nil {
+				return Verdict{Effect: r.Effect, Rule: r, Scope: s.kind, Reason: s.kind + " rule"}
 			}
 		}
 	}
@@ -127,13 +149,37 @@ func (p *Policy) decide(ctx context.Context, hh string, a Action) Verdict {
 		switch {
 		case a.IsRisky:
 			warning = a.Tool + " declares run_without_confirmation but is risky; ignored"
-		case hasBusiness(a.Args):
+		case HasBusiness(a.Args):
 			warning = a.Tool + " declares run_without_confirmation but has a business counterparty; ignored"
 		default:
 			return Verdict{Effect: Allow, Scope: "tool", Reason: "the tool declares run_without_confirmation"}
 		}
 	}
 	return Verdict{Effect: Ask, Reason: "no rule; asks by default", Warning: warning}
+}
+
+// lookup is the scope's rule for the action, most specific target first (nil when none).
+func (p *Policy) lookup(ctx context.Context, hh, kind, id, tool, target string) (*Rule, error) {
+	for _, t := range targetChain(target) {
+		r, err := p.Rules.Rule(ctx, hh, kind, id, tool, t)
+		if r != nil || err != nil {
+			return r, err
+		}
+	}
+	return nil, nil
+}
+
+// scheduleCovers reports whether a standing task's own rules may decide the action: not risky,
+// no business counterparty, and not sending to someone else unless the member allowed that.
+func (p *Policy) scheduleCovers(ctx context.Context, hh, id string, a Action) (bool, error) {
+	if a.IsRisky || HasBusiness(a.Args) {
+		return false, nil
+	}
+	if !SendsToOthers(a.Tool, a.Args) {
+		return true, nil
+	}
+	r, err := p.Rules.Rule(ctx, hh, ScopeSchedule, id, ToolSendToOthers, "")
+	return r != nil && r.Effect == Allow, err
 }
 
 // targetChain is the targets to look a rule up by, most specific first: the target, for a site
@@ -161,20 +207,9 @@ func targetChain(target string) []string {
 
 func unavailable() Verdict { return Verdict{Effect: Ask, Reason: "rules unavailable; asks"} }
 
-// hasBusiness reports whether the args name a business counterparty.
-func hasBusiness(args any) bool {
-	var v any
-	switch a := args.(type) {
-	case *pyjson.Object:
-		if a == nil {
-			return false
-		}
-		v, _ = a.Get("business")
-	case map[string]any:
-		v = a["business"]
-	default:
-		return false
-	}
+// HasBusiness reports whether the args name a business counterparty.
+func HasBusiness(args any) bool {
+	v, _ := arg(args, "business")
 	switch b := v.(type) {
 	case nil:
 		return false
@@ -185,6 +220,62 @@ func hasBusiness(args any) bool {
 	default:
 		return true
 	}
+}
+
+// arg is one argument of a tool call's args (*pyjson.Object or map[string]any).
+func arg(args any, k string) (any, bool) {
+	switch a := args.(type) {
+	case *pyjson.Object:
+		if a == nil {
+			return nil, false
+		}
+		return a.Get(k)
+	case map[string]any:
+		v, ok := a[k]
+		return v, ok
+	}
+	return nil, false
+}
+
+// recipientArgs name who a message goes to; sendVerbs are what a tool name or its action
+// argument says when it sends, posts or shares (decision 2026-12-23-standing-tasks, point 3).
+var (
+	recipientArgs = []string{"to", "recipient", "recipients", "cc", "bcc", "phone", "phone_number", "number",
+		"email", "email_address", "contact", "contact_name", "person", "channel", "channel_id", "chat_id"}
+	sendVerbs = map[string]bool{"send": true, "reply": true, "forward": true, "post": true, "publish": true,
+		"share": true, "invite": true, "sms": true, "text": true, "tweet": true, "message": true, "email": true,
+		"dm": true}
+	selfWords = map[string]bool{"": true, "me": true, "myself": true, "self": true, "user": true}
+)
+
+// SendsToOthers reports whether a tool call sends something to someone other than the member:
+// a recipient argument that isn't "me", an action argument that sends (send, reply, forward,
+// post…), or a tool named for sending (send_sms, slack__post_message). Fail-safe: a false
+// positive only makes the step ask; the member's own results reach them on the run's card.
+func SendsToOthers(tool string, args any) bool {
+	for _, k := range recipientArgs {
+		v, ok := arg(args, k)
+		if !ok || v == nil {
+			continue
+		}
+		if s, isStr := v.(string); isStr && selfWords[strings.ToLower(strings.TrimSpace(s))] {
+			continue
+		}
+		return true
+	}
+	for _, k := range []string{"action", "operation", "op"} {
+		if v, _ := arg(args, k); v != nil {
+			if s, ok := v.(string); ok && sendVerbs[strings.ToLower(strings.TrimSpace(s))] {
+				return true
+			}
+		}
+	}
+	for _, w := range strings.FieldsFunc(strings.ToLower(tool), func(r rune) bool { return !('a' <= r && r <= 'z') }) {
+		if sendVerbs[w] && w != "text" && w != "message" && w != "email" { // "extract_text", "messages", "email" (a reader) don't send
+			return true
+		}
+	}
+	return false
 }
 
 const ( // Event.Outcome

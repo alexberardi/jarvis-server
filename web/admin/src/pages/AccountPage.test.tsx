@@ -97,7 +97,8 @@ describe('HouseholdSettings', () => {
     expect(screen.getByRole('switch', { name: 'Goals' })).not.toBeChecked()
     expect(screen.getByRole('switch', { name: "Jarvis's own browser" })).not.toBeChecked()
     expect(screen.getAllByText(/Off by default/)).toHaveLength(6) // web search, Pantry, watches, goals, own browser, errand autonomy
-    expect(screen.getAllByText(/On by default/)).toHaveLength(2)
+    expect(screen.getAllByText(/On by default/)).toHaveLength(3) // + standing tasks
+    expect(screen.getByRole('switch', { name: 'Standing tasks' })).toBeChecked()
     expect(screen.queryByText(/Only a household admin can change/)).toBeNull()
 
     await act(async () => {

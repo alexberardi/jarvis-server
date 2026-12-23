@@ -166,6 +166,11 @@ type Service struct {
 	// Computer runs computer_task steps on the household's computers (computer_handler.go). Nil:
 	// computer_task is never offered and such a step fails.
 	Computer *ComputerTasks
+	// Rules stores a standing task's schedule-scoped rules when its member approves it. Nil:
+	// standing tasks can't be approved.
+	Rules interface {
+		PutRule(ctx context.Context, r policy.Rule) (policy.Rule, error)
+	}
 	// Activity is the autonomy activity log. Nil: nothing is recorded.
 	Activity interface {
 		Record(ctx context.Context, e policy.Event) error
@@ -268,6 +273,7 @@ func Definitions() []settings.Definition {
 				"and scheduled errand fires. Off removes the tools from the voice prompt."},
 		{Key: SettingAutonomous, Category: "errands", Type: settings.Bool, Default: false,
 			Description: "Let household rules run background errands without a tap (A1)."},
+		standingDefinition(),
 		{Key: SettingPlannerMaxTokens, Category: "errands", Type: settings.Int, Default: int64(defaultPlannerMaxTokens),
 			Description: "Most tokens one errand planning call may produce, thinking included. Planning needs " +
 				"thinking to split multi-step and conditional goals; if the model thinks past this it retries " +

@@ -115,13 +115,27 @@ func RanCardMetadata(c RanCard) map[string]any {
 
 var ranStepIcon = map[string]string{"ok": "✅", "failed": "⚠️", "skipped": "⏭️", "pending": "⏳"}
 
+// standingRules reports whether a standing task's approval allowed the run (any schedule rule).
+func standingRules(rules []RanRule) bool {
+	for _, r := range rules {
+		if r.Scope == policy.ScopeSchedule {
+			return true
+		}
+	}
+	return false
+}
+
 // RanCardBody is the card's markdown body (what an app without the structured layout shows).
 func RanCardBody(c RanCard) string {
 	var lines []string
 	if c.Answer != "" {
 		lines = append(lines, c.Answer, "")
 	}
-	if !c.Started {
+	switch {
+	case c.Started:
+	case standingRules(c.Rules):
+		lines = append(lines, "I ran this on its own because you approved this standing task. Stop it or change it in Tasks.", "")
+	default:
 		lines = append(lines, "I ran this on its own because your household's rules allow it.", "")
 	}
 	for i, st := range c.Steps {
@@ -184,7 +198,7 @@ func (s *Service) ranCard(ctx context.Context, w *workflowRow, results []Result,
 	if c.Started {
 		return c // the user started it: no rule allowed anything
 	}
-	verdicts := s.decideSteps(ctx, w.HouseholdID, steps, policy.SourceErrandStep, w.Goal)
+	verdicts := s.decideSteps(ctx, w.HouseholdID, s.scheduleOf(ctx, w.HouseholdID, w.ID), steps, policy.SourceErrandStep, w.Goal)
 	seen := map[string]bool{}
 	for i, st := range steps {
 		if seen[st.Command] || controlCommands[st.Command] {

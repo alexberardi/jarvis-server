@@ -469,6 +469,19 @@ one it didn't save (a member's own, pinned or passive memory); a memory about a 
 `pipeline checkin` (6 generated mailboxes with scams and planted instructions): 9 memories, all
 real deadlines and plans, every one expiring; none from the scams. The Memories pages, web and phone, label each one "From your check-in".
 
+### G9. Standing tasks (2026-12-23)
+
+"Every morning at 7 send me the top 3 AI news stories": said once, approved once, then it runs
+at that interval without a tap. Built from scheduled errands (cc/08 §1), the errand planner and
+Custom Rules: the approval stores rules scoped to the schedule. Decisions, including what never
+runs without asking and how "sending to someone else" is detected:
+[decisions/2026-12-23-standing-tasks.md](../decisions/2026-12-23-standing-tasks.md).
+
+**Slices:** (1) the schedule scope, setup card, approval and autorun path (server; the card
+renders on web and phone through the generic card buttons); (2) web Tasks says "Runs on its own";
+(3) `tools/pipeline` cases for Joe-style asks landing in `schedule_errand`; (4) mobile Tasks
+(batched): show the same detail line, no new screen needed.
+
 ## Build order
 
 1. **G1 + G2 on email and calendar.** The biggest visible change, on packages that exist.

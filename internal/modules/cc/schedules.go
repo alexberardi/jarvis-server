@@ -361,6 +361,15 @@ func (m *Module) cancelSchedule(ctx context.Context, id, hh string) (bool, error
 	n, _ := res.RowsAffected()
 	if n > 0 {
 		m.disarmSchedule(ctx, id)
+		// A standing task's approval ends with it, and so does a setup card still waiting.
+		if _, err := m.deps.DB.Write.ExecContext(ctx, `DELETE FROM cc_tool_rules WHERE household_id = ? AND scope_kind = 'schedule'
+			AND scope_id = ?`, hh, id); err != nil {
+			m.deps.Log.Warn("cc: schedule rules", "id", id, "err", err)
+		}
+		if _, err := m.deps.DB.Write.ExecContext(ctx, `UPDATE cc_errand_plans SET state = 'cancelled', updated_at = ?
+			WHERE household_id = ? AND schedule_id = ? AND state = 'draft'`, now, hh, id); err != nil {
+			m.deps.Log.Warn("cc: schedule drafts", "id", id, "err", err)
+		}
 	}
 	return n > 0, nil
 }

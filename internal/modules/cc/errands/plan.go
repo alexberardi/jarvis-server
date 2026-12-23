@@ -51,6 +51,12 @@ type DraftRequest struct {
 	Live bool
 	// GoalID is the goal that asked for it (cc_goals.id): the plan and its run report back to it.
 	GoalID string
+	// ScheduleID is the schedule that fired it, or the new standing task being set up: its
+	// rules decide the plan (standing tasks).
+	ScheduleID string
+	// SetupEvery, when set, makes this a standing task's setup draft: the plan is shown with
+	// "Run this <SetupEvery>" and never runs now.
+	SetupEvery string
 }
 
 type planJob struct {
@@ -62,6 +68,8 @@ type planJob struct {
 	TurnAt      time.Time       `json:"turn_at,omitzero"`
 	Live        bool            `json:"live,omitempty"`
 	GoalID      string          `json:"goal_id,omitempty"`
+	ScheduleID  string          `json:"schedule_id,omitempty"`
+	SetupEvery  string          `json:"setup_every,omitempty"`
 }
 
 func planDedupPrefix(uid *int64) string {
@@ -129,7 +137,8 @@ func (s *Service) DraftErrand(ctx context.Context, r DraftRequest) error {
 		return ErrDisabled
 	}
 	payload, err := json.Marshal(planJob{HouseholdID: r.HouseholdID, NodeID: r.NodeID, UserID: r.UserID,
-		Goal: r.Goal, Menu: menuJSON(r.Menu), TurnAt: r.TurnAt, Live: r.Live, GoalID: r.GoalID})
+		Goal: r.Goal, Menu: menuJSON(r.Menu), TurnAt: r.TurnAt, Live: r.Live, GoalID: r.GoalID,
+		ScheduleID: r.ScheduleID, SetupEvery: r.SetupEvery})
 	if err != nil {
 		return err
 	}
@@ -170,13 +179,21 @@ func (s *Service) CreatePlan(ctx context.Context, r DraftRequest) (*planRow, err
 	}
 	markWatched(plan.Steps, !r.TurnAt.IsZero())
 	row := &planRow{ID: hexID("pl_"), HouseholdID: r.HouseholdID, UserID: r.UserID, NodeID: r.NodeID,
-		Goal: r.Goal, Summary: plan.Summary, Steps: plan.Steps, GoalID: r.GoalID}
-	// Checkpoint 1 (autonomy PLAN §1): with autonomy on, the household's rules decide the plan.
+		Goal: r.Goal, Summary: plan.Summary, Steps: plan.Steps, GoalID: r.GoalID, ScheduleID: r.ScheduleID}
+	sched := ""
+	if r.ScheduleID != "" && s.standing(ctx, r.HouseholdID) {
+		if r.SetupEvery != "" {
+			return s.postSetupCard(ctx, row, r.SetupEvery)
+		}
+		sched = r.ScheduleID
+	}
+	// Checkpoint 1 (autonomy PLAN §1): with autonomy on, the household's rules decide the plan;
+	// a standing task's own rules decide its runs either way.
 	var asked *policy.Event
 	autonomous := s.autonomous(ctx, r.HouseholdID)
 	var verdicts []policy.Verdict
-	if autonomous {
-		verdicts = s.decideSteps(ctx, r.HouseholdID, plan.Steps, policy.SourceErrandPlan, r.Goal)
+	if autonomous || sched != "" {
+		verdicts = s.decideSteps(ctx, r.HouseholdID, sched, plan.Steps, policy.SourceErrandPlan, r.Goal)
 		for _, v := range verdicts {
 			if v.Effect == policy.Block {
 				return s.blockPlan(ctx, row, verdicts)
@@ -194,13 +211,23 @@ func (s *Service) CreatePlan(ctx context.Context, r DraftRequest) (*planRow, err
 		// rules, and a risky moment still asks (C2, C8).
 		return s.autorunPlan(ctx, row, "asked for by voice at this computer")
 	}
-	if autonomous {
-		ok, reason := IsAutorunEligible(plan.Steps, verdicts)
+	if autonomous || sched != "" {
+		maxSteps := maxAutorunSteps
+		if sched != "" {
+			maxSteps = standingMaxSteps
+		}
+		ok, reason := autorunEligible(plan.Steps, verdicts, maxSteps)
 		if ok && desktop && !s.attended(ctx, r) {
 			ok, reason = false, "a desktop task runs on its own only when you ask for it at that computer"
 		}
 		if ok {
+			if sched != "" {
+				return s.autorunPlan(ctx, row, "every step is allowed by this standing task's approval")
+			}
 			return s.autorunPlan(ctx, row, "every step is allowed by the household's rules")
+		}
+		if sched != "" {
+			row.NewSince, row.Held = newSince(plan.Steps, verdicts)
 		}
 		asked = &policy.Event{Effect: policy.Ask, Outcome: policy.OutcomeAsked, Reason: reason}
 		for i, v := range verdicts {
@@ -375,7 +402,8 @@ func (s *Service) runPlanJob(ctx context.Context, job queue.Job) ([]byte, error)
 		return nil, queue.Permanent(err)
 	}
 	_, err := s.CreatePlan(ctx, DraftRequest{HouseholdID: r.HouseholdID, NodeID: r.NodeID, UserID: r.UserID,
-		Goal: r.Goal, Menu: menuFromJSON(r.Menu), TurnAt: r.TurnAt, Live: r.Live, GoalID: r.GoalID})
+		Goal: r.Goal, Menu: menuFromJSON(r.Menu), TurnAt: r.TurnAt, Live: r.Live, GoalID: r.GoalID,
+		ScheduleID: r.ScheduleID, SetupEvery: r.SetupEvery})
 	switch {
 	case err == nil:
 	case ctx.Err() != nil:
