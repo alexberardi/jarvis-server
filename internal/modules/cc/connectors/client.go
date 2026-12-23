@@ -75,13 +75,23 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 	return b.base.RoundTrip(r)
 }
 
-// Tools lists the server's tools, named for the model under slug (Alias).
+// SelfServerName is the name Jarvis's own MCP server gives itself (cc's mcp_server.go): a
+// connector to it, this Jarvis or another, is refused (ErrSelf), so no call can loop.
+const SelfServerName = "jarvis-automation"
+
+// ErrSelf: the server is a Jarvis (SKILLS-AND-MCP-SERVER.md M2's guard).
+var ErrSelf = errors.New("that's Jarvis's own MCP address: a connector can't point back at Jarvis")
+
+// Tools lists the server's tools, named for the model under slug (Alias). A Jarvis is ErrSelf.
 func (c Client) Tools(ctx context.Context, url, key, slug string) ([]Tool, error) {
 	s, err := c.session(ctx, url, key)
 	if err != nil {
 		return nil, err
 	}
 	defer s.Close()
+	if r := s.InitializeResult(); r != nil && r.ServerInfo != nil && r.ServerInfo.Name == SelfServerName {
+		return nil, ErrSelf
+	}
 	var out []Tool
 	taken := map[string]bool{}
 	for t, err := range s.Tools(ctx, nil) {

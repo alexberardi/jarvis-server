@@ -296,6 +296,16 @@ var passRoutes = []passRoute{
 	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/connectors/{id}/refresh"),
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/connectors/{id}/tools"),
 	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/connectors/{id}/sign-in"),
+	// Jarvis as an MCP server (SKILLS-AND-MCP-SERVER.md M1–M5): each member's own access tokens;
+	// the endpoint authenticates its own token (open here), and a document link's id is its
+	// capability.
+	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/mcp-tokens"),
+	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/mcp-tokens"),
+	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/mcp-tokens/{id}"),
+	{pattern: "POST /api/cc/api/v0/mcp", listener: pconfig.ListenerCC, strip: "/api/cc", tier: tierOpen},
+	{pattern: "GET /api/cc/api/v0/mcp", listener: pconfig.ListenerCC, strip: "/api/cc", tier: tierOpen},
+	{pattern: "DELETE /api/cc/api/v0/mcp", listener: pconfig.ListenerCC, strip: "/api/cc", tier: tierOpen},
+	{pattern: "GET /api/cc/api/v0/mcp/files/{id}", listener: pconfig.ListenerCC, strip: "/api/cc", tier: tierOpen},
 	// Its live view: cc lets in the errand's member and household admins only.
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/tasks/errand/{task_id}/live"),
 	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/tasks/errand/{task_id}/live"),

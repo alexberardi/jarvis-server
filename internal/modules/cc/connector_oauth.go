@@ -16,7 +16,6 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/connectors"
 	"github.com/alexberardi/jarvis-server/internal/platform/authn"
 	"github.com/alexberardi/jarvis-server/internal/platform/httpx"
-	"github.com/alexberardi/jarvis-server/internal/platform/settings"
 )
 
 // OAuth sign-in for MCP connectors (ALWAYS-ON.md G7 slice 2, Q11). The member starts it
@@ -45,11 +44,7 @@ type connectorSignIn struct {
 // connectorCallbackURL is where the sign-in comes back: the address this request reached
 // jarvisd on (through the web app's gateway, its /api/cc prefix too), or oauth.external_url.
 func (m *Module) connectorCallbackURL(ctx context.Context, r *http.Request) string {
-	base := m.externalBase(ctx, r)
-	if m.settings.String(ctx, settingOAuthExternalURL, settings.Scope{}) == "" {
-		base += r.Header.Get(httpx.GatewayPrefixHeader)
-	}
-	return base + connectorCallbackPath
+	return m.callerBase(ctx, r) + connectorCallbackPath
 }
 
 // POST …/connectors/{id}/sign-in {"app"?}: discovers the server's sign-in, registers Jarvis

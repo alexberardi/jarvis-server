@@ -146,3 +146,11 @@ General transforms:
 acknowledgement time. `cc_display_assets` stores content-addressed theme ZIPs and photos.
 No PIN or verifier is included in administrative configuration reads. See
 [Use the touch display](../agent/touch-display.md).
+
+## MCP access tokens (20261223032857)
+
+`cc_mcp_tokens` holds members' personal access tokens for Jarvis as an MCP server
+([SKILLS-AND-MCP-SERVER.md](../autonomy/SKILLS-AND-MCP-SERVER.md) M3): one row per token, one
+member in one household. Only `token_hash` (SHA-256 of the `jat_…` token) is kept; the token is
+shown once. `expires_at` NULL never expires; revoking deletes the row. `last_used_at` is written
+at most once a minute. Not imported from legacy (no equivalent).

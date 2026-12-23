@@ -14,6 +14,7 @@ import CameraLivePage from '@/pages/CameraLivePage'
 import DevicesPage from '@/pages/DevicesPage'
 import ConnectionsPage from '@/pages/ConnectionsPage'
 import ConnectorsPage from '@/pages/ConnectorsPage'
+import AccessTokensPage from '@/pages/AccessTokensPage'
 import ErrandsPage from '@/pages/ErrandsPage'
 import MemoriesPage from '@/pages/MemoriesPage'
 import PhonebookPage from '@/pages/PhonebookPage'
@@ -112,6 +113,7 @@ export function shellRoutes() {
       <Route path="/routines" element={<RoutinesPage />} />
       <Route path="/memories" element={<MemoriesPage />} />
       <Route path="/connectors" element={<ConnectorsPage />} />
+      <Route path="/access-tokens" element={<AccessTokensPage />} />
       <Route path="/phonebook" element={<PhonebookPage />} />
       <Route path="/recent" element={<RecentCommandsPage />} />
       <Route path="/routines/new" element={<RoutineEditPage />} />

@@ -20,11 +20,12 @@ import (
 // chatNodePub is a node behind the broker: it answers report_tools and tool_call publishes
 // the way a node POSTs its results, and records every command.
 type chatNodePub struct {
-	mu        sync.Mutex
-	m         *Module
-	cmds      []map[string]any
-	tools     string // report_tools body ("" = never answers)
-	toolReply string // tool_call body ("" = never answers)
+	mu          sync.Mutex
+	m           *Module
+	cmds        []map[string]any
+	tools       string // report_tools body ("" = never answers)
+	toolReply   string // tool_call body ("" = never answers)
+	actionReply string // action (device control) body ("" = never answers)
 }
 
 func (p *chatNodePub) Publish(topic string, payload []byte, _ byte, _ bool) error {
@@ -34,7 +35,7 @@ func (p *chatNodePub) Publish(topic string, payload []byte, _ byte, _ bool) erro
 	}
 	p.mu.Lock()
 	p.cmds = append(p.cmds, msgs[0])
-	tools, reply := p.tools, p.toolReply
+	tools, reply, action := p.tools, p.toolReply, p.actionReply
 	p.mu.Unlock()
 	node := strings.Split(topic, "/")[2]
 	d := msgs[0]["details"].(map[string]any)
@@ -45,6 +46,8 @@ func (p *chatNodePub) Publish(topic string, payload []byte, _ byte, _ bool) erro
 		body = tools
 	case "tool_call":
 		body = reply
+	case "action":
+		body = action
 	}
 	if body != "" {
 		// The result slot is open before the publish, so the reply may land at once.
