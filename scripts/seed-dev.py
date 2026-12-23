@@ -326,6 +326,7 @@ KEYFRAME_CROP_JPEG_B64 = (
 # household must not leave invisible duplicates behind).
 SEED_MARKERS = (
     ("cc_signals", "source_agent = 'seed'"),
+    ("cc_mcp_tokens", "id LIKE 'mt_5eed%'"),
     # The seeded suggestion card's "Never suggest this" records one of these when a test taps it.
     ("cc_proposal_suppressions", "source_key LIKE 'seed:%'"),
     ("notifications_inbox_attachments", "id LIKE '5eed0006-%'"),
@@ -881,6 +882,18 @@ def seed_rich(cx: sqlite3.Connection, household_id: str, node_id: str, primary: 
               rng: random.Random, now: datetime) -> dict[str, int]:
     counts: dict[str, int] = {}
     stamp = ts(now)
+
+    # MCP access tokens (SKILLS-AND-MCP-SERVER.md M3) ------------------------
+    # Only a hash is stored; these hash random tokens nobody holds, so they are for show.
+    for tid, name, made, used, expires in (
+        ("mt_5eed0001", "Claude Code on the laptop", 21, timedelta(hours=3), None),
+        ("mt_5eed0002", "Cursor", 40, timedelta(days=9), now + timedelta(days=50)),
+    ):
+        cx.execute("""INSERT INTO cc_mcp_tokens (id, household_id, user_id, name, token_hash, created_at, expires_at,
+            last_used_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                   (tid, household_id, primary, name, hashlib.sha256(os.urandom(32)).hexdigest(),
+                    ts(now - timedelta(days=made)), ts(expires) if expires else None, ts(now - used)))
+    counts["cc_mcp_tokens"] = 2
 
     # User memories ---------------------------------------------------------
     # embedding stays NULL: jarvisd's embedding sweep fills it once an embedder is configured.

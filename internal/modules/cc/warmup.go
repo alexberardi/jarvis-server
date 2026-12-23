@@ -35,6 +35,9 @@ type startRequest struct {
 	// chatUserID marks a mobile chat warmup (mobile_chat.go): the JWT user is the speaker.
 	chatUserID int64
 	unattended bool // internal routine invocation; never infer a desktop owner
+	// mcp: the toolset of an MCP client's session (mcp_server.go): no photo tools, and nothing
+	// cached, primed or recorded for the node.
+	mcp bool
 }
 
 // readJSONBody reads a JSON object body twice over: as a validation map (pydantic-shaped 400s)
@@ -254,7 +257,7 @@ func (m *Module) warmup(ctx context.Context, n *nodeCtx, req startRequest) (*con
 	// Photo tools (any tool with an image parameter, server or node, §9): offered only where a
 	// photo can arrive — mobile chat whose live slot sees images. Fixed for the conversation
 	// like every other gate (prefix cache); with no photo yet they refuse with no_image.
-	photosPossible := conv.chatUserID != 0 && m.slotVision(ctx, llm.LabelLive)
+	photosPossible := conv.chatUserID != 0 && !req.mcp && m.slotVision(ctx, llm.LabelLive)
 	serverPhoto := m.serverPhotoTools()
 	gates := prompts.ToolGates{
 		WebSearch: m.householdBool(ctx, settingWebSearch, hh),
@@ -328,6 +331,9 @@ func (m *Module) warmup(ctx context.Context, n *nodeCtx, req startRequest) (*con
 		DateKeys: m.dateVocabulary(), Agents: conv.agents, RoomHierarchy: m.roomHierarchy(ctx, hh),
 	}
 	in := prompts.Inputs{Context: pctx, Tools: conv.tools, Flags: commandFlags(conv.commands), ToolCalling: mode.ToolCalling}
+	if req.mcp {
+		return conv, nil // the client's model never sees our prompt
+	}
 	m.lastInputs.set(n.ID, in)
 	system, _ := prompts.SystemPrompt(text, in, prompts.Characterization{})
 	if req.unattended {

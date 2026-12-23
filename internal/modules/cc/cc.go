@@ -302,6 +302,11 @@ type Module struct {
 	// connectorSignIns: OAuth sign-ins under way, by state; connectorRefresh: a *sync.Mutex per
 	// connector, one token refresh at a time (connector_oauth.go).
 	connectorSignIns, connectorRefresh sync.Map
+	// mcpSessions: each MCP token's assembled toolset, by token id; mcpFails: failed MCP sign-ins
+	// per address; mcpFiles: documents behind download links (mcp_server.go, mcp_tokens.go).
+	mcpSessions sync.Map
+	mcpFails    mcpFailures
+	mcpFiles    mcpFiles
 
 	// 5d interactive callbacks (callbacks.go): the static server-callback map and result waiters.
 	cbOnce sync.Once
@@ -514,6 +519,7 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	m.registerServerBrowserLive(mux)
 	m.registerConnectors() // MCP connectors (ALWAYS-ON.md G7)
 	m.registerConnectorRoutes(mux)
+	m.registerMCPServer(mux) // Jarvis as an MCP server (SKILLS-AND-MCP-SERVER.md M1–M5)
 	// Taught workflows and recordings (docs/agent/COMPUTER_CONTROL.md, plan P3 piece 26).
 	m.registerWorkflows(mux)
 	m.registerRecordings(mux)

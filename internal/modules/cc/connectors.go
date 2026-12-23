@@ -343,6 +343,10 @@ func (m *Module) handleAddConnector(w http.ResponseWriter, r *http.Request, u au
 		detail(w, http.StatusBadRequest, "url: an http:// or https:// address")
 		return
 	}
+	if p, _ := url.Parse(body.URL); strings.HasSuffix(strings.TrimRight(p.Path, "/"), mcpPath) {
+		detailCode(w, http.StatusBadRequest, connectors.ErrSelf.Error(), "connector_self")
+		return
+	}
 	if len(body.Key) > 4096 {
 		detail(w, http.StatusBadRequest, "key: too long")
 		return
@@ -368,6 +372,13 @@ func (m *Module) handleAddConnector(w http.ResponseWriter, r *http.Request, u au
 	tools, lerr := m.connectorClient().Tools(ctx, saved.URL, body.Key, saved.Slug)
 	if lerr == nil {
 		err = m.connectors.SetTools(r.Context(), hh, u.ID, saved.ID, tools, "")
+	}
+	if errors.Is(lerr, connectors.ErrSelf) {
+		if derr := m.connectors.Delete(r.Context(), hh, u.ID, saved.ID); derr != nil {
+			m.deps.Log.Warn("cc: self connector not removed", "connector", saved.ID, "err", derr)
+		}
+		detailCode(w, http.StatusBadRequest, lerr.Error(), "connector_self")
+		return
 	}
 	if lerr != nil && err == nil && body.Key == "" {
 		// A server asking for a sign-in is kept, as an OAuth connector to sign in to (Q11).
