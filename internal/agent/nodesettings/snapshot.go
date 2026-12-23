@@ -21,6 +21,8 @@ type SecretSpec struct {
 	FriendlyName string                       `json:"friendly_name,omitempty"`
 	EnumValues   []string                     `json:"enum_values,omitempty"`
 	Presets      map[string]map[string]string `json:"presets,omitempty"`
+	// ShowWhen shows the field only while another key has one of the values (SDK >= v0.33.0).
+	ShowWhen map[string][]string `json:"show_when,omitempty"`
 }
 
 // Command is one command this node can run, for the snapshot: the agent's built-in tools
@@ -97,6 +99,9 @@ func (st *Store) secretsList(specs []SecretSpec, includeValues bool, uid *int64)
 		}
 		if len(s.Presets) > 0 {
 			e["presets"] = s.Presets
+		}
+		if len(s.ShowWhen) > 0 {
+			e["show_when"] = s.ShowWhen
 		}
 		if value != "" && (!s.IsSensitive || includeValues) {
 			e["value"] = value

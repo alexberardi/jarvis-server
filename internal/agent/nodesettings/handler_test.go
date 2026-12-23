@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -234,7 +235,8 @@ var weatherCmds = []Command{
 	{Name: "get_weather", Description: "Weather", Secrets: []SecretSpec{
 		{Key: "WEATHER_API_KEY", Scope: "integration", Description: "API key", ValueType: "string", Required: true, IsSensitive: true},
 		{Key: "UNITS", Scope: "integration", Description: "Units", ValueType: "string", EnumValues: []string{"metric", "imperial"}},
-		{Key: "CITY", Scope: "user", Description: "Your city", ValueType: "string", FriendlyName: "City"},
+		{Key: "CITY", Scope: "user", Description: "Your city", ValueType: "string", FriendlyName: "City",
+			ShowWhen: map[string][]string{"UNITS": {"metric"}}},
 	}},
 }
 
@@ -278,6 +280,12 @@ func TestSettingsRequestUploadsAnEncryptedSnapshot(t *testing.T) {
 	}
 	if s["CITY"]["value"] != "Boston" || s["CITY"]["is_set"] != true || s["CITY"]["friendly_name"] != "City" {
 		t.Errorf("user secret for user 7: %v", s["CITY"])
+	}
+	if sw, _ := s["CITY"]["show_when"].(map[string]any); fmt.Sprint(sw["UNITS"]) != "[metric]" {
+		t.Errorf("show_when = %v", s["CITY"]["show_when"])
+	}
+	if _, ok := s["UNITS"]["show_when"]; ok {
+		t.Errorf("show_when on a secret that declares none: %v", s["UNITS"])
 	}
 	for _, c := range snap["commands"].([]any) {
 		c := c.(map[string]any)

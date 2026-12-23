@@ -24,7 +24,7 @@ class SecretiveCommand(IJarvisCommand):
         return [
             JarvisSecret("TEST_API_KEY", "The service's API key", "integration", "string"),
             JarvisSecret("NICKNAME", "What to call you", "user", "string", required=False, is_sensitive=False,
-                         friendly_name="Nickname"),
+                         friendly_name="Nickname", show_when={"TEST_API_KEY": ["abc123"]}),
         ]
 
     @property

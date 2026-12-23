@@ -1353,7 +1353,7 @@ def load(target: str) -> dict:
 
 
 _SECRET_FIELDS = ("key", "scope", "description", "value_type", "required", "is_sensitive", "friendly_name",
-                  "enum_values", "presets")
+                  "enum_values", "presets", "show_when")
 
 
 def _secrets(cmd) -> list:
