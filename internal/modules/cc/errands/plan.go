@@ -61,10 +61,12 @@ type DraftRequest struct {
 	Skill *SkillScope
 }
 
-// SkillScope is the skill a plan runs: ID is cc_skills.id, MaySend its "may send to others".
+// SkillScope is the skill a plan runs: ID is cc_skills.id, MaySend its "may send to others"
+// (only ever set for the skill's owner), UserID the member it runs as.
 type SkillScope struct {
 	ID      string `json:"id"`
 	MaySend bool   `json:"may_send,omitempty"`
+	UserID  int64  `json:"user_id,omitempty"`
 }
 
 // scope is the skill's inline policy scope (S6): allow, except what policy.skillCovers leaves out.
@@ -194,6 +196,9 @@ func (s *Service) CreatePlan(ctx context.Context, r DraftRequest) (*planRow, err
 	if err != nil {
 		return nil, err
 	}
+	if r.Skill != nil && s.SkillLive != nil && !s.SkillLive(ctx, r.HouseholdID, r.Skill.ID, r.Skill.UserID) {
+		r.Skill = nil // deleted or unshared since it was asked for: no sign-off, the plan asks
+	}
 	markWatched(plan.Steps, !r.TurnAt.IsZero())
 	row := &planRow{ID: hexID("pl_"), HouseholdID: r.HouseholdID, UserID: r.UserID, NodeID: r.NodeID,
 		Goal: r.Goal, Summary: plan.Summary, Steps: plan.Steps, GoalID: r.GoalID, ScheduleID: r.ScheduleID,
@@ -214,7 +219,7 @@ func (s *Service) CreatePlan(ctx context.Context, r DraftRequest) (*planRow, err
 	decided := autonomous || sched != "" || (r.Skill.scope() != nil && s.Policy != nil)
 	var verdicts []policy.Verdict
 	if decided {
-		verdicts = s.decideSteps(ctx, r.HouseholdID, sched, plan.Steps, policy.SourceErrandPlan, r.Goal, r.Skill.scope())
+		verdicts = s.decideSteps(ctx, r.HouseholdID, sched, plan.Steps, policy.SourceErrandPlan, r.Goal, r.Skill)
 		for _, v := range verdicts {
 			if v.Effect == policy.Block {
 				return s.blockPlan(ctx, row, verdicts)

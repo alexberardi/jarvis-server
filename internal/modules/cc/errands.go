@@ -33,6 +33,14 @@ func (m *Module) registerErrands() {
 		Timezone: m.householdTimezone, Now: m.now, Policy: m.policy, Activity: m.autonomy, GoalChild: m.goalErrandDone,
 		Computer: m.computerTasks(), Extra: m.connectorMenu, Rules: m.autonomy,
 		SelfContacts: m.scheduleOwnerContacts,
+		UserContacts: m.userContacts,
+		SkillLive: func(ctx context.Context, hh, id string, uid int64) bool {
+			if m.skills == nil {
+				return false
+			}
+			sk, err := m.skills.Get(ctx, hh, uid, id)
+			return err == nil && sk.Saved
+		},
 	}
 	if m.deps.Queue != nil {
 		s.Register(m.deps.Queue)

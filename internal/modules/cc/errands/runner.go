@@ -508,7 +508,7 @@ func (s *Service) execute(ctx context.Context, w *workflowRow, start int, prior 
 		var v *policy.Verdict
 		// A standing task's or a skill's run: its own rules or sign-off decide each step.
 		if !controlCommands[cmd] && (s.autonomous(ctx, w.HouseholdID) || (sched != "" || skill != nil) && auto) {
-			d := s.decideStep(ctx, w.HouseholdID, sched, skill.scope(), policy.Action{Tool: cmd, Args: args, IsRisky: st.IsRisky,
+			d := s.decideStep(ctx, w.HouseholdID, sched, skill, policy.Action{Tool: cmd, Args: args, IsRisky: st.IsRisky,
 				RunWithoutConfirmation: st.RunWithoutConfirmation, Source: policy.SourceErrandStep, Asked: w.Goal})
 			v = &d
 			switch {

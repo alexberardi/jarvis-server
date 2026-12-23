@@ -207,9 +207,10 @@ func skillID(k *SkillScope) string {
 func (s *Service) runSkill(ctx context.Context, workflowID string) *SkillScope {
 	var id sql.NullString
 	var maySend bool
-	if err := s.DB.Read.QueryRowContext(ctx, `SELECT skill_id, skill_may_send FROM cc_errand_plans WHERE workflow_id = ?`,
-		workflowID).Scan(&id, &maySend); err != nil || id.String == "" {
+	var uid sql.NullInt64
+	if err := s.DB.Read.QueryRowContext(ctx, `SELECT skill_id, skill_may_send, user_id FROM cc_errand_plans WHERE workflow_id = ?`,
+		workflowID).Scan(&id, &maySend, &uid); err != nil || id.String == "" {
 		return nil
 	}
-	return &SkillScope{ID: id.String, MaySend: maySend}
+	return &SkillScope{ID: id.String, MaySend: maySend, UserID: uid.Int64}
 }

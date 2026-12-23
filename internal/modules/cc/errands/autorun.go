@@ -56,7 +56,7 @@ func autorunEligible(steps []Step, verdicts []policy.Verdict, maxSteps int) (boo
 // decideSteps resolves each step against the household's rules (goal is what was asked, for
 // auto-review). A control step (replan) is not
 // a capability and is allowed without asking the policy.
-func (s *Service) decideSteps(ctx context.Context, hh, sched string, steps []Step, source, goal string, skill *policy.Scope) []policy.Verdict {
+func (s *Service) decideSteps(ctx context.Context, hh, sched string, steps []Step, source, goal string, skill *SkillScope) []policy.Verdict {
 	out := make([]policy.Verdict, len(steps))
 	for i, st := range steps {
 		cmd := strings.TrimSpace(st.Command)

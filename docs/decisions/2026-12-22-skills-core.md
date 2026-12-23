@@ -24,10 +24,14 @@ Building slice 1 needed these smaller choices, each the smallest one the spec al
    household's rules, else ask); with autonomy off those ask, as for a standing task. A
    household block blocks; auto-review still reviews an allow. A draft's Try it carries no
    scope: it shows its plan card, since nothing was signed off yet. Sends are recognised by
-   `policy.SendsToOthers` (shared with standing tasks), purchases by the tool's name words (a
-   shortcut until tools declare categories).
+   `policy.SendsToOthers` (shared with standing tasks; the running member's own email is "me"),
+   purchases by the tool's name words or a computer task's `pay` category (a shortcut until
+   tools declare categories). The plan job re-checks that the skill is still saved and theirs
+   or shared; if not, the plan asks.
 5. **"May send to others"** is the owner's switch on the Skills page (web and phone), not on the
-   chat card; only the owner may change it or the sharing. A household admin may edit or delete
+   chat card; only the owner may change it or the sharing. It applies only to the owner's own
+   runs (another member running a shared skill is asked before a send), and an admin's change to
+   the instructions turns it off. A household admin may edit or delete
    a shared skill (as boards).
 6. **The generator** runs on the live model with the member's full errand menu (their
    connectors included). A tool it names that isn't on the menu goes to the draft's "needs"

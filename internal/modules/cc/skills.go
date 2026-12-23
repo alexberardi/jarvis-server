@@ -170,7 +170,9 @@ func (m *Module) runSkill(ctx context.Context, sk skills.Skill, request, hh, nod
 	if sk.Saved {
 		// Saving (or choosing someone's shared skill) is the sign-off (S6); a draft's Try it
 		// still shows its plan.
-		r.Skill = &errands.SkillScope{ID: sk.ID, MaySend: sk.MaySend}
+		// "May send to others" is the owner's sign-off for their own accounts: another member
+		// running a shared skill still gets asked before it sends from theirs.
+		r.Skill = &errands.SkillScope{ID: sk.ID, MaySend: sk.MaySend && sk.UserID == uid, UserID: uid}
 	}
 	if live {
 		r.TurnAt = m.now()
@@ -704,6 +706,9 @@ func (m *Module) handleUpdateSkill(w http.ResponseWriter, r *http.Request, u aut
 		sk.Examples = in.Examples
 	}
 	if in.Instructions != nil {
+		if sk.UserID != u.ID && *in.Instructions != sk.Instructions {
+			sk.MaySend = false // the owner allowed sending for what they wrote, not for an admin's rewrite
+		}
 		sk.Instructions = *in.Instructions
 	}
 	if in.Visibility != nil && *in.Visibility != sk.Visibility {
@@ -783,7 +788,8 @@ func (m *Module) handleReviseSkill(w http.ResponseWriter, r *http.Request, u aut
 		detail(w, http.StatusUnprocessableEntity, "Jarvis couldn't change the skill: "+err.Error())
 		return
 	}
-	d.ID, d.HouseholdID, d.UserID, d.Visibility, d.MaySend, d.Saved = sk.ID, sk.HouseholdID, sk.UserID, sk.Visibility, sk.MaySend, sk.Saved
+	d.ID, d.HouseholdID, d.UserID, d.Visibility, d.Saved = sk.ID, sk.HouseholdID, sk.UserID, sk.Visibility, sk.Saved
+	d.MaySend = sk.MaySend && sk.UserID == u.ID // saving someone else's rewrite clears it (PUT)
 	d.Aliases, d.CreatedAt, d.UpdatedAt = sk.Aliases, sk.CreatedAt, sk.UpdatedAt
 	httpx.WriteJSON(w, http.StatusOK, skillJSON(d, u.ID, true))
 }

@@ -671,6 +671,18 @@ func scheduleView(s map[string]any) map[string]any {
 // scheduleOwnerContacts is a schedule owner's own email (auth_users), so a standing task sending
 // its result to them isn't sending to others. Only an exact, owned address counts: a name could
 // be a contact's too ("Sam"). A verified phone would belong here; members have none on file.
+// userContacts is a member's own email (a skill's run: "email me" isn't sending to others).
+func (m *Module) userContacts(ctx context.Context, uid int64) []string {
+	var email sql.NullString
+	if err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT email FROM auth_users WHERE id = ?`, uid).Scan(&email); err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			m.deps.Log.Warn("cc: user contacts", "user_id", uid, "err", err)
+		}
+		return nil
+	}
+	return []string{email.String}
+}
+
 func (m *Module) scheduleOwnerContacts(ctx context.Context, scheduleID string) []string {
 	var email sql.NullString
 	err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT u.email FROM cc_schedules s

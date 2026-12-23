@@ -218,12 +218,13 @@ func (m *Module) processTurn(ctx context.Context, n *nodeCtx, in turnInput) (tur
 	}
 
 	suffix := conv.mode.UserMessageSuffix(m.householdBool(ctx, settingIncludeThinking, conv.householdID))
+	hctx := withEmbedMemo(ctx) // recall and the skills shortlist share the utterance's embedding
 	hints := []string{
 		directionHint(in, turnSpeaker != 0),
 		affectHint(in.Affect),
 		turnHint(in, st, conv.memberNames),
 		profileMatchHint(in.VoiceCommand, speakerBlock),
-		m.agentContextHint(ctx, conv, in.VoiceCommand),
+		m.agentContextHint(hctx, conv, in.VoiceCommand),
 		ev.hint(),
 		m.desktopAppHint(conv, in.VoiceCommand),
 		sameDeviceHint(conv, in),
@@ -231,7 +232,7 @@ func (m *Module) processTurn(ctx context.Context, n *nodeCtx, in turnInput) (tur
 		pageSummaryHint(conv, in.VoiceCommand),
 		computerActivityHint(in.Computer, in.VoiceCommand),
 		m.pendingConfirmHint(conv),
-		m.skillsHint(ctx, conv, in.VoiceCommand),
+		m.skillsHint(hctx, conv, in.VoiceCommand),
 	}
 	if in.photoOnly() {
 		hints = append(hints, prompts.PhotoOnlyHint)

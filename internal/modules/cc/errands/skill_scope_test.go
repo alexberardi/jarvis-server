@@ -67,3 +67,31 @@ func TestNoSkillAutonomyOffAsks(t *testing.T) {
 		t.Fatalf("cards = %v", titles)
 	}
 }
+
+// "Text me" goes to the member's own address: not sending to others, so it runs. A skill deleted
+// or unshared before the plan job ran gets no sign-off: its plan asks.
+func TestSkillRunSelfAndLiveness(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		live      bool
+		wantTitle string
+	}{{"live", true, "🤖 Ran on its own: Tell me"}, {"gone", false, planTitlePrefix + "Tell me"}} {
+		e, menu := autorunEnv(t)
+		e.set[SettingAutonomous] = false
+		e.s.Policy = &policy.Policy{}
+		e.s.UserContacts = func(_ context.Context, uid int64) []string {
+			if uid != 7 {
+				t.Fatalf("contacts of %d", uid)
+			}
+			return []string{"jo@example.com"}
+		}
+		e.s.SkillLive = func(_ context.Context, _, id string, uid int64) bool { return c.live && id == "sk_1" && uid == 7 }
+		e.llm.say("plan", planJSON("Tell me", step("get_weather", "Weather", ""),
+			step("send_text", "Text me", `{"recipient": "jo@example.com", "message": "rain"}`)))
+		menu = append(menu, MenuEntry{Command: "send_text", Description: "Text someone", Args: mustObj(t, `{"recipient": "who", "message": "what"}`)})
+		e.draftSkill("text me the weather", menu, &SkillScope{ID: "sk_1", UserID: 7})
+		if titles := e.cards.titles(); len(titles) == 0 || titles[0] != c.wantTitle {
+			t.Fatalf("%s: cards = %v", c.name, titles)
+		}
+	}
+}

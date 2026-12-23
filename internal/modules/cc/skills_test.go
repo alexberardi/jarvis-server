@@ -76,7 +76,11 @@ func (se *skillEnv) hint(uid int64, utterance string) string {
 func TestUseSkillRunsThroughErrands(t *testing.T) {
 	se := newSkillEnv(t, false)
 	gro := se.save(7, "Weekly groceries", "ordering the weekly groceries", "1. Read my shopping list.\n2. Order it from FreshCo for Saturday.", false)
-	se.save(8, "Bin night", "taking the bins out", "Remind me at 8pm to take the bins out.", true)
+	bins := se.save(8, "Bin night", "taking the bins out", "Remind me at 8pm to take the bins out.", true)
+	bins.MaySend = true
+	if _, err := se.m.skills.Update(se.ctx, bins); err != nil {
+		t.Fatal(err)
+	}
 	use := &useSkillTool{m: se.m}
 	if r := se.tool(use, 0, "skill", gro.Name, "request", "x"); r["error"] != "no_speaker" {
 		t.Fatalf("unknown speaker: %v", r)
@@ -90,15 +94,22 @@ func TestUseSkillRunsThroughErrands(t *testing.T) {
 	}
 	jobs := se.planJobs()
 	if len(jobs) != 1 || !strings.Contains(jobs[0], "add oat milk") || !strings.Contains(jobs[0], "Order it from FreshCo") ||
-		!strings.Contains(jobs[0], `"user_id":7`) || !strings.Contains(jobs[0], `"skill":{"id":"`+gro.ID+`"}`) {
+		!strings.Contains(jobs[0], `"user_id":7`) || !strings.Contains(jobs[0], `"skill":{"id":"`+gro.ID+`","user_id":7}`) {
 		t.Fatalf("plan jobs %v", jobs)
 	}
 	// A shared skill runs as whoever uses it.
 	if r := se.tool(use, 7, "skill", "Bin night", "request", "bins"); r["status"] != "started" {
 		t.Fatalf("shared: %v", r)
 	}
-	if jobs = se.planJobs(); len(jobs) != 2 || !strings.Contains(jobs[1], `"user_id":7`) {
+	// The owner's "may send to others" is for their own accounts: another member's run asks.
+	if jobs = se.planJobs(); len(jobs) != 2 || !strings.Contains(jobs[1], `"user_id":7`) || strings.Contains(jobs[1], "may_send") {
 		t.Fatalf("shared skill ran as %v", jobs)
+	}
+	if r := se.tool(use, 8, "skill", "Bin night", "request", "bins"); r["status"] != "started" {
+		t.Fatalf("owner: %v", r)
+	}
+	if jobs = se.planJobs(); len(jobs) != 3 || !strings.Contains(jobs[2], `"may_send":true,"user_id":8`) {
+		t.Fatalf("owner's run %v", jobs)
 	}
 	if r := se.tool(use, 7, "skill", "boat", "request", "x"); r["error"] != "skill_not_found" ||
 		!strings.Contains(r["message"].(string), "Weekly groceries, Bin night") && !strings.Contains(r["message"].(string), "Bin night, Weekly groceries") {
@@ -257,7 +268,16 @@ func TestSkillRoutes(t *testing.T) {
 
 	se.do("PUT", base+"/"+mine.ID, map[string]any{"name": "x"}, bearer(other)).want(404)
 	se.do("PUT", base+"/"+shared.ID, map[string]any{"name": "x"}, bearer(other)).want(403)
-	se.do("PUT", base+"/"+shared.ID, map[string]any{"instructions": "remind me at 8pm"}, bearer(admin)).want(200)
+	se.do("PUT", base+"/"+shared.ID, map[string]any{"may_send": true}, bearer(owner)).want(200)
+	se.do("PUT", base+"/"+shared.ID, map[string]any{"name": "Bins"}, bearer(admin)).want(200)
+	if got, _ := se.m.skills.Get(se.ctx, sigHH, 7, shared.ID); !got.MaySend {
+		t.Fatal("an admin's rename cleared may_send")
+	}
+	// An admin's rewrite isn't what the owner allowed to send: it turns may_send off.
+	r = se.do("PUT", base+"/"+shared.ID, map[string]any{"instructions": "remind me at 8pm"}, bearer(admin)).want(200).json()
+	if got, _ := se.m.skills.Get(se.ctx, sigHH, 7, shared.ID); got.MaySend || r["may_send"] != false {
+		t.Fatalf("admin rewrite kept may_send: %v", r)
+	}
 	se.do("PUT", base+"/"+shared.ID, map[string]any{"visibility": "private"}, bearer(admin)).want(403)
 	se.do("PUT", base+"/"+mine.ID, map[string]any{"name": ""}, bearer(owner)).want(400)
 	r = se.do("PUT", base+"/"+mine.ID, map[string]any{"visibility": "household", "examples": []string{"groceries please"}}, bearer(owner)).want(200).json()
