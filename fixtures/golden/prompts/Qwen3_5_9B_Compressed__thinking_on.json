@@ -307,7 +307,7 @@
    "type": "function",
    "function": {
     "name": "schedule_errand",
-    "description": "Schedule an errand for later or on a repeat ('tomorrow at 9', 'every morning').",
+    "description": "Have Jarvis do a task later or on a repeat: look something up, check a price, summarize news, report back ('every morning at 7 send me the top AI news', 'check the gas price every Friday and text me'). Jarvis does the work at that time and sends the result. A reminder only reminds; when Jarvis should do the task, use this.",
     "parameters": {
      "type": "object",
      "properties": {
