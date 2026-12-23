@@ -69,6 +69,9 @@ type taskView struct {
 	// HandOff: what the errand waits on its member to do in its live view ("example.com wants you
 	// to sign in").
 	HandOff string `json:"hand_off,omitempty"`
+	// Standing: a scheduled errand its member approved once, so it runs on its own (standing
+	// tasks, decision 2026-12-23).
+	Standing bool `json:"standing,omitempty"`
 }
 
 type timelineEntry struct {
@@ -294,7 +297,9 @@ func (m *Module) planTasks(ctx context.Context, hh string, only *int64) ([]taskV
 
 func (m *Module) scheduleTasks(ctx context.Context, hh string, only *int64) ([]taskView, error) {
 	where, args := ownerClause(only, []any{hh})
-	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT `+scheduleCols+`, updated_at FROM cc_schedules
+	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT `+scheduleCols+`, updated_at, EXISTS (SELECT 1 FROM cc_tool_rules r
+		WHERE r.household_id = cc_schedules.household_id AND r.scope_kind = 'schedule' AND r.scope_id = cc_schedules.id
+		AND r.effect = 'allow') FROM cc_schedules
 		WHERE household_id = ? AND state = 'active'`+where+` ORDER BY next_fire_at LIMIT 100`, args...)
 	if err != nil {
 		return nil, err
@@ -303,11 +308,12 @@ func (m *Module) scheduleTasks(ctx context.Context, hh string, only *int64) ([]t
 	var out []taskView
 	for rows.Next() {
 		var (
-			r       scheduleRow
-			updated string
+			r        scheduleRow
+			updated  string
+			standing bool
 		)
 		if err := rows.Scan(&r.id, &r.householdID, &r.userID, &r.nodeID, &r.intent, &r.timezone, &r.nextFireAt,
-			&r.recurrence, &r.state, &r.lastFiredAt, &updated); err != nil {
+			&r.recurrence, &r.state, &r.lastFiredAt, &updated, &standing); err != nil {
 			return nil, err
 		}
 		var rec any
@@ -319,8 +325,11 @@ func (m *Module) scheduleTasks(ctx context.Context, hh string, only *int64) ([]t
 		if c := describeRecurrence(rec); c != "" {
 			detail = strings.ToUpper(c[:1]) + c[1:] + " · " + detail // "Every Monday…", "Once · …": a row's detail starts a sentence
 		}
+		if standing {
+			detail += " · Runs on its own"
+		}
 		out = append(out, taskView{ID: r.id, Kind: taskSchedule, Title: r.intent, Status: taskStatusScheduled, Detail: detail,
-			NextAt: optStr(r.nextFireAt), UpdatedAt: updated, UserID: optInt(r.userID),
+			NextAt: optStr(r.nextFireAt), UpdatedAt: updated, UserID: optInt(r.userID), Standing: standing,
 			EditPrompt: fmt.Sprintf("Change my scheduled errand %q (%s, id %s): ", r.intent, strings.ToLower(detail[:1])+detail[1:], r.id)})
 	}
 	return out, rows.Err()
@@ -635,7 +644,17 @@ func (t *changeScheduleTool) Execute(ctx context.Context, call servertools.Call,
 	m.disarmSchedule(ctx, row.id)
 	m.armSchedule(ctx, row.id, fire)
 	desc := describeSchedule(map[string]any{"intent": goal, "recurrence": recVal, "next_fire_at": naiveTS(dbTime(fire)), "timezone": tz})
-	return servertools.Obj("status", "changed", "message", "Changed. Now: "+desc+"."), nil
+	msg := "Changed. Now: " + desc + "."
+	// A standing task's approval was for the old goal's steps (and maybe another member's
+	// choice): a new goal drops it and asks its owner again.
+	if goal != row.intent && m.dropStanding(ctx, turn.HouseholdID, row.id) {
+		msg += " It no longer runs on its own: its old approval was for the old task."
+		if m.errands != nil && m.errands.RedoSetup(ctx, errands.DraftRequest{HouseholdID: turn.HouseholdID,
+			NodeID: row.nodeID.String, UserID: optInt(row.userID), Goal: goal, ScheduleID: row.id}, describeRecurrence(recVal)) {
+			msg += " I'm sending its owner the new plan to approve once."
+		}
+	}
+	return servertools.Obj("status", "changed", "message", msg), nil
 }
 
 func errObjCC(code, msg string) *pyjson.Object { return servertools.Obj("error", code, "message", msg) }

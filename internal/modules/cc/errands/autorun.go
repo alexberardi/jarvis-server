@@ -25,11 +25,17 @@ const maxAutorunSteps = 3
 // IsAutorunEligible is is_autorun_eligible: whether a fresh plan may run without a tap, given
 // each step's verdict (in step order). Fail-closed: a missing verdict asks.
 func IsAutorunEligible(steps []Step, verdicts []policy.Verdict) (bool, string) {
+	return autorunEligible(steps, verdicts, maxAutorunSteps)
+}
+
+// autorunEligible is IsAutorunEligible with the step cap given (standingMaxSteps for a
+// standing task's run).
+func autorunEligible(steps []Step, verdicts []policy.Verdict, maxSteps int) (bool, string) {
 	if len(steps) == 0 {
 		return false, "empty plan"
 	}
-	if len(steps) > maxAutorunSteps {
-		return false, fmt.Sprintf("too many steps for autorun (%d > %d)", len(steps), maxAutorunSteps)
+	if len(steps) > maxSteps {
+		return false, fmt.Sprintf("too many steps for autorun (%d > %d)", len(steps), maxSteps)
 	}
 	for i, st := range steps {
 		effect := policy.Ask
@@ -46,7 +52,7 @@ func IsAutorunEligible(steps []Step, verdicts []policy.Verdict) (bool, string) {
 // decideSteps resolves each step against the household's rules (goal is what was asked, for
 // auto-review). A control step (replan) is not
 // a capability and is allowed without asking the policy.
-func (s *Service) decideSteps(ctx context.Context, hh string, steps []Step, source, goal string) []policy.Verdict {
+func (s *Service) decideSteps(ctx context.Context, hh, sched string, steps []Step, source, goal string) []policy.Verdict {
 	out := make([]policy.Verdict, len(steps))
 	for i, st := range steps {
 		cmd := strings.TrimSpace(st.Command)
@@ -56,7 +62,7 @@ func (s *Service) decideSteps(ctx context.Context, hh string, steps []Step, sour
 		case s.Policy == nil:
 			out[i] = policy.Verdict{Effect: policy.Ask, Reason: "no rules; asks"}
 		default:
-			out[i] = s.Policy.Decide(ctx, hh, policy.Action{Tool: cmd, Args: st.Args, IsRisky: st.IsRisky,
+			out[i] = s.decideStep(ctx, hh, sched, policy.Action{Tool: cmd, Args: st.Args, IsRisky: st.IsRisky,
 				RunWithoutConfirmation: st.RunWithoutConfirmation, Source: source, Asked: goal})
 		}
 	}

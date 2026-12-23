@@ -39,6 +39,9 @@ const STOP: Record<TaskKind, { title: string; action: string; body: string }> = 
   goal: { title: 'Stop this goal?', action: 'Stop goal', body: "Jarvis stops working on it and won't message you about it again." },
 }
 
+// A standing task's Stop also drops what was approved for it.
+const STANDING_STOP_BODY = "It won't run again, and what you approved for it is forgotten. To have it again, ask Jarvis."
+
 // How each line of a goal's timeline starts. The member's own words read as "You said" in their
 // own list and with their name in the household's.
 function timelineWho(kind: TimelineEntry['kind'], owner: string): string {
@@ -216,7 +219,7 @@ function TaskGroups({
       >
         {stopping && (
           <Alert tone="warning" title={stopping.title}>
-            {STOP[stopping.kind].body}
+            {stopping.standing ? STANDING_STOP_BODY : STOP[stopping.kind].body}
           </Alert>
         )}
       </Dialog>

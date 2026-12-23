@@ -48,6 +48,12 @@ const SWITCHES = [
     on: false,
   },
   {
+    key: 'errands.standing_tasks',
+    label: 'Standing tasks',
+    help: 'Lets a member approve a repeating errand once so it runs on its own after that. Calls, payments, risky steps and messages to other people still ask.',
+    on: true,
+  },
+  {
     key: 'memory.enabled',
     label: 'Memory',
     help: 'Lets Jarvis remember what you ask it to, recall it later and forget it on request. Off, it neither stores nor uses memories here.',

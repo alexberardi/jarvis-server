@@ -31,7 +31,7 @@ func (s *Store) PutRule(ctx context.Context, r Rule) (Rule, error) {
 		if r.ScopeID != "" {
 			return Rule{}, errors.New("policy: invalid rule: scope_id")
 		}
-	case ScopeGoal, ScopeWatch:
+	case ScopeGoal, ScopeWatch, ScopeSchedule:
 		if r.ScopeID == "" {
 			return Rule{}, errors.New("policy: invalid rule: scope_id")
 		}

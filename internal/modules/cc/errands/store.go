@@ -34,9 +34,15 @@ type planRow struct {
 	InboxItemID string
 	WorkflowID  string
 	GoalID      string
+	// ScheduleID is the schedule that drafted it (a fire or a standing task's setup), or "".
+	ScheduleID string
+	// NewSince (not stored): the steps a standing task's approval doesn't cover, for its card.
+	NewSince string
+	// Held (not stored): why auto-review held back a step the approval covers, for its card.
+	Held string
 }
 
-const planCols = `id, household_id, user_id, node_id, goal, summary, steps, state, revision, inbox_item_id, workflow_id`
+const planCols = `id, household_id, user_id, node_id, goal, summary, steps, state, revision, inbox_item_id, workflow_id, COALESCE(schedule_id, '')`
 
 type rowScanner interface{ Scan(dest ...any) error }
 
@@ -45,7 +51,7 @@ func scanPlan(r rowScanner) (*planRow, error) {
 	var uid sql.NullInt64
 	var node, summary, inbox, wf sql.NullString
 	var steps string
-	if err := r.Scan(&p.ID, &p.HouseholdID, &uid, &node, &p.Goal, &summary, &steps, &p.State, &p.Revision, &inbox, &wf); err != nil {
+	if err := r.Scan(&p.ID, &p.HouseholdID, &uid, &node, &p.Goal, &summary, &steps, &p.State, &p.Revision, &inbox, &wf, &p.ScheduleID); err != nil {
 		return nil, err
 	}
 	if uid.Valid {
@@ -85,10 +91,10 @@ func nullText(s string) any {
 func (s *Service) insertPlan(ctx context.Context, p *planRow) error {
 	now := s.now()
 	_, err := s.DB.Write.ExecContext(ctx, `INSERT INTO cc_errand_plans
-		(id, household_id, user_id, node_id, goal, summary, steps, state, revision, created_at, updated_at, expires_at, goal_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', 1, ?, ?, ?, ?)`,
+		(id, household_id, user_id, node_id, goal, summary, steps, state, revision, created_at, updated_at, expires_at, goal_id, schedule_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', 1, ?, ?, ?, ?, ?)`,
 		p.ID, p.HouseholdID, nullInt(p.UserID), nullText(p.NodeID), p.Goal, p.Summary, stepsDumps(p.Steps),
-		dbTime(now), dbTime(now), dbTime(now.Add(s.DraftTTL)), nullText(p.GoalID))
+		dbTime(now), dbTime(now), dbTime(now.Add(s.DraftTTL)), nullText(p.GoalID), nullText(p.ScheduleID))
 	p.State, p.Revision = "draft", 1
 	return err
 }

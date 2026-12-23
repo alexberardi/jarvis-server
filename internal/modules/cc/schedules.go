@@ -361,8 +361,28 @@ func (m *Module) cancelSchedule(ctx context.Context, id, hh string) (bool, error
 	n, _ := res.RowsAffected()
 	if n > 0 {
 		m.disarmSchedule(ctx, id)
+		m.dropStanding(ctx, hh, id) // a standing task's approval ends with it
 	}
 	return n > 0, nil
+}
+
+// dropStanding forgets a standing task's approval (its schedule-scoped rules) and cancels a
+// setup card still waiting. It reports whether there was an approval.
+func (m *Module) dropStanding(ctx context.Context, hh, id string) bool {
+	res, err := m.deps.DB.Write.ExecContext(ctx, `DELETE FROM cc_tool_rules WHERE household_id = ? AND scope_kind = 'schedule'
+		AND scope_id = ?`, hh, id)
+	if err != nil {
+		m.deps.Log.Warn("cc: schedule rules", "id", id, "err", err)
+	}
+	if _, err := m.deps.DB.Write.ExecContext(ctx, `UPDATE cc_errand_plans SET state = 'cancelled', updated_at = ?
+		WHERE household_id = ? AND schedule_id = ? AND state = 'draft'`, dbTime(m.now()), hh, id); err != nil {
+		m.deps.Log.Warn("cc: schedule drafts", "id", id, "err", err)
+	}
+	if res == nil {
+		return false
+	}
+	n, _ := res.RowsAffected()
+	return n > 0
 }
 
 func (m *Module) scheduleViews(ctx context.Context, hh string) ([]any, error) {
@@ -646,4 +666,20 @@ func scheduleView(s map[string]any) map[string]any {
 	v["next_local"] = localWhen(s["next_fire_at"], s["timezone"])
 	v["description"] = describeSchedule(s)
 	return v
+}
+
+// scheduleOwnerContacts is a schedule owner's own email (auth_users), so a standing task sending
+// its result to them isn't sending to others. Only an exact, owned address counts: a name could
+// be a contact's too ("Sam"). A verified phone would belong here; members have none on file.
+func (m *Module) scheduleOwnerContacts(ctx context.Context, scheduleID string) []string {
+	var email sql.NullString
+	err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT u.email FROM cc_schedules s
+		JOIN auth_users u ON u.id = s.user_id WHERE s.id = ?`, scheduleID).Scan(&email)
+	if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			m.deps.Log.Warn("cc: schedule owner contacts", "schedule", scheduleID, "err", err)
+		}
+		return nil
+	}
+	return []string{email.String}
 }

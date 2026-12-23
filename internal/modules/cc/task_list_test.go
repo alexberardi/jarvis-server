@@ -2,10 +2,13 @@ package cc
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/errands"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/policy"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/prompts"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/servertools"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/watches"
@@ -274,5 +277,127 @@ func TestChangeWatch(t *testing.T) {
 	if got := get(); got.Condition.Value != "80" || got.Condition.Op != watches.OpLT || got.CadenceSeconds != 7200 ||
 		got.FirePolicy != watches.FireEveryChange || got.Source.Extract != "the price" || got.State != watches.StateActive {
 		t.Fatalf("after: %+v", got)
+	}
+}
+
+// Standing tasks: a schedule its member approved once says so in Tasks; stopping it drops the
+// approval and a setup card still waiting with it.
+func TestTaskListStandingSchedule(t *testing.T) {
+	te := newTaskEnv(t)
+	sched := te.schedule(7, "top 3 AI news", time.Hour, `{"type":"interval","interval_seconds":86400}`)
+	if _, err := te.m.autonomy.PutRule(te.ctx, policy.Rule{HouseholdID: voiceHH, ScopeKind: policy.ScopeSchedule, ScopeID: sched,
+		Tool: "quick_search", Effect: policy.Allow}); err != nil {
+		t.Fatal(err)
+	}
+	row := te.list("tok-7", "")["tasks"].([]any)[0].(map[string]any)
+	if row["standing"] != true || !strings.HasSuffix(row["detail"].(string), "· Runs on its own") {
+		t.Fatalf("row = %v", row)
+	}
+	now := dbTime(te.clock())
+	if _, err := te.d.Write.Exec(`INSERT INTO cc_errand_plans (id, household_id, user_id, goal, state, created_at, updated_at, schedule_id)
+		VALUES ('pl_setup', ?, 7, 'top 3 AI news', 'draft', ?, ?, ?)`, voiceHH, now, now, sched); err != nil {
+		t.Fatal(err)
+	}
+	te.do("POST", tasksPath+"/schedule/"+sched+"/stop", nil, bearer("tok-7")).want(200)
+	var state string
+	if err := te.d.Read.QueryRow(`SELECT state FROM cc_errand_plans WHERE id = 'pl_setup'`).Scan(&state); err != nil || state != "cancelled" {
+		t.Fatalf("setup draft %q %v", state, err)
+	}
+	var n int
+	if err := te.d.Read.QueryRow(`SELECT COUNT(*) FROM cc_tool_rules WHERE scope_id = ?`, sched).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("rules left %d %v", n, err)
+	}
+}
+
+// Editing a standing task's goal drops its approval (it was for the old steps, and an admin's
+// edit must not inherit the member's choice) and asks the owner again with a fresh setup card.
+func TestChangeStandingTaskGoalAsksAgain(t *testing.T) {
+	te := newTaskEnv(t)
+	withErrandQueue(t, te.env)
+	sched := te.schedule(7, "read my newsletters", time.Hour, `{"type": "cron", "cron": "0 7 * * *"}`)
+	if _, err := te.m.autonomy.PutRule(te.ctx, policy.Rule{HouseholdID: voiceHH, ScopeKind: policy.ScopeSchedule, ScopeID: sched,
+		Tool: "email", Effect: policy.Allow}); err != nil {
+		t.Fatal(err)
+	}
+	now := dbTime(te.clock())
+	if _, err := te.d.Write.Exec(`INSERT INTO cc_errand_plans (id, household_id, user_id, goal, state, created_at, updated_at, schedule_id)
+		VALUES ('pl_old', ?, 7, 'read my newsletters', 'draft', ?, ?, ?)`, voiceHH, now, now, sched); err != nil {
+		t.Fatal(err)
+	}
+	turn := servertools.Turn{ConversationID: "c1", HouseholdID: voiceHH, NodeID: te.node.id, Timezone: "America/New_York",
+		Speaker: servertools.Speaker{UserID: 9}} // a household admin
+	tool := &changeScheduleTool{m: te.m}
+	// Moving only the time keeps the approval.
+	res, err := tool.Execute(te.ctx, servertools.Call{Name: "change_scheduled_errand",
+		Args: servertools.Obj("id", sched, "fire_at", "tomorrow at 8am")}, turn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := func() (n int) {
+		t.Helper()
+		if err := te.d.Read.QueryRow(`SELECT COUNT(*) FROM cc_tool_rules WHERE scope_id = ?`, sched).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if r := toolJSON(t, res); r["status"] != "changed" || rules() != 1 {
+		t.Fatalf("time only: %v, rules %d", r, rules())
+	}
+	res, err = tool.Execute(te.ctx, servertools.Call{Name: "change_scheduled_errand",
+		Args: servertools.Obj("id", sched, "goal", "delete my promo emails")}, turn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := toolJSON(t, res)
+	if msg, _ := r["message"].(string); r["status"] != "changed" || !strings.Contains(msg, "no longer runs on its own") ||
+		!strings.Contains(msg, "new plan to approve once") {
+		t.Fatalf("goal change: %v", r)
+	}
+	if rules() != 0 {
+		t.Fatalf("rules left: %d", rules())
+	}
+	var state string
+	if err := te.d.Read.QueryRow(`SELECT state FROM cc_errand_plans WHERE id = 'pl_old'`).Scan(&state); err != nil || state != "cancelled" {
+		t.Fatalf("old setup draft %q %v", state, err)
+	}
+	var payload string
+	if err := te.d.Read.QueryRow(`SELECT CAST(payload AS TEXT) FROM platform_jobs WHERE type = ? ORDER BY id DESC LIMIT 1`,
+		errands.JobPlan).Scan(&payload); err != nil || !strings.Contains(payload, sched) ||
+		!strings.Contains(payload, "delete my promo emails") || !strings.Contains(payload, `"setup_every":"every day"`) {
+		t.Fatalf("setup job %s %v", payload, err)
+	}
+}
+
+// Deleting a member (or removing them from the household) deletes their standing tasks'
+// approvals with the schedules.
+func TestPurgeDropsStandingRules(t *testing.T) {
+	te := newTaskEnv(t)
+	put := func(sched string) {
+		if _, err := te.m.autonomy.PutRule(te.ctx, policy.Rule{HouseholdID: voiceHH, ScopeKind: policy.ScopeSchedule, ScopeID: sched,
+			Tool: "quick_search", Effect: policy.Allow}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, b, other := te.schedule(7, "news", time.Hour, ""), te.schedule(7, "gas", time.Hour, ""), te.schedule(8, "weather", time.Hour, "")
+	put(a)
+	put(b)
+	put(other)
+	count := func() (n int) {
+		if err := te.d.Read.QueryRow(`SELECT COUNT(*) FROM cc_tool_rules WHERE scope_kind = 'schedule'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if err := te.d.Tx(te.ctx, func(tx *sql.Tx) error { return te.m.PurgeUserHousehold(te.ctx, tx, 7, voiceHH) }); err != nil {
+		t.Fatal(err)
+	}
+	if count() != 1 {
+		t.Fatalf("after household purge: %d rules, want member 8's only", count())
+	}
+	if err := te.d.Tx(te.ctx, func(tx *sql.Tx) error { return te.m.PurgeUser(te.ctx, tx, 8) }); err != nil {
+		t.Fatal(err)
+	}
+	if count() != 0 {
+		t.Fatalf("after user purge: %d rules", count())
 	}
 }

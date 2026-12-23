@@ -70,6 +70,7 @@ var householdControllable = []householdSetting{
 	{key: settingGoalsEnabled, typ: "bool"},           // A8: goals (ALWAYS-ON.md G4)
 	{key: settingServerBrowser, typ: "bool"},          // ALWAYS-ON.md G5: Jarvis's own browser
 	{key: errands.SettingAutonomous, typ: "bool"},     // A1: household rules may run background errands
+	{key: errands.SettingStanding, typ: "bool"},       // G9: a member approves a repeating errand once
 	{key: settingAutonomyInstructions, typ: "string"}, // P6: what auto-review checks actions against
 	{key: settingRecordingRetention, typ: "int"},      // plan P3 piece 27: the Recordings page
 	{key: settingCameraRetention, typ: "int"},         // porch-feed D4 / door D9: what the cameras keep

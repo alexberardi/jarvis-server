@@ -67,6 +67,14 @@
         "fire_at": "tomorrow at 8am", "recurrence": "every day at 8am"}}]
     },
     {
+      "match": "(?s)What was asked: \"Check the e2e weather and say if I need an umbrella\"",
+      "reply": "{\"why\": \"Looks up the weather they asked about\", \"ok\": true}"
+    },
+    {
+      "match": "(?s)User's goal: Check the e2e weather and say if I need an umbrella",
+      "reply": "{\"summary\": \"Check the e2e weather\", \"steps\": [{\"command\": \"quick_search\", \"args\": {\"query\": \"e2e weather today: will it rain\"}, \"label\": \"Look up today's weather\"}]}"
+    },
+    {
       "match": "(?i)what is in this photo",
       "reply": "Scripted model: I got your photo."
     },

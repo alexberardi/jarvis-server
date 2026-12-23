@@ -204,6 +204,17 @@ func TestScheduleErrandTool(t *testing.T) {
 		!strings.Contains(got, "I'll do that every Monday, starting Monday at 9 AM.") {
 		t.Fatalf("stated in fire_at: %+v, %s", c, got)
 	}
+	// Standing tasks on: a repeat drafts its setup plan now, for one approval.
+	e.set[SettingStanding] = true
+	got = call(`{"goal": "send me the top 3 AI news stories", "fire_at": "every day at 7am"}`)
+	if got != `{"status": "accepted", "message": "Okay — I'll do that every day, starting Thursday at 7 AM. I'm sending you the plan now: approve it once and it runs on its own after that."}` {
+		t.Fatal(got)
+	}
+	var payload string
+	if err := e.d.Read.QueryRow(`SELECT payload FROM platform_jobs WHERE type = ?`, JobPlan).Scan(&payload); err != nil ||
+		!strings.Contains(payload, `"schedule_id":"sch_1"`) || !strings.Contains(payload, `"setup_every":"every day"`) {
+		t.Fatalf("setup draft %q %v", payload, err)
+	}
 }
 
 func TestListScheduledErrandsTool(t *testing.T) {

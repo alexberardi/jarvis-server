@@ -21,6 +21,8 @@ func (m *Module) PurgeUserHousehold(ctx context.Context, tx *sql.Tx, userID int6
 		// Their schedules' triggers go with them (a fired trigger with no row only lapses).
 		`DELETE FROM platform_triggers WHERE name IN
 			(SELECT 'cc.schedule:' || id FROM cc_schedules WHERE user_id = ? AND household_id = ?)`,
+		`DELETE FROM cc_tool_rules WHERE scope_kind = 'schedule' AND scope_id IN
+			(SELECT id FROM cc_schedules WHERE user_id = ? AND household_id = ?)`,
 		`DELETE FROM cc_schedules WHERE user_id = ? AND household_id = ?`,
 		`DELETE FROM cc_errand_plans WHERE user_id = ? AND household_id = ?`,
 		`UPDATE cc_workflows SET user_id = NULL WHERE user_id = ? AND household_id = ?`,

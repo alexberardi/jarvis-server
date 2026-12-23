@@ -258,8 +258,8 @@ func TestHasBusiness(t *testing.T) {
 		{"business", false},
 	}
 	for i, c := range cases {
-		if got := hasBusiness(c.args); got != c.want {
-			t.Errorf("case %d: hasBusiness(%#v) = %v, want %v", i, c.args, got, c.want)
+		if got := HasBusiness(c.args); got != c.want {
+			t.Errorf("case %d: HasBusiness(%#v) = %v, want %v", i, c.args, got, c.want)
 		}
 	}
 }

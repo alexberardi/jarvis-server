@@ -103,6 +103,16 @@ func (s *Service) postPlanCard(ctx context.Context, p *planRow) string {
 		Body: planCardBody(summary, p.Steps), Category: planCategory,
 		Metadata: PlanCardMetadata(p.ID, p.Revision, p.Steps, p.HouseholdID), Push: true, TargetType: targetType(p.UserID),
 	}
+	if p.ScheduleID != "" && p.Held != "" {
+		c.Body = "This standing task usually runs on its own, but a check wanted you to look first (" + p.Held + ").\n\n" + c.Body
+	}
+	if p.ScheduleID != "" && p.NewSince != "" {
+		// A standing task's run that needs something its approval didn't cover (standing.go).
+		c.Body = "This standing task needs something you haven't approved: " + p.NewSince + ".\n\n" + c.Body
+		c.Metadata["interactive_elements"] = append([]any{element("run-allow-errand", "Run, and allow from now on",
+			CallbackApprove, map[string]any{"plan_id": p.ID, "revision": p.Revision, "allow_from_now_on": true})},
+			c.Metadata["interactive_elements"].([]any)...)
+	}
 	if p.InboxItemID != "" && s.Cards.Update(ctx, p.InboxItemID, c) {
 		return p.InboxItemID
 	}

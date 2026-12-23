@@ -690,6 +690,8 @@ func (m *Module) PurgeUser(ctx context.Context, tx *sql.Tx, userID int64) error 
 		// sessions (their provider tokens) go, and voice-scan rows forget them.
 		`DELETE FROM cc_auth_sessions WHERE user_id = ?`,
 		`UPDATE cc_bluetooth_scan_requests SET user_id = NULL WHERE user_id = ?`,
+		// Their standing tasks' approvals go with the schedules (ALWAYS-ON.md G9).
+		`DELETE FROM cc_tool_rules WHERE scope_kind = 'schedule' AND scope_id IN (SELECT id FROM cc_schedules WHERE user_id = ?)`,
 		`DELETE FROM cc_schedules WHERE user_id = ?`, // their trigger finds no row and lapses
 		`DELETE FROM cc_checkin_members WHERE user_id = ?`,
 		`DELETE FROM cc_checkin_items WHERE user_id = ?`,
