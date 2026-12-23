@@ -74,8 +74,8 @@ func TestOneCameraFeedsHLSAndWebRTCViewers(t *testing.T) {
 	}
 	defer live.Close()
 
-	// The viewers' ICE gathering can outlast the 300 ms idle timer (a host with many interfaces,
-	// under -race): hold the stream until both peers hold it, as openLive's caller does in jarvisd.
+	// Stands in for the app's HLS session: the test's own clients gather before Answer is called,
+	// which on a host with many interfaces, under -race, outlasts the 300 ms idle timer.
 	setup := live.Hold()
 	a, pa, _ := viewer(t, live)
 	b, pb, _ := viewer(t, live)
@@ -110,6 +110,40 @@ func TestAnswerRejectsABadOffer(t *testing.T) {
 	defer live.Close()
 	if _, _, err := Answer(live, "not sdp", nil, slog.New(slog.DiscardHandler), nil); err == nil {
 		t.Fatal("answered garbage")
+	}
+	if n := holds(live); n != 0 {
+		t.Fatalf("a refused offer still holds the stream: %d", n)
+	}
+}
+
+func holds(l *Live) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.viewers
+}
+
+// The server's own ICE gathering can outlast the idle timer: Answer holds the stream from the
+// start, not only once it has gathered.
+func TestAnswerHoldsTheStreamWhileGathering(t *testing.T) {
+	live, err := StartLive(cameratest.Serve(t), time.Minute, slog.New(slog.DiscardHandler), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer live.Close()
+	real := gatheringComplete
+	t.Cleanup(func() { gatheringComplete = real })
+	whileGathering := -1
+	gatheringComplete = func(pc *webrtc.PeerConnection) <-chan struct{} {
+		whileGathering = holds(live)
+		return real(pc)
+	}
+	_, p, _ := viewer(t, live)
+	if whileGathering != 1 {
+		t.Fatalf("holds while gathering: %d", whileGathering)
+	}
+	p.Close()
+	if n := holds(live); n != 0 {
+		t.Fatalf("holds after the peer closed: %d", n)
 	}
 }
 

@@ -32,6 +32,15 @@ type Peer struct {
 // returns its SDP answer with every ICE candidate in it (no trickle, camera-webrtc D2). onEnd
 // runs once when the peer ends (closed, failed or disconnected).
 func Answer(live *Live, offerSDP string, iceServers []webrtc.ICEServer, log *slog.Logger, onEnd func()) (*Peer, string, error) {
+	// Hold from the start: ICE gathering can outlast the stream's idle timer, which would close
+	// the stream under a peer that is still being answered.
+	release := live.Hold()
+	answered := false
+	defer func() {
+		if !answered {
+			release()
+		}
+	}()
 	me := &webrtc.MediaEngine{}
 	if err := me.RegisterDefaultCodecs(); err != nil {
 		return nil, "", err
@@ -98,14 +107,14 @@ func Answer(live *Live, offerSDP string, iceServers []webrtc.ICEServer, log *slo
 		pc.Close()
 		return nil, "", fmt.Errorf("camera: answer: %w", err)
 	}
-	gathered := webrtc.GatheringCompletePromise(pc)
+	gathered := gatheringComplete(pc)
 	if err := pc.SetLocalDescription(answer); err != nil {
 		pc.Close()
 		return nil, "", err
 	}
 	<-gathered
 
-	p.release = live.Hold()
+	p.release = release
 	clock := live.ClockRate()
 	if clock == 0 {
 		clock = 90000
@@ -142,8 +151,12 @@ func Answer(live *Live, offerSDP string, iceServers []webrtc.ICEServer, log *slo
 			go p.Close() // not on pion's callback goroutine
 		}
 	})
+	answered = true
 	return p, pc.LocalDescription().SDP, nil
 }
+
+// gatheringComplete is webrtc.GatheringCompletePromise; tests look at the stream while Answer gathers.
+var gatheringComplete = webrtc.GatheringCompletePromise
 
 var errClosed = errors.New("closed")
 
