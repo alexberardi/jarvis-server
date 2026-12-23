@@ -8,7 +8,7 @@
 //	e2emobile run --flows DIR --out DIR --serial emulator-5580 [--maestro PATH] [--adb PATH]
 //	              [--rel .maestro] [--filter RE] [--flow-timeout 10m] [-e KEY=VALUE ...]
 //	              [--coverage e2e/coverage.json --nav DIR]
-//	              [--reverse tcp:7700=tcp:18700 ...] [--health-port 7700]
+//	              [--reverse tcp:7700=tcp:18700 ...] [--health-port 7700] [--record DIR]
 //	e2emobile run --platform ios --udid UDID --process NAME --flows DIR --out DIR [--xcrun PATH]
 //	              [--device-name jarvis-harness-e2e] [--bundle-id com.jarvis.nodemobile] ...
 //	e2emobile list --flows DIR [--filter RE]   the flows it would run, and the skipped ones
@@ -34,6 +34,8 @@
 // /health from inside the emulator: an adb transport drop wipes every tunnel. A flow that fails
 // on such a drop is played again once the device is back, up to 3 tries (run.go retryOnDrop,
 // recoverDevice), and its record says so (note).
+// --record DIR films every flow played (screenrecord, record.go) and keeps DIR/<flow>.mp4 whether
+// it passed or failed (needs ffmpeg past 170 s); the paths are printed at the end.
 // Exit status: 0 all passed (or skipped), 1 a flow failed, 3 no flows to run, 2 bad usage.
 // Contract with the flows: docs/decisions/2026-10-18-e2e-mobile-runner.md.
 package main
@@ -95,6 +97,7 @@ func parseConfig(cmd string, args []string) (*config, *regexp.Regexp, error) {
 	fs.StringVar(&c.filter, "filter", "", "run only flows whose name or file name matches this regexp")
 	fs.DurationVar(&c.flowTimeout, "flow-timeout", 10*time.Minute, "give up on a flow after this long")
 	fs.Var(&env, "e", "KEY=VALUE for every flow (repeatable)")
+	fs.StringVar(&c.record, "record", "", "android: keep an MP4 of every flow, passed or failed, as DIR/<flow>.mp4")
 	var rev reverseFlag
 	fs.Var(&rev, "reverse", "an adb reverse tunnel LOCAL=REMOTE to set before every flow (repeatable)")
 	fs.StringVar(&c.healthPort, "health-port", "", "the emulator's port whose /health must answer before every flow")
@@ -116,6 +119,9 @@ func parseConfig(cmd string, args []string) (*config, *regexp.Regexp, error) {
 		}
 	default:
 		return nil, nil, fmt.Errorf("--platform %q: android or ios", c.platform)
+	}
+	if c.record != "" && c.platform != "android" {
+		return nil, nil, errors.New("--record is android only")
 	}
 	if (c.coverage == "") != (c.nav == "") || (cmd == "coverage" && c.coverage == "") {
 		return nil, nil, errors.New("--coverage and --nav go together")

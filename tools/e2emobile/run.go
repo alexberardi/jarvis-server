@@ -42,6 +42,11 @@ type config struct {
 	// slow runner can't end the window early.
 	now     func() time.Time
 	retries int // the retries after a drop this run (results.json)
+	// record: android, a directory that gets <flow slug>.mp4 of every flow played (record.go),
+	// in screenrecord chunks of recordLimit seconds (default 170) joined by ffmpeg (default "ffmpeg").
+	record, ffmpeg string
+	recordLimit    int
+	recorded       []string // the MP4s this run kept, for the paths printed at its end
 }
 
 // Record is one flow in results.json: the record shape of e2e/web/reporter.ts (merged into the
@@ -114,6 +119,11 @@ func run(ctx context.Context, c *config, flows []Flow) (*Results, error) {
 	if err := os.MkdirAll(c.out, 0o755); err != nil {
 		return nil, err
 	}
+	if c.record != "" {
+		if err := os.MkdirAll(c.record, 0o755); err != nil {
+			return nil, err
+		}
+	}
 	if c.ios() {
 		url, stop, err := c.startPush()
 		if err != nil {
@@ -167,6 +177,9 @@ func run(ctx context.Context, c *config, flows []Flow) (*Results, error) {
 			}
 		}
 		res.Tests = append(res.Tests, r)
+	}
+	for _, p := range c.recorded {
+		fmt.Fprintf(os.Stderr, "e2emobile: recorded %s\n", p)
 	}
 	if ctx.Err() != nil {
 		res.Status = "interrupted"
@@ -232,9 +245,20 @@ func (c *config) runFlow(ctx context.Context, f Flow) (Record, string) {
 	cmd := exec.CommandContext(fctx, c.maestro, args...)
 	cmd.Stdout, cmd.Stderr = &log, &log
 	cmd.WaitDelay = 10 * time.Second
+	var stopRec func() (string, error)
+	if c.record != "" && !c.ios() {
+		stopRec = c.startRecording(ctx, f.Slug)
+	}
 	start := time.Now()
 	err := cmd.Run()
 	r.DurationMS = time.Since(start).Milliseconds()
+	if stopRec != nil {
+		if p, err := stopRec(); err != nil {
+			fmt.Fprintf(os.Stderr, "e2emobile: %s: not recorded: %v\n", f.Name, err)
+		} else if !slices.Contains(c.recorded, p) { // a retry keeps the same path
+			c.recorded = append(c.recorded, p)
+		}
+	}
 	_ = os.WriteFile(logf, log.Bytes(), 0o644)
 	r.Attachments = []string{rel(logf)}
 	if err == nil {

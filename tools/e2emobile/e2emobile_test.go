@@ -180,6 +180,16 @@ case "$*" in
       exit 1
     fi
     echo device ;;
+  *"shell screenrecord --time-limit "*)
+    shift 5; lim=$1; f=`+d+`/sdcard/$(basename "$2"); mkdir -p `+d+`/sdcard; echo film >"$f"
+    i=0
+    while [ $i -lt $((lim * 10)) ]; do
+      if [ -f `+d+`/sigint ]; then rm -f `+d+`/sigint; break; fi
+      sleep 0.1; i=$((i + 1))
+    done ;;
+  *"pkill -INT screenrecord"*) touch `+d+`/sigint ;;
+  *" pull /sdcard/"*) cp `+d+`/sdcard/$(basename "$4") "$5" ;;
+  *"rm -f /sdcard/"*) rm -f `+d+`/sdcard/$(basename "${4#rm -f }") ;;
   *"getprop sys.boot_completed"*) echo 1 ;;
   *"screencap -p"*) printf '\211PNG\r\n\032\nfake' ;;
   *"exec-out cat"*) echo '<hierarchy><node text="Chat"/></hierarchy>' ;;
@@ -266,8 +276,59 @@ func TestRun(t *testing.T) {
 			}
 		}
 	}
+	if strings.Contains(string(log), "screenrecord") {
+		t.Error("screenrecord without --record")
+	}
 	if n := strings.Count(string(log), "logcat -c"); n != 3 {
 		t.Errorf("logcat cleared %d times, want once per flow run (3)", n)
+	}
+}
+
+func TestRunRecordsEveryFlow(t *testing.T) {
+	maestro, adb, calls := fakes(t)
+	ffmpeg := filepath.Join(t.TempDir(), "ffmpeg")
+	// The fake ffmpeg concatenates the files of the concat list into the last argument.
+	write(t, ffmpeg, `#!/bin/sh
+printf 'ffmpeg %s\n' "$*" >>`+calls+`
+for a; do out=$a; done
+while [ $# -gt 0 ]; do [ "$1" = -i ] && list=$2; shift; done
+sed "s/^file '\(.*\)'$/\1/" "$list" | while read -r f; do cat "$(dirname "$list")/$f"; done >"$out"
+`)
+	d := filepath.Join(t.TempDir(), ".maestro")
+	write(t, filepath.Join(d, "login-admin.yaml"), "appId: a\n---\n- launchApp\n")
+	write(t, filepath.Join(d, "chat-fail.yaml"), "appId: a\n---\n- launchApp\n")
+	write(t, filepath.Join(d, "slow.yaml"), "appId: a\n---\n- launchApp\n")
+	rec := filepath.Join(t.TempDir(), "films")
+	c := &config{flowsDir: d, rel: ".maestro", out: filepath.Join(t.TempDir(), "mobile"), maestro: maestro, adb: adb,
+		serial: "emulator-5580", flowTimeout: time.Minute, adbTimeout: 10 * time.Second,
+		record: rec, ffmpeg: ffmpeg, recordLimit: 1}
+	flows, _ := Discover(d, ".maestro", nil)
+	res, err := run(context.Background(), c, flows)
+	if err != nil || res.Status != "failed" {
+		t.Fatalf("%v %+v", err, res)
+	}
+	for _, slug := range []string{"login-admin", "chat-fail"} { // passed and failed: both kept
+		if b, err := os.ReadFile(filepath.Join(rec, slug+".mp4")); err != nil || string(b) != "film\n" {
+			t.Errorf("%s.mp4: %q %v", slug, b, err)
+		}
+	}
+	// The slow flow (3 s) outlasts a 1 s chunk: several chunks, joined by ffmpeg.
+	if b, _ := os.ReadFile(filepath.Join(rec, "slow.mp4")); strings.Count(string(b), "film") < 2 {
+		t.Errorf("slow.mp4 %q: want the chunks joined", b)
+	}
+	if len(c.recorded) != 3 {
+		t.Errorf("recorded %v: want the three MP4s", c.recorded)
+	}
+	if left, _ := filepath.Glob(filepath.Join(rec, "*")); len(left) != 3 {
+		t.Errorf("record dir %v: want the three MP4s only", left)
+	}
+	log, _ := os.ReadFile(calls)
+	if !strings.Contains(string(log), "adb -s emulator-5580 shell screenrecord --time-limit 1 /sdcard/e2emobile-slow-1.mp4") ||
+		strings.Count(string(log), "ffmpeg ") != 1 {
+		t.Errorf("calls:\n%s", log)
+	}
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(calls), "sdcard", "*")); len(left) != 0 {
+		t.Errorf("chunks left on the device: %v", left)
 	}
 }
 
@@ -310,6 +371,9 @@ func TestParseConfig(t *testing.T) {
 	if err != nil || re == nil || strings.Join(c.env, " ") != "A=1 B=x=y" ||
 		strings.Join(c.reverse, " ") != "tcp:7700=tcp:18700 tcp:1=tcp:1" || c.healthPort != "7700" {
 		t.Fatalf("%+v %v %v", c, re, err)
+	}
+	if _, _, err := parseConfig("run", []string{"--flows", "d", "--out", "o", "--platform", "ios", "--udid", "u", "--record", "r"}); err == nil {
+		t.Error("--record on ios")
 	}
 	if _, _, err := parseConfig("run", []string{"--flows", "d", "--reverse", "7700"}); err == nil {
 		t.Error("--reverse without =")
