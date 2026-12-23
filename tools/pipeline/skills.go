@@ -513,8 +513,12 @@ func (b *skillBench) routing(ctx context.Context, re *regexp.Regexp, runs int) (
 		}
 	}
 	fmt.Fprintf(b.out, "routing: %d skills, %d requests x %d runs\n", len(s.Skills), len(s.Cases), runs)
-	// Routing only: the skill isn't run (errands off), so no plan competes for the model.
-	off := map[string]any{"errands.enabled": false}
+	// Routing only: the skill isn't run (errands off, an install-wide setting), so no plan
+	// competes for the model. The flows suite needs them on, so they're put back.
+	if err := b.api.put(b.env["SBX_CC"]+"/settings/errands.enabled", map[string]any{"value": false}); err != nil {
+		return nil, fmt.Errorf("errands.enabled: %w", err)
+	}
+	defer func() { _ = b.api.put(b.env["SBX_CC"]+"/settings/errands.enabled", map[string]any{"value": true}) }()
 	var all []skillRun
 	var hit, miss, falsePick, rescued, total int
 	for _, c := range s.Cases {
@@ -524,7 +528,7 @@ func (b *skillBench) routing(ctx context.Context, re *regexp.Regexp, runs int) (
 		pass := 0
 		for r := 1; r <= runs; r++ {
 			start := time.Now()
-			t := b.turn(ctx, c.Say, off)
+			t := b.turn(ctx, c.Say, nil)
 			got := picked(t)
 			res := skillRun{Case: c.Say, Run: r, Picked: got, Reply: t.Reply, Seconds: time.Since(start).Seconds()}
 			usedFind := slices.ContainsFunc(t.ServerCalls, func(cl CallLog) bool { return cl.Name == "find_skill" })
