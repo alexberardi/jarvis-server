@@ -134,6 +134,12 @@ build_lock() {
   local d=$CACHE/build.lock.d me pid said=0
   me=$(exec sh -c 'echo $PPID')
   until mkdir "$d" 2>/dev/null; do
+    # No lock dir after a failed mkdir is not another build: retry once (its holder may have just
+    # released it), then die with the reason.
+    if [ ! -d "$d" ]; then
+      mkdir "$d" 2>/dev/null && break
+      [ -d "$d" ] || die "cannot create the build lock $d: $CACHE is not writable"
+    fi
     pid=$(cat "$d/pid" 2>/dev/null || true)
     if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then rm -rf "$d"; continue; fi
     [ "$said" = 1 ] || { say "another mobile-shot is building in $CACHE/build; waiting for it"; said=1; }
