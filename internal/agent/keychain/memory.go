@@ -3,19 +3,23 @@ package keychain
 import "sync"
 
 // Memory is a Keyring in memory, for tests: Unavailable answers ErrUnavailable as a computer
-// with no keychain does; FailSet fails every Set.
+// with no keychain does; FailGet fails every Get and FailSet every Set.
 type Memory struct {
 	mu          sync.Mutex
 	items       map[string][]byte
 	Unavailable bool
+	FailGet     error
 	FailSet     error
 }
 
 func (m *Memory) Get(account string) ([]byte, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.Unavailable {
+	switch {
+	case m.Unavailable:
 		return nil, ErrUnavailable
+	case m.FailGet != nil:
+		return nil, m.FailGet
 	}
 	b, ok := m.items[account]
 	if !ok {

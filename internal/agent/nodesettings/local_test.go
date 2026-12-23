@@ -137,9 +137,13 @@ func TestPhoneSeesLocalSecretsAndBack(t *testing.T) {
 	f.pending = []map[string]any{{"id": "p1", "config_type": "settings:secrets",
 		"ciphertext": sealed.Ciphertext, "nonce": sealed.Nonce, "tag": sealed.Tag}}
 	h.Handle(context.Background(), TopicConfigPush, nil)
+	host := ""
 	for _, s := range h.Store.LocalSecrets(mailCmds)[0].Secrets {
-		if s.Key == "EMAIL_IMAP_HOST" && s.Value != "imap.mail.me.com" {
-			t.Fatalf("host after the phone's push = %+v", s)
+		if s.Key == "EMAIL_IMAP_HOST" {
+			host = s.Value
 		}
+	}
+	if host != "imap.mail.me.com" {
+		t.Fatalf("host after the phone's push = %q, want imap.mail.me.com", host)
 	}
 }

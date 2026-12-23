@@ -153,6 +153,9 @@ func (st *Store) loadK2(kr keychain.Keyring) error {
 		st.log.Warn("k2: this computer has no OS keychain; the settings key stays in "+K2File+" (0600)", "err", err)
 		return st.useK2(file)
 	case errors.Is(err, keychain.ErrNotFound):
+	case err != nil && file == nil:
+		st.log.Warn("k2: couldn't read the OS keychain; this run has no settings key until the phone sends it again", "err", err)
+		return nil
 	case err != nil:
 		st.log.Warn("k2: couldn't read the OS keychain; the settings key is in "+K2File+" (0600) this run", "err", err)
 		return st.useK2(file)

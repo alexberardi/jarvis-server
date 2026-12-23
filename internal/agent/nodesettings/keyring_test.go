@@ -62,10 +62,12 @@ func TestOpenStoreKeyringMovesK2(t *testing.T) {
 		name        string
 		file, item  *K2
 		unavailable bool
+		failGet     error
 		failSet     error
 		wantKid     string // "" no K2
 		wantFile    bool
 		wantItem    bool
+		itemKid     string // the item's kid, where it isn't wantKid
 		wantLog     string
 	}{
 		{name: "fresh computer", wantKid: ""},
@@ -74,6 +76,8 @@ func TestOpenStoreKeyringMovesK2(t *testing.T) {
 		{name: "a newer k2.json replaces the keychain's", file: &newer, item: &mine, wantKid: "k2-b", wantItem: true},
 		{name: "no keychain: the file stays", file: &mine, unavailable: true, wantKid: "k2-a", wantFile: true, wantLog: "no OS keychain"},
 		{name: "keychain write fails: the file stays", file: &mine, failSet: errors.New("locked"), wantKid: "k2-a", wantFile: true, wantLog: "couldn't move"},
+		{name: "keychain read fails: the file stays", file: &mine, failGet: errors.New("locked"), wantKid: "k2-a", wantFile: true, wantLog: "is in k2.json (0600) this run"},
+		{name: "keychain read fails after the move: no key this run", item: &mine, failGet: errors.New("locked"), wantKid: "", wantItem: true, itemKid: "k2-a", wantLog: "this run has no settings key"},
 		{name: "another node's file is dropped", file: &theirs, item: &mine, wantKid: "k2-a", wantItem: true},
 		{name: "another node's item is dropped", item: &theirs, wantKid: ""},
 	} {
@@ -86,7 +90,7 @@ func TestOpenStoreKeyringMovesK2(t *testing.T) {
 			if tc.item != nil {
 				putItem(t, kr, dir, *tc.item)
 			}
-			kr.Unavailable, kr.FailSet = tc.unavailable, tc.failSet
+			kr.Unavailable, kr.FailGet, kr.FailSet = tc.unavailable, tc.failGet, tc.failSet
 			var logs bytes.Buffer
 			st, err := OpenStoreKeyring(dir, "n1", kr, slog.New(slog.NewTextHandler(&logs, nil)))
 			if err != nil {
@@ -102,10 +106,14 @@ func TestOpenStoreKeyringMovesK2(t *testing.T) {
 			if fileExists(dir) != tc.wantFile {
 				t.Errorf("k2.json there: %v, want %v", fileExists(dir), tc.wantFile)
 			}
-			kr.Unavailable, kr.FailSet = false, nil
+			kr.Unavailable, kr.FailGet, kr.FailSet = false, nil, nil
 			item, ok := itemOf(t, kr, dir)
-			if ok != tc.wantItem || (ok && item.Kid != tc.wantKid) {
-				t.Errorf("keychain item %+v (%v), want kid %q (%v)", item, ok, tc.wantKid, tc.wantItem)
+			itemKid := tc.wantKid
+			if tc.itemKid != "" {
+				itemKid = tc.itemKid
+			}
+			if ok != tc.wantItem || (ok && item.Kid != itemKid) {
+				t.Errorf("keychain item %+v (%v), want kid %q (%v)", item, ok, itemKid, tc.wantItem)
 			}
 			if !strings.Contains(logs.String(), tc.wantLog) {
 				t.Errorf("log %q lacks %q", logs.String(), tc.wantLog)

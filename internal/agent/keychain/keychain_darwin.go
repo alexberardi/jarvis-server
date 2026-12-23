@@ -43,7 +43,7 @@ func (n native) Set(account string, secret []byte) error {
 	if err := cmd.Run(); err != nil {
 		return mapErr(err)
 	}
-	// Interactive mode exits 0 when a command fails: read it back.
+	// Interactive mode may exit 0 when a command fails: read it back.
 	got, err := n.Get(account)
 	if err != nil {
 		return fmt.Errorf("keychain: item not stored: %w %s", err, strings.TrimSpace(stderr.String()))
