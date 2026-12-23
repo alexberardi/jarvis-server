@@ -3,6 +3,7 @@ package cc
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -268,13 +269,17 @@ func (m *Module) mcpCall(ctx context.Context, s *mcpSession, base, name string, 
 }
 
 // mcpMayUseNode: the member may still use the session's node (a desktop agent: its owner or an
-// admin). No node, or one gone, is left to the call's own offline answer.
+// admin). No node, or one gone, is left to the call's own offline answer; any other lookup
+// error refuses (fail closed).
 func (m *Module) mcpMayUseNode(ctx context.Context, s *mcpSession) bool {
 	if s.conv.nodeID == "" {
 		return true
 	}
 	row, err := m.nodeByID(ctx, s.conv.nodeID)
-	return err != nil || m.canUseDesktop(ctx, authn.User{ID: s.tok.UserID}, row, "not yours") == nil
+	if err != nil {
+		return errors.Is(err, sql.ErrNoRows)
+	}
+	return m.canUseDesktop(ctx, authn.User{ID: s.tok.UserID}, row, "not yours") == nil
 }
 
 // mcpImage decodes a tool image and fits it within mcpImageMax (M5); one already small enough

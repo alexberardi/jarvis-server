@@ -320,3 +320,19 @@ func TestConnectorRefusesJarvis(t *testing.T) {
 		t.Fatalf("client: %v", err)
 	}
 }
+
+// TestMCPMayUseNodeFailsClosed: a node record that is gone is left to the offline answer, but a
+// failed lookup refuses the call.
+func TestMCPMayUseNodeFailsClosed(t *testing.T) {
+	ce := newChatEnv(t, prompts.Gemma4)
+	s := &mcpSession{tok: mcpToken{UserID: 7}, conv: &conversation{nodeID: "no-such-node"}}
+	if !ce.m.mcpMayUseNode(context.Background(), s) {
+		t.Error("a missing node record refused")
+	}
+	s.conv.nodeID = ce.node.id
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if ce.m.mcpMayUseNode(ctx, s) {
+		t.Error("a failed lookup allowed")
+	}
+}
