@@ -93,5 +93,38 @@ check_java 'openjdk version "11.0.21" 2023-10-17' die
 # macOS's /usr/bin/java with no JDK installed.
 check_java 'The operation couldn'"'"'t be completed. Unable to locate a Java Runtime.' die
 
+# build_lock without flock (macOS): the lock directory. An unwritable cache dies at once with the
+# reason, instead of waiting forever for a build that is not there.
+nf=$T/bin-noflock
+mkdir -p "$nf"
+for c in mkdir cat sleep rm sh; do ln -s "$(command -v "$c")" "$nf/$c"; done
+lock() { # XDG_CACHE_HOME → build_lock; build_unlock; prints what it said, exit code its own
+  # shellcheck disable=SC2016 # expanded by the probed shell
+  timeout 10 env HOME="$T/home" ANDROID_HOME="$SDK" XDG_CACHE_HOME="$1" ROOT="$ROOT" NF="$nf" bash -c '
+    set -euo pipefail
+    say() { echo "say: $*"; }; die() { echo "die: $*"; exit 1; }
+    . "$ROOT/scripts/lib/mobile.sh"
+    mkdir -p "$CACHE"
+    PATH=$NF
+    build_lock; [ -f "$CACHE/build.lock.d/pid" ] && echo locked
+    build_unlock; [ ! -e "$CACHE/build.lock.d" ] && echo unlocked
+  ' 2>&1
+}
+got=$(lock "$T/lockcache") || err "build_lock, writable cache: exit $?: $got"
+[ "$got" = "locked
+unlocked" ] || err "build_lock, writable cache: got '$got'"
+mkdir -p "$T/rocache/jarvis-harness/mobile"
+chmod 555 "$T/rocache/jarvis-harness/mobile"
+if [ -w "$T/rocache/jarvis-harness/mobile" ]; then
+  echo "mobile-host: skipping the read-only cache check (running as root)" >&2
+else
+  rc=0
+  got=$(lock "$T/rocache") || rc=$?
+  if [ "$rc" != 1 ] || ! grep -q "die: .*$T/rocache/jarvis-harness/mobile.* not writable" <<<"$got"; then
+    err "build_lock, read-only cache: exit $rc (124 = waited), got '$got'"
+  fi
+fi
+chmod 755 "$T/rocache/jarvis-harness/mobile"
+
 [ "$fail" = 0 ] && echo "mobile-host: ok"
 exit "$fail"
