@@ -290,11 +290,11 @@ export function useChat(userId: number | string, householdId: string, fixedNode?
           action_name: action.button_action,
           context: msg.actionContext.context ?? {},
         })
-        if (res.status === 'timeout') done = 'The node did not answer in time.'
-        else if (res.success === false) done = res.error || 'Action failed.'
+        if (res.status === 'timeout') done = "The device didn't answer in time. Try again."
+        else if (res.success === false) done = res.error || "That didn't work. Try again."
         else done = action.completion_message ?? (action.button_action.includes('cancel') ? 'Cancelled.' : 'Done!')
       } catch (err) {
-        done = errorMessage(err, 'Action failed.')
+        done = errorMessage(err, "That didn't work. Try again.")
       }
       setChat((c) => ({ ...c, messages: c.messages.map((m) => (m.id === messageId ? { ...m, actionDone: done } : m)) }))
     },

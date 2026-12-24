@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { AlertTriangle, ExternalLink, Laptop, LogOut, Monitor, Play, Puzzle, Smartphone } from 'lucide-react'
+import { AlertTriangle, ExternalLink, Laptop, LogOut, Monitor, PackagePlus, Play, Puzzle, Smartphone } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getThisDevice } from '@/api/chat'
 import { extensionState, getNodeLiveness, signOutDevice, websiteAccessState } from '@/api/nodes'
@@ -248,6 +249,20 @@ export default function AddonsPage() {
     <div className="mx-auto max-w-3xl">
       <PageHeader title="Add-ons" description="Use Jarvis on your computers, in your browser and on your phone." />
       <div className="space-y-4">
+        {state.user?.is_superuser && (
+          <Banner
+            tone="primary"
+            icon={<PackagePlus size={18} />}
+            title="More things Jarvis can do"
+            actions={
+              <Link to="/admin/store" className={buttonStyles({ variant: 'primary', size: 'sm' })}>
+                Get add-ons
+              </Link>
+            }
+          >
+            Music, smart home, cooking, news and more, from the Jarvis store.
+          </Banner>
+        )}
         <AddonCard id="addon-this-computer" title="This computer" icon={<Monitor size={18} />}>
           {hereQ.isLoading || nodesQ.isLoading ? (
             loadingLine('Checking this computer')

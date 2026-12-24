@@ -64,7 +64,7 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
     title: 'Devices',
     entries: [
       { title: 'Devices and rooms', description: 'Speakers, lights and more, by room', icon: Radio, to: '/devices' },
-      { title: 'Cameras', description: 'Doorbells and cameras Jarvis watches', icon: Camera, to: '/devices' },
+      { title: 'Cameras', description: 'Doorbells and cameras Jarvis watches', icon: Camera, to: '/cameras' },
       { title: 'Phone line', description: 'Let Jarvis make and take calls', icon: Phone, to: '/admin/phone' },
     ],
   },

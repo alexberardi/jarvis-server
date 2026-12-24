@@ -12,6 +12,7 @@
     "/boards/:id": { "tests": ["e2e/web/tests/boards.spec.ts"] },
     "/devices": { "tests": ["e2e/web/tests/devices.spec.ts", "e2e/web/tests/roles.spec.ts", "e2e/web/tests/rooms.spec.ts"] },
     "/devices/:id/live": { "tests": ["e2e/web/tests/camera-live.spec.ts"] },
+    "/cameras": { "tests": ["e2e/web/tests/camera-live.spec.ts", "e2e/web/tests/roles.spec.ts"] },
     "/devices/:id/areas": { "tests": ["e2e/web/tests/camera-areas.spec.ts"] },
     "/now-playing": { "tests": ["e2e/web/tests/now-playing.spec.ts"] },
     "/addons": { "tests": ["e2e/web/tests/addons.spec.ts"] },

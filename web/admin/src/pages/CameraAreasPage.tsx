@@ -33,9 +33,9 @@ export default function CameraAreasPage() {
         : cameras.isError || porch.isError ? <Card flush><ErrorState title="Couldn't load the camera's areas" message={errorMessage(cameras.error ?? porch.error)} onRetry={() => { void cameras.refetch(); void porch.refetch() }} /></Card>
         : cameras.isPending || porch.isPending ? <><Skeleton className="aspect-[4/3] h-auto w-full rounded-card" /><SkeletonList rows={2} /></>
         : !camera ? <Card flush><EmptyState icon={<VideoOff size={20} />} title="Camera not found" description="It may have been removed from this household."
-            action={<Link to="/devices" className={buttonStyles({})}>Back to devices</Link>} /></Card>
+            action={<Link to="/cameras" className={buttonStyles({})}>Back to cameras</Link>} /></Card>
         : <>
-          <PageHeader title="Areas" description={camera.name} />
+          <PageHeader title="Detection zones" description={`${camera.name}: the parts of the picture Jarvis watches.`} />
           <Editor key={`${hh}:${id}`} hh={hh} device={id} enabled={porch.data.enabled} saved={porch.data.areas} frame={frame} editable={isAdmin} />
         </>}
     </div>

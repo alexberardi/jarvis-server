@@ -55,13 +55,17 @@ test('a member is refused the Store\'s calls', async () => {
   }
 })
 
-test('keeps the default bundle', async ({ page }) => {
-  await page.goto('/admin/store')
-  await expect(page.getByRole('heading', { level: 1, name: 'Store' })).toBeVisible()
-  await expect(page.getByTestId('package-e2e_hello')).toContainText('Says hello')
+test('keeps the default bundle, under Advanced on the add-on and the list', async ({ page }) => {
+  await page.goto('/admin/store/e2e_hello')
+  await expect(page.getByRole('heading', { level: 1, name: 'Hello' })).toBeVisible()
+  await page.locator('summary', { hasText: 'Advanced' }).click()
   await page.getByRole('switch', { name: 'Hello in the default bundle' }).click()
-  await expect(page.getByRole('list', { name: 'In the bundle' })).toContainText('Hello')
   await expect.poll(async () => (await must('GET', settingsURL(), { token: tokenOf('superuser') })).settings['pantry.default_bundle']).toBe('e2e_hello')
+  await page.goto('/admin/store')
+  await expect(page.getByRole('heading', { level: 1, name: 'Get add-ons' })).toBeVisible()
+  await expect(page.getByTestId('package-e2e_hello')).toContainText('Says hello')
+  await page.locator('summary', { hasText: 'Advanced' }).click()
+  await expect(page.getByRole('list', { name: 'In the bundle' })).toContainText('Hello')
 })
 
 test("opens a package's page from the list", async ({ page }) => {
@@ -69,8 +73,10 @@ test("opens a package's page from the list", async ({ page }) => {
   await page.getByTestId('package-e2e_hello').getByRole('link').click()
   await expect(page).toHaveURL(/\/admin\/store\/e2e_hello$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Hello' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'About this add-on' })).toContainText('Works on')
+  await page.locator('summary', { hasText: 'Advanced' }).click()
   await expect(page.getByRole('region', { name: 'About this package' })).toContainText('github.com/e2e/hello')
-  await page.getByRole('button', { name: 'Back to the Store' }).click()
+  await page.getByRole('button', { name: 'Back to add-ons' }).click()
   await expect(page).toHaveURL(/\/admin\/store$/)
 })
 
@@ -79,7 +85,7 @@ test('installs a package on a chosen node', async ({ page }) => {
   const nodeKey = await provisionNode(tokenOf('superuser'), hh, { id: nodeId, name: 'store pi', room: 'store_room' })
 
   await page.goto('/admin/store')
-  await page.getByRole('button', { name: 'Install Hello' }).click()
+  await page.getByRole('button', { name: 'Get Hello' }).click()
   const dialog = page.getByRole('dialog')
   // The superuser may be in more than one household: keep its own, then pick the node.
   if (await dialog.getByRole('button', { name: 'Next' }).isVisible()) await dialog.getByRole('button', { name: 'Next' }).click()

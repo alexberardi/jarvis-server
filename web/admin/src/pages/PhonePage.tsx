@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Download, Phone, PhoneCall, PhoneIncoming, Play, Radio, Volume2 } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Download, Phone, PhoneCall, PhoneIncoming, Play, Radio, Volume2 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   downloadSipTrace,
@@ -12,13 +12,21 @@ import {
   type SipTestName,
   type SipTestRun,
 } from '@/api/phone'
-import { Alert, Badge, Button, buttonStyles, Card, CardHeader, EmptyState, ErrorState, Input, PageHeader, Skeleton, Spinner, toast, type BadgeTone } from '@/components/ui'
+import { getServiceSettings } from '@/api/settings'
+import { Alert, Badge, Banner, Button, buttonStyles, Card, CardHeader, EmptyState, ErrorState, Input, PageHeader, Skeleton, Spinner, toast, type BadgeTone } from '@/components/ui'
 import PhoneSettings from '@/components/phone/PhoneSettings'
+import ScreenAdvanced from '@/components/settings/ScreenAdvanced'
+import { ChangeButton, SummaryList, SummaryRow } from '@/components/settings/SummaryRow'
 import { errorMessage } from '@/lib/errors'
+import { whoIsOn } from '@/lib/settings'
+import type { SettingResponse } from '@/types/settings'
 import { formatServerTime, timeAgo } from '@/lib/time'
 
 const sipStatusKey = ['phone', 'sip'] as const
 const traceKey = ['phone', 'sip', 'trace'] as const
+
+/** The guide to setting up a phone service account (docs/cc/phone-sip.md). */
+const PHONE_GUIDE = 'https://github.com/alexberardi/jarvis-server/blob/main/docs/cc/phone-sip.md'
 
 const stateBadge: Record<SipState, { label: string; tone: BadgeTone }> = {
   registered: { label: 'Registered', tone: 'success' },
@@ -290,10 +298,70 @@ function TraceCard() {
   )
 }
 
+/** A setting's list value, whether the server sent it parsed or as its JSON text. */
+function listOf(v: unknown): unknown[] {
+  if (Array.isArray(v)) return v
+  if (typeof v !== 'string' || !v.trim()) return []
+  try {
+    const parsed: unknown = JSON.parse(v)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+/** answering says in a sentence what happens when someone calls. */
+function answering(on: SettingResponse | undefined, delay: SettingResponse | undefined): string {
+  if (!on || whoIsOn(on) === 'Off for every household') return "Jarvis doesn't answer calls yet"
+  const secs = typeof delay?.value === 'number' ? delay.value : 0
+  return secs > 0 ? `Jarvis answers after ${secs} seconds and takes a message` : 'Jarvis answers straight away and takes a message'
+}
+
+/** puttingThrough names who Jarvis transfers a caller to. */
+function puttingThrough(targets: SettingResponse | undefined): string {
+  const names = listOf(targets?.value).flatMap((t) => (t && typeof t === 'object' && 'label' in t ? [String(t.label)] : []))
+  return names.length ? names.join(', ') : 'No one yet: Jarvis takes a message instead'
+}
+
+/** LineState is the line in one sentence: working, or what is wrong and a button that fixes it. */
+function LineState({ account }: { account: SipAccount }) {
+  const qc = useQueryClient()
+  const retry = useMutation({
+    mutationFn: () => startSipTest(account.local_port, 'connection', {}),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: sipStatusKey }),
+    onError: (err) => toast.error(errorMessage(err, "Couldn't try the line again")),
+  })
+  if (account.state === 'registered') {
+    return (
+      <Banner role="status" tone="success" icon={<CheckCircle2 size={18} />} title="Your phone line is working">
+        {account.last_inbound ? `The last call came in ${timeAgo(account.last_inbound.at)}.` : 'No calls have come in yet.'}
+      </Banner>
+    )
+  }
+  if (account.state === 'registering') {
+    return <Banner role="status" icon={<Spinner />} title="Jarvis is connecting to your phone line…" />
+  }
+  return (
+    <Banner
+      role="alert"
+      tone="warning"
+      icon={<AlertTriangle size={18} />}
+      title="Jarvis can't reach your phone line"
+      actions={
+        <Button size="sm" loading={retry.isPending} disabled={anyRunning([account])} onClick={() => retry.mutate()}>
+          Try again
+        </Button>
+      }
+    >
+      {account.hint || 'Check the phone service account under Advanced, then try again.'}
+    </Banner>
+  )
+}
+
 /**
- * PhonePage (docs/cc/phone-sip.md §6): Jarvis on a PBX as a SIP extension. Each account's
- * registration with plain hints, its self-tests, and the SIP trace export: what support needs
- * without seeing the user's PBX. It polls while a test runs.
+ * PhonePage is the Phone line screen (docs/SIMPLE-SETUP.md): what the line does in plain words,
+ * with everything about the SIP account (docs/cc/phone-sip.md §6: registration, self-tests, the
+ * trace for support, every phone setting) under Advanced. It polls while a self-test runs.
  */
 export default function PhonePage() {
   const { data, isLoading, isError, error, refetch } = useQuery({
@@ -301,45 +369,61 @@ export default function PhonePage() {
     queryFn: getSipStatus,
     refetchInterval: (q) => (anyRunning(q.state.data?.accounts) ? 1000 : 10_000),
   })
+  // The same query as PhoneSettings, so Advanced edits show here at once.
+  const settings = useQuery({ queryKey: ['settings', 'cc'], queryFn: () => getServiceSettings('cc'), staleTime: 30_000 })
+  const cc = settings.data?.services.find((s) => s.service_name === 'cc')
+  const setting = (key: string) => cc?.settings.find((s) => s.key === key)
   return (
-    <div className="mx-auto max-w-3xl">
-      <PageHeader
-        title="Phone"
-        description="Phone calls: the line's status and self-tests, a SIP trace for support, and every phone setting."
-      />
-      <div className="space-y-4">
-        {isLoading && (
-          <Card role="status" aria-label="Loading the SIP status" className="space-y-3">
-            <Skeleton className="h-6 w-1/2" />
-            <Skeleton className="h-4 w-3/4" />
-          </Card>
-        )}
-        {isError && (
+    <div className="mx-auto max-w-3xl space-y-4">
+      <PageHeader title="Your home phone line" description="Jarvis can answer calls to your home number, take messages, and call places for you." />
+      {isLoading && (
+        <Card role="status" aria-label="Loading the phone line" className="space-y-3">
+          <Skeleton className="h-6 w-1/2" />
+          <Skeleton className="h-4 w-3/4" />
+        </Card>
+      )}
+      {isError && (
+        <Card>
+          <ErrorState title="Couldn't check the phone line" message={errorMessage(error)} onRetry={() => refetch()} />
+        </Card>
+      )}
+      {data &&
+        (data.accounts.length === 0 ? (
           <Card>
-            <ErrorState title="Couldn't read the SIP status" message={errorMessage(error)} onRetry={() => refetch()} />
+            <EmptyState
+              icon={<Phone size={20} />}
+              titleAs="h2"
+              title="Connect a phone line"
+              description="This needs a phone service account (SIP) that you set up yourself, so it's for people comfortable with that. The guide walks you through it, and the details go in Advanced below."
+              action={
+                <a href={PHONE_GUIDE} target="_blank" rel="noreferrer" className={buttonStyles({ variant: 'primary' })}>
+                  Read the phone line guide
+                </a>
+              }
+            />
           </Card>
-        )}
-        {data &&
-          (data.accounts.length === 0 ? (
-            <Card>
-              <EmptyState
-                icon={<Phone size={20} />}
-                titleAs="h2"
-                title="No SIP account is running"
-                description="Calls go through Twilio unless the provider is SIP. Choose SIP under Calls, then enter the PBX's address and the extension's number and password under Phone line."
-                action={
-                  <a href="#phone-calls-section" className={buttonStyles()}>
-                    Set up the phone line
-                  </a>
-                }
-              />
-            </Card>
-          ) : (
-            data.accounts.map((a) => <AccountCard key={a.local_port} account={a} />)
-          ))}
+        ) : (
+          data.accounts.map((a) => <LineState key={a.local_port} account={a} />)
+        ))}
+      {cc?.success && (
+        <SummaryList label="How Jarvis handles calls">
+          <SummaryRow title="When someone calls" action={<ChangeButton what="When someone calls" target="phone-inbound-section" />}>
+            {answering(setting('phone.inbound.enabled'), setting('phone.inbound.answer_delay_seconds'))}
+          </SummaryRow>
+          <SummaryRow
+            title="Who Jarvis puts straight through"
+            action={<ChangeButton what="Who Jarvis puts straight through" target="phone-inbound-section" />}
+          >
+            {puttingThrough(setting('phone.inbound.transfer_targets'))}
+          </SummaryRow>
+        </SummaryList>
+      )}
+      <ScreenAdvanced screens={[]}>
+        <p className="text-small text-text-muted">SIP account, server, codecs and call traces.</p>
+        {data?.accounts.map((a) => <AccountCard key={a.local_port} account={a} />)}
         <PhoneSettings />
         <TraceCard />
-      </div>
+      </ScreenAdvanced>
     </div>
   )
 }

@@ -90,8 +90,12 @@ test('member watches, hears and talks through a camera over WebRTC', async ({ pa
 
     // Leaving the page ends the WHEP session on the server.
     const ended = page.waitForResponse((r) => r.request().method() === 'DELETE' && r.url().includes('/api/cc/api/v0/cameras/webrtc/'))
-    await page.getByRole('main').getByRole('link', { name: 'Devices', exact: true }).click()
+    await page.getByRole('main').getByRole('link', { name: 'Cameras', exact: true }).click()
     expect((await ended).status()).toBe(200)
+    // The Cameras screen lists it, with the zones and settings folded under Advanced.
+    await expect(page.getByRole('heading', { level: 1, name: 'Cameras' })).toBeVisible()
+    await expect(page.getByRole('list', { name: 'Your cameras' }).getByRole('link', { name: new RegExp(name) })).toHaveAttribute('href', `/devices/${device}/live`)
+    await expect(page.getByRole('region', { name: 'What Jarvis does with your cameras' })).toContainText('Recognise family and friends')
     expect(consoleErrors).toEqual([])
   } finally {
     if (camera && camera.exitCode === null && camera.signalCode === null) { const exited = once(camera, 'exit'); camera.kill('SIGTERM'); await exited }

@@ -98,7 +98,7 @@ export default function InboxPage() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader title="Inbox" actions={actions} />
+      <PageHeader title="Inbox" description="Everything Jarvis told you, in one place." actions={actions} />
 
       <Card flush className="overflow-hidden">
         {list.isError ? (
