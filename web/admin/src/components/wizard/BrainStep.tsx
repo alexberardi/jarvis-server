@@ -20,8 +20,9 @@ export default function BrainStep({ onNext }: { onNext: () => void }) {
   const current = brainOf(labels.data?.labels.find((l) => l.label === 'live')?.config)
 
   function chosen() {
-    if (catalog.data) {
-      const items = everythingRecommended(catalog.data, state.data?.jobs, currentModels(labels.data), BACKGROUND_JOBS)
+    // Only once the setup state is in: without its jobs, a ready voice model would install again.
+    if (catalog.data && state.data) {
+      const items = everythingRecommended(catalog.data, state.data.jobs, currentModels(labels.data), BACKGROUND_JOBS)
       // Quietly, one after another: a failure shows on the brain page's What Jarvis can do, not here.
       void (async () => {
         for (const it of items) await start.mutateAsync(it.req).catch(() => {})
@@ -34,7 +35,7 @@ export default function BrainStep({ onNext }: { onNext: () => void }) {
     <div className="space-y-5">
       <StepHeader title="Where should Jarvis do its thinking?">Pick one. You can change it any time.</StepHeader>
       {/* After the labels: the picker opens on the brain already chosen, if any. */}
-      {labels.isLoading ? <StepLoading>Looking at this computer</StepLoading> : <BrainPicker current={current?.id} onDone={chosen} />}
+      {labels.isLoading || state.isLoading ? <StepLoading>Looking at this computer</StepLoading> : <BrainPicker current={current?.id} onDone={chosen} />}
       <StepActions>
         {current ? (
           <Button onClick={chosen}>Keep {current.name}</Button>
