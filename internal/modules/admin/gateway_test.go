@@ -110,7 +110,7 @@ func TestBootstrapAllowList(t *testing.T) {
 	mux, targets := gatewayMux(t)
 	for _, c := range []struct{ method, path string }{
 		{"POST", "/api/auth/login"}, {"POST", "/api/auth/refresh"}, {"POST", "/api/auth/logout"},
-		{"GET", "/api/auth/setup-status"}, {"POST", "/api/auth/setup"},
+		{"GET", "/api/auth/setup-status"}, {"POST", "/api/auth/setup"}, {"POST", "/api/auth/signin-codes/redeem"},
 	} {
 		w := send(mux, c.method, c.path, `{"x":1}`, "Content-Type", "application/json")
 		if w.Code != http.StatusTeapot || w.Header().Get("X-Target") != pconfig.ListenerAuth {
@@ -120,7 +120,7 @@ func TestBootstrapAllowList(t *testing.T) {
 			t.Errorf("%s %s: no security headers", c.method, c.path)
 		}
 	}
-	if n := len(targets[pconfig.ListenerAuth].got); n != 5 {
+	if n := len(targets[pconfig.ListenerAuth].got); n != 6 {
 		t.Fatalf("auth got %d calls", n)
 	}
 }

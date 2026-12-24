@@ -33,13 +33,14 @@ var wantTiers = map[string]tier{
 	"GET /api/cc/api/v0/display/assets/{asset_id}":    tierSuperuser,
 	"DELETE /api/cc/api/v0/display/assets/{asset_id}": tierSuperuser,
 	// Bootstrap.
-	"POST /api/auth/login":       tierOpen,
-	"POST /api/auth/refresh":     tierOpen,
-	"POST /api/auth/logout":      tierOpen,
-	"GET /api/auth/setup-status": tierOpen,
-	"POST /api/auth/setup":       tierOpen,
-	"GET /api/setup/state":       tierOpen, // the reduced view; the full one needs a superuser
-	"GET /api/doctor":            tierOpen, // the handler gates it once a superuser exists
+	"POST /api/auth/login":               tierOpen,
+	"POST /api/auth/refresh":             tierOpen,
+	"POST /api/auth/logout":              tierOpen,
+	"GET /api/auth/setup-status":         tierOpen,
+	"POST /api/auth/signin-codes/redeem": tierOpen, // the code is the credential (N2)
+	"POST /api/auth/setup":               tierOpen,
+	"GET /api/setup/state":               tierOpen, // the reduced view; the full one needs a superuser
+	"GET /api/doctor":                    tierOpen, // the handler gates it once a superuser exists
 
 	// The caller's own account and households (G10).
 	"GET /api/auth/me":                tierUser,
@@ -47,6 +48,7 @@ var wantTiers = map[string]tier{
 	"POST /api/auth/change-password":  tierUser,
 	"GET /api/households":             tierUser,
 	"POST /api/auth/switch-household": tierUser,
+	"POST /api/auth/signin-codes":     tierUser, // signs the phone in as the caller only
 
 	// cc, scoped to the caller's households by cc (G9, §2.2).
 	"GET /api/cc/api/v0/admin/nodes":                                                                  tierUser,

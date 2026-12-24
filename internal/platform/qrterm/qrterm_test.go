@@ -3,10 +3,13 @@ package qrterm
 import (
 	"bytes"
 	"flag"
+	"fmt"
 	"image"
 	"image/color"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -158,5 +161,30 @@ func TestQuietZoneAndMask(t *testing.T) {
 	}
 	if s := penalty(c.Size, c.Dark); s <= 0 {
 		t.Fatalf("penalty %d", s)
+	}
+}
+
+// The SVG (the web app's sign-in QR) decodes to the text too.
+func TestSVGDecodes(t *testing.T) {
+	c, err := Encode(link, M)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svg := SVG(c)
+	n := c.Size + 2*Quiet
+	if !strings.HasPrefix(svg, fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d"`, n, n)) {
+		t.Fatalf("svg head %q", svg[:80])
+	}
+	mods := make([][]bool, n)
+	for i := range mods {
+		mods[i] = make([]bool, n)
+	}
+	for _, m := range regexp.MustCompile(`M(\d+) (\d+)h1v1h-1z`).FindAllStringSubmatch(svg, -1) {
+		x, _ := strconv.Atoi(m[1])
+		y, _ := strconv.Atoi(m[2])
+		mods[y][x] = true
+	}
+	if got := decode(t, mods, false); got != link {
+		t.Fatalf("svg decodes to %q", got)
 	}
 }

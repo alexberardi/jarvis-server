@@ -265,6 +265,7 @@ nodes, active app clients, memberless households, or orphaned user-scoped settin
 | `GET /auth/setup-status` | `TestAuthSetupStatus` |
 | `POST /auth/setup` | `TestAuthSetup`: 409 `Setup already completed` only (see below), also with a wrong `X-Jarvis-Setup-Token` (jarvisd AD2: the token only matters before the first superuser) |
 | `POST /auth/switch-household` | `TestAuthSwitchHousehold`: `{access_token, household_id}`, new jti, the `household_id` claim is the target; 403 `Not a member of this household` for another or nonexistent household |
+| `POST /auth/signin-codes`, `POST /auth/signin-codes/redeem` | `TestAuthSignInCodes` (**jarvisd-only**, N2 QR sign-in): 201 `{code, expires_at, url, qr_svg}`; redeem answers the login response once, then 401 `Invalid or expired sign-in code`; 422 without `code` |
 | `POST/GET /households`, `GET/PATCH/DELETE /households/{id}` | `TestAuthHouseholdsCRUD` |
 | `GET/POST /households/{id}/members`, `PATCH/DELETE …/members/{uid}`, `POST …/leave` | `TestAuthHouseholdMembers` |
 | `GET/POST /households/{id}/nodes` | `TestAuthHouseholdNodes` (also used by `TestAuthDeleteMe`) |

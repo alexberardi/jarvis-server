@@ -174,6 +174,13 @@ Decided (build them):
   phone's camera opens the Jarvis app already pointed at this server and signed in (or, for an invite, joined).
   One use, a few minutes' life. This also removes the "Config Service URL" dialog. Today the app's only QR scan
   imports node keys (`services/qrImportService.ts`).
+  **Server side (built, #67):** `POST /auth/signin-codes` (any signed-in user; also `/api/auth/…` on the web
+  port) answers `{code, expires_at, url, qr_svg}`. The QR carries
+  `jarvis://signin?server=<config URL>&code=<code>`: `server` is the config port on the host the web app was
+  opened at (left out behind a tunnel or proxy whose Host names no port), and the code lives 5 minutes; a new
+  code replaces the user's unused one. The phone opens the link, points itself at `server` and calls
+  `POST <server>/auth/signin-codes/redeem {code}`, which answers what `POST /auth/login` does, once (401
+  `Invalid or expired sign-in code` otherwise). The invite QR is not built yet.
 - **N3, voice recognition on the desktop agent (S7).** "Just me" or "The whole family" at pairing; with the
   family, the agent records each person's samples on its own screen and answers as whoever spoke. The agent's
   voice client already reads `speaker.user_id` from the transcript (`internal/agent/voice/client.go`); check
