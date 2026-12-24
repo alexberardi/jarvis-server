@@ -1,8 +1,8 @@
 # Jarvis made simple
 
 Status: spec, decided 2026-12-24 (S1–S8). The screens are mocked up and waiting on feedback from non-technical
-users. Nothing is built. Items marked **(proposal)** and the features under "Waiting for a yes or no" are not
-decided yet.
+users. Nothing is built. Items marked **(proposal)** are not decided yet. The new features were answered on
+2026-12-24 (Q2): N1–N13 and N15 are in, N14 is not now.
 
 Mockups: <https://claude.ai/artifact/TAaacPXn2Jxf79dWfAkz3S>. Each board's title is used below as the screen's
 name. These are the target for the build; when this doc and a mockup disagree, this doc wins.
@@ -184,26 +184,36 @@ Decided (build them):
   test-only `livetest` table has them too, with cheap models picked for CI). Which models a person gets by
   default for chat and background work is open (Q5).
 
-Held for the user's review under AGENTS.md's merge holds, even with an independent approval: N1 (token storage
-and client secrets), N2 (sign-in), N3 (who the desktop agent acts as), and any PR that adds an `/api` route
-(N4's start-a-recording route, N5's test sound, the key check of N6).
+Decided on 2026-12-24 (Q2, user):
 
-Waiting for a yes or no (drawn, not decided):
-
-- **N7** The brain-down fallback. When the cloud key fails (no credit, revoked), the web shows the problem at the
+- **N7, the brain-down fallback.** When the cloud key fails (no credit, revoked), the web shows the problem at the
   top of every page, the person who set Jarvis up is told, and speakers say it once. Device control, timers and
   music keep working. Offer "Use a different brain" and "Switch to this computer for now".
-- **N8** Help me fix it. A step-by-step check for an offline device, ending in "send a report to whoever set
-  up Jarvis".
-- **N9** Email settings by address. Typing an address fills the IMAP and SMTP servers and ports and says
-  when the provider needs an app password, with steps.
-- **N10** Child and Guest (until a date) roles. Today: Admin, Power User, Member.
-- **N11** Each person signs in to their own Spotify.
-- **N12** Finding TVs and Hue bridges on the Wi-Fi from "Add to your home".
-- **N13** Outlook calendar support in the calendar add-on (it has none today). Microsoft sign-in itself is
-  decided (S6, N1).
-- **N14** "Get a new number" for the phone line, through a provider.
-- **N15** House rules that limit one person ("Riley can't change the thermostat").
+- **N8, Help me fix it.** A step-by-step check for an offline device, ending in "Send a report to whoever set up
+  Jarvis".
+- **N9, email settings by address.** Typing an address fills the IMAP and SMTP servers and ports (the usual
+  autoconfig lookups mail apps use) and says, with steps, when the provider needs an app password. The fields
+  stay editable in Advanced.
+- **N10, Child and Guest roles,** beside Admin, Power User and Member. A child can't buy things, change settings
+  or reach adult content; a guest's access ends on a date and covers what the inviter picks (for example lights
+  and music).
+- **N11, each person signs in to their own Spotify.** Someone without one falls back to the home's account if one
+  is set.
+- **N12, finding devices on the Wi-Fi.** "Add to your home" lists what it finds (Home Assistant, Hue bridges,
+  TVs, cameras) to tick; typing an address moves to "Add it by hand". Each kind needs an add-on that controls it.
+- **N13, Outlook and Microsoft 365 calendars** in the calendar add-on, so the Microsoft card connects email and
+  calendar.
+- **N15, per-person house rules, enforced.** A rule may name a person ("Riley can't change the thermostat").
+  Jarvis turns it into a limit checked before acting, not only an instruction to the model, and shows how it
+  read the rule.
+
+Not now: **N14**, getting a phone number from inside Jarvis. The phone line stays a by-hand SIP setup in
+Advanced; its screen says so plainly.
+
+Held for the user's review under AGENTS.md's merge holds, even with an independent approval: N1 (token storage
+and client secrets), N2 (sign-in), N3 (who the desktop agent acts as), N10 and N15 (roles and permission
+checks), and any PR that adds an `/api` route
+(N4's start-a-recording route, N5's test sound, the key check of N6).
 
 ## Build order
 
@@ -223,15 +233,15 @@ step depends on a later one.
 6. **The desktop agent and voices.** Its two pairing screens, its settings page, N3, N4, and the phone's voice
    screen.
 7. **Everything else** restyled to the writing rules: routines, jobs, skills, errands, boards, cameras, phone
-   line, alarms, check-in, inbox, recipes, phonebook, chat, add-ons. Then, once every definition's screen is
-   built, the raw settings page goes.
+   line, alarms, check-in, inbox, recipes, phonebook, chat, add-ons; N7, N8, N9, N10, N11, N12, N13, N15 where
+   their screens are (N9 and N13 can go with step 3, N12 with step 5, N10 with step 4's People). Then, once every
+   definition's screen is built, the raw settings page goes.
 
 ## Open questions
 
 Asked one at a time, in this order:
 
 - **Q1** Feedback from the non-technical testers on the mockups, before step 1 starts.
-- **Q2** N7–N15, each a yes or no.
 - **Q3** Does the installer page stay on jarvisautomation.io, with the download picked for the visitor's
   computer?
 - **Q4** Where does "Another computer" end: Ollama and OpenAI-compatible only, or also another Jarvis server
