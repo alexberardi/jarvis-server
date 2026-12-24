@@ -192,6 +192,11 @@ Decided (build them):
   estimate assumes prompt caching, which jarvisd uses for Claude and the providers apply on their own.
   A first measurement (2026-12-24, 36 node tools) put a question at about 1.8 model calls of 5,800 input
   and 45 output tokens; an errand is not measured yet and probably dominates the bill.
+  Server side built (2026-12-24): `internal/modules/llm/brainpresets` (presets, the dated price list
+  `PricesAsOf`, tokens per action, the check) behind `GET /api/brain/providers`, `POST /api/brain/check`
+  and `GET /api/brain/estimate`, all superuser. The errand and skill token figures there are placeholders
+  until usage history measures them. `TestQuestionCachePrefixIsStable` (cc) keeps the cached prefix free of
+  the clock and the speaker.
 
 Decided on 2026-12-24 (Q2, user):
 

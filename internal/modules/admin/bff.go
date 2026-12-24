@@ -119,6 +119,10 @@ func (m *Module) mountBFF(mux *http.ServeMux, _ module.Deps) {
 	// The Models page's Speech section (07 §4): the remote provider presets, and the STT test.
 	su("GET /api/speech/presets", m.handleSpeechPresets)
 	su("POST /api/speech/stt-test", m.handleSTTTest)
+	// Jarvis's brain cards (SIMPLE-SETUP N6): cloud presets, the key check, the cost estimate.
+	su("GET /api/brain/providers", m.handleBrainProviders)
+	su("POST /api/brain/check", m.handleBrainCheck)
+	su("GET /api/brain/estimate", m.handleBrainEstimate)
 	// The Phone page (docs/cc/phone-sip.md §6): SIP status, self-tests, the SIP trace.
 	su("GET /api/phone/sip", m.handleSIPStatus)
 	su("POST /api/phone/sip/{port}/tests/{test}", m.handleSIPTest)
