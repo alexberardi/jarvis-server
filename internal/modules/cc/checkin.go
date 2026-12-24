@@ -664,7 +664,7 @@ func (m *Module) briefCheckin(ctx context.Context, hh string, uid int64, now tim
 
 func (m *Module) checkinCaller(w http.ResponseWriter, r *http.Request, u authn.User) (string, bool) {
 	hh := r.PathValue("household_id")
-	if _, member, err := m.Auth.HouseholdRole(r.Context(), u.ID, hh); err != nil || !member {
+	if _, member, err := m.memberRole(r.Context(), u.ID, hh); err != nil || !member {
 		detail(w, http.StatusForbidden, "Not a member of this household")
 		return "", false
 	}

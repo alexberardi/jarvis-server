@@ -263,7 +263,7 @@ describe('BoardPage', () => {
       api.getTileData.mockResolvedValue(entries)
       renderBoard()
       expect(await screen.findByText('72°')).toBeInTheDocument()
-      fireEvent.click(screen.getByRole('button', { name: 'Arrange' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
       // Moved first: sizes and titles follow the tile, not its place.
       fireEvent.click(screen.getByRole('button', { name: 'Move Weather' }))
       fireEvent.click(screen.getByRole('button', { name: 'Move here, to Shopping list' }))
@@ -288,7 +288,7 @@ describe('BoardPage', () => {
       expect(await screen.findByText('72°')).toBeInTheDocument()
       // Two nodes offer it: its title names the one it reads.
       expect(screen.getByText('Shopping list · Kitchen Pi')).toBeInTheDocument()
-      fireEvent.click(screen.getByRole('button', { name: 'Arrange' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
       const pick = await screen.findByRole('combobox', { name: 'Shopping list: node' })
       expect(screen.getByRole('option', { name: 'Default (Kitchen Pi)' })).toBeInTheDocument()
       // Only per-node tiles have the choice.
@@ -307,7 +307,7 @@ describe('BoardPage', () => {
       api.getTileData.mockResolvedValue(entries.map((e) => (e.ref === 'shopping.items' ? { ...e, per_node: true, node: 'n1', nodes: ['n1'] } : e)))
       renderBoard()
       expect(await screen.findByText('72°')).toBeInTheDocument()
-      fireEvent.click(screen.getByRole('button', { name: 'Arrange' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
       expect(screen.queryByRole('combobox')).toBeNull()
     })
 
@@ -328,7 +328,7 @@ describe('BoardPage', () => {
   it('arranges: moves a tile by select-then-target, resizes, shares, and saves on Done', async () => {
     renderBoard()
     await screen.findByRole('button', { name: 'Lamp, Off' })
-    fireEvent.click(screen.getByRole('button', { name: 'Arrange' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
     fireEvent.click(screen.getByRole('button', { name: 'Move Good night' }))
     fireEvent.click(screen.getByRole('button', { name: 'Move here, to Downstairs' }))
     fireEvent.click(screen.getByRole('button', { name: 'Resize Lamp' }))
@@ -342,14 +342,14 @@ describe('BoardPage', () => {
         { type: 'device', size: 'small', ref: 'gone' },
       ],
     }))
-    expect(await screen.findByRole('button', { name: 'Arrange' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Edit' })).toBeInTheDocument()
   })
 
   it('renames a tile on this board only (Q22), and clearing the name brings its own back', async () => {
     api.saveBoard.mockImplementation(async (_hh, _id, body) => ({ ...evening, ...body }))
     renderBoard()
     await screen.findByRole('button', { name: 'Lamp, Off' })
-    fireEvent.click(screen.getByRole('button', { name: 'Arrange' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
     expect(screen.queryByRole('button', { name: 'Rename Downstairs' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Rename Lamp' }))
     const dialog = screen.getByRole('dialog', { name: 'Rename tile' })
@@ -363,7 +363,7 @@ describe('BoardPage', () => {
     })))
     expect(await screen.findByRole('button', { name: "Kids' lamp, Off" })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Arrange' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
     fireEvent.click(screen.getByRole('button', { name: "Rename Kids' lamp" }))
     fireEvent.change(screen.getByLabelText('Name on this board'), { target: { value: '  ' } })
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Rename tile' })).getByRole('button', { name: 'Rename' }))
@@ -373,7 +373,7 @@ describe('BoardPage', () => {
   it('Cancel discards changes; on a board just made it deletes it', async () => {
     renderBoard()
     await screen.findByRole('button', { name: 'Lamp, Off' })
-    fireEvent.click(screen.getByRole('button', { name: 'Arrange' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
     fireEvent.click(screen.getByRole('button', { name: 'Remove Lamp' }))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(await screen.findByRole('button', { name: 'Lamp, Off' })).toBeInTheDocument()
@@ -391,7 +391,7 @@ describe('BoardPage', () => {
 
   it('adds a tile from the Add tile list', async () => {
     renderBoard()
-    fireEvent.click(await screen.findByRole('button', { name: 'Arrange' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
     fireEvent.click(screen.getByRole('button', { name: 'Add tile' }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Device' }))
@@ -404,9 +404,9 @@ describe('BoardPage', () => {
     api.listBoards.mockResolvedValue({ boards: [board({ ...fav, tiles: [{ type: 'device', size: 'small', ref: 'lamp' }] }), board({ id: 'b2', name: 'Shared', can_edit: false, visibility: 'household' })], last_board_id: 'favorites' })
     renderBoard('favorites')
     await screen.findByRole('button', { name: 'Lamp, Off' })
-    fireEvent.click(screen.getByRole('button', { name: 'Arrange' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
     expect(screen.queryByRole('button', { name: 'Rename' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Build' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Edit as JSON' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Resize Lamp' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Remove Lamp' })).toBeInTheDocument()
   })
@@ -416,7 +416,16 @@ describe('BoardPage', () => {
     renderBoard('b2')
     expect(await screen.findByRole('button', { name: 'Lamp, Off' })).toBeInTheDocument()
     expect(screen.getByText('Shared with the household.')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Arrange' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+  })
+
+  it('says it changes by asking or Edit; the JSON waits under a closed Advanced', async () => {
+    renderBoard()
+    await screen.findByRole('button', { name: 'Lamp, Off' })
+    expect(screen.getByText('Change it by asking: “Add the laundry status to Evening”, or press Edit to drag tiles around.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ask' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit as JSON' }).closest('details')).not.toHaveAttribute('open')
   })
 
   it('edits a board as JSON: the server checks it, the preview follows, and Save saves the checked board', async () => {
@@ -426,13 +435,13 @@ describe('BoardPage', () => {
     api.checkBoard.mockResolvedValue({ ok: true, board: checked, errors: [], resolved: [] })
     renderBoard()
     await screen.findByRole('button', { name: 'Lamp, Off' })
-    fireEvent.click(screen.getByRole('button', { name: 'Build' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit as JSON' }))
     expect(await screen.findByText(/"device": "Lamp"/)).toBeInTheDocument()
     await waitFor(() => expect(api.checkBoard).toHaveBeenCalledWith('h1', doc), { timeout: 3000 })
     expect(await screen.findByText('No problems: 1 tiles, ready to save.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(api.saveBoard).toHaveBeenCalledWith('h1', 'b1', checked))
-    expect(await screen.findByRole('button', { name: 'Build' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Edit as JSON' })).toBeInTheDocument()
   })
 
   it('asks Jarvis for a draft: it sends the editor’s board, the draft replaces the text, and Save saves it', async () => {
@@ -444,7 +453,7 @@ describe('BoardPage', () => {
     api.draftBoard.mockResolvedValue({ reply: 'Put the lamp under a Downstairs heading.', document: drafted, check: { ok: true, board: checked, errors: [], resolved: [] } })
     renderBoard()
     await screen.findByRole('button', { name: 'Lamp, Off' })
-    fireEvent.click(screen.getByRole('button', { name: 'Build' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit as JSON' }))
     await screen.findByText(/"device": "Lamp"/)
     fireEvent.change(screen.getByLabelText('Ask Jarvis'), { target: { value: 'add a Downstairs heading' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
@@ -461,11 +470,11 @@ describe('BoardPage', () => {
     api.checkBoard.mockResolvedValue({ ok: false, board: null, errors: [{ path: ['tiles', 0, 'device'], message: 'no device called "Lampp" (did you mean Lamp?)' }], resolved: [] })
     renderBoard()
     await screen.findByRole('button', { name: 'Lamp, Off' })
-    fireEvent.click(screen.getByRole('button', { name: 'Build' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit as JSON' }))
     expect(await screen.findByText('1 problem, underlined in the text.', undefined, { timeout: 3000 })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(await screen.findByRole('button', { name: 'Arrange' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Edit' })).toBeInTheDocument()
     expect(api.saveBoard).not.toHaveBeenCalled()
   })
 

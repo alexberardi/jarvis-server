@@ -47,6 +47,8 @@ login and both demo nodes. The logins all use the password `DevPass123!`:
 | `carl@jarvisautomation.io` | Carl | admin |
 | `sam@jarvisautomation.io` | Sam | member |
 | `robin@jarvisautomation.io` | Robin | power user |
+| `kai@jarvisautomation.io` | Kai | child (rich profile only) |
+| `pat@jarvisautomation.io` | Pat | guest: lights and music, ends 14 days after seeding (rich profile only) |
 
 The rich profile (the default) also makes a household board, **Climate**, charting three
 seeded sensors and the thermostat from 30 days of 5-minute readings and 60 days of hourly ones

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { checkBrain, getBrainEstimate, getBrainProviders, type BrainCheck } from '@/api/brain'
+import { checkBrain, getBrainEstimate, getBrainProviders, type BrainCheck, type BrainDay } from '@/api/brain'
 import { Button, Input, Select } from '@/components/ui'
 import { useInstallAction } from '@/components/models/useInstallAction'
 import { jobDef, recommendedEntry, type ModelJobDef } from '@/components/setup/jobs'
@@ -9,6 +9,7 @@ import { useCatalog, usePutLabels } from '@/hooks/useModelManager'
 import { errorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 import { CARDS, cardOf, cloudLabels, money, otherLabels, type CardId } from './brain'
+import KeyHelp from './KeyHelp'
 
 const LLM = jobDef('llm') as ModelJobDef
 
@@ -25,6 +26,10 @@ export default function BrainPicker({ current, onDone }: { current?: CardId; onD
   const [check, setCheck] = useState<BrainCheck | null>(null)
   const [model, setModel] = useState('')
   const [checking, setChecking] = useState(false)
+  const [help, setHelp] = useState(false)
+  // The day the estimate prices; null is the server's ("10 questions, 1 errand, 3 skills").
+  const [day, setDay] = useState<BrainDay | null>(null)
+  const [editDay, setEditDay] = useState(false)
   const providers = useQuery({ queryKey: ['brain-providers'], queryFn: getBrainProviders, staleTime: 5 * 60_000 })
   const catalog = useCatalog()
   const put = usePutLabels()
@@ -35,8 +40,9 @@ export default function BrainPicker({ current, onDone }: { current?: CardId; onD
   const runsWell = local?.fit.verdict === 'fits'
   const ok = check?.ok ? check : null
   const estimate = useQuery({
-    queryKey: ['brain-estimate', model, ok?.background_model],
-    queryFn: () => getBrainEstimate(model, ok?.background_model || model),
+    queryKey: ['brain-estimate', model, ok?.background_model, day],
+    queryFn: () => getBrainEstimate(model, ok?.background_model || model, day ?? undefined),
+    placeholderData: (prev) => prev,
     enabled: card.cloud && !!ok && !!model,
   })
 
@@ -128,12 +134,11 @@ export default function BrainPicker({ current, onDone }: { current?: CardId; onD
               <Button onClick={runCheck} loading={checking} disabled={!key.trim()}>
                 Check key
               </Button>
-              {preset && (
-                <a href={preset.key_url} target="_blank" rel="noreferrer" className="text-small text-primary underline underline-offset-2">
-                  How to get a key
-                </a>
-              )}
+              <button type="button" onClick={() => setHelp(true)} className="text-small text-primary underline underline-offset-2">
+                How to get a key
+              </button>
             </div>
+            <KeyHelp open={help} onClose={() => setHelp(false)} card={pick} name={card.name} keyUrl={preset?.key_url} />
           </>
         )}
 
@@ -172,17 +177,26 @@ export default function BrainPicker({ current, onDone }: { current?: CardId; onD
         )}
 
         {card.cloud && ok && estimate.data?.known && estimate.data.monthly_usd !== null && (
-          <div className="space-y-1 rounded-card border border-border bg-surface p-4">
+          <div className="space-y-2 rounded-card border border-border bg-surface p-4">
             <div className="flex flex-wrap items-baseline justify-between gap-3">
               <span className="text-small font-semibold text-text">What it might cost</span>
               <span className="text-heading text-text">
                 {money(estimate.data.monthly_usd)} <span className="text-small font-normal text-text-muted">a month</span>
               </span>
             </div>
+            {editDay ? (
+              <DayForm day={estimate.data.day} onChange={setDay} onDone={() => setEditDay(false)} />
+            ) : (
+              <p className="text-small text-text-muted">
+                For a home that, each day, asks {estimate.data.day.questions} questions, runs {estimate.data.day.errands}{' '}
+                {estimate.data.day.errands === 1 ? 'errand' : 'errands'} and {estimate.data.day.skills} skills or routines.{' '}
+                <button type="button" onClick={() => setEditDay(true)} className="text-primary underline underline-offset-2">
+                  Change these
+                </button>
+              </p>
+            )}
             <p className="text-small text-text-muted">
-              For a home that, each day, asks {estimate.data.day.questions} questions, runs {estimate.data.day.errands}{' '}
-              {estimate.data.day.errands === 1 ? 'errand' : 'errands'} and {estimate.data.day.skills} skills or routines. An estimate from{' '}
-              {card.name}'s published prices; you pay {card.name} directly.
+              An estimate from {card.name}'s published prices. You pay {card.name} directly.
             </p>
           </div>
         )}
@@ -210,6 +224,24 @@ export default function BrainPicker({ current, onDone }: { current?: CardId; onD
               {catalog.isLoading ? 'Checking this computer…' : "This computer can't run a brain of its own. Pick another card."}
             </p>
           ))}
+
+        {ok && pick !== 'local' && (
+          <details className="group text-small text-text-muted">
+            <summary className="cursor-pointer text-primary">Advanced: models, address, context size</summary>
+            <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+              <dt>Model for chat</dt>
+              <dd className="break-all text-text">{model}</dd>
+              <dt>Model for working on its own</dt>
+              <dd className="break-all text-text">{card.cloud ? ok.background_model || model : model}</dd>
+              <dt>Address</dt>
+              <dd className="break-all text-text">{ok.url}</dd>
+              <dt>Context size</dt>
+              <dd className="text-text">
+                {(ok.models?.find((m) => m.id === model)?.context || (card.cloud ? preset?.context : 0) || 'Read from the server').toLocaleString()}
+              </dd>
+            </dl>
+          </details>
+        )}
       </div>
 
       <div className="flex justify-end">
@@ -217,6 +249,37 @@ export default function BrainPicker({ current, onDone }: { current?: CardId; onD
           Use {card.name}
         </Button>
       </div>
+    </div>
+  )
+}
+
+/** DayForm edits the day the estimate prices; each change asks the server again. */
+function DayForm({ day, onChange, onDone }: { day: BrainDay; onChange: (d: BrainDay) => void; onDone: () => void }) {
+  const field = (k: keyof BrainDay, label: string) => (
+    <Input
+      type="number"
+      inputMode="numeric"
+      min={0}
+      max={10000}
+      label={label}
+      value={day[k]}
+      onChange={(e) => {
+        const n = Math.min(10000, Math.max(0, Math.round(Number(e.target.value) || 0)))
+        onChange({ ...day, [k]: n })
+      }}
+      wrapperClassName="w-32"
+    />
+  )
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-end gap-3">
+        {field('questions', 'Questions a day')}
+        {field('errands', 'Errands a day')}
+        {field('skills', 'Skills or routines a day')}
+      </div>
+      <Button size="sm" onClick={onDone}>
+        Done
+      </Button>
     </div>
   )
 }

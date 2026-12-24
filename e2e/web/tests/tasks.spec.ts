@@ -1,4 +1,4 @@
-// The Tasks page (ALWAYS-ON.md G3): an errand scheduled in chat (scripted model,
+// Jobs Jarvis does on its own (the Tasks page, ALWAYS-ON.md G3): an errand scheduled in chat (scripted model,
 // e2e/llm/web.json) is listed; Edit opens Chat with a message naming it, ready for the change
 // (the model's side of Edit is proved by tools/pipeline/scenarios/tasks_edit.json); Stop asks
 // first and cancels it on the server.
@@ -21,7 +21,7 @@ test('a scheduled errand is listed; Edit opens Chat with it; Stop cancels it', a
   await page.getByRole('button', { name: 'Send' }).click()
   await expect(page.locator('[data-role="assistant"]').last()).toContainText("Okay — I'll do that every day, starting")
 
-  await sidebar(page).getByRole('link', { name: 'Tasks' }).click()
+  await sidebar(page).getByRole('link', { name: 'Jobs' }).click()
   const goal = 'Check the e2e weather and say if I need an umbrella'
   const scheduled = page.getByRole('region', { name: 'Scheduled' })
   await expect(scheduled.getByText(goal)).toBeVisible()
@@ -38,7 +38,7 @@ test('a scheduled errand is listed; Edit opens Chat with it; Stop cancels it', a
   await expect(mpage.getByText('Nothing on the go')).toBeVisible()
   await expect(mpage.getByRole('tab')).toHaveCount(0)
 
-  await sidebar(page).getByRole('link', { name: 'Tasks' }).click()
+  await sidebar(page).getByRole('link', { name: 'Jobs' }).click()
   await page.getByRole('tab', { name: 'Household' }).click()
   await expect(page.getByText(/ · for /)).toBeVisible()
   await page.getByRole('button', { name: `Stop: ${goal}` }).click()
@@ -64,7 +64,7 @@ test('a goal set in chat is listed; Stop ends it', async ({ asUser }) => {
   await page.getByRole('button', { name: 'Send' }).click()
   await expect(page.locator('[data-role="assistant"]').last()).toContainText("Okay, it's a goal.")
 
-  await sidebar(page).getByRole('link', { name: 'Tasks' }).click()
+  await sidebar(page).getByRole('link', { name: 'Jobs' }).click()
   const now = page.getByRole('region', { name: 'Now' })
   await expect(now.getByText('E2E minivan')).toBeVisible()
   await expect(now.getByText(/Working on it/)).toBeVisible()

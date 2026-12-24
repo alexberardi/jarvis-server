@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { useId, useState, type ReactNode } from 'react'
 import { CalendarClock, ChevronDown, ClipboardList, Eye, ListChecks, MonitorPlay, Pencil, Target, Workflow } from 'lucide-react'
-import { listTasks, stopTask, type Task, type TaskKind, type TaskStatus, type TimelineEntry } from '@/api/tasks'
+import { ERRAND_KINDS, listTasks, stopTask, type Task, type TaskKind, type TaskStatus, type TimelineEntry } from '@/api/tasks'
 import {
   Alert,
   Badge,
@@ -14,6 +14,7 @@ import {
   ErrorState,
   List,
   PageHeader,
+  SayItBox,
   SkeletonList,
   Tabs,
   toast,
@@ -74,10 +75,11 @@ const GROUPS: { id: string; title: string; statuses: TaskStatus[] }[] = [
 ]
 
 /**
- * TasksPage lists what Jarvis is doing for the member (ALWAYS-ON.md G3, "Yours; admins all"):
- * running errands, plans waiting for approval, scheduled errands, watches and goals, and the ones that
- * finished this week. Stop asks first; Edit opens Chat with a message naming the task, and Jarvis
- * makes the change with its tools (docs/decisions/2026-12-13-tasks-edit-in-chat.md).
+ * TasksPage is "Jobs Jarvis does on its own" (ALWAYS-ON.md G3, "Yours; admins all"; docs/SIMPLE-SETUP.md):
+ * scheduled errands, watches and goals, and the ones that finished this week. Errands in Jarvis's
+ * browser and plans waiting for approval are on the Errands page, unless a goal here started them.
+ * Stop asks first; Edit opens Chat with a message naming the task, and Jarvis makes the change with
+ * its tools (docs/decisions/2026-12-13-tasks-edit-in-chat.md).
  */
 export default function TasksPage() {
   const { activeHouseholdId: hh } = useAuth()
@@ -93,10 +95,17 @@ export default function TasksPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <PageHeader title="Tasks" description="What Jarvis is doing for you, and what it will do later." />
+      <PageHeader title="Jobs Jarvis does on its own" description="Ongoing jobs that Jarvis keeps an eye on for you, and checks in when something needs you." />
+      <SayItBox
+        label="Give Jarvis a job"
+        action="Start"
+        lead="Keep an eye on this for me: "
+        hint="Jarvis tells you what it will check and how often, and asks before it does anything new."
+        example="Every Sunday, check the school emails for permission slips"
+      />
       {q.data?.can_see_household ? (
         <Tabs
-          label="Whose tasks"
+          label="Whose jobs"
           value={scope}
           onValueChange={(id) => setScope(id as 'mine' | 'household')}
           tabs={[
@@ -137,7 +146,7 @@ function TaskGroups({
     return (
       <Card flush className="overflow-hidden">
         <ErrorState
-          title="Couldn't load your tasks"
+          title="Couldn't load your jobs"
           message={errorMessage(q.error, 'Check your connection and try again.')}
           onRetry={() => q.refetch()}
         />
@@ -147,7 +156,7 @@ function TaskGroups({
   if (q.isLoading || !q.data) {
     return (
       <Card flush className="overflow-hidden">
-        <SkeletonList rows={3} label="Loading tasks" />
+        <SkeletonList rows={3} label="Loading jobs" />
       </Card>
     )
   }
@@ -158,7 +167,8 @@ function TaskGroups({
   for (const t of all) {
     if (t.goal_id && goalIds.has(t.goal_id)) kids.set(t.goal_id, [...(kids.get(t.goal_id) ?? []), t])
   }
-  const tasks = all.filter((t) => !(t.goal_id && goalIds.has(t.goal_id)))
+  // Errands and plans are the Errands page's; one a listed goal started stays under that goal.
+  const tasks = all.filter((t) => !(t.goal_id && goalIds.has(t.goal_id)) && !ERRAND_KINDS.includes(t.kind))
   const row = (t: Task, nested = false) => (
     <TaskRow
       key={`${t.kind}:${t.id}`}

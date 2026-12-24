@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom'
 import {
+  Cctv,
   Workflow,
   History,
   ShieldCheck,
@@ -21,6 +22,7 @@ import {
   Plug,
   Puzzle,
   Inbox,
+  Globe,
   ListChecks,
   Phone,
   Store,
@@ -54,14 +56,15 @@ interface NavItem {
 const memberNav: NavItem[] = [
   { label: 'Chat', icon: MessageSquare, path: '/chat' },
   { label: 'Devices', icon: Radio, path: '/devices' },
+  { label: 'Cameras', icon: Cctv, path: '/cameras' },
   { label: 'Now playing', icon: Music, path: '/now-playing' },
   { label: 'Add-ons', icon: Puzzle, path: '/addons' },
   { label: 'Other apps', icon: Plug, path: '/connectors' },
   { label: 'Skills', icon: Sparkles, path: '/skills' },
   { label: 'Inbox', icon: Inbox, path: '/inbox' },
-  { label: 'Tasks', icon: ListChecks, path: '/tasks' },
+  { label: 'Jobs', icon: ListChecks, path: '/tasks' },
+  { label: 'Errands', icon: Globe, path: '/errands' },
   { label: 'Recent commands', icon: History, path: '/recent' },
-  // Scheduled errands live under Routines (/routines/errands), as on mobile.
   { label: 'Routines', icon: Workflow, path: '/routines' },
   { label: 'Memories', icon: Brain, path: '/memories' },
   { label: 'Phonebook', icon: BookUser, path: '/phonebook' },
@@ -81,7 +84,7 @@ const adminNav: NavItem[] = [
   { label: 'Connections', icon: Link2, path: '/admin/connections' },
   { label: 'Logs', icon: ScrollText, path: '/admin/logs' },
   { label: 'Traces', icon: Activity, path: '/admin/traces' },
-  // The household's are under Nodes above; this is every household's.
+  // The household's are on Devices and rooms; this is every household's.
   { label: 'All nodes', icon: Cpu, path: '/admin/nodes' },
   { label: 'Users', icon: Users, path: '/admin/users' },
   { label: 'Phone', icon: Phone, path: '/admin/phone' },

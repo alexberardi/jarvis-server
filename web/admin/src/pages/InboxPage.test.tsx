@@ -87,6 +87,7 @@ describe('InboxPage (list)', () => {
     expect(screen.getByRole('link', { name: /Best coffee beans/ })).toHaveAttribute('href', '/inbox/r1')
     expect(screen.getAllByLabelText('Unread')).toHaveLength(1)
     expect(screen.getByText('deep research')).toBeInTheDocument()
+    expect(screen.getByText('Everything Jarvis told you, in one place.')).toBeInTheDocument()
   })
 
   it('selects items and marks them read or deletes them in bulk', async () => {
@@ -147,7 +148,10 @@ describe('InboxItemPage (detail)', () => {
     const src = screen.getByRole('link', { name: /Roast mag/ })
     expect(src).toHaveAttribute('href', 'https://roast.example/a')
     expect(src).toHaveAttribute('rel', expect.stringContaining('noopener'))
-    expect(screen.getByText(/Researched in 42s · 5\/6 pages/)).toBeInTheDocument()
+    // How it was researched and its kind are under Advanced, closed.
+    const research = screen.getByText('42s · 5/6 pages read')
+    expect(research.closest('details')).not.toHaveAttribute('open')
+    expect(screen.getByText('deep_research').closest('details')).toBe(research.closest('details'))
     expect(api.markRead).toHaveBeenCalledWith('r1')
   })
 

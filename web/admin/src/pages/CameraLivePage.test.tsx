@@ -126,6 +126,6 @@ it('opens the area editor from the live view', async () => {
       <Route path="/devices/:id/areas" element={<p>Area editor</p>} />
     </Routes>
   </MemoryRouter></QueryClientProvider>)
-  fireEvent.click(await screen.findByRole('link', { name: 'Areas' }))
+  fireEvent.click(await screen.findByRole('link', { name: 'Detection zones' }))
   expect(await screen.findByText('Area editor')).toBeVisible()
 })

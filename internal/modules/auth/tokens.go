@@ -450,6 +450,13 @@ func (m *Module) handleLogin(w http.ResponseWriter, r *http.Request) {
 		detail(w, http.StatusUnauthorized, "Invalid email or password")
 		return
 	}
+	if ended, err := m.guestHasEnded(ctx, u); err != nil {
+		m.internalError(w, err)
+		return
+	} else if ended {
+		detail(w, http.StatusUnauthorized, guestEndedDetail)
+		return
+	}
 	if u.mustChange && u.tempExpired() {
 		detail(w, http.StatusUnauthorized, "Temporary password expired. Ask your administrator for a new one.")
 		return
@@ -560,6 +567,12 @@ func (m *Module) handleRefresh(w http.ResponseWriter, r *http.Request) {
 		if u.mustChange && u.tempExpired() {
 			m.refreshRejected("temp_password_expired", rec)
 			return fail(http.StatusUnauthorized, "Temporary password expired. Ask your administrator for a new one.")
+		}
+		if ended, err := m.guestHasEnded(ctx, u); err != nil {
+			return err
+		} else if ended {
+			m.refreshRejected("guest_ended", rec)
+			return fail(http.StatusUnauthorized, guestEndedDetail)
 		}
 		// Re-read under the write lock: a revocation may have landed since the first read.
 		rec, err = scanRefresh(tx.QueryRowContext(ctx, `SELECT `+refreshCols+` FROM auth_refresh_tokens WHERE id = ?`, rec.id))

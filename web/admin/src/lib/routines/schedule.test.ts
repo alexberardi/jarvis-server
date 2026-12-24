@@ -14,8 +14,10 @@ describe('routine schedules', () => {
 
   it('says a schedule in words', () => {
     expect(scheduleLabel(null)).toBeNull()
-    expect(scheduleLabel({ type: 'interval', interval_seconds: 7200, timezone: 'UTC', enabled: true })).toBe('Every 2 h')
-    expect(scheduleLabel({ type: 'cron', cron: '0 7 * * 1,2,3,4,5', timezone: 'UTC', enabled: true })).toMatch(/^Weekdays · 7:00/)
-    expect(scheduleLabel({ type: 'cron', cron: '0 9 * * 1,4', timezone: 'UTC', enabled: true })).toMatch(/^Mon, Thu · 9:00/)
+    expect(scheduleLabel({ type: 'interval', interval_seconds: 7200, timezone: 'UTC', enabled: true })).toBe('Every 2 hours')
+    expect(scheduleLabel({ type: 'cron', cron: '0 7 * * 1,2,3,4,5', timezone: 'UTC', enabled: true })).toMatch(/^Weekdays at 7:00/)
+    expect(scheduleLabel({ type: 'interval', interval_seconds: 3600, timezone: 'UTC', enabled: true })).toBe('Every hour')
+    expect(scheduleLabel({ type: 'interval', interval_seconds: 900, timezone: 'UTC', enabled: true })).toBe('Every 15 minutes')
+    expect(scheduleLabel({ type: 'cron', cron: '0 9 * * 1,4', timezone: 'UTC', enabled: true })).toMatch(/^Mon, Thu at 9:00/)
   })
 })

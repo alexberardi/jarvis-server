@@ -3,6 +3,9 @@ import { apiClient } from './client'
 const root = (householdId: string) => `/api/cc/api/v0/mobile/household/${encodeURIComponent(householdId)}/tasks`
 
 export type TaskKind = 'errand' | 'plan' | 'schedule' | 'watch' | 'goal'
+
+/** The kinds the Errands page lists; Jobs (TasksPage) lists the rest. */
+export const ERRAND_KINDS: TaskKind[] = ['errand', 'plan']
 export type TaskStatus = 'active' | 'waiting' | 'scheduled' | 'paused' | 'done'
 
 /** One of Jarvis's ongoing jobs for a member (ALWAYS-ON.md G3): an errand, a draft plan, a scheduled errand or a watch. */

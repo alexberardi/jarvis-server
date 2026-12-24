@@ -316,6 +316,7 @@ func (m *Module) handleSuperHouseholds(w http.ResponseWriter, r *http.Request, _
 func (m *Module) handleSuperUsers(w http.ResponseWriter, r *http.Request, _ *user) {
 	ctx := r.Context()
 	byUser := map[int64][]map[string]any{}
+	// Raw on purpose: the superuser listing shows every row, ended guests included.
 	mrows, err := m.deps.DB.Read.QueryContext(ctx, `
 		SELECT m.user_id, m.household_id, h.name, m.role
 		FROM auth_household_memberships m JOIN auth_households h ON h.id = m.household_id ORDER BY m.id`)

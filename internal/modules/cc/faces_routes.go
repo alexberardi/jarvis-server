@@ -344,6 +344,7 @@ func (m *Module) handleClaimStranger(w http.ResponseWriter, r *http.Request, hh 
 			m.writeErr(w, err)
 			return
 		}
+		// Raw on purpose (N10): the caller is an admin naming whose face this is, and a child's counts.
 		_, member, err := m.Auth.HouseholdRole(ctx, target, hh)
 		if err != nil {
 			m.internalError(w, err)

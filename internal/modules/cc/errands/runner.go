@@ -50,6 +50,14 @@ type Suspend struct {
 
 // runCtx is the per-run context threaded to the handlers (WorkflowContext). It replaces the
 // legacy synthetic conversation-cache entry: server tools get an explicit Turn (§11).
+// ChildPurchaseRefusal is a child's purchase step's error (N10).
+const ChildPurchaseRefusal = "A child's account can't buy things. Ask a grown-up in the household to do it."
+
+// childRun reports a run on behalf of a child of the household (N10).
+func (s *Service) childRun(ctx context.Context, rc *runCtx) bool {
+	return s.Child != nil && rc.userID != nil && s.Child(ctx, rc.householdID, *rc.userID)
+}
+
 type runCtx struct {
 	workflowID  string
 	householdID string
@@ -533,6 +541,15 @@ func (s *Service) execute(ctx context.Context, w *workflowRow, start int, prior 
 		rc.signal = nil
 		if i == start && w.signal != nil && w.signal.Kind == signalConfirm {
 			rc.signal = w.signal
+		}
+		if policy.BuysByName(cmd) && s.childRun(ctx, rc) {
+			s.log().Info("errands: a child's purchase step refused", "index", i, "command", cmd)
+			results = append(results, Result{Command: cmd, Label: label, Error: ChildPurchaseRefusal})
+			if cards {
+				s.updateRanCard(ctx, w, results, "running", "")
+			}
+			agg := s.aggregateAndCompose(ctx, w.Goal, results)
+			return &agg, nil
 		}
 		r, susp := s.runStep(ctx, rc, cmd, args, label, i)
 		if susp != nil {

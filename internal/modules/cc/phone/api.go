@@ -37,10 +37,14 @@ func (s *Service) requireMember(w http.ResponseWriter, r *http.Request, u authn.
 		detail(w, http.StatusServiceUnavailable, "Household role verification unavailable")
 		return false
 	}
-	_, member, err := s.Roles.HouseholdRole(r.Context(), u.ID, hh)
+	role, member, err := s.Roles.HouseholdRole(r.Context(), u.ID, hh)
 	if err != nil {
 		s.log().Error("phone: role check failed", "err", err)
 		detail(w, http.StatusBadGateway, "Auth service unavailable")
+		return false
+	}
+	if member && (role == authn.RoleChild || role == authn.RoleGuest) { // below member (N10)
+		detail(w, http.StatusForbidden, "User has "+string(role)+" role, requires member or higher")
 		return false
 	}
 	if !member {

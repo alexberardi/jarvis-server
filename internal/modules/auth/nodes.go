@@ -404,7 +404,8 @@ func (m *Module) ValidateNode(ctx context.Context, nodeID, key, serviceID string
 	if granted == 0 {
 		return authn.NodeValidation{Reason: fmt.Sprintf("Node is not authorized to access service '%s'", serviceID)}, nil
 	}
-	rows, err := q.QueryContext(ctx, `SELECT user_id FROM auth_household_memberships WHERE household_id = ? ORDER BY id`, n.householdID)
+	rows, err := q.QueryContext(ctx, `SELECT m.user_id FROM auth_household_memberships m WHERE m.household_id = ? AND `+liveMembership+` ORDER BY m.id`,
+		n.householdID, dbTime(now()))
 	if err != nil {
 		return authn.NodeValidation{}, err
 	}
@@ -483,7 +484,7 @@ func (m *Module) Memberships(ctx context.Context, userID int64) ([]authn.Members
 	rows, err := m.deps.DB.Read.QueryContext(ctx, `
 		SELECT h.id, h.name, m.role
 		FROM auth_household_memberships m JOIN auth_households h ON h.id = m.household_id
-		WHERE m.user_id = ? ORDER BY m.id`, userID)
+		WHERE m.user_id = ? AND `+liveMembership+` ORDER BY m.id`, userID, dbTime(now()))
 	if err != nil {
 		return nil, err
 	}
@@ -526,6 +527,11 @@ func (m *Module) VerifyUser(ctx context.Context, token string) (authn.User, erro
 	}
 	if err != nil {
 		return authn.User{}, err
+	}
+	if ended, err := m.guestHasEnded(ctx, u); err != nil {
+		return authn.User{}, err
+	} else if ended {
+		return authn.User{}, authn.ErrInvalid
 	}
 	if u.mustChange {
 		// G8: enforced for every module, not only in the clients.

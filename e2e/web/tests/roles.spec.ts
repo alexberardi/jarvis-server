@@ -9,12 +9,14 @@ import { expect, sidebar, test } from '../helpers/fixtures'
 const MEMBER_PAGES = [
   { label: 'Chat', path: '/chat' },
   { label: 'Devices', path: '/devices' },
+  { label: 'Cameras', path: '/cameras' },
   { label: 'Now playing', path: '/now-playing' },
   { label: 'Add-ons', path: '/addons' },
   { label: 'Other apps', path: '/connectors' },
   { label: 'Skills', path: '/skills' },
   { label: 'Inbox', path: '/inbox' },
-  { label: 'Tasks', path: '/tasks' },
+  { label: 'Jobs', path: '/tasks' },
+  { label: 'Errands', path: '/errands' },
   { label: 'Recent commands', path: '/recent' },
   { label: 'Routines', path: '/routines' },
   { label: 'Memories', path: '/memories' },
@@ -31,7 +33,7 @@ const MEMBER_PAGES = [
 const ADMIN_PAGES: { label: string; path: string; heading: string; api?: string }[] = [
   { label: 'Dashboard', path: '/admin/dashboard', heading: 'Dashboard', api: '/api/system/info' },
   // Its Pantry calls need a household with the Pantry on: store.spec.ts checks a member is refused them.
-  { label: 'Store', path: '/admin/store', heading: 'Store' },
+  { label: 'Store', path: '/admin/store', heading: 'Get add-ons' },
   { label: "Jarvis's brain", path: '/admin/brain', heading: "Jarvis's brain", api: '/api/llm/v1/models/installed' },
   { label: 'Settings', path: '/admin/settings', heading: 'Settings', api: '/api/settings/' },
   { label: 'Connections', path: '/admin/connections', heading: 'Connections', api: '/api/connections' },
@@ -39,7 +41,7 @@ const ADMIN_PAGES: { label: string; path: string; heading: string; api?: string 
   { label: 'Traces', path: '/admin/traces', heading: 'Traces', api: '/api/traces?limit=1' },
   { label: 'All nodes', path: '/admin/nodes', heading: 'Nodes', api: '/api/admin/nodes' },
   { label: 'Users', path: '/admin/users', heading: 'Users', api: '/api/admin/users' },
-  { label: 'Phone', path: '/admin/phone', heading: 'Phone', api: '/api/phone/sip' },
+  { label: 'Phone', path: '/admin/phone', heading: 'Your home phone line', api: '/api/phone/sip' },
   { label: 'Updates', path: '/admin/update', heading: 'Updates and health', api: '/api/update' },
 ]
 

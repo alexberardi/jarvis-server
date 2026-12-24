@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'sonner'
 import RoutinesPage from './RoutinesPage'
@@ -10,7 +10,8 @@ vi.mock('@/api/routines', async (orig) => ({ ...(await orig<typeof import('@/api
 vi.mock('@/api/devices', async (orig) => ({ ...(await orig<typeof import('@/api/devices')>()), getDeviceConfig: api.getDeviceConfig }))
 vi.mock('@/api/chat', async (orig) => ({ ...(await orig<typeof import('@/api/chat')>()), listChatNodes: api.listChatNodes }))
 vi.mock('@/api/boards', async (orig) => ({ ...(await orig<typeof import('@/api/boards')>()), listBoards: api.listBoards, saveBoard: api.saveBoard }))
-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ activeHouseholdId: 'h1' }) }))
+const auth = vi.hoisted(() => ({ superuser: false }))
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ activeHouseholdId: 'h1', state: { user: { is_superuser: auth.superuser } } }) }))
 
 const morning = {
   id: 'r1', mode: 'advanced', name: 'Good morning', trigger_phrases: ['good morning', 'morning'],
@@ -20,12 +21,19 @@ const morning = {
 }
 const lights = { id: 'r2', mode: 'simple', utterance: 'lights on', name: 'Lights', trigger_phrases: ['lights'], steps: [], response_instruction: '', response_length: 'short', schedule: null }
 
+function ChatDraft() {
+  return <p>draft: {(useLocation().state as { draft?: string } | null)?.draft}</p>
+}
+
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
-        <RoutinesPage />
+      <MemoryRouter initialEntries={['/routines']}>
+        <Routes>
+          <Route path="/routines" element={<RoutinesPage />} />
+          <Route path="/chat" element={<ChatDraft />} />
+        </Routes>
         <Toaster />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -35,6 +43,7 @@ function renderPage() {
 describe('RoutinesPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    auth.superuser = false
     api.listRoutines.mockResolvedValue([morning, lights])
     api.listBoards.mockResolvedValue({ boards: [{ id: 'favorites', kind: 'favorites', name: 'Favorites', visibility: 'private', tiles: [] }], last_board_id: 'favorites' })
     api.getDeviceConfig.mockResolvedValue({ primary_node_id: 'kitchen', use_external_devices: false, nodes: [
@@ -54,13 +63,37 @@ describe('RoutinesPage', () => {
     expect(await screen.findByRole('button', { name: 'Remove Good morning from Favorites' })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('lists routines with phrases, kind and schedule', async () => {
+  it('lists routines as their phrases or schedule, then what they do', async () => {
+    api.listRoutines.mockResolvedValue([morning, lights, { ...lights, id: 'r3', name: 'Hourly', trigger_phrases: [], schedule: { type: 'interval', interval_seconds: 3600, timezone: 'UTC', enabled: true } }])
     renderPage()
     expect(await screen.findByRole('link', { name: 'Good morning' })).toHaveAttribute('href', '/routines/r1')
-    expect(screen.getByText('“good morning”, “morning”')).toBeInTheDocument()
-    expect(screen.getByText('2 steps')).toBeInTheDocument()
-    expect(screen.getByText(/^Weekdays · 7:00/)).toBeInTheDocument()
-    expect(screen.getByText('Simple')).toBeInTheDocument()
+    expect(screen.getByText(/^“good morning” or “morning” or Weekdays at 7:00 AM · 2 steps$/)).toBeInTheDocument()
+    expect(screen.getByText('“lights” · lights on')).toBeInTheDocument()
+    expect(screen.getByText('Every hour · lights on')).toBeInTheDocument()
+    expect(screen.queryByText(/cron|interval/i)).not.toBeInTheDocument()
+  })
+
+  it('says what routines are; the box drafts one in chat; the step editor is under a closed Advanced', async () => {
+    renderPage()
+    expect(screen.getByRole('heading', { level: 1, name: 'Routines' })).toBeInTheDocument()
+    expect(screen.getByText('Several things at once, from one phrase or at a set time.')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Describe a routine'), { target: { value: 'movie time dims the lamps' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Make it' }))
+    expect((await screen.findByText(/^draft:/)).textContent).toBe('draft: Make a routine: movie time dims the lamps')
+  })
+
+  it('Advanced holds the step editor, and the settings for an admin', async () => {
+    renderPage()
+    const fold = (await screen.findByText('Step editor and raw steps', { exact: false })).closest('details')!
+    expect(fold).not.toHaveAttribute('open')
+    expect(within(fold).getByRole('link', { name: 'New routine', hidden: true })).toHaveAttribute('href', '/routines/new')
+    expect(within(fold).queryByRole('link', { name: 'Routine settings', hidden: true })).toBeNull()
+  })
+
+  it("an admin's Advanced links the routines settings", async () => {
+    auth.superuser = true
+    renderPage()
+    expect(screen.getByRole('link', { name: 'Routine settings', hidden: true })).toHaveAttribute('href', '/admin/settings/all?screen=routines')
   })
 
   it('runs a Simple routine on the only node that can, and an Advanced one where you pick', async () => {

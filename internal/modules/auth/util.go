@@ -435,7 +435,7 @@ func (b *body) role(name string, def role, required bool) role {
 	if r := role(s); r.valid() {
 		return r
 	}
-	b.fail(name, "enum", "Input should be 'member', 'power_user' or 'admin'", v)
+	b.fail(name, "enum", "Input should be 'member', 'power_user', 'admin', 'child' or 'guest'", v)
 	return def
 }
 

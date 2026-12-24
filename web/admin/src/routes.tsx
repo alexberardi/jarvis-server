@@ -12,6 +12,7 @@ import ChatPage from '@/pages/ChatPage'
 import CameraAreasPage from '@/pages/CameraAreasPage'
 import AddDevicePage from '@/pages/AddDevicePage'
 import CameraLivePage from '@/pages/CameraLivePage'
+import CamerasPage from '@/pages/CamerasPage'
 import DevicesPage from '@/pages/DevicesPage'
 import SpeakerPage from '@/pages/SpeakerPage'
 import ConnectionsPage from '@/pages/ConnectionsPage'
@@ -113,6 +114,7 @@ export function shellRoutes() {
       <Route path="/chat" element={<ChatPage />} />
       <Route path="/boards/:id" element={<BoardPage />} />
       <Route path="/devices" element={<DevicesPage />} />
+      <Route path="/cameras" element={<CamerasPage />} />
       <Route path="/devices/add" element={<AddDevicePage />} />
       <Route path="/devices/speaker/:id" element={<SpeakerPage />} />
       <Route path="/devices/:id/live" element={<CameraLivePage />} />
@@ -129,10 +131,10 @@ export function shellRoutes() {
       <Route path="/phonebook" element={<PhonebookPage />} />
       <Route path="/recent" element={<RecentCommandsPage />} />
       <Route path="/routines/new" element={<RoutineEditPage />} />
-      <Route path="/routines/errands" element={<ErrandsPage />} />
+      {/* Scheduled errands repeat, so they are Jobs now (docs/SIMPLE-SETUP.md). */}
+      <Route path="/routines/errands" element={<Navigate to="/tasks" replace />} />
       <Route path="/routines/:id" element={<RoutineEditPage />} />
-      {/* Scheduled errands moved under Routines (as on mobile). */}
-      <Route path="/errands" element={<Navigate to="/routines/errands" replace />} />
+      <Route path="/errands" element={<ErrandsPage />} />
       <Route path="/inbox/suppressed" element={<SuppressedSuggestionsPage />} />
       <Route path="/inbox/:id" element={<InboxItemPage />} />
       <Route path="/workflows" element={<WorkflowsPage />} />

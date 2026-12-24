@@ -227,10 +227,12 @@ export function everythingRecommended(
   catalog: CatalogResponse,
   jobs: SetupJob[] | undefined,
   current: Partial<Record<Label, string>>,
+  only?: JobId[],
 ): { req: InstallRequest; name: string }[] {
   const out: { req: InstallRequest; name: string }[] = []
   for (const def of JOBS) {
     if (def.optIn || !isModelJob(def) || underWay(jobFor(jobs, def.id).state)) continue
+    if (only && !only.includes(def.id)) continue
     const entry = recommendedEntry(def, catalog)
     if (!entry) continue
     const req = requestFor(def, entry, current)
@@ -252,6 +254,9 @@ const LANGUAGES: Record<string, string> = {
   p: 'Portuguese (Brazil)',
   z: 'Mandarin Chinese',
 }
+
+/** BACKGROUND_JOBS download by themselves once the first run has a brain (S4: voice and memory). */
+export const BACKGROUND_JOBS: JobId[] = ['stt', 'voice', 'memory']
 
 /** voiceInfo reads a Kokoro voice name ("bm_george"): language, gender and a display name. */
 export function voiceInfo(id: string): { language: string; gender: string; name: string } {

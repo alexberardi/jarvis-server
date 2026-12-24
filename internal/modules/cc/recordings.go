@@ -295,7 +295,7 @@ func (m *Module) handleListRecordings(w http.ResponseWriter, r *http.Request, u 
 	if !ok {
 		return
 	}
-	if _, member, err := m.Auth.HouseholdRole(r.Context(), u.ID, hh); err != nil {
+	if _, member, err := m.memberRole(r.Context(), u.ID, hh); err != nil {
 		m.internalError(w, err)
 		return
 	} else if !member {
@@ -320,7 +320,7 @@ func (m *Module) ownRecording(ctx context.Context, u authn.User, id string) (*Re
 	if rec == nil || rec.OwnerID != u.ID {
 		return nil, fail(http.StatusNotFound, "Recording not found")
 	}
-	if _, member, err := m.Auth.HouseholdRole(ctx, u.ID, rec.HouseholdID); err != nil {
+	if _, member, err := m.memberRole(ctx, u.ID, rec.HouseholdID); err != nil {
 		return nil, err
 	} else if !member {
 		return nil, fail(http.StatusNotFound, "Recording not found")

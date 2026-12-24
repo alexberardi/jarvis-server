@@ -5,6 +5,7 @@
 // Asterisk) and by the page's vitest tests. The phone settings on the page are edited for
 // throwaway households, and the install's SIP account is put back to its defaults.
 import { readFileSync } from 'node:fs'
+import type { Page } from '@playwright/test'
 import { call, must, newUser, tokenOf } from '../../helpers/api'
 import { env, stateFile } from '../../helpers/env'
 import { expect, test } from '../../helpers/fixtures'
@@ -25,18 +26,27 @@ async function setting(key: string): Promise<Setting> {
   return s
 }
 
+/** openAdvanced unfolds the Phone line screen's Advanced section, where the SIP account lives. */
+const openAdvanced = (page: Page) => page.locator('summary', { hasText: 'Advanced' }).click()
+
 const ownValue = (s: Setting, hh: string) => s.household_values?.find((v) => v.household_id === hh)?.value
 
 test.describe('admin phone', () => {
-  test('with no SIP account: says how to set one up', async ({ page }) => {
+  test('with no SIP account: says what a line needs, with every SIP detail under Advanced', async ({ page }) => {
     const status = await must('GET', `${env('SBX_ADMIN')}/api/phone/sip`, { token: tokenOf('superuser') })
     expect(status).toMatchObject({ accounts: [], tests: ['connection', 'echo', 'digits', 'call_me', 'inbound'], feature_codes: ['*43', '*65'] })
     await page.goto('/admin/phone')
-    await expect(page.getByRole('heading', { level: 1, name: 'Phone' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'No SIP account is running' })).toBeVisible()
-    await page.getByRole('link', { name: 'Set up the phone line' }).click()
-    await expect(page).toHaveURL(/\/admin\/phone#phone-calls-section$/)
-    await expect(page.getByRole('region', { name: 'Calls', exact: true })).toBeInViewport()
+    await expect(page.getByRole('heading', { level: 1, name: 'Your home phone line' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Connect a phone line' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Read the phone line guide' })).toHaveAttribute('href', /docs\/cc\/phone-sip\.md$/)
+    const answers = page.getByRole('region', { name: 'How Jarvis handles calls' })
+    await expect(answers).toContainText("Jarvis doesn't answer calls yet")
+    // The SIP settings are folded away until a Change button (or Advanced) opens them.
+    const calls = page.getByRole('region', { name: 'Calls', exact: true })
+    await expect(calls).toBeHidden()
+    await answers.getByRole('button', { name: 'Change: When someone calls' }).click()
+    await expect(page.getByRole('region', { name: 'Answering calls', exact: true })).toBeInViewport()
+    await expect(calls).toBeVisible()
   })
 
   test('calls on for one household, then back to the default', async ({ page }) => {
@@ -45,6 +55,7 @@ test.describe('admin phone', () => {
     const u = await newUser('phone-calls', name)
     const before = await setting(key)
     await page.goto('/admin/phone')
+    await openAdvanced(page)
     const calls = page.getByRole('region', { name: 'Calls', exact: true })
     await calls.getByRole('button', { name: 'Set for a household', exact: true }).first().click()
     await calls.getByRole('combobox', { name: 'Household', exact: true }).selectOption(u.householdId)
@@ -65,6 +76,7 @@ test.describe('admin phone', () => {
     const name = `Inbound home ${Date.now().toString(36)}`
     const u = await newUser('phone-inbound', name)
     await page.goto('/admin/phone')
+    await openAdvanced(page)
     const inbound = page.getByRole('region', { name: 'Answering calls', exact: true })
     const row = inbound.getByTestId(`household-values-${key}`)
     await row.getByRole('button', { name: 'Set for a household', exact: true }).click()
@@ -94,6 +106,7 @@ test.describe('admin phone', () => {
 
   test('the SIP trace exports as a text file', async ({ page }) => {
     await page.goto('/admin/phone')
+    await openAdvanced(page)
     const trace = page.getByRole('region', { name: 'SIP trace' })
     await expect(trace).toContainText('No calls traced since Jarvis started')
     const [download] = await Promise.all([page.waitForEvent('download'), trace.getByRole('button', { name: 'Export' }).click()])
@@ -112,6 +125,7 @@ test.describe('admin phone', () => {
     const secret = `e2e-not-a-secret-${Date.now().toString(36)}`
     try {
       await page.goto('/admin/phone')
+      await openAdvanced(page)
       const calls = page.getByRole('region', { name: 'Calls', exact: true })
       await calls.getByRole('button', { name: 'Edit: Provider', exact: true }).click()
       await calls.getByRole('combobox', { name: 'Provider', exact: true }).selectOption('sip')

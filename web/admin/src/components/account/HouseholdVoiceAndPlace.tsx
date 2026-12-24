@@ -6,20 +6,9 @@ import { Button, Card, CardHeader, Input, Select } from '@/components/ui'
 import { fieldControl } from '@/components/ui/fieldStyles'
 import { errorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
+import { ZONES, zoneLabel } from '@/lib/zones'
 
 const settingsKey = (hh: string) => ['household-settings', hh]
-
-/** Every IANA zone the browser knows, for the time zone picker. */
-const ZONES: string[] = (() => {
-  try {
-    return Intl.supportedValuesOf('timeZone')
-  } catch {
-    return []
-  }
-})()
-
-/** zoneLabel is "America/New_York" as "America / New York". */
-const zoneLabel = (z: string) => z.replace(/_/g, ' ').replace(/\//g, ' / ')
 
 /**
  * VoiceCard is how Jarvis talks for the household (mobile's Voice): persona.household_prompt,

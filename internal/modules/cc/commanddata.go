@@ -331,7 +331,7 @@ func (m *Module) handleCDListNodes(w http.ResponseWriter, r *http.Request, u aut
 	for _, x := range all {
 		ok, checked := member[x.hh]
 		if !checked {
-			_, isMember, err := m.Auth.HouseholdRole(ctx, u.ID, x.hh)
+			_, isMember, err := m.memberRole(ctx, u.ID, x.hh)
 			if err != nil {
 				m.internalError(w, err)
 				return

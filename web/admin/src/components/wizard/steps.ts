@@ -1,26 +1,14 @@
 /** The setup wizard's steps and where it resumes (pure, so the page file only exports a component). */
 
-/**
- * AD3 + AD3a + AD3b: Check → Account → Hardware → one step per model job (Language model,
- * Speech-to-text, Voice, Voice recognition, Memory & search) → Privacy → This computer (optional,
- * install plan §3.1) → Cameras (optional, porch-feed D5) → Done.
- */
-export const STEPS = ['check', 'account', 'hardware', 'llm', 'stt', 'voice', 'speaker', 'memory', 'privacy', 'computer', 'cameras', 'done'] as const
+/** S4 (docs/SIMPLE-SETUP.md): You → Jarvis's brain → Your home → Say hi. */
+export const STEPS = ['you', 'brain', 'home', 'hi'] as const
 export type Step = (typeof STEPS)[number]
 
 export const TITLES: Record<Step, string> = {
-  check: 'Check',
-  account: 'Account',
-  hardware: 'Hardware',
-  llm: 'Language model',
-  stt: 'Speech-to-text',
-  voice: 'Voice',
-  speaker: 'Voice recognition',
-  memory: 'Memory & search',
-  privacy: 'Privacy',
-  computer: 'This computer',
-  cameras: 'Cameras',
-  done: 'Done',
+  you: 'You',
+  brain: "Jarvis's brain",
+  home: 'Your home',
+  hi: 'Say hi',
 }
 
 /** Where a reload resumes (this tab only): the steps after Account need the session it made. */
@@ -46,35 +34,31 @@ export function saveStep(s: Step | null): void {
 
 export const idx = (s: Step) => STEPS.indexOf(s)
 
-/** The model-job steps (AD3b), whose ids are the server's job ids. */
-export const JOB_STEPS: Step[] = ['llm', 'stt', 'voice', 'speaker', 'memory']
-
-/** isResumable: a step the server may record and resume at (Hardware on). */
+/** isResumable: a step the server may record and resume at (Jarvis's brain on). */
 export function isResumable(s: Step | null): s is Step {
-  return s !== null && idx(s) >= idx('hardware')
+  return s !== null && idx(s) >= idx('brain')
 }
 
 /** 'server': signed in with nothing saved in this tab, so the install decides (A10 F9). */
 export type Initial = Step | 'server' | null
 
 /**
- * initialStep picks where the wizard opens. Before the first superuser exists it is Check (or
- * Account when that is where the tab was). Once signed in, a reload resumes where this tab was,
- * never before Hardware; a new tab or browser asks the server ('server'), which knows whether
+ * initialStep picks where the wizard opens. Before the first superuser exists it is You. Once
+ * signed in, a reload resumes where this tab was, never before Jarvis's brain; a new tab or browser asks the server ('server'), which knows whether
  * the wizard was finished and how far the install got.
  */
 export function initialStep(needsSuperuser: boolean, signedIn: boolean): Initial {
   const saved = savedStep()
   if (!signedIn) {
     if (!needsSuperuser) return null
-    return saved === 'account' ? 'account' : 'check'
+    return 'you'
   }
-  if (saved && idx(saved) >= idx('hardware')) return saved
-  if (saved || needsSuperuser) return 'hardware'
+  if (saved && idx(saved) >= idx('brain')) return saved
+  if (saved || needsSuperuser) return 'brain'
   return 'server'
 }
 
 /** serverStep turns /api/setup/state's setup_step into a step; null when setup is finished. */
 export function serverStep(step: string | undefined): Step | null {
-  return step && STEPS.includes(step as Step) && idx(step as Step) >= idx('hardware') ? (step as Step) : null
+  return step && STEPS.includes(step as Step) && idx(step as Step) >= idx('brain') ? (step as Step) : null
 }

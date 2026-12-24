@@ -653,3 +653,31 @@ func TestNodeStepNeverStoresImages(t *testing.T) {
 		t.Fatalf("labels not kept: %s", results)
 	}
 }
+
+// N10: a child's errand runs until a purchase step, which is refused without reaching the node;
+// a member's same plan orders.
+func TestChildErrandCantBuy(t *testing.T) {
+	for _, c := range []struct {
+		user  int64
+		child bool
+	}{{9, true}, {7, false}} {
+		e := newTenv(t, true)
+		e.s.Child = func(_ context.Context, h string, uid int64) bool { return h == hh && uid == 9 }
+		menu := append(weatherMenu(t), MenuEntry{Command: "order_pizza", Description: "Order a pizza", Args: mustObj(t, `{"size": "what"}`)})
+		e.llm.say("plan", planJSON("Weather and pizza", step("get_weather", "Weather", ""), step("order_pizza", "Order", `{"size": "large"}`)))
+		e.nodes.outputs["get_weather"] = servertools.Obj("success", true)
+		e.nodes.outputs["order_pizza"] = servertools.Obj("success", true)
+		wf := launch(t, e, e.draft("weather and pizza", ptr(c.user), menu))
+		e.idle()
+		ran := e.nodes.ran()
+		if c.child {
+			var errText string
+			_ = e.d.Read.QueryRow(`SELECT error FROM cc_workflows WHERE id = ?`, wf).Scan(&errText)
+			if e.wfState(wf) != "partial" || len(ran) != 1 || !strings.Contains(errText, ChildPurchaseRefusal) {
+				t.Fatalf("child: state %s, ran %v, error %q", e.wfState(wf), ran, errText)
+			}
+		} else if e.wfState(wf) != "done" || len(ran) != 2 {
+			t.Fatalf("member: state %s, ran %v", e.wfState(wf), ran)
+		}
+	}
+}

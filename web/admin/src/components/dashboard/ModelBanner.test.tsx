@@ -85,7 +85,7 @@ describe('dashboard model banner (AD3b)', () => {
   })
 
   it('still sends an unfinished wizard back to setup first', async () => {
-    auth.getSetupState.mockResolvedValue(state({ setup_completed: false, setup_step: 'stt', jobs: jobs({}) }))
+    auth.getSetupState.mockResolvedValue(state({ setup_completed: false, setup_step: 'home', jobs: jobs({}) }))
     renderBanner()
     expect(await screen.findByRole('link', { name: 'Finish setup' })).toHaveAttribute('href', '/setup')
   })

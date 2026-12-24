@@ -34,6 +34,7 @@ func (m *Module) registerErrands() {
 		Computer: m.computerTasks(), Extra: m.connectorMenu, Rules: m.autonomy,
 		SelfContacts: m.scheduleOwnerContacts,
 		UserContacts: m.userContacts,
+		Child:        func(ctx context.Context, hh string, uid int64) bool { return m.isChild(ctx, uid, hh) },
 		SkillLive: func(ctx context.Context, hh, id string, uid int64) bool {
 			if m.skills == nil {
 				return false

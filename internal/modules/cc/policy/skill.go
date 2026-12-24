@@ -11,7 +11,7 @@ import (
 // to someone else unless the skill may send to others.
 func skillCovers(a Action, maySend bool) bool {
 	if a.IsRisky || HasBusiness(a.Args) || a.Tool == "make_phone_call" || a.Target == TargetAction+computeruse.CatPay ||
-		buysByName(a.Tool) {
+		BuysByName(a.Tool) {
 		return false
 	}
 	return maySend || !SendsToOthers(a.Tool, a.Args, a.Self...)
@@ -23,9 +23,9 @@ var purchaseWords = map[string]bool{"buy": true, "purchase": true, "pay": true, 
 	"checkout": true, "order": true, "reorder": true, "transfer": true, "donate": true, "subscribe": true,
 	"book": true, "booking": true, "reserve": true, "reservation": true, "rent": true, "charge": true, "tip": true}
 
-// buysByName: a purchase word in the tool's name, plural or -s form included (orders, pays), or
+// BuysByName: a purchase word in the tool's name, plural or -s form included (orders, pays), or
 // a two-word one (top_up, add_funds).
-func buysByName(tool string) bool {
+func BuysByName(tool string) bool {
 	ws := words(tool)
 	for i, w := range ws {
 		if purchaseWords[w] || purchaseWords[strings.TrimSuffix(w, "s")] {

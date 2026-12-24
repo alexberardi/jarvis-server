@@ -25,7 +25,10 @@ vi.mock('@/pages/SettingsHomePage', () => ({ default: () => <p>settings page</p>
 vi.mock('@/pages/TraceDetailPage', () => ({ default: () => <p>trace detail page</p> }))
 vi.mock('@/pages/ConnectionsPage', () => ({ default: () => <p>connections page</p> }))
 vi.mock('@/pages/ChatPage', () => ({ default: () => <h1>Chat</h1> }))
+vi.mock('@/pages/CamerasPage', () => ({ default: () => <p>cameras page</p> }))
 vi.mock('@/pages/UsersPage', () => ({ default: () => <p>users page</p> }))
+vi.mock('@/pages/TasksPage', () => ({ default: () => <p>jobs page</p> }))
+vi.mock('@/pages/ErrandsPage', () => ({ default: () => <p>errands page</p> }))
 vi.mock('@/pages/ConnectorsPage', () => ({ default: () => <p>other apps page</p> }))
 vi.mock('@/pages/PrivacyPage', () => ({ default: () => <p>privacy page</p> }))
 
@@ -85,12 +88,19 @@ describe('member shell (webapp 01 P2)', () => {
     renderAt('/chat')
     expect(within(nav()).getByRole('link', { name: 'Chat' })).toBeInTheDocument()
     expect(within(nav()).getByRole('link', { name: 'Add-ons' })).toHaveAttribute('href', '/addons')
+    expect(within(nav()).getByRole('link', { name: 'Cameras' })).toHaveAttribute('href', '/cameras')
     expect(within(nav()).getByRole('link', { name: /Inbox/ })).toHaveAttribute('href', '/inbox')
     expect(within(nav()).getByLabelText('3 unread')).toBeInTheDocument()
     expect(within(nav()).queryByText('Admin')).toBeNull()
     expect(within(nav()).queryByRole('link', { name: 'Dashboard' })).toBeNull()
     expect(within(nav()).queryByRole('link', { name: 'Settings' })).toBeNull()
     await act(async () => {})
+  })
+
+  it('opens Cameras for a member', async () => {
+    signIn({ is_superuser: false })
+    renderAt('/cameras')
+    expect(await screen.findByText('cameras page')).toBeInTheDocument()
   })
 
   it('shows a superuser the Admin group under /admin', async () => {
@@ -130,6 +140,18 @@ describe('member shell (webapp 01 P2)', () => {
     renderAt(from)
     expect(await screen.findByText(page)).toBeInTheDocument()
     expect(where()).toBe(to)
+  })
+
+  it.each([
+    ['/routines/errands', '/tasks', 'jobs page'],
+    ['/errands', '/errands', 'errands page'],
+  ])('sends a member from %s to %s (scheduled errands are jobs now)', async (from, to, page) => {
+    signIn({ is_superuser: false })
+    renderAt(from)
+    expect(await screen.findByText(page)).toBeInTheDocument()
+    expect(where()).toBe(to)
+    expect(within(nav()).getByRole('link', { name: 'Jobs' })).toHaveAttribute('href', '/tasks')
+    expect(within(nav()).getByRole('link', { name: 'Errands' })).toHaveAttribute('href', '/errands')
   })
 
   it.each([

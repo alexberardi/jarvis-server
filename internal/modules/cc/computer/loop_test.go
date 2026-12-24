@@ -1421,3 +1421,23 @@ func TestDoneWithThePayButtonStillThereIsSentBack(t *testing.T) {
 		t.Fatalf("the done wasn't sent back: %d calls", len(e.llm.reqs))
 	}
 }
+
+// N10: a child's run never pays, even where the household's rules let a pay action run.
+func TestChildRunCantPay(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.rules.PutRule(context.Background(), policy.Rule{HouseholdID: "hh-1", ScopeKind: policy.ScopeHousehold,
+		Tool: policy.ToolComputerTask, Target: policy.TargetAction + computeruse.CatPay, Effect: policy.Allow}); err != nil {
+		t.Fatal(err)
+	}
+	e.script(`{"checkout": {"product": "Lavender soap", "price": "4.99", "currency": "USD", "seller": "Example Shop", "ship_to": "Home", "card": "4242"},
+		"actions": [` + press("e5", "Place the order") + `]}`)
+	tk := task()
+	tk.NoPurchases = true
+	out := e.loop.Run(context.Background(), tk)
+	if out.State != StateFailed || len(e.exec.batches) != 0 {
+		t.Fatalf("a child's order went ahead: %+v, batches %+v", out, e.exec.batches)
+	}
+	if ev := e.events(); len(ev) == 0 || ev[0].Outcome != policy.OutcomeBlocked {
+		t.Fatalf("events %+v", ev)
+	}
+}

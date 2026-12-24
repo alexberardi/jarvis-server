@@ -25,7 +25,7 @@ test('favorites and a custom board are made, arranged and deleted', async ({ asU
   await sidebar(page).getByRole('link', { name: 'Favorites' }).click()
   await expect(page.getByRole('button', { name: 'Run E2E movie night' })).toBeVisible()
 
-  // + New board opens it empty in Arrange.
+  // + New board opens it empty, being edited.
   await sidebar(page).getByRole('button', { name: 'New board' }).click()
   await page.getByRole('dialog').getByLabel('Name').fill('E2E evening')
   await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click()
@@ -56,7 +56,11 @@ test('favorites and a custom board are made, arranged and deleted', async ({ asU
 
   // The JSON tab: the board as text with names; the server's check underlines a misspelling,
   // and Save stores the checked board.
-  await page.getByRole('button', { name: 'Build' }).click()
+  // Changing it by asking, or the JSON under Advanced.
+  await expect(page.getByText('Change it by asking: “Add the laundry status to E2E evening”, or press Edit to drag tiles around.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Edit as JSON' })).toBeHidden()
+  await page.locator('summary', { hasText: 'Advanced' }).click()
+  await page.getByRole('button', { name: 'Edit as JSON' }).click()
   await page.getByRole('tab', { name: 'JSON' }).click()
   const editor = page.getByRole('textbox', { name: 'Board JSON' })
   await expect(editor).toContainText('"routine": "E2E movie night"')
@@ -78,14 +82,14 @@ test('favorites and a custom board are made, arranged and deleted', async ({ asU
   await expect(page.getByRole('list', { name: 'Preview tiles' }).getByText('Tonight')).toBeVisible()
   await expect(page.getByText('No problems: 3 tiles, ready to save.')).toBeVisible()
   await page.getByRole('button', { name: 'Save' }).click()
-  await expect(page.getByRole('button', { name: 'Build' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
   expect((await boards()).find((b) => b.name === 'E2E evening').tiles).toEqual([
     { type: 'heading', size: 'full', text: 'Tonight' },
     { type: 'routine', size: 'wide', ref: routine.id },
     { type: 'now_playing', size: 'wide' },
   ])
 
-  await page.getByRole('button', { name: 'Arrange' }).click()
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
   await page.getByRole('button', { name: 'Delete board' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Delete board' }).click()
   await expect(page.getByRole('heading', { name: 'Favorites' })).toBeVisible()

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import SkillsPage from './SkillsPage'
 
 const api = vi.hoisted(() => ({
@@ -33,11 +33,18 @@ const skill = (over: Record<string, unknown>) => ({
   ...over,
 })
 
+function ChatDraft() {
+  return <p>draft: {(useLocation().state as { draft?: string } | null)?.draft}</p>
+}
+
 function renderPage() {
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={['/skills']}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <SkillsPage />
+        <Routes>
+          <Route path="/skills" element={<SkillsPage />} />
+          <Route path="/chat" element={<ChatDraft />} />
+        </Routes>
       </QueryClientProvider>
     </MemoryRouter>,
   )
@@ -54,12 +61,25 @@ describe('SkillsPage', () => {
     api.trySkill.mockResolvedValue({ request: 'do the groceries', message: 'Trying “Weekly groceries”.' })
   })
 
+  it("is what you've taught Jarvis; the box drafts a skill in chat", async () => {
+    renderPage()
+    expect(screen.getByRole('heading', { level: 1, name: 'Things you’ve taught Jarvis' })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Teach Jarvis something'), { target: { value: 'sort my grocery list by aisle' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Teach' }))
+    expect((await screen.findByText(/^draft:/)).textContent).toBe('draft: Make a skill: sort my grocery list by aisle')
+  })
+
   it('lists my skills, shared ones and drafts; shares, tries and saves', async () => {
     renderPage()
     const mine = await screen.findByRole('article', { name: 'Weekly groceries' })
-    expect(within(mine).getByText('Only you')).toBeInTheDocument()
+    expect(within(mine).getByText('Yours')).toBeInTheDocument()
+    // Instructions, phrases, sharing and "may send" are under the skill's closed Advanced fold.
+    const fold = within(mine).getByText('Instructions text, trigger phrases, sharing, what it may send', { exact: false }).closest('details')!
+    expect(fold).not.toHaveAttribute('open')
+    fireEvent.click(within(fold).getByText('Advanced'))
+    expect(fold).toHaveAttribute('open')
     expect(within(mine).getByText('“do the groceries”')).toBeInTheDocument()
-    fireEvent.click(within(mine).getByRole('switch', { name: /Share with the household/ }))
+    fireEvent.click(within(mine).getByRole('switch', { name: /Share with the family/ }))
     await vi.waitFor(() => expect(api.updateSkill).toHaveBeenCalledWith('h1', 'sk_1', { visibility: 'household' }))
     const send = within(mine).getByRole('switch', { name: /May send to others/ })
     await vi.waitFor(() => expect(send).toBeEnabled())
@@ -69,9 +89,9 @@ describe('SkillsPage', () => {
     await vi.waitFor(() => expect(api.trySkill).toHaveBeenCalledWith('h1', 'sk_1'))
 
     const shared = screen.getByRole('article', { name: 'Bin night' })
-    expect(within(shared).getByText('Shared by Jordan')).toBeInTheDocument()
+    expect(within(shared).getByText('Shared with the family by Jordan')).toBeInTheDocument()
     expect(within(shared).queryByRole('button', { name: /Edit/ })).not.toBeInTheDocument()
-    expect(within(shared).queryByRole('switch')).not.toBeInTheDocument()
+    expect(within(shared).queryByRole('switch', { hidden: true })).not.toBeInTheDocument()
 
     const draft = screen.getByRole('article', { name: 'Inbox zero' })
     expect(within(draft).getByText('Draft')).toBeInTheDocument()

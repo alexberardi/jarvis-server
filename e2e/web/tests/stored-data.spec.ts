@@ -49,7 +49,7 @@ test('a node’s record is found and edited', async ({ asUser }) => {
   await page.getByRole('button', { name: 'Send' }).click()
   await expect(page.locator('[data-role="assistant"]').last()).toContainText('Added oat milk to the shopping list.')
 
-  await sidebar(page).getByRole('link', { name: 'Nodes' }).click()
+  await page.goto('/nodes') // the household's nodes, under Devices and rooms' Advanced
   await card.getByRole('link', { name: 'Stored data' }).click()
   await page.getByLabel('Command').selectOption({ label: 'Shopping list' })
   const records = page.getByRole('list', { name: 'Records' })

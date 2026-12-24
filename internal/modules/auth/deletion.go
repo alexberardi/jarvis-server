@@ -96,6 +96,7 @@ func (m *Module) handleDeleteMe(w http.ResponseWriter, r *http.Request, u *user)
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// userHouseholds is every membership, ended guests too: the account purge needs them all.
 func userHouseholds(ctx context.Context, q queryer, userID int64) ([]string, error) {
 	rows, err := q.QueryContext(ctx, `SELECT household_id FROM auth_household_memberships WHERE user_id = ? ORDER BY id`, userID)
 	if err != nil {
