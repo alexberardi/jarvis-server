@@ -192,6 +192,8 @@ var passRoutes = []passRoute{
 	ccUserRoute("GET /api/cc/api/v0/transcripts/recent"),
 	// The household's primary node for the picker's default (§3.3).
 	ccUserRoute("GET /api/cc/api/v0/households/{household_id}/smart-home/config"),
+	// Simple setup 5a: ticking Home Assistant sets the device manager; cc lets only household admins.
+	ccUserRoute("PUT /api/cc/api/v0/households/{household_id}/smart-home/config"),
 	// What jarvisd hears on its Wi-Fi for "Add to your home" (N12); cc checks membership.
 	ccUserRoute("GET /api/cc/api/v0/households/{household_id}/lan-devices"),
 	// Setting up a Jarvis speaker found there (Speaker 1-2); cc checks membership and only talks

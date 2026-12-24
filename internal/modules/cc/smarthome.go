@@ -391,6 +391,13 @@ func (m *Module) handlePutSmartHomeConfig(w http.ResponseWriter, r *http.Request
 		m.writeErr(w, err)
 		return
 	}
+	// What controls the whole home is a household admin's to change; members only read it.
+	if !a.admin {
+		if err := m.requireRole(ctx, a.user.ID, hh, authn.RoleAdmin); err != nil {
+			m.writeErr(w, err)
+			return
+		}
+	}
 	sc := settings.Scope{HouseholdID: hh}
 	if hasDM {
 		if err := m.settings.Set(ctx, settingDeviceManager, dm, sc); err != nil {
