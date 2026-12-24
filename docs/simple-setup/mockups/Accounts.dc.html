@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Accounts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="background: #f6f6f8; min-height: 900px; box-sizing: border-box; padding: 40px 24px; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #16161b; display: flex; justify-content: center">
+<div style="width: 100%; max-width: 860px; display: flex; flex-direction: column; gap: 20px">
+<a href="#" style="font-size: 14px; color: #8A00C4">Settings</a>
+<h1 style="margin: 0; font-size: 28px; line-height: 1.25">Accounts</h1>
+<p style="margin: 0; color: #5b5b68; font-size: 16px; line-height: 1.5">Services Jarvis signs in to for you. Each person connects their own.</p>
+<section style="background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; padding: 4px 20px">
+<div style="display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 14px 0; border-bottom: 1px solid #e2e2e8"><div><div style="font-size: 16px; font-weight: 600">Google</div><div style="font-size: 14px; color: #5b5b68; line-height: 1.4">sam@gmail.com · email, calendar · used by Email and Calendar add-ons</div></div><button style="min-height: 44px; padding: 0 14px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Manage</button></div>
+<div style="display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 14px 0; border-bottom: 1px solid #e2e2e8"><div><div style="font-size: 16px; font-weight: 600">Spotify</div><div style="font-size: 14px; color: #5b5b68; line-height: 1.4">Sam's account · used by Spotify</div></div><button style="min-height: 44px; padding: 0 14px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Manage</button></div>
+<div style="display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 14px 0"><div><div style="font-size: 16px; font-weight: 600; color: #8a5300">Whirlpool</div><div style="font-size: 14px; color: #8a5300">Signed out 2 days ago. Laundry alerts are paused.</div></div><button style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: #8A00C4; color: #fff; font: inherit; font-size: 15px; font-weight: 600; flex-shrink: 0">Sign in again</button></div>
+</section>
+<section style="background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; padding: 4px 20px"><div style="display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 14px 0"><div><div style="font-size: 16px; font-weight: 600">Connect another account</div><div style="font-size: 14px; color: #5b5b68; line-height: 1.4">Microsoft, Apple, and accounts that add-ons need</div></div><button style="min-height: 44px; padding: 0 14px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Connect</button></div></section>
+<button aria-expanded="false" style="min-height: 56px; border: 1px solid #e2e2e8; border-radius: 16px; background: #fff; font: inherit; padding: 0 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; color: #16161b"><span style="font-size: 16px; font-weight: 600">Advanced</span><span style="font-size: 14px; color: #5b5b68; text-align: right">Use your own Google or Microsoft app (client ID and secret), token details</span></button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

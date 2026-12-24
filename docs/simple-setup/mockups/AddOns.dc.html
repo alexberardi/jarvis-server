@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Add-ons</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="background: #f6f6f8; min-height: 900px; box-sizing: border-box; padding: 40px 24px; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #16161b; display: flex; justify-content: center">
+<div style="width: 100%; max-width: 860px; display: flex; flex-direction: column; gap: 20px">
+<a href="#" style="font-size: 14px; color: #8A00C4">Settings</a>
+<h1 style="margin: 0; font-size: 28px">Add-ons</h1>
+<input aria-label="Search add-ons" placeholder="Search, e.g. Spotify, weather, recipes" style="font-family: inherit; height: 48px; border: 1px solid #84848f; border-radius: 12px; padding: 0 14px; font-size: 16px; background: #fff">
+<div style="display: flex; gap: 8px; flex-wrap: wrap"><button style="min-height: 40px; padding: 0 14px; border: 1px solid #e2e2e8; background: #fff; border-radius: 20px; font: inherit; font-size: 14px">Popular</button>
+<button style="min-height: 40px; padding: 0 14px; border: 1px solid #e2e2e8; background: #fff; border-radius: 20px; font: inherit; font-size: 14px">Music</button>
+<button style="min-height: 40px; padding: 0 14px; border: 1px solid #e2e2e8; background: #fff; border-radius: 20px; font: inherit; font-size: 14px">Smart home</button>
+<button style="min-height: 40px; padding: 0 14px; border: 1px solid #e2e2e8; background: #fff; border-radius: 20px; font: inherit; font-size: 14px">Cooking</button>
+<button style="min-height: 40px; padding: 0 14px; border: 1px solid #e2e2e8; background: #fff; border-radius: 20px; font: inherit; font-size: 14px">Calendar</button>
+<button style="min-height: 40px; padding: 0 14px; border: 1px solid #e2e2e8; background: #fff; border-radius: 20px; font: inherit; font-size: 14px">News</button>
+<button style="min-height: 40px; padding: 0 14px; border: 1px solid #e2e2e8; background: #fff; border-radius: 20px; font: inherit; font-size: 14px">Games</button></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px">
+<div style="padding: 18px; background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; display: flex; flex-direction: column; gap: 6px"><span style="font-size: 16px; font-weight: 600">Spotify</span><span style="font-size: 14px; color: #5b5b68">Play music on any speaker</span><span style="font-size: 13px; color: #5b5b68">Needs: sign in to Spotify</span><button style="min-height: 44px; padding: 0 16px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Get</button></div>
+<div style="padding: 18px; background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; display: flex; flex-direction: column; gap: 6px"><span style="font-size: 16px; font-weight: 600">Weather</span><span style="font-size: 14px; color: #5b5b68">Forecasts for your town</span><span style="font-size: 13px; color: #5b5b68">Ready to use</span><button style="min-height: 44px; padding: 0 16px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Installed</button></div>
+<div style="padding: 18px; background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; display: flex; flex-direction: column; gap: 6px"><span style="font-size: 16px; font-weight: 600">Recipes</span><span style="font-size: 14px; color: #5b5b68">Save recipes and cook step by step</span><span style="font-size: 13px; color: #5b5b68">Ready to use</span><button style="min-height: 44px; padding: 0 16px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Get</button></div>
+<div style="padding: 18px; background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; display: flex; flex-direction: column; gap: 6px"><span style="font-size: 16px; font-weight: 600">Home Assistant</span><span style="font-size: 14px; color: #5b5b68">Lights, plugs and sensors</span><span style="font-size: 13px; color: #5b5b68">Needs: approve in Home Assistant</span><button style="min-height: 44px; padding: 0 16px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Installed</button></div>
+<div style="padding: 18px; background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; display: flex; flex-direction: column; gap: 6px"><span style="font-size: 16px; font-weight: 600">News briefing</span><span style="font-size: 14px; color: #5b5b68">Headlines in your morning briefing</span><span style="font-size: 13px; color: #5b5b68">Ready to use</span><button style="min-height: 44px; padding: 0 16px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Get</button></div>
+<div style="padding: 18px; background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; display: flex; flex-direction: column; gap: 6px"><span style="font-size: 16px; font-weight: 600">Whirlpool laundry</span><span style="font-size: 14px; color: #5b5b68">Tells you when the wash is done</span><span style="font-size: 13px; color: #5b5b68">Needs: sign in to Whirlpool</span><button style="min-height: 44px; padding: 0 16px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Get</button></div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

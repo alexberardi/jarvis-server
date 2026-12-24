@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Get more out of Jarvis</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="background: #f6f6f8; min-height: 900px; box-sizing: border-box; padding: 40px 24px; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #16161b; display: flex; justify-content: center">
+<div style="width: 100%; max-width: 860px; display: flex; flex-direction: column; gap: 20px">
+<div>
+<h1 style="margin: 0 0 4px; font-size: 28px">Good morning, Sam</h1>
+<p style="margin: 0; color: #5b5b68; font-size: 16px">Jarvis is working. Here is what else it can do for your home.</p>
+</div>
+
+<section aria-labelledby="more" style="background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; padding: 22px 24px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px">
+<h2 id="more" style="margin: 0; font-size: 20px">Get more out of Jarvis</h2>
+<span style="font-size: 14px; color: #5b5b68">{{doneCount}} of {{total}} done</span>
+</div>
+<div style="height: 8px; background: #e2e2e8; border-radius: 4px; margin: 14px 0 6px"><div style="width: {{pct}}; height: 8px; background: #8A00C4; border-radius: 4px"></div></div>
+<sc-for list="{{items}}" as="it" hint-placeholder-count="9">
+<div style="display: flex; gap: 14px; align-items: center; padding: 14px 0; border-bottom: 1px solid {{it.line}}">
+<span aria-hidden="true" style="width: 28px; height: 28px; flex-shrink: 0; border-radius: 14px; border: 2px solid {{it.ring}}; background: {{it.fill}}; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 14px; box-sizing: border-box">{{it.tick}}</span>
+<div style="flex: 1; min-width: 0">
+<div style="font-size: 16px; font-weight: 600; color: {{it.color}}">{{it.name}}</div>
+<div style="font-size: 14px; color: #5b5b68">{{it.line2}}</div>
+</div>
+<sc-if value="{{it.open}}" hint-placeholder-val="{{ true }}"><button onClick="{{it.finish}}" style="min-height: 44px; padding: 0 16px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; flex-shrink: 0">{{it.cta}}</button></sc-if>
+</div>
+</sc-for>
+<div style="display: flex; justify-content: space-between; align-items: center; margin-top: 14px; font-size: 14px; color: #5b5b68; flex-wrap: wrap; gap: 8px">
+<span>Each one is also under Settings, so nothing is lost if you hide this.</span>
+<button style="min-height: 44px; border: 0; background: none; font: inherit; font-size: 14px; color: #5b5b68; text-decoration: underline; cursor: pointer">Hide for now</button>
+</div>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { done: { phone: true, brain: true } }; }
+  renderVals() {
+    const st = this.state;
+    const defs = [
+      { id: 'brain', name: 'Pick Jarvis’s brain', line2: 'Claude, working', cta: 'Open' },
+      { id: 'phone', name: 'Get Jarvis on your phone', line2: 'Signed in on Sam’s iPhone', cta: 'Show code' },
+      { id: 'family', name: 'Invite your family', line2: 'Each person gets their own reminders, calendar and voice. 1 minute.', cta: 'Invite' },
+      { id: 'accounts', name: 'Connect your inbox and calendar', line2: 'Sign in with Google, Apple or Microsoft. 2 minutes.', cta: 'Connect' },
+      { id: 'speaker', name: 'Talk to Jarvis from any room', line2: 'Set up a Jarvis speaker, or use an old phone or tablet. 5 minutes.', cta: 'Set up' },
+      { id: 'computer', name: 'Let Jarvis help on this computer', line2: 'Open apps, fill in forms and browse for you. 3 minutes.', cta: 'Install' },
+      { id: 'voice', name: 'Teach Jarvis everyone’s voice', line2: 'Opens once a speaker or this computer can hear the room, so Jarvis knows who’s asking.', locked: true },
+      { id: 'home', name: 'Control your lights and devices', line2: 'Finds your smart home on the Wi-Fi. 2 minutes.', cta: 'Find them' },
+      { id: 'door', name: 'Watch the front door', line2: 'Know who’s there and when packages arrive. 3 minutes.', cta: 'Add camera' },
+    ];
+    const items = defs.map((d, i) => {
+      const done = !!st.done[d.id];
+      return { ...d, open: !done && !d.locked, tick: done ? '✓' : '', ring: done ? '#1d7339' : '#84848f', fill: done ? '#1d7339' : '#fff',
+        color: done || d.locked ? '#5b5b68' : '#16161b', line: i === defs.length - 1 ? 'transparent' : '#e2e2e8',
+        finish: () => this.setState({ done: { ...st.done, [d.id]: true } }) };
+    });
+    const doneCount = items.filter((x) => x.tick).length;
+    return { items, doneCount, total: items.length, pct: Math.round(100 * doneCount / items.length) + '%' };
+  }
+}
+</script>
+</body>
+</html>

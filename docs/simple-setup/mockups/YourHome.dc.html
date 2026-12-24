@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Your home</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="background: #f6f6f8; min-height: 900px; box-sizing: border-box; padding: 40px 24px; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #16161b; display: flex; justify-content: center">
+<div style="width: 100%; max-width: 860px; display: flex; flex-direction: column; gap: 20px">
+<a href="#" style="font-size: 14px; color: #8A00C4">Settings</a>
+<h1 style="margin: 0; font-size: 28px; line-height: 1.25">Your home</h1>
+<section style="background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; padding: 4px 20px">
+<div style="display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 14px 0; border-bottom: 1px solid #e2e2e8"><div><div style="font-size: 16px; font-weight: 600">Name</div><div style="font-size: 14px; color: #5b5b68; line-height: 1.4">The Maple Street house</div></div><button style="min-height: 44px; padding: 0 14px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Change</button></div>
+<div style="display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 14px 0; border-bottom: 1px solid #e2e2e8"><div><div style="font-size: 16px; font-weight: 600">Town and time zone</div><div style="font-size: 14px; color: #5b5b68; line-height: 1.4">[TOWN] · Eastern time</div></div><button style="min-height: 44px; padding: 0 14px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Change</button></div>
+<div style="display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 14px 0"><div><div style="font-size: 16px; font-weight: 600">How Jarvis talks</div><div style="font-size: 14px; color: #5b5b68; line-height: 1.4">Friendly and short</div></div><button style="min-height: 44px; padding: 0 14px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Change</button></div>
+</section>
+<section style="background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 16px; font-weight: 600">House rules</div>
+<div style="font-size: 14px; color: #5b5b68; line-height: 1.4">Plain sentences Jarvis always follows.</div>
+<div style="padding: 12px 14px; background: #f0f0f3; border-radius: 10px; font-size: 15px; line-height: 1.6">Never spend money without asking.<br>No music after 9 pm on school nights.<br>Riley can't change the thermostat.</div>
+<button style="align-self: flex-start" style="min-height: 44px; padding: 0 14px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Add a rule</button>
+</section>
+<button aria-expanded="false" style="min-height: 56px; border: 1px solid #e2e2e8; border-radius: 16px; background: #fff; font: inherit; padding: 0 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; color: #16161b"><span style="font-size: 16px; font-weight: 600">Advanced</span><span style="font-size: 14px; color: #5b5b68; text-align: right">Persona text, conversation starters, feature flags</span></button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

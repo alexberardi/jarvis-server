@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Desktop agent: settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1000px; height: 720px; box-sizing: border-box; padding: 40px 48px; background: #fff; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #16161b; display: flex; flex-direction: column; gap: 16px">
+<h1 style="margin: 0; font-size: 26px">Jarvis on this computer</h1>
+<div style="padding: 14px 18px; background: #e3f3e8; border-radius: 14px; font-size: 15px">Connected to The Maple Street house · listening for "Hey Jarvis"</div>
+<section style="background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; padding: 4px 20px">
+<div style="display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 14px 0; border-bottom: 1px solid #e2e2e8"><div><div style="font-size: 16px; font-weight: 600">Who uses this computer</div><div style="font-size: 14px; color: #5b5b68; line-height: 1.4">The whole family · knows Sam and Jordan's voices</div></div><button style="min-height: 44px; padding: 0 14px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Add a voice</button></div>
+<div style="display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 14px 0; border-bottom: 1px solid #e2e2e8"><div><div style="font-size: 16px; font-weight: 600">Microphone and speaker</div><div style="font-size: 14px; color: #5b5b68; line-height: 1.4">MacBook microphone · external speakers</div></div><button style="min-height: 44px; padding: 0 14px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Test</button></div>
+<div style="display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 14px 0; border-bottom: 1px solid #e2e2e8"><div><div style="font-size: 16px; font-weight: 600">Help on this computer</div><div style="font-size: 14px; color: #5b5b68; line-height: 1.4">Allowed · asks before anything risky</div></div><span aria-hidden="true" style="width: 48px; height: 28px; border-radius: 14px; background: #8A00C4; display: flex; justify-content: flex-end; padding: 3px; box-sizing: border-box; flex-shrink: 0"><span style="width: 22px; height: 22px; border-radius: 11px; background: #fff"></span></span></div>
+<div style="display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 14px 0"><div><div style="font-size: 16px; font-weight: 600">Saved passwords and keys for add-ons</div><div style="font-size: 14px; color: #5b5b68; line-height: 1.4">3 saved on this computer only</div></div><button style="min-height: 44px; padding: 0 14px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Manage</button></div>
+</section>
+<button aria-expanded="false" style="min-height: 56px; border: 1px solid #e2e2e8; border-radius: 16px; background: #fff; font: inherit; padding: 0 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; color: #16161b"><span style="font-size: 16px; font-weight: 600">Advanced</span><span style="font-size: 14px; color: #5b5b68; text-align: right">Server address, desktop settings, restart, logs</span></button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1000,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

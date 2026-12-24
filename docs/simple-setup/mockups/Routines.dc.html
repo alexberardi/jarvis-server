@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Routines</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="background: #f6f6f8; min-height: 900px; box-sizing: border-box; padding: 40px 24px; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #16161b; display: flex; justify-content: center">
+<div style="width: 100%; max-width: 860px; display: flex; flex-direction: column; gap: 20px">
+<h1 style="margin: 0; font-size: 28px; line-height: 1.25">Routines</h1>
+<p style="margin: 0; color: #5b5b68; font-size: 16px; line-height: 1.5">Several things at once, from one phrase or at a set time.</p>
+<section style="background: #fff; border: 2px solid #8A00C4; border-radius: 16px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px"><div style="font-size: 16px; font-weight: 700">Describe a routine</div><div style="display: flex; gap: 10px; flex-wrap: wrap"><input aria-label="Describe a routine" value="When I say good night, lock up, turn off the downstairs lights and set an alarm for 6:30" style="flex: 1 1 360px; font-family: inherit; height: 48px; border: 1px solid #84848f; border-radius: 12px; padding: 0 14px; font-size: 16px"><button style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: #8A00C4; color: #fff; font: inherit; font-size: 15px; font-weight: 600; flex-shrink: 0">Make it</button></div><div style="font-size: 14px; color: #5b5b68; line-height: 1.4">Jarvis turns this into steps you can check before saving.</div></section>
+<section style="background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; padding: 4px 20px">
+<div style="display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 14px 0; border-bottom: 1px solid #e2e2e8"><div><div style="font-size: 16px; font-weight: 600">Good morning</div><div style="font-size: 14px; color: #5b5b68; line-height: 1.4">"Good morning" or weekdays at 6:45 · Kitchen lights on, weather, today's calendar</div></div><span aria-hidden="true" style="width: 48px; height: 28px; border-radius: 14px; background: #8A00C4; display: flex; justify-content: flex-end; padding: 3px; box-sizing: border-box; flex-shrink: 0"><span style="width: 22px; height: 22px; border-radius: 11px; background: #fff"></span></span></div>
+<div style="display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 14px 0; border-bottom: 1px solid #e2e2e8"><div><div style="font-size: 16px; font-weight: 600">Good night</div><div style="font-size: 14px; color: #5b5b68; line-height: 1.4">"Good night" · Lights off, doors locked, alarm 6:30</div></div><span aria-hidden="true" style="width: 48px; height: 28px; border-radius: 14px; background: #8A00C4; display: flex; justify-content: flex-end; padding: 3px; box-sizing: border-box; flex-shrink: 0"><span style="width: 22px; height: 22px; border-radius: 11px; background: #fff"></span></span></div>
+<div style="display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 14px 0"><div><div style="font-size: 16px; font-weight: 600">Movie time</div><div style="font-size: 14px; color: #5b5b68; line-height: 1.4">"Movie time" · Living room lamps to 20%, TV on</div></div><span aria-hidden="true" style="width: 48px; height: 28px; border-radius: 14px; background: #84848f; display: flex; justify-content: flex-start; padding: 3px; box-sizing: border-box; flex-shrink: 0"><span style="width: 22px; height: 22px; border-radius: 11px; background: #fff"></span></span></div>
+</section>
+<button aria-expanded="false" style="min-height: 56px; border: 1px solid #e2e2e8; border-radius: 16px; background: #fff; font: inherit; padding: 0 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; color: #16161b"><span style="font-size: 16px; font-weight: 600">Advanced</span><span style="font-size: 14px; color: #5b5b68; text-align: right">Step editor, conditions, raw steps</span></button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

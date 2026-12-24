@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone: chat</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 56px 20px 24px; background: #f6f6f8; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #16161b; display: flex; flex-direction: column; gap: 14px">
+<h1 style="margin: 0; font-size: 22px">Jarvis</h1>
+<div style="display: flex; flex-direction: column; gap: 10px; flex: 1">
+<div style="align-self: flex-end; background: #8A00C4; color: #fff; padding: 10px 14px; border-radius: 16px 16px 4px 16px; font-size: 15px; max-width: 80%">Add milk and eggs to the shopping list</div>
+<div style="align-self: flex-start; background: #fff; border: 1px solid #e2e2e8; padding: 10px 14px; border-radius: 16px 16px 16px 4px; font-size: 15px; max-width: 80%">Done. The list has 5 things now.</div>
+<div style="align-self: flex-end; background: #8A00C4; color: #fff; padding: 10px 14px; border-radius: 16px 16px 4px 16px; font-size: 15px; max-width: 80%">Email the school that Riley's out Friday</div>
+<div style="align-self: flex-start; background: #fff; border: 1px solid #e2e2e8; padding: 12px 14px; border-radius: 16px 16px 16px 4px; font-size: 15px; max-width: 86%; display: flex; flex-direction: column; gap: 8px">Here's a draft to the front office:<span style="padding: 10px; background: #f0f0f3; border-radius: 10px; font-size: 14px; line-height: 1.45">"Hi, Riley will be out on Friday, Dec 27. Thank you, Sam"</span><span style="display: flex; gap: 8px"><button style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: #8A00C4; color: #fff; font: inherit; font-size: 15px; font-weight: 600; flex-shrink: 0">Send</button><button style="min-height: 44px; padding: 0 14px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Change</button></span></div>
+</div>
+<div style="display: flex; gap: 8px; align-items: center"><input aria-label="Message Jarvis" placeholder="Ask Jarvis anything" style="flex: 1; font-family: inherit; height: 48px; border: 1px solid #84848f; border-radius: 24px; padding: 0 16px; font-size: 16px; background: #fff"><button aria-label="Talk" style="width: 48px; height: 48px; border-radius: 24px; border: 0; background: #8A00C4; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg></button></div>
+<nav aria-label="Main" style="margin: auto -20px -24px; background: #fff; border-top: 1px solid #e2e2e8; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 6px 0 24px">
+<a href="#" style="min-height: 48px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; text-decoration: none; color: #5b5b68">Home</a>
+<a href="#" style="min-height: 48px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; text-decoration: none; color: #8A00C4">Chat</a>
+<a href="#" style="min-height: 48px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; text-decoration: none; color: #5b5b68">Devices</a>
+<a href="#" style="min-height: 48px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; text-decoration: none; color: #5b5b68">Settings</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
