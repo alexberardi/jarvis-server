@@ -48,28 +48,28 @@ const memoryDedupThreshold = 0.9
 // memory.recall_enabled and memory.extraction_enabled are declared with the voice settings.
 func memoryDefinitions() []settings.Definition {
 	return []settings.Definition{
-		{Key: settingPinnedMaxChars, Category: "memory", Type: settings.Int, Default: int64(500),
+		{Key: settingPinnedMaxChars, Category: "memory", Screen: settings.ScreenPrivacy, Type: settings.Int, Default: int64(500),
 			Description: "Maximum characters for the User Profile block in the prompt (pinned memories first, then " +
 				"the rest by category priority and recency)"},
-		{Key: settingRecallThreshold, Category: "memory", Type: settings.Float, Default: 0.3,
+		{Key: settingRecallThreshold, Category: "memory", Screen: settings.ScreenPrivacy, Type: settings.Float, Default: 0.3,
 			Description: "Minimum cosine similarity for recall results (0-1)"},
-		{Key: settingRecallMaxResults, Category: "memory", Type: settings.Int, Default: int64(5),
+		{Key: settingRecallMaxResults, Category: "memory", Screen: settings.ScreenPrivacy, Type: settings.Int, Default: int64(5),
 			Description: "Maximum number of recall results returned"},
-		{Key: settingTranscriptTTLDays, Category: "memory", Type: settings.Int, Default: int64(7),
+		{Key: settingTranscriptTTLDays, Category: "memory", Screen: settings.ScreenPrivacy, Type: settings.Int, Default: int64(7),
 			Description: "Days to retain conversation transcripts before cleanup"},
-		{Key: settingAdvancedContext, Category: "model", Type: settings.Bool, Default: true,
+		{Key: settingAdvancedContext, Category: "model", Screen: settings.ScreenBrain, Type: settings.Bool, Default: true,
 			Description: "Enable proactive context injection, on by default (#408) — the background agents' weather, " +
 				"calendar, news, and reminder memories (and custom agents' get_context_data() facts, injected by the " +
 				"node) are retrieved per turn by relevance and injected into the prompt so the assistant can answer " +
 				"'how's today looking?' proactively. Agent memories are always stored (D40 04.Q10); this gates only the " +
 				"per-turn injection. A household that explicitly stored false keeps it."},
-		{Key: settingAgentContextEnabled, Category: "memory", Type: settings.Bool, Default: true,
+		{Key: settingAgentContextEnabled, Category: "memory", Screen: settings.ScreenPrivacy, Type: settings.Bool, Default: true,
 			Description: "Enable agent-injected context retrieval during voice commands"},
-		{Key: settingAgentContextMaxResults, Category: "memory", Type: settings.Int, Default: int64(5),
+		{Key: settingAgentContextMaxResults, Category: "memory", Screen: settings.ScreenPrivacy, Type: settings.Int, Default: int64(5),
 			Description: "Maximum number of agent context items to inject into the prompt"},
-		{Key: settingAgentContextMaxChars, Category: "memory", Type: settings.Int, Default: int64(500),
+		{Key: settingAgentContextMaxChars, Category: "memory", Screen: settings.ScreenPrivacy, Type: settings.Int, Default: int64(500),
 			Description: "Maximum characters for agent context in the prompt"},
-		{Key: settingAgentContextThreshold, Category: "memory", Type: settings.Float, Default: 0.25,
+		{Key: settingAgentContextThreshold, Category: "memory", Screen: settings.ScreenPrivacy, Type: settings.Float, Default: 0.25,
 			Description: "Minimum cosine similarity for agent context vector search (0-1)"},
 	}
 }

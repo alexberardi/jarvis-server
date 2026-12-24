@@ -37,7 +37,7 @@ const (
 
 func recordingDefinitions() []settings.Definition {
 	return []settings.Definition{
-		{Key: settingRecordingRetention, Category: "computer", Type: settings.Int, Default: int64(defaultRecordingRetention),
+		{Key: settingRecordingRetention, Category: "computer", Screen: settings.ScreenErrands, Type: settings.Int, Default: int64(defaultRecordingRetention),
 			Description: "Days a recording of a task you showed Jarvis is kept, here and on the computer that recorded it.",
 			Validate: func(v any) error {
 				if n, ok := v.(int64); ok && (n < 1 || n > 3650) {

@@ -29,13 +29,13 @@ const (
 
 // Definitions are the admin module's settings.
 var Definitions = []settings.Definition{
-	{Key: SettingUpdatesEnabled, Category: "updates", Type: settings.Bool, Default: false, EnvFallback: EnvAllowUpdates,
+	{Key: SettingUpdatesEnabled, Category: "updates", Screen: settings.ScreenUpdates, Type: settings.Bool, Default: false, EnvFallback: EnvAllowUpdates,
 		Description: "Check GitHub for new jarvisd releases. Off by default: with it off jarvisd makes no " +
 			"update request at all."},
-	{Key: SettingSetupCompleted, Category: "setup", Type: settings.Bool, Default: false,
+	{Key: SettingSetupCompleted, Category: "setup", Screen: settings.ScreenNone, Type: settings.Bool, Default: false,
 		Description: "The setup wizard reached its last step. While off, signing in resumes the wizard " +
 			"where the install is (any tab or browser)."},
-	{Key: SettingSetupStep, Category: "setup", Type: settings.String, Default: "",
+	{Key: SettingSetupStep, Category: "setup", Screen: settings.ScreenNone, Type: settings.String, Default: "",
 		Description: "The setup wizard step last shown, so signing in from another tab or browser resumes " +
 			"there (AD3b). Empty: resume from the model jobs' state."},
 }

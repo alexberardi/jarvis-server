@@ -23,7 +23,7 @@ func SlotSetting(key, category, description string) settings.Definition {
 	for i, c := range SlotChoices {
 		opts[i] = c
 	}
-	return settings.Definition{Key: key, Category: category, Type: settings.String, Default: SlotAuto,
+	return settings.Definition{Key: key, Category: category, Screen: settings.ScreenBrainModels, Type: settings.String, Default: SlotAuto,
 		Description: description, Options: opts, Validate: validSlot}
 }
 

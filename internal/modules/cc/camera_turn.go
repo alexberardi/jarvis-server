@@ -36,15 +36,15 @@ const turnLoginTTL = 24 * time.Hour
 
 func cameraTurnDefinitions() []settings.Definition {
 	return []settings.Definition{
-		{Key: settingTurnURL, Category: "cameras", Type: settings.String, Default: "", Validate: validTurnURL,
+		{Key: settingTurnURL, Category: "cameras", Screen: settings.ScreenCameras, Type: settings.String, Default: "", Validate: validTurnURL,
 			Description: "TURN server for live camera view away from home, such as turn:turn.example.com:3478 " +
 				"(turn: or turns:). Empty: WebRTC live view works on your network only; away from home the app " +
 				"shows the camera through the tunnel with a few seconds' delay."},
-		{Key: settingTurnUsername, Category: "cameras", Type: settings.String, Default: "",
+		{Key: settingTurnUsername, Category: "cameras", Screen: settings.ScreenCameras, Type: settings.String, Default: "",
 			Description: "The TURN server's username. Not used with a shared secret."},
-		{Key: settingTurnCredential, Category: "cameras", Type: settings.String, Default: "", IsSecret: true,
+		{Key: settingTurnCredential, Category: "cameras", Screen: settings.ScreenCameras, Type: settings.String, Default: "", IsSecret: true,
 			Description: "The TURN server's password. Write-only. Not used with a shared secret."},
-		{Key: settingTurnSecret, Category: "cameras", Type: settings.String, Default: "", IsSecret: true,
+		{Key: settingTurnSecret, Category: "cameras", Screen: settings.ScreenCameras, Type: settings.String, Default: "", IsSecret: true,
 			Description: "The TURN server's shared secret (coturn's static-auth-secret): each live view then gets " +
 				"its own login that expires in a day. Write-only. Recommended over a username and password."},
 	}

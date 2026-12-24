@@ -173,69 +173,69 @@ const (
 // voiceDefinitions are 5b's settings (legacy services/settings_definitions.py, D11-cleaned).
 func voiceDefinitions(defaultPersona string) []settings.Definition {
 	return []settings.Definition{
-		{Key: settingPromptProvider, Category: "llm", Type: settings.String, Default: "", RequiresReload: false,
+		{Key: settingPromptProvider, Category: "llm", Screen: settings.ScreenBrain, Type: settings.String, Default: "", RequiresReload: false,
 			Description: "Default built-in prompt for households without their own (docs/cc/prompt-contract.md; " +
 				"D11: renamed from llm.interface; set at install time from the model catalog). One of " +
 				"Qwen3_14B_Compressed, Qwen3_8B_Compressed, Qwen3_5_9B_Compressed, Gemma4, Gemma4_12B and Qwen4 (native tools, no /think suffix), Cloud (a remote live model's default; " +
 				"ChatGPTOpenAI is its old name). An unknown name " +
 				"fails /conversation/start."},
-		{Key: settingToolCalling, Category: "llm", Type: settings.String, Default: modeAuto,
+		{Key: settingToolCalling, Category: "llm", Screen: settings.ScreenBrain, Type: settings.String, Default: modeAuto,
 			Options:  []any{modeAuto, string(prompts.ToolsNative), string(prompts.ToolsText)},
 			Validate: oneOf(modeAuto, string(prompts.ToolsNative), string(prompts.ToolsText)),
 			Description: "How the live model calls tools: native (tools via the API) or text (<tool_call> in the reply). " +
 				"auto uses the household prompt's value, else the model's chat template."},
-		{Key: settingThinkingSwitch, Category: "llm", Type: settings.String, Default: modeAuto,
+		{Key: settingThinkingSwitch, Category: "llm", Screen: settings.ScreenBrain, Type: settings.String, Default: modeAuto,
 			Options:  []any{modeAuto, thinkingSuffix, thinkingNone},
 			Validate: oneOf(modeAuto, thinkingSuffix, thinkingNone),
 			Description: "How thinking on/off reaches the model: suffix appends /think or /no_think to the user turn. " +
 				"auto uses the household prompt's value, else the chat template."},
-		{Key: settingMaxTurns, Category: "conversation", Type: settings.Int, Default: int64(10),
+		{Key: settingMaxTurns, Category: "conversation", Screen: settings.ScreenHome, Type: settings.Int, Default: int64(10),
 			Description: "Maximum user/assistant exchanges kept in conversation history (sliding window — oldest " +
 				"turns are dropped first, atomically with their tool calls/results; keeps prompts bounded for the LLM)"},
-		{Key: settingIncludeThinking, Category: "model", Type: settings.Bool, Default: false,
+		{Key: settingIncludeThinking, Category: "model", Screen: settings.ScreenBrain, Type: settings.Bool, Default: false,
 			Description: "Allow the model to emit chain-of-thought (<think>) before answering (/think vs /no_think on " +
 				"Qwen3). Improves hard queries but adds significant latency (~500 tokens, several seconds), so it defaults off."},
-		{Key: settingSmallModelMode, Category: "model", Type: settings.Bool, Default: true,
+		{Key: settingSmallModelMode, Category: "model", Screen: settings.ScreenBrain, Type: settings.Bool, Default: true,
 			Description: "Optimize prompts for smaller models (one invalid-parameter retry instead of two)"},
-		{Key: settingMemoryEnabled, Category: "memory", Type: settings.Bool, Default: true,
+		{Key: settingMemoryEnabled, Category: "memory", Screen: settings.ScreenPrivacy, Type: settings.Bool, Default: true,
 			Description: "Master toggle for remember/forget/recall tools and for learning from voice (D19)"},
-		{Key: settingRecallEnabled, Category: "memory", Type: settings.Bool, Default: true,
+		{Key: settingRecallEnabled, Category: "memory", Screen: settings.ScreenPrivacy, Type: settings.Bool, Default: true,
 			Description: "Enable semantic search via the recall tool"},
-		{Key: settingExtractionEnabled, Category: "memory", Type: settings.Bool, Default: true,
+		{Key: settingExtractionEnabled, Category: "memory", Screen: settings.ScreenPrivacy, Type: settings.Bool, Default: true,
 			Description: "Learn from voice: log transcripts of turns from a confidently identified speaker and " +
 				"extract memories from them (D19/D50; needs speaker recognition on); also lets a member's check-in " +
 				"save memories from what it reads (G8)"},
-		{Key: settingPersona, Category: "persona", Type: settings.String, Default: defaultPersona,
+		{Key: settingPersona, Category: "persona", Screen: settings.ScreenHome, Type: settings.String, Default: defaultPersona,
 			Description: "Household speaking-voice persona injected into the voice prompt as a fenced <personality> " +
 				"block. Shapes tone and word choice ONLY — never tool-calling or safety, which stay non-overridable. " +
 				"Per-household; editable from mobile (starter presets + free text)."},
-		{Key: settingWebSearch, Category: "web_search", Type: settings.Bool, Default: false,
+		{Key: settingWebSearch, Category: "web_search", Screen: settings.ScreenPrivacy, Type: settings.Bool, Default: false,
 			Description: "Master toggle for web search. Gates the live quick_search lookups and deep_research tools, " +
 				"which make outbound requests to the internet. Default OFF so local-only households never egress."},
-		{Key: settingWakeMode, Category: "voice", Type: settings.String, Default: "off",
+		{Key: settingWakeMode, Category: "voice", Screen: settings.ScreenBrain, Type: settings.String, Default: "off",
 			Description: "Wake-clip verification: 'off', 'bias' (an unverified wake adds a mild misfire-leaning hint) " +
 				"or 'enforce' (an unverified wake is silently dropped). Unknown values mean 'off'."},
-		{Key: settingWakePhrase, Category: "voice", Type: settings.String, Default: "jarvis",
+		{Key: settingWakePhrase, Category: "voice", Screen: settings.ScreenBrain, Type: settings.String, Default: "jarvis",
 			Description: "The word the wake clip must (fuzzily, edit distance 2) contain to count as verified."},
-		{Key: settingSTTPrompt, Category: "voice", Type: settings.String, Default: "",
+		{Key: settingSTTPrompt, Category: "voice", Screen: settings.ScreenBrain, Type: settings.String, Default: "",
 			Description: "Whisper initial prompt for node voice commands (e.g. 'Hey Jarvis, turn on the kitchen lights.'): " +
 				"biases spelling and vocabulary towards it. Never applied to wake verification, which must stay an " +
 				"unbiased check. Empty means none."},
-		{Key: settingSTTPreprocess, Category: "voice", Type: settings.Bool, Default: false,
+		{Key: settingSTTPreprocess, Category: "voice", Screen: settings.ScreenBrain, Type: settings.Bool, Default: false,
 			Description: "Normalise and trim silence from node voice commands before whisper."},
-		{Key: settingDoubtMaxRounds, Category: "voice", Type: settings.Int, Default: int64(2),
+		{Key: settingDoubtMaxRounds, Category: "voice", Screen: settings.ScreenBrain, Type: settings.Int, Default: int64(2),
 			Description: "Answered rounds a doubted (unverified-wake) conversation gets before follow-up turns gain a " +
 				"strong wrap-up lean."},
-		{Key: settingDedupeWindow, Category: "voice", Type: settings.Float, Default: 120.0,
+		{Key: settingDedupeWindow, Category: "voice", Screen: settings.ScreenBrain, Type: settings.Float, Default: 120.0,
 			Description: "Seconds an issued client tool call (name + canonical args) blocks an identical re-issue in the " +
 				"same conversation (answered with a one-shot nudge). 0 disables."},
-		{Key: settingWakeArbitration, Category: "voice", Type: settings.Float, Default: 1.5,
+		{Key: settingWakeArbitration, Category: "voice", Screen: settings.ScreenBrain, Type: settings.Float, Default: 1.5,
 			Description: "Seconds within which wake turns from several nodes of the household with the same request are " +
 				"one \"Hey Jarvis\": one node answers, the others stand down silently (arbitration.go). Max 10. 0 disables."},
-		{Key: settingHouseholdLocation, Category: "household", Type: settings.String, Default: "",
+		{Key: settingHouseholdLocation, Category: "household", Screen: settings.ScreenHome, Type: settings.String, Default: "",
 			Description: "Household locality used to disambiguate business searches (e.g. 'Springfield, IL'). Sent to " +
 				"nodes as home_context.location. Empty means unset."},
-		{Key: settingAttention, Category: "attention", Type: settings.Bool, Default: false,
+		{Key: settingAttention, Category: "attention", Screen: settings.ScreenNotifications, Type: settings.Bool, Default: false,
 			Description: "Route node notifications through the attention broker (journal, dedup, budgets, quiet hours)."},
 	}
 }

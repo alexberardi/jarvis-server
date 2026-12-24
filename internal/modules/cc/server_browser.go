@@ -28,11 +28,11 @@ const (
 
 func serverBrowserDefinitions() []settings.Definition {
 	return []settings.Definition{
-		{Key: settingServerBrowser, Category: "browser", Type: settings.Bool, Default: false,
+		{Key: settingServerBrowser, Category: "browser", Screen: settings.ScreenErrands, Type: settings.Bool, Default: false,
 			Description: "Let Jarvis browse on the server for members' errands when none of their computers can (needs about 300 MB of memory per member while it runs)."},
-		{Key: settingBrowserMine, Category: "browser", Type: settings.Bool, Default: true,
+		{Key: settingBrowserMine, Category: "browser", Screen: settings.ScreenErrands, Type: settings.Bool, Default: true,
 			Description: "Per member: let this member's errands use Jarvis's own browser when the household has it on."},
-		{Key: settingBrowserNoSandbox, Category: "browser", Type: settings.Bool, Default: false,
+		{Key: settingBrowserNoSandbox, Category: "browser", Screen: settings.ScreenErrands, Type: settings.Bool, Default: false,
 			Description: "Run Jarvis's own browser without Chromium's sandbox where the server can't provide it (containers). A web page that exploits Chromium could then reach Jarvis's data: only for a server that browses nothing you don't trust."},
 	}
 }

@@ -61,12 +61,12 @@ var ServiceNames = map[string]string{
 
 // Definitions are config-service's settings. Health probes use health_check.timeout.
 var Definitions = []settings.Definition{
-	{Key: "health_check.timeout", Category: "health_check", Type: settings.Float, Default: 5.0,
+	{Key: "health_check.timeout", Category: "health_check", Screen: settings.ScreenUpdates, Type: settings.Float, Default: 5.0,
 		Description: "Timeout in seconds for health check requests"},
 	// Kept for /settings parity (admin lists it); nothing reads it, as in the legacy service.
-	{Key: "health_check.enabled", Category: "health_check", Type: settings.Bool, Default: true,
+	{Key: "health_check.enabled", Category: "health_check", Screen: settings.ScreenUpdates, Type: settings.Bool, Default: true,
 		Description: "Whether health checks are enabled"},
-	{Key: LegacyPortsKey, Category: "server", Type: settings.Bool, Default: false, RequiresReload: true,
+	{Key: LegacyPortsKey, Category: "server", Screen: settings.ScreenUpdates, Type: settings.Bool, Default: false, RequiresReload: true,
 		Description: "Also listen on the old per-service ports (7701–7712, 7030, 7031) and the MQTT WebSocket port 9883, " +
 			"for clients that don't follow /services URLs. New installs start with it off; upgraded installs and import-legacy turn it on. " +
 			"JARVIS_LEGACY_PORTS overrides it."},

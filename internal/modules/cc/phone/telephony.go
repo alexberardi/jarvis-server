@@ -51,19 +51,19 @@ const (
 // phone settings.
 func credentialDefinitions() []settings.Definition {
 	return []settings.Definition{
-		{Key: SettingProvider, Category: "phone_calls", Type: settings.String, Default: ProviderTwilio,
+		{Key: SettingProvider, Category: "phone_calls", Screen: settings.ScreenPhoneLine, Type: settings.String, Default: ProviderTwilio,
 			Options: providers, Validate: validProvider,
 			Description: "Which telephony provider places this household's calls (system scope: the install's " +
 				"default). twilio: a Twilio account (the phone.twilio_* settings) and a public URL for its media stream. " +
 				"sip: an extension on the household's own PBX (the phone.sip.* settings), e.g. FreePBX."},
-		{Key: SettingTwilioAccountSID, Category: "phone_calls", Type: settings.String, Default: "", IsSecret: true,
+		{Key: SettingTwilioAccountSID, Category: "phone_calls", Screen: settings.ScreenPhoneLine, Type: settings.String, Default: "", IsSecret: true,
 			EnvFallback: EnvTwilioAccountSID,
 			Description: "Twilio account SID for this household's calls (system scope: the install's default). " +
 				"Set together with the auth token and from number."},
-		{Key: SettingTwilioAuthToken, Category: "phone_calls", Type: settings.String, Default: "", IsSecret: true,
+		{Key: SettingTwilioAuthToken, Category: "phone_calls", Screen: settings.ScreenPhoneLine, Type: settings.String, Default: "", IsSecret: true,
 			EnvFallback: EnvTwilioAuthToken,
 			Description: "Twilio auth token; also verifies that media streams come from Twilio. Write-only."},
-		{Key: SettingTwilioFromNumber, Category: "phone_calls", Type: settings.String, Default: "",
+		{Key: SettingTwilioFromNumber, Category: "phone_calls", Screen: settings.ScreenPhoneLine, Type: settings.String, Default: "",
 			EnvFallback: EnvTwilioFromNumber,
 			Description: "The Twilio number calls are placed from (E.164), on the same account as the SID."},
 	}

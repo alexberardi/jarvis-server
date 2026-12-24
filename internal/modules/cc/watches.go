@@ -22,12 +22,12 @@ const (
 
 func watchDefinitions() []settings.Definition {
 	return []settings.Definition{
-		{Key: settingWatchesEnabled, Category: "watches", Type: settings.Bool, Default: false,
+		{Key: settingWatchesEnabled, Category: "watches", Screen: settings.ScreenRoutines, Type: settings.Bool, Default: false,
 			Description: "Let household members ask Jarvis to watch a web page, a search or a signal and get " +
 				"told when it changes."},
-		{Key: settingWatchesMaxActive, Category: "watches", Type: settings.Int, Default: int64(10),
+		{Key: settingWatchesMaxActive, Category: "watches", Screen: settings.ScreenRoutines, Type: settings.Int, Default: int64(10),
 			Description: "Most active or paused watches per household."},
-		{Key: settingWatchesMinCadence, Category: "watches", Type: settings.Int, Default: int64(30),
+		{Key: settingWatchesMinCadence, Category: "watches", Screen: settings.ScreenRoutines, Type: settings.Int, Default: int64(30),
 			Description: "The shortest check interval, in minutes, a web watch may have."},
 	}
 }
