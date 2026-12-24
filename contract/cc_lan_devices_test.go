@@ -20,4 +20,10 @@ func TestCCLANDevices(t *testing.T) {
 		"devices": ArrayOf(Obj{"kind": NonEmptyString, "name": String, "address": NonEmptyString, "port": Int, "service": NonEmptyString}),
 		"error":   Optional(String),
 	})
+
+	// Speaker setup (landevices_speaker.go) only talks to a setup speaker jarvisd heard; any
+	// other address is a 404, never a request to it.
+	hh := "/api/v0/households/" + u.HouseholdID + "/lan-devices/speaker"
+	tg.Get(t, CommandCenter, hh+"?address=203.0.113.9&port=8080", u.H()).ExpectStatus(http.StatusNotFound)
+	tg.Get(t, CommandCenter, hh+"/status?address=203.0.113.9&port=8080", u.H()).ExpectStatus(http.StatusNotFound)
 }

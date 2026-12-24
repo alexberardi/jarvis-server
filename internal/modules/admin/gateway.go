@@ -133,6 +133,8 @@ var passRoutes = []passRoute{
 	ccUserRoute("GET /api/cc/api/v0/admin/nodes"),
 	ccUserRoute("GET /api/cc/api/v0/nodes/{node_id}/node-config"),
 	ccUserRoute("PATCH /api/cc/api/v0/nodes/{node_id}/node-config"),
+	// A node's room and name (the new speaker's "Where is it?"); cc lets any member of its household.
+	ccUserRoute("PATCH /api/cc/api/v0/nodes/{node_id}"),
 	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/node-config/basic"),
 	// Chat (webapp 01 §3.1): cc's mobile chat, unchanged. A node of another household is 404.
 	ccUserRoute("POST /api/cc/api/v0/mobile/chat"),
@@ -192,6 +194,11 @@ var passRoutes = []passRoute{
 	ccUserRoute("GET /api/cc/api/v0/households/{household_id}/smart-home/config"),
 	// What jarvisd hears on its Wi-Fi for "Add to your home" (N12); cc checks membership.
 	ccUserRoute("GET /api/cc/api/v0/households/{household_id}/lan-devices"),
+	// Setting up a Jarvis speaker found there (Speaker 1-2); cc checks membership and only talks
+	// to a setup speaker its own browse heard.
+	ccUserRoute("GET /api/cc/api/v0/households/{household_id}/lan-devices/speaker"),
+	ccUserRoute("POST /api/cc/api/v0/households/{household_id}/lan-devices/speaker/provision"),
+	ccUserRoute("GET /api/cc/api/v0/households/{household_id}/lan-devices/speaker/status"),
 	// Devices: member operations, with household/node checks in CC.
 	ccUserRoute("GET /api/cc/api/v0/households/{household_id}/rooms"),
 	// Rooms (mobile's Rooms, the Devices page): cc lets any member of the household change them.

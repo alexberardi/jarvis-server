@@ -47,7 +47,7 @@ function AddToHome({ household, superuser }: { household: string; superuser: boo
     setAddressError(undefined)
   }
 
-  if (next) return <NextSteps kinds={[...new Set(chosen.map((d) => d.kind))]} superuser={superuser} onBack={() => setNext(false)} />
+  if (next) return <NextSteps chosen={chosen} superuser={superuser} onBack={() => setNext(false)} />
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
@@ -102,24 +102,37 @@ function AddToHome({ household, superuser }: { household: string; superuser: boo
   )
 }
 
-/** NextSteps: each kind needs an add-on that controls it (N12); a speaker is set up from the phone. */
-function NextSteps({ kinds, superuser, onBack }: { kinds: LANKind[]; superuser: boolean; onBack: () => void }) {
+/** NextSteps: each kind needs an add-on that controls it (N12); a speaker Jarvis heard is set up next (Speaker 1-2). */
+function NextSteps({ chosen, superuser, onBack }: { chosen: LANDevice[]; superuser: boolean; onBack: () => void }) {
+  const kinds = [...new Set(chosen.filter((d) => d.kind !== 'speaker').map((d) => d.kind))] as Exclude<LANKind, 'speaker'>[]
+  const speakers = chosen.filter((d) => d.kind === 'speaker')
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <PageHeader title="Get their add-ons" description="Each kind of device needs an add-on that controls it."
+      <PageHeader title={kinds.length ? 'Get their add-ons' : 'Set up your speaker'}
+        description={kinds.length ? 'Each kind of device needs an add-on that controls it.' : 'It needs your Wi-Fi and a room.'}
         actions={<Button variant="ghost" icon={<ArrowLeft size={16} aria-hidden />} onClick={onBack}>Back</Button>} />
       <Card flush>
-        <List label="What to add">{kinds.map((k) => (
-          <li key={k} className="flex flex-wrap items-center gap-3 px-4 py-4">
-            <span className="min-w-0 flex-1">
-              <span className="block text-subheading">{kindNames[k]}</span>
-              <span className="block text-small text-text-muted">{k === 'speaker' ? 'Finish setting it up in the Jarvis phone app.'
-                : superuser ? 'Install its add-on from the store.' : 'Ask your household admin to install its add-on.'}</span>
-            </span>
-            {k !== 'speaker' && superuser && <Link className={buttonStyles({ variant: 'primary', size: 'sm' })} to={`/admin/store?q=${encodeURIComponent(addonSearch[k])}`}>Find its add-on</Link>}
-          </li>))}</List>
+        <List label="What to add">
+          {speakers.map((d) => (
+            <li key={rowKey(d)} className="flex flex-wrap items-center gap-3 px-4 py-4">
+              <span className="min-w-0 flex-1">
+                <span className="block break-words text-subheading">{d.name}</span>
+                <span className="block text-small text-text-muted">{d.service === 'by hand' ? 'Finish setting it up in the Jarvis phone app.' : 'Put it on your Wi-Fi and choose its room.'}</span>
+              </span>
+              {d.service !== 'by hand' && <Link className={buttonStyles({ variant: 'primary', size: 'sm' })}
+                to={`/devices/add/speaker?${new URLSearchParams({ address: d.address, port: String(d.port), name: d.name })}`}>Set it up</Link>}
+            </li>))}
+          {kinds.map((k) => (
+            <li key={k} className="flex flex-wrap items-center gap-3 px-4 py-4">
+              <span className="min-w-0 flex-1">
+                <span className="block text-subheading">{kindNames[k]}</span>
+                <span className="block text-small text-text-muted">{superuser ? 'Install its add-on from the store.' : 'Ask your household admin to install its add-on.'}</span>
+              </span>
+              {superuser && <Link className={buttonStyles({ variant: 'primary', size: 'sm' })} to={`/admin/store?q=${encodeURIComponent(addonSearch[k])}`}>Find its add-on</Link>}
+            </li>))}
+        </List>
       </Card>
-      <p className="text-small text-text-muted">Once an add-on is in, use Add devices on the <Link className="text-primary underline underline-offset-4" to="/devices">Devices page</Link> to bring in what it controls.</p>
+      {kinds.length > 0 && <p className="text-small text-text-muted">Once an add-on is in, use Add devices on the <Link className="text-primary underline underline-offset-4" to="/devices">Devices page</Link> to bring in what it controls.</p>}
     </div>
   )
 }

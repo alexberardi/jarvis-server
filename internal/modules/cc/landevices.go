@@ -77,11 +77,7 @@ func (m *Module) handleLANDevices(w http.ResponseWriter, r *http.Request, a prov
 		m.writeErr(w, err)
 		return
 	}
-	browse := m.smart.browse
-	if browse == nil {
-		browse = defaultLANBrowse
-	}
-	found, err := browse(r.Context())
+	found, err := m.lanBrowse(r.Context())
 	out := map[string]any{"devices": lanDevices(found)}
 	if err != nil {
 		out["error"] = err.Error()

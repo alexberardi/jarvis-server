@@ -54,6 +54,7 @@ var wantTiers = map[string]tier{
 	"GET /api/cc/api/v0/admin/nodes":                                                                  tierUser,
 	"GET /api/cc/api/v0/nodes/{node_id}/node-config":                                                  tierUser,
 	"PATCH /api/cc/api/v0/nodes/{node_id}/node-config":                                                tierUser,
+	"PATCH /api/cc/api/v0/nodes/{node_id}":                                                            tierUser,
 	"POST /api/cc/api/v0/nodes/{node_id}/node-config/basic":                                           tierUser,
 	"POST /api/cc/api/v0/mobile/chat":                                                                 tierUser,
 	"POST /api/cc/api/v0/mobile/chat/warmup":                                                          tierUser,
@@ -101,6 +102,9 @@ var wantTiers = map[string]tier{
 	"GET /api/cc/api/v0/mobile/nodes/{node_id}/browser/matches":                                       tierUser,
 	"GET /api/cc/api/v0/households/{household_id}/smart-home/config":                                  tierUser,
 	"GET /api/cc/api/v0/households/{household_id}/lan-devices":                                        tierUser,
+	"GET /api/cc/api/v0/households/{household_id}/lan-devices/speaker":                                tierUser,
+	"POST /api/cc/api/v0/households/{household_id}/lan-devices/speaker/provision":                     tierUser,
+	"GET /api/cc/api/v0/households/{household_id}/lan-devices/speaker/status":                         tierUser,
 	// Member Devices: CC retains household and node authorization.
 	"GET /api/cc/api/v0/households/{household_id}/rooms":                        tierUser,
 	"POST /api/cc/api/v0/households/{household_id}/rooms":                       tierUser,
