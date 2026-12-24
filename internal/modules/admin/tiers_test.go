@@ -54,6 +54,7 @@ var wantTiers = map[string]tier{
 	"GET /api/cc/api/v0/admin/nodes":                                                                  tierUser,
 	"GET /api/cc/api/v0/nodes/{node_id}/node-config":                                                  tierUser,
 	"PATCH /api/cc/api/v0/nodes/{node_id}/node-config":                                                tierUser,
+	"PATCH /api/cc/api/v0/nodes/{node_id}":                                                            tierUser,
 	"POST /api/cc/api/v0/nodes/{node_id}/node-config/basic":                                           tierUser,
 	"POST /api/cc/api/v0/mobile/chat":                                                                 tierUser,
 	"POST /api/cc/api/v0/mobile/chat/warmup":                                                          tierUser,
@@ -101,6 +102,9 @@ var wantTiers = map[string]tier{
 	"GET /api/cc/api/v0/mobile/nodes/{node_id}/browser/matches":                                       tierUser,
 	"GET /api/cc/api/v0/households/{household_id}/smart-home/config":                                  tierUser,
 	"GET /api/cc/api/v0/households/{household_id}/lan-devices":                                        tierUser,
+	"GET /api/cc/api/v0/households/{household_id}/lan-devices/speaker":                                tierUser,
+	"POST /api/cc/api/v0/households/{household_id}/lan-devices/speaker/provision":                     tierUser,
+	"GET /api/cc/api/v0/households/{household_id}/lan-devices/speaker/status":                         tierUser,
 	// Member Devices: CC retains household and node authorization.
 	"GET /api/cc/api/v0/households/{household_id}/rooms":                        tierUser,
 	"POST /api/cc/api/v0/households/{household_id}/rooms":                       tierUser,
@@ -219,9 +223,8 @@ var wantTiers = map[string]tier{
 	"POST /api/cc/api/v0/nodes/pairings/deny":                                         tierUser,
 	// Add-ons: device sign-out (cc: the pairer or a household admin) and "this computer" (a hint).
 	"POST /api/cc/api/v0/nodes/{node_id}/sign-out": tierUser,
-	// Devices and rooms, a speaker's page (simple setup 5b): rename and room, volume, N5's test
-	// sound. cc checks the caller is a member of the node's household.
-	"PATCH /api/cc/api/v0/nodes/{node_id}":            tierUser,
+	// A speaker's page (simple setup 5b): volume and N5's test sound (rename and room are the
+	// PATCH above). cc checks the caller is a member of the node's household.
 	"POST /api/cc/api/v0/nodes/{node_id}/node-config": tierUser,
 	"POST /api/cc/api/v0/nodes/{node_id}/test-sound":  tierUser,
 	// Reset a node's encryption key: cc checks household admin (decision 2026-12-06-k2-reset).

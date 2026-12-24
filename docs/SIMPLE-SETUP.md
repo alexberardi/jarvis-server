@@ -104,7 +104,7 @@ What each mockup replaces. "Web" is `web/admin/src/`, "Phone" is `jarvis-node-mo
 | Phone 1–4 (open, join, voice, home) | Phone `screens/Auth/LandingScreen.tsx`, `RegisterScreen.tsx`, `Settings/VoiceProfileScreen.tsx`, `Household/HouseholdHomeScreen.tsx` |
 | Connect 1–4 (pick, Google, Apple, other), titled "Connect your inbox and calendar" | Phone `Household/CredentialsScreen.tsx`, `CredentialDetailScreen.tsx` for email and calendar |
 | Desktop agent 1–2, its settings | Agent `index.html`, `settings.js` |
-| Add 1, Speaker 1–2 | Phone `screens/Provisioning/*`, `Nodes/AddComputerScreen.tsx` |
+| Add 1, Speaker 1–2 | Phone `screens/Provisioning/*`, `Nodes/AddComputerScreen.tsx`; web `pages/AddDevicePage.tsx`, `SpeakerFoundPage.tsx`, `SpeakerRoomPage.tsx` (jarvisd talks to a speaker it heard, `cc/landevices_speaker.go`) |
 | Smart home 1–2 | Phone `SmartHome/HADiscoveryScreen.tsx`, `HAAuthScreen.tsx`, `HADeviceImportScreen.tsx`, `DeviceRoomAssignmentScreen.tsx` |
 | Camera: found a doorbell; Cameras | Phone `Devices/*` cameras; web `CameraAreasPage.tsx`, `CameraLivePage.tsx` |
 | Settings home | Web `pages/SettingsPage.tsx` (raw keys) |

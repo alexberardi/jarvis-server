@@ -141,3 +141,41 @@ export interface LANDevice { kind: LANKind; name: string; address: string; port:
 export async function listLANDevices(hh: string, signal?: AbortSignal): Promise<{ devices: LANDevice[]; error?: string }> {
   return (await apiClient.get(`${household(hh)}/lan-devices`, { signal })).data
 }
+
+// Setting up a Jarvis speaker jarvisd heard on the LAN (Speaker 1-2): jarvisd talks to the
+// speaker for the browser, and only to one its own browse heard.
+export interface SpeakerNetwork { ssid: string; signal_strength: number; security: string }
+export interface SpeakerInfo { node_id?: string; firmware_version?: string; hardware?: string }
+export interface SpeakerStatus { state: 'AP_MODE' | 'CONNECTING' | 'REGISTERING' | 'PROVISIONED' | 'ERROR'; error_code?: string | null }
+export interface SpeakerAt { address: string; port: number }
+const speakerPath = (hh: string) => `${household(hh)}/lan-devices/speaker`
+export async function getSpeaker(hh: string, at: SpeakerAt, signal?: AbortSignal): Promise<{ info: SpeakerInfo; networks: SpeakerNetwork[] }> {
+  return (await apiClient.get(speakerPath(hh), { params: at, signal, timeout: 30000 })).data
+}
+/** provisionSpeaker puts the speaker on the Wi-Fi and gives it this household; the new node's id. */
+export async function provisionSpeaker(hh: string, at: SpeakerAt, wifi: { wifi_ssid: string; wifi_password: string }): Promise<{ node_id: string }> {
+  return (await apiClient.post(`${speakerPath(hh)}/provision`, { ...at, ...wifi }, { timeout: 30000 })).data
+}
+export async function getSpeakerStatus(hh: string, at: SpeakerAt, nodeId: string, signal?: AbortSignal): Promise<SpeakerStatus> {
+  return (await apiClient.get(`${speakerPath(hh)}/status`, { params: { ...at, node_id: nodeId }, signal, timeout: 15000 })).data
+}
+
+/**
+ * waitForSpeaker polls the speaker's setup until it has joined this home, and resolves with its
+ * node id. The speaker drops off while it changes networks, so a failed poll only counts once it
+ * has been quiet for 3 minutes.
+ */
+export async function waitForSpeaker(household: string, at: SpeakerAt, node: string, ssid: string, signal: AbortSignal, everyMs = 2000): Promise<string> {
+  const deadline = Date.now() + 3 * 60 * 1000
+  for (;;) {
+    await new Promise((resolve) => setTimeout(resolve, everyMs))
+    signal.throwIfAborted()
+    const status = await getSpeakerStatus(household, at, node, signal).catch(() => undefined)
+    if (status?.state === 'PROVISIONED') return node
+    if (status?.state === 'ERROR') {
+      throw new Error(status.error_code === 'wifi_connect_failed' ? `The speaker couldn't join ${ssid}. Check the password, then try again.`
+        : "The speaker couldn't finish setting up. Try again.")
+    }
+    if (Date.now() > deadline) throw new Error('The speaker went quiet. Check it is plugged in, then try again.')
+  }
+}
