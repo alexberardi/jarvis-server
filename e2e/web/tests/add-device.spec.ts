@@ -107,7 +107,7 @@ test('a found speaker gets its Wi-Fi, then its room', async ({ asUser }) => {
 
   await expect(page.getByRole('heading', { name: 'Where is it?' })).toBeVisible({ timeout: 15000 })
   expect(sent).toMatchObject({ address: '192.168.1.50', port: 8080, wifi_ssid: 'MapleHome', wifi_password: 'hunter22' })
-  await page.getByRole('button', { name: 'New room' }).click()
+  // A new household has no rooms yet, so the new-room field is already open.
   await page.getByLabel('New room').fill('Kitchen')
   await page.getByRole('button', { name: 'Add room' }).click()
   await expect(page.getByRole('radio', { name: 'Kitchen' })).toBeChecked()
