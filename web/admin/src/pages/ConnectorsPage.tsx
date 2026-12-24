@@ -124,7 +124,7 @@ export default function ConnectorsPage() {
             <EmptyState
               icon={<Plug size={20} />}
               title="No connectors yet"
-              description="Add an MCP server by its address, such as one for your notes, tasks or calendar. Jarvis can then use its tools in chat, voice and errands."
+              description="Add an app's connector, such as one for your notes, tasks or calendar. Jarvis can then use its tools in chat, voice and errands."
             />
           </Card>
         ) : (

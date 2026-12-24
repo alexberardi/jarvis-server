@@ -3,7 +3,7 @@
 // on the server and survives a reload; "Use default" removes it. A throwaway household, so the
 // seeded one's settings never change.
 import type { Page } from '@playwright/test'
-import { must, newUser, tokenOf } from '../../helpers/api'
+import { householdOf, must, newUser, tokenOf } from '../../helpers/api'
 import { env, stateFile } from '../../helpers/env'
 import { expect, test } from '../../helpers/fixtures'
 
@@ -120,5 +120,26 @@ test.describe('admin settings', () => {
     expect(ownValue(after, u.householdId)).toBeUndefined()
     // The default itself never changed.
     expect(after.value).toEqual(defaultBefore)
+  })
+
+  test("Your home's Notifications switch saves the household's own value and survives a reload", async ({ page }) => {
+    const key = 'attention.enabled'
+    const hh = await householdOf(tokenOf('superuser'))
+    const before = ownValue(await setting(key), hh)
+    const url = `${env('SBX_ADMIN')}/api/settings/cc/${key}?household_id=${hh}`
+    try {
+      await page.goto('/household')
+      const sw = page.getByRole('switch', { name: 'Hold back less urgent alerts' })
+      const was = (await sw.getAttribute('aria-checked')) === 'true'
+      await sw.click()
+      await expect(page.getByText('Saved')).toBeVisible()
+      await page.reload()
+      await expect(sw).toHaveAttribute('aria-checked', String(!was))
+      expect(ownValue(await setting(key), hh)).toBe(!was)
+    } finally {
+      if (before === undefined) await must('DELETE', url, { token: tokenOf('superuser') })
+      else await must('PUT', url, { token: tokenOf('superuser'), body: { value: before } })
+    }
+    expect(ownValue(await setting(key), hh)).toEqual(before)
   })
 })

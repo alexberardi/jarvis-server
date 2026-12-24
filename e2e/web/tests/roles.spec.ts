@@ -98,10 +98,13 @@ for (const role of ['admin', 'power', 'member'] as Role[]) {
     test('sees all member pages and no admin pages', async ({ page }) => {
       await page.goto('/chat')
       const links = sidebar(page).getByRole('link')
-      // The household's own boards (the seeded Climate, a test's Today) follow Favorites.
+      // Exact through Favorites; after it only the household's own boards (the seeded Climate,
+      // a test's Today), whose count depends on which tests ran first.
       await expect
         .poll(async () => (await links.allTextContents()).slice(0, MEMBER_PAGES.length))
         .toEqual(MEMBER_PAGES.map((p) => expect.stringMatching(new RegExp(`^${p.label}`))))
+      const hrefs = await links.evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''))
+      expect(hrefs.slice(MEMBER_PAGES.length).filter((h) => !h.startsWith('/boards/'))).toEqual([])
       await expect(sidebar(page).getByText('Admin', { exact: true })).toHaveCount(0)
     })
 
