@@ -3,6 +3,7 @@ package cc
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
@@ -205,4 +206,41 @@ func TestAccountSignInExpired(t *testing.T) {
 	g.failNext = true
 	e.do("GET", "/api/v0/node/provider-token/google?user_id=7", nil, n1.h()).
 		detail(409, "The Google sign-in has expired. Sign in again under Accounts.")
+}
+
+// A member's stored sign-ins go when they leave a household (that household's only) and when the user is deleted.
+func TestAccountSignInPurge(t *testing.T) {
+	e := newEnv(t, envOpts{noMQTT: true})
+	ctx := context.Background()
+	for _, hh := range []string{"hh-1", "hh-2"} {
+		if err := e.m.saveAccountSignIn(ctx, hh, 7, "google", "jordan@example.com", "openid email",
+			accountTokens{ClientID: "own-id", Token: &oauth2.Token{AccessToken: "at", RefreshToken: "rt"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows := func(hh string) int {
+		var c int
+		e.d.Read.QueryRow(`SELECT COUNT(*) FROM cc_account_signins WHERE user_id = 7 AND household_id LIKE ?`, hh).Scan(&c)
+		return c
+	}
+	purge := func(f func(*sql.Tx) error) {
+		tx, err := e.d.Write.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f(tx); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	purge(func(tx *sql.Tx) error { return e.m.PurgeUserHousehold(ctx, tx, 7, "hh-1") })
+	if rows("hh-1") != 0 || rows("hh-2") != 1 {
+		t.Fatal("leaving hh-1:", rows("hh-1"), rows("hh-2"))
+	}
+	purge(func(tx *sql.Tx) error { return e.m.PurgeUser(ctx, tx, 7) })
+	if rows("%") != 0 {
+		t.Fatal("user delete left", rows("%"))
+	}
 }
