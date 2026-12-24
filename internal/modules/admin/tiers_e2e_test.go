@@ -501,7 +501,20 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 	if code, out := call(t, "PATCH", base+"/api/auth/me", map[string]any{"display_name": "Emm"}, bearer(m1)...); code != 200 {
 		t.Fatalf("member display name: %d %v", code, out)
 	}
-	code, out := call(t, "GET", base+"/api/households", nil, bearer(m1)...)
+	// N2: the member's QR signs a phone in as the member, through the gateway, once.
+	code, out := call(t, "POST", base+"/api/auth/signin-codes", nil, bearer(m1)...)
+	if code != 201 {
+		t.Fatalf("member mints a sign-in code: %d %v", code, out)
+	}
+	signin := map[string]any{"code": obj(t, out)["code"]}
+	code, out = call(t, "POST", base+"/api/auth/signin-codes/redeem", signin)
+	if code != 200 || obj(t, obj(t, out)["user"])["id"].(float64) != float64(m1ID) {
+		t.Fatalf("redeem: %d %v", code, out)
+	}
+	if code, out := call(t, "POST", base+"/api/auth/signin-codes/redeem", signin); code != 401 {
+		t.Fatalf("second redeem: %d %v", code, out)
+	}
+	code, out = call(t, "GET", base+"/api/households", nil, bearer(m1)...)
 	// Registration gave the member a "My Home" of their own as well; never H2.
 	if code != 200 || !strings.Contains(jsonNum(out), h1) || strings.Contains(jsonNum(out), h2) {
 		t.Fatalf("member households: %d %v", code, out)

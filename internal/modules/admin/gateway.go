@@ -66,6 +66,8 @@ var passRoutes = []passRoute{
 	authRoute("POST /api/auth/login", tierOpen),
 	authRoute("POST /api/auth/refresh", tierOpen),
 	authRoute("POST /api/auth/logout", tierOpen),
+	// Redeeming a QR sign-in code (N2): the code is the credential, single use, minutes long.
+	authRoute("POST /api/auth/signin-codes/redeem", tierOpen),
 	authRoute("GET /api/auth/setup-status", tierOpen),
 	authRoute("POST /api/auth/setup", tierOpen),
 	// The caller's own account (G10). change-password is open to every user so a
@@ -73,6 +75,7 @@ var passRoutes = []passRoute{
 	authRoute("GET /api/auth/me", tierUser),
 	authRoute("PATCH /api/auth/me", tierUser), // display name
 	authRoute("POST /api/auth/change-password", tierUser),
+	authRoute("POST /api/auth/signin-codes", tierUser), // a QR to sign the phone in as the caller (N2)
 	// The caller's own households: auth lists only their memberships and switches only into one.
 	authRoute("GET /api/households", tierUser),
 	// One household's people (mobile's Household settings): auth checks membership and the

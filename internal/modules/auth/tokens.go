@@ -114,6 +114,15 @@ func revokeRows(ctx context.Context, tx *sql.Tx, where string, arg any) ([]int64
 	return ids, n, err
 }
 
+// revokeUser revokes every session of a user and deletes their unused sign-in code, which could
+// otherwise mint a fresh session after the password change or "log out everywhere".
+func revokeUser(ctx context.Context, tx *sql.Tx, userID int64) ([]int64, int, error) {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM auth_signin_codes WHERE user_id = ? AND used_at IS NULL`, userID); err != nil {
+		return nil, 0, err
+	}
+	return revokeRows(ctx, tx, "user_id = ?", userID)
+}
+
 // --- register / setup ---
 
 type registerInput struct {
@@ -715,7 +724,7 @@ func (m *Module) handleChangePassword(w http.ResponseWriter, r *http.Request, u 
 			return err
 		}
 		var err error
-		if ids, revoked, err = revokeRows(ctx, tx, "user_id = ?", u.id); err != nil {
+		if ids, revoked, err = revokeUser(ctx, tx, u.id); err != nil {
 			return err
 		}
 		refresh, _, err = m.insertRefresh(ctx, tx, u.id, "", 0)
@@ -763,7 +772,7 @@ func (m *Module) handleLogout(w http.ResponseWriter, r *http.Request) {
 		err := m.deps.DB.Tx(ctx, func(tx *sql.Tx) error {
 			var err error
 			if all {
-				ids, n, err = revokeRows(ctx, tx, "user_id = ?", rec.userID)
+				ids, n, err = revokeUser(ctx, tx, rec.userID)
 			} else {
 				ids, n, err = revokeRows(ctx, tx, "family_id = ?", rec.familyID)
 			}

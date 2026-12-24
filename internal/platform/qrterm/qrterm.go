@@ -10,6 +10,7 @@ package qrterm
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 
@@ -213,4 +214,22 @@ func Write(w io.Writer, text string, style Style) error {
 		return err
 	}
 	return Render(w, c, style)
+}
+
+// SVG draws the code as an SVG image, one unit per module, dark on a white quiet zone (the web
+// app's sign-in QR).
+func SVG(c *Code) string {
+	n := c.Size + 2*Quiet
+	var b strings.Builder
+	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" shape-rendering="crispEdges">`, n, n)
+	fmt.Fprintf(&b, `<rect width="%d" height="%d" fill="#fff"/><path fill="#000" d="`, n, n)
+	for y := range c.Size {
+		for x := range c.Size {
+			if c.Dark(x, y) {
+				fmt.Fprintf(&b, "M%d %dh1v1h-1z", x+Quiet, y+Quiet)
+			}
+		}
+	}
+	b.WriteString(`"/></svg>`)
+	return b.String()
 }

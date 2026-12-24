@@ -193,6 +193,9 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	mux.HandleFunc("GET /auth/setup-status", m.handleSetupStatus)
 	mux.HandleFunc("POST /auth/setup", m.handleSetup)
 	mux.HandleFunc("POST /auth/switch-household", m.user(m.handleSwitchHousehold))
+	// QR sign-in on the phone (N2): a signed-in user mints a code, the phone redeems it once.
+	mux.HandleFunc("POST /auth/signin-codes", m.user(m.handleMintSignInCode))
+	mux.HandleFunc("POST /auth/signin-codes/redeem", m.limited(m.handleRedeemSignInCode))
 
 	// admin_app_clients.py
 	mux.HandleFunc("POST /admin/app-clients", m.admin(m.handleCreateApp))
