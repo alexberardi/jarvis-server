@@ -2102,3 +2102,30 @@ func TestCloudLabel(t *testing.T) {
 		t.Fatalf("cloud off: %v", err)
 	}
 }
+
+// "Switch to this computer for now" (SIMPLE-SETUP N7) marks live's switch as temporary: the
+// cloud brain's settings stay, and the marker holds background's engine for switching back.
+// Any later choice of live's engine (switching back, another brain) ends it.
+func TestLabelsSwitchBack(t *testing.T) {
+	e := newEnv(t)
+	back := func() string { return e.set.String(e.ctx, "llm.live.switch_back", settings.Scope{}) }
+	if err := e.mgr.UpdateLabels(e.ctx, map[string]map[string]any{"live": {"engine": "local", "switch_back": "remote"},
+		"background": {"engine": "shared"}}); err != nil {
+		t.Fatal(err)
+	}
+	if back() != "remote" {
+		t.Fatalf("switch_back = %q", back())
+	}
+	if err := e.mgr.UpdateLabels(e.ctx, map[string]map[string]any{"background": {"engine": "shared"}}); err != nil || back() != "remote" {
+		t.Fatalf("another label's write: %v, switch_back = %q", err, back())
+	}
+	if err := e.mgr.UpdateLabels(e.ctx, map[string]map[string]any{"live": {"switch_back": "elsewhere"}}); err == nil {
+		t.Fatal("switch_back takes only an engine")
+	}
+	if err := e.mgr.UpdateLabels(e.ctx, map[string]map[string]any{"live": {"engine": "remote"}, "background": {"engine": "remote"}}); err != nil {
+		t.Fatal(err)
+	}
+	if back() != "" {
+		t.Fatalf("switched back, switch_back = %q", back())
+	}
+}

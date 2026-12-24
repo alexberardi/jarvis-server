@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/alexberardi/jarvis-server/internal/modules/llm/brainpresets"
+	"github.com/alexberardi/jarvis-server/internal/platform/settings"
 )
 
 // N7: a live cloud brain that refuses (402: out of credit) is a brain problem until a request
@@ -116,5 +117,26 @@ func TestBrainProblemWords(t *testing.T) {
 	s.noteRemote(ctx, Endpoint{Label: LabelLive, Remote: true}, context.Canceled)
 	if _, ok := s.BrainProblem(); ok {
 		t.Fatal("a cancelled request is a problem")
+	}
+}
+
+// N7: "Switch to this computer for now" ends the problem at once: it stands only while live
+// thinks in the cloud, so the banner goes and speakers stop blaming the cloud brain.
+func TestBrainProblemEndsWhenLiveRunsHere(t *testing.T) {
+	e := setup(t, func(m *Module) {
+		m.ExtraDefinitions = []settings.Definition{{Key: "llm.live.engine", Category: "engine.live", Type: settings.String, Default: "remote"}}
+	})
+	s := e.m.Service()
+	s.pmu.Lock()
+	s.problem = &BrainProblem{Kind: BrainCredit, Reason: "out of credit"}
+	s.pmu.Unlock()
+	if _, ok := s.BrainProblem(); !ok {
+		t.Fatal("no problem while live is remote")
+	}
+	if err := e.m.Settings().Set(e.ctx, "llm.live.engine", "local", settings.Scope{}); err != nil {
+		t.Fatal(err)
+	}
+	if p, ok := s.BrainProblem(); ok {
+		t.Fatalf("still a problem with live on this computer: %+v", p)
 	}
 }

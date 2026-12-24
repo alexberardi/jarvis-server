@@ -297,6 +297,12 @@ func (m *Module) BrainProblem(context.Context) (BrainProblem, bool) {
 	return m.Service().BrainProblem()
 }
 
+// BrainSwitchBack is background's engine to restore when live, switched to this computer "for
+// now" (N7), goes back to its remote brain; "" when no such switch stands.
+func (m *Module) BrainSwitchBack(ctx context.Context) string {
+	return m.settings.String(ctx, engine.KeySwitchBack, settings.Scope{})
+}
+
 // LabelFFmpeg is ffmpeg's entry in LabelStates.
 const LabelFFmpeg = "ffmpeg"
 

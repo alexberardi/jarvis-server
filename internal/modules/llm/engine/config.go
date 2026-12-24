@@ -238,6 +238,7 @@ func RemoteAPI(mode, remoteURL string) string {
 
 // Global setting keys owned by this package.
 const (
+	KeySwitchBack      = "llm.live.switch_back"
 	KeyHFToken         = "llm.hf_token"
 	KeyHFEndpoint      = "llm.hf_endpoint"
 	KeyLlamaBaseURL    = "llm.engine_base_url"
@@ -317,6 +318,11 @@ func SettingDefinitions() []settings.Definition {
 		}
 	}
 	out = append(out,
+		// "Switch to this computer for now" (SIMPLE-SETUP N7): live's remote_* settings stay, so
+		// switching back is live engine=remote and background's engine as it was.
+		settings.Definition{Key: KeySwitchBack, Category: "engine." + LabelLive, Screen: settings.ScreenBrain, Type: settings.String, Default: "",
+			Description: "While live runs here for now: the background engine to restore when it switches back to its remote brain; empty: not a temporary switch",
+			Options:     []any{"", ModeLocal, ModeRemote, ModeShared, ModeOff}},
 		settings.Definition{Key: KeyHFToken, Category: "engine.downloads", Screen: settings.ScreenBrain, Type: settings.String, Default: "",
 			Description: "Hugging Face token for gated repos", IsSecret: true, EnvFallback: "HF_TOKEN"},
 		settings.Definition{Key: KeyHFEndpoint, Category: "engine.downloads", Screen: settings.ScreenBrain, Type: settings.String, Default: "https://huggingface.co",

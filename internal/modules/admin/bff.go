@@ -56,6 +56,9 @@ type Models interface {
 	RecentInstalls(ctx context.Context) []llmmod.SetupInstall
 	// BrainProblem is why the live cloud brain refuses requests (N7); false while it answers.
 	BrainProblem(ctx context.Context) (llmmod.BrainProblem, bool)
+	// BrainSwitchBack is set while live runs on this computer "for now" (N7): background's
+	// engine to restore on switching back to the remembered cloud brain; "" otherwise.
+	BrainSwitchBack(ctx context.Context) string
 }
 
 // PromptProviders reads and overrides the prompt provider (the cc module, AD4).
@@ -804,6 +807,9 @@ func (m *Module) handleSetupState(w http.ResponseWriter, r *http.Request) {
 		}
 		if p, ok := m.Models.BrainProblem(ctx); ok {
 			out["brain_problem"] = p // N7: the banner on every page
+		}
+		if b := m.Models.BrainSwitchBack(ctx); b != "" {
+			out["brain_switch_back"] = b // N7: "Switch back" on every page
 		}
 	}
 	live := labels["live"]
