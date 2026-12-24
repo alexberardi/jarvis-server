@@ -46,6 +46,8 @@ type fakeAuth struct {
 	roles map[string]map[int64]authn.Role // household -> user -> role
 	nodes map[string]*fakeNode            // node id -> node
 	keys  int
+	// scopes are guests' scopes, by "household/user" (authn.GuestScoper).
+	scopes map[string][]string
 }
 
 func newFakeAuth() *fakeAuth {
@@ -117,6 +119,22 @@ func (a *fakeAuth) HouseholdRole(_ context.Context, uid int64, hh string) (authn
 	defer a.mu.Unlock()
 	r, ok := a.roles[hh][uid]
 	return r, ok, nil
+}
+
+// GuestScopes is authn.GuestScoper: a guest's scopes as setGuestScopes left them.
+func (a *fakeAuth) GuestScopes(_ context.Context, uid int64, hh string) ([]string, bool, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.scopes[fmt.Sprintf("%s/%d", hh, uid)], a.roles[hh][uid] == authn.RoleGuest, nil
+}
+
+func (a *fakeAuth) setGuestScopes(uid int64, hh string, scopes ...string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.scopes == nil {
+		a.scopes = map[string][]string{}
+	}
+	a.scopes[fmt.Sprintf("%s/%d", hh, uid)] = scopes
 }
 
 // Memberships is authn.MembershipLister: the user's households in id order, named after their id.
