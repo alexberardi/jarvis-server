@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { Download, Package, PackageOpen, Search } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { browseStore } from '@/api/store'
 import type { StorePackage } from '@/api/store'
 import InstallDialog from '@/components/store/InstallDialog'
@@ -26,8 +26,10 @@ function pantryOff(err: unknown): boolean {
  */
 export default function StorePage() {
   const { households, activeHouseholdId: hh } = useAuth()
-  const [q, setQ] = useState('')
-  const [term, setTerm] = useState('')
+  // ?q= opens the store searched, e.g. from "Add to your home" for a kind's add-on.
+  const [params] = useSearchParams()
+  const [q, setQ] = useState(params.get('q') ?? '')
+  const [term, setTerm] = useState(q.trim())
   // Ask Pantry once typing pauses, not on every key.
   useEffect(() => {
     const t = setTimeout(() => setTerm(q.trim()), 300)

@@ -190,6 +190,8 @@ var passRoutes = []passRoute{
 	ccUserRoute("GET /api/cc/api/v0/transcripts/recent"),
 	// The household's primary node for the picker's default (§3.3).
 	ccUserRoute("GET /api/cc/api/v0/households/{household_id}/smart-home/config"),
+	// What jarvisd hears on its Wi-Fi for "Add to your home" (N12); cc checks membership.
+	ccUserRoute("GET /api/cc/api/v0/households/{household_id}/lan-devices"),
 	// Devices: member operations, with household/node checks in CC.
 	ccUserRoute("GET /api/cc/api/v0/households/{household_id}/rooms"),
 	// Rooms (mobile's Rooms, the Devices page): cc lets any member of the household change them.

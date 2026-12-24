@@ -10,6 +10,7 @@ import BoardPage from '@/pages/BoardPage'
 import ChangePasswordPage from '@/pages/ChangePasswordPage'
 import ChatPage from '@/pages/ChatPage'
 import CameraAreasPage from '@/pages/CameraAreasPage'
+import AddDevicePage from '@/pages/AddDevicePage'
 import CameraLivePage from '@/pages/CameraLivePage'
 import CamerasPage from '@/pages/CamerasPage'
 import DevicesPage from '@/pages/DevicesPage'
@@ -114,6 +115,7 @@ export function shellRoutes() {
       <Route path="/boards/:id" element={<BoardPage />} />
       <Route path="/devices" element={<DevicesPage />} />
       <Route path="/cameras" element={<CamerasPage />} />
+      <Route path="/devices/add" element={<AddDevicePage />} />
       <Route path="/devices/:id/live" element={<CameraLivePage />} />
       <Route path="/devices/:id/areas" element={<CameraAreasPage />} />
       <Route path="/addons" element={<AddonsPage />} />
