@@ -1,7 +1,8 @@
 # Jarvis made simple
 
 Status: spec, decided 2026-12-24 (S1–S8). The screens are mocked up and waiting on feedback from non-technical
-users. Nothing is built. The new features at the end still need a yes or no.
+users. Nothing is built. Items marked **(proposal)** and the features under "Waiting for a yes or no" are not
+decided yet.
 
 Mockups: <https://claude.ai/artifact/TAaacPXn2Jxf79dWfAkz3S>. Each board's title is used below as the screen's
 name. These are the target for the build; when this doc and a mockup disagree, this doc wins.
@@ -40,15 +41,15 @@ What "intimidating" meant in the 2026-12-24 survey of today's screens:
 - **S1 (both audiences, installer first).** Design for the person who installs Jarvis and for invited members.
   Start with the installer's path: if a non-technical person can install it, members' screens follow.
 - **S2 (Advanced per screen).** Each screen has a simple default and a folded **Advanced** section underneath
-  with that screen's technical settings. It opens by default when something in it differs from the default.
-  There is no per-user "advanced mode" (it would unlock everything when only one feature needs it) and never a
+  with that screen's technical settings. **(proposal)** It opens by default when something in it differs from
+  the default. There is no per-user "advanced mode" (it would unlock everything when only one feature needs it) and never a
   separate power-user app.
 - **S3 (the brain is five cards).** Claude, ChatGPT (OpenAI), Gemini, **On this computer** and **Another
   computer**. The three cloud cards take only an API key and fill in everything else (models for chat and
   background work, address, dialect, context size). "On this computer" is marked Recommended only when the
   hardware runs it well, and Jarvis picks the model. "Another computer" takes an address, detects Ollama or any
-  OpenAI-compatible server, lists its models and reads the context size where the server reports it. Speech
-  stays on this computer by default with no question asked. Reuse the speech preset pattern
+  OpenAI-compatible server, lists its models and reads the context size where the server reports it.
+  **(proposal)** Speech stays on this computer by default with no question asked. Reuse the speech preset pattern
   (`SpeechPresetPicker.tsx`, `internal/voice/speechpresets/presets.go`).
 - **S4 (first run is four steps).** You (name, email, password) → Jarvis's brain → Your home (name; town and
   time zone detected) → Say hi (a live chat box, a QR code for the phone, one line of privacy summary with
@@ -125,28 +126,30 @@ package workshop, autonomy internals.
 
 ## Where each setting lives (S8)
 
-Today's settings `Category` values (about 180 definitions) and their screen. The build adds a `Screen` field to
-`settings.Definition` and a test that fails when a definition has none, so no setting is orphaned by the
-redesign. Where a category splits across screens, the field is set per key.
+Settings are the `settings.Definition` values, including the model-choice ones made by `llm.SlotSetting`
+(about 200 on 2026-12-24). Their `Category` and the screen they move to are below. The build adds a `Screen`
+field to `settings.Definition` and a test that fails when a definition has none, so the redesign orphans
+nothing. Where a category splits across screens, the field is set per key.
 
 | Category | Screen (Advanced unless noted) |
 | --- | --- |
-| `llm`, `model`, `image`, `whisper`, `tts` | Jarvis's brain |
-| `voice` | Jarvis's brain (hearing, wake word); per-node values on a speaker's page |
+| `llm`, `llm.live`, `llm.background`, `model`, `engine.downloads`, `engine.<label>` | Jarvis's brain (engine settings, model library) |
+| Every `llm.SlotSetting` (the model for one job: `conversation`, `memory`, `signals`, `watches`, `research`, `checkin`, `goals`, `review`, `boards`, `skills`, `workflows`, `computer`, `errands`, `phone_calls`, `recipes`, `ocr.processing`) | Jarvis's brain → Models for each job |
+| `tts`, `whisper`, `voice` | Jarvis's brain (speaking voice, hearing you, wake word); per-node values on a speaker's page |
+| `image`, `ocr.providers`, `ocr.processing` | Jarvis's brain (seeing pictures) |
 | `memory` | Privacy (what Jarvis remembers) |
-| `web_search`, `relay`, `pantry` (store access) | Privacy (simple switches) |
+| `web_search`, `relay`, `pantry` | Privacy (simple switches); the store's other options on Add-ons |
 | `phone_calls` | Phone line |
-| `attention`, `inbox` | Phone settings → Notifications ("Choose what reaches your phone") |
-| `cameras`, `watch_alert` | Cameras |
-| `computer`, `browser`, `errands` | Errands; the agent's own settings for per-computer values |
+| `attention`, `inbox` | Your home → Notifications for the household's limits (web and phone); each person's own choices in their notification settings |
+| `cameras` | Cameras |
+| `computer`, `browser`, `errands` | Errands; per-computer values on the agent's own settings |
 | `smart_home` | Devices and rooms |
-| `watches`, `signals`, `signal` | Routines |
-| `goals`, `proposals`, `autonomy`, `confirmation` | Your home → house rules |
-| `household`, `persona`, `conversation`, `chat`, `general` | Your home |
+| `watches`, `signals` | Routines |
+| `goals`, `proposals`, `autonomy` | Your home → house rules |
+| `household`, `persona`, `conversation`, `chat` | Your home |
 | `oauth` | Accounts |
-| `auth` | People |
+| `auth`, `auth.token` | People |
 | `updates`, `health_check`, `logs`, `queue`, `server`, `parse_job`, `scraper` | Updates and health |
-| `link` | Use Jarvis in other apps |
 | `setup` | None: internal state, never shown |
 
 Per-node settings (the node settings schema) live on that device's page; package settings live on that add-on's
@@ -156,18 +159,19 @@ setup page.
 
 Decided (build them):
 
-- **N1, shared sign-in providers in the SDK.** Google and Microsoft become built-in providers in Jarvis. A
-  package declares only `provider="google"` and its scopes; it no longer carries a client ID, URLs or token
-  fields. Jarvis signs each person in once per provider, merges the scopes every installed package asks for
-  (asking once more when a new package needs more), stores and refreshes the tokens, and hands a fresh token to
-  the command when it runs. The Jarvis-owned app is the default; your own client ID and secret go in Advanced.
-  Today's `AuthenticationConfig` (`jarvis_command_sdk/authentication.py`) keeps working for Spotify, Home
-  Assistant and the rest. Registering and verifying the Google and Microsoft apps is a process for the user to
-  start early; it takes weeks.
+- **N1, shared sign-in providers in the SDK.** Today `AuthenticationConfig` (`jarvis_command_sdk/authentication.py`)
+  already groups commands that name the same `provider` so they share sign-in state, but each package brings its own
+  client ID, sign-in URLs and token fields. The new part: Google and Microsoft become built-in providers with a
+  Jarvis-owned client, and a package declares only `provider="google"` and its scopes; it no longer carries a client
+  ID, URLs or token fields. Jarvis signs each person in once per provider, merges the scopes every installed package
+  asks for (asking once more when a new package needs more), stores and refreshes the tokens, and hands a fresh
+  token to the command when it runs. The Jarvis-owned app is the default; your own client ID and secret go in
+  Advanced. Packages using today's form keep working (Spotify, Home Assistant and the rest). Registering and
+  verifying the Google and Microsoft apps is a process for the user to start early; it takes weeks.
 - **N2, QR sign-in on the phone.** The Say hi step, the web app and invites show a QR code. Scanning it with the
   phone's camera opens the Jarvis app already pointed at this server and signed in (or, for an invite, joined).
   One use, a few minutes' life. This also removes the "Config Service URL" dialog. Today the app's only QR scan
-  imports node keys (`services/qrImportService.ts`). Auth change: held for the user's review.
+  imports node keys (`services/qrImportService.ts`).
 - **N3, voice recognition on the desktop agent (S7).** "Just me" or "The whole family" at pairing; with the
   family, the agent records each person's samples on its own screen and answers as whoever spoke. The agent's
   voice client already reads `speaker.user_id` from the transcript (`internal/agent/voice/client.go`); check
@@ -176,48 +180,60 @@ Decided (build them):
   and the node records.
 - **N5, test sound on a speaker's page.** Plays a short sound on that node. It starts at a low volume.
 - **N6, provider cards and key check.** The five brain cards with a live "Key works" check and per-provider
-  defaults (the live-test table in `internal/modules/llm/livetest/livetest.go` already knows default models).
-- **N7, the brain-down fallback.** When the cloud key fails (no credit, revoked), the web shows the problem at the
-  top of every page, the person who set Jarvis up is told, and speakers say it once. Device control, timers and
-  music keep working. Offer "Use a different brain" and "Switch to this computer for now".
-- **N8, Help me fix it.** A step-by-step check for an offline device, ending in "send a report to whoever set
-  up Jarvis".
-- **N9, email settings by address.** Typing an address fills the IMAP and SMTP servers and ports and says
-  when the provider needs an app password, with steps.
+  defaults. The provider addresses and dialects are known (`internal/modules/llm/engine/config.go`; the
+  test-only `livetest` table has them too, with cheap models picked for CI). Which models a person gets by
+  default for chat and background work is open (Q5).
+
+Held for the user's review under AGENTS.md's merge holds, even with an independent approval: N1 (token storage
+and client secrets), N2 (sign-in), N3 (who the desktop agent acts as), and any PR that adds an `/api` route
+(N4's start-a-recording route, N5's test sound, the key check of N6).
 
 Waiting for a yes or no (drawn, not decided):
 
+- **N7** The brain-down fallback. When the cloud key fails (no credit, revoked), the web shows the problem at the
+  top of every page, the person who set Jarvis up is told, and speakers say it once. Device control, timers and
+  music keep working. Offer "Use a different brain" and "Switch to this computer for now".
+- **N8** Help me fix it. A step-by-step check for an offline device, ending in "send a report to whoever set
+  up Jarvis".
+- **N9** Email settings by address. Typing an address fills the IMAP and SMTP servers and ports and says
+  when the provider needs an app password, with steps.
 - **N10** Child and Guest (until a date) roles. Today: Admin, Power User, Member.
 - **N11** Each person signs in to their own Spotify.
 - **N12** Finding TVs and Hue bridges on the Wi-Fi from "Add to your home".
-- **N13** Microsoft sign-in for Outlook email and calendar (rides on N1).
+- **N13** Outlook calendar support in the calendar add-on (it has none today). Microsoft sign-in itself is
+  decided (S6, N1).
 - **N14** "Get a new number" for the phone line, through a provider.
 - **N15** House rules that limit one person ("Riley can't change the thermostat").
 
 ## Build order
 
-Each step is one or more loop items; web and phone screens of a step ship together (mobile merges batch).
+Each step is one or more loop items; web and phone screens of a step ship together (mobile merges batch). No
+step depends on a later one.
 
 1. **The brain and first run.** N6, Jarvis's brain page, the four-step first run, the Get more out of Jarvis
-   card, the silent checks. This is the largest drop in intimidation.
-2. **Phone first launch and members.** N2, the phone's open and join screens, the member home with its
-   checklist.
-3. **Accounts.** N1 in the SDK, jarvisd and the phone; Connect 1–4; N9. The Google and Microsoft verification
+   card, the silent checks, and N2 (the Say hi step's QR code needs it).
+2. **Phone first launch and members.** The phone's open and join screens (using N2), the member home with its
+   checklist. The voice item stays hidden until step 6.
+3. **Accounts.** N1 in the SDK, jarvisd and the phone; Connect 1–4. The Google and Microsoft verification
    starts before this step.
-4. **Settings.** The `Screen` field and its test, Settings home with search, People, Privacy, Your home, Updates
-   and health, Use Jarvis in other apps, Accounts; the raw settings page goes.
-5. **Devices.** Add to your home, speaker, smart home, camera, Devices and rooms, a speaker's page, N5, N8.
-6. **The desktop agent.** Its two pairing screens, its settings page, N3, N4.
+4. **Settings.** The `Screen` field and its test, Settings home with search, People, Privacy, Your home (with
+   Notifications), Updates and health, Use Jarvis in other apps, Accounts. The raw settings page stays,
+   reachable from search, until step 7.
+5. **Devices.** Add to your home, speaker, smart home, camera, Devices and rooms, a speaker's page, N5.
+6. **The desktop agent and voices.** Its two pairing screens, its settings page, N3, N4, and the phone's voice
+   screen.
 7. **Everything else** restyled to the writing rules: routines, jobs, skills, errands, boards, cameras, phone
-   line, alarms, check-in, inbox, recipes, phonebook, chat, add-ons. N7.
+   line, alarms, check-in, inbox, recipes, phonebook, chat, add-ons. Then, once every definition's screen is
+   built, the raw settings page goes.
 
 ## Open questions
 
 Asked one at a time, in this order:
 
 - **Q1** Feedback from the non-technical testers on the mockups, before step 1 starts.
-- **Q2** N10–N15, each a yes or no.
+- **Q2** N7–N15, each a yes or no.
 - **Q3** Does the installer page stay on jarvisautomation.io, with the download picked for the visitor's
   computer?
 - **Q4** Where does "Another computer" end: Ollama and OpenAI-compatible only, or also another Jarvis server
   (today's "App id" field)?
+- **Q5** The default models behind each cloud card, for chat and for background work.
