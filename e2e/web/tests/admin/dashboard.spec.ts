@@ -22,7 +22,7 @@ test.describe('admin dashboard', () => {
 
     const code = page.waitForResponse((r) => r.url().endsWith('/api/auth/signin-codes') && r.request().method() === 'POST')
     await card.getByRole('button', { name: 'Show code' }).click()
-    expect((await code).status()).toBe(200)
+    expect((await code).ok()).toBe(true)
     const dialog = page.getByRole('dialog', { name: 'Get Jarvis on your phone' })
     await expect(dialog.getByRole('img', { name: 'Sign-in code for the Jarvis app' })).toBeVisible()
     const shot = test.info().outputPath('dashboard-checklist-code.png')

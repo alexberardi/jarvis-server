@@ -95,7 +95,7 @@ export default function ChecklistCard() {
       </ul>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 md:px-5">
         <p className="text-small text-text-muted">Each one is also under Settings, so nothing is lost if you hide this.</p>
-        <Button size="sm" variant="ghost" onClick={hide}>
+        <Button size="sm" variant="ghost" className="-mx-3" onClick={hide}>
           Hide for now
         </Button>
       </div>
