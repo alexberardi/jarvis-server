@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -477,6 +478,28 @@ func (m *Module) ValidateApp(ctx context.Context, appID, key string) (authn.App,
 func (m *Module) HouseholdRole(ctx context.Context, userID int64, householdID string) (authn.Role, bool, error) {
 	r, ok, err := membershipRole(ctx, m.deps.DB.Read, householdID, userID)
 	return authn.Role(r), ok, err
+}
+
+// GuestScopes returns a guest's scopes in the household (authn.GuestScoper): guest is true for a
+// guest membership, live or ended; an ended one has none.
+func (m *Module) GuestScopes(ctx context.Context, userID int64, householdID string) ([]string, bool, error) {
+	var live bool
+	var raw sql.NullString
+	err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT `+liveMembership+`, m.scopes FROM auth_household_memberships m
+		WHERE m.household_id = ? AND m.user_id = ? AND m.role = 'guest'`, dbTime(now()), householdID, userID).Scan(&live, &raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil || !live {
+		return nil, true, err
+	}
+	var scopes []string
+	if raw.Valid && raw.String != "" {
+		if err := json.Unmarshal([]byte(raw.String), &scopes); err != nil {
+			return nil, true, err
+		}
+	}
+	return scopes, true, nil
 }
 
 // Memberships lists the user's households, oldest membership first (authn.MembershipLister).

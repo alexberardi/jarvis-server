@@ -3,13 +3,20 @@ package cc
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/errands"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/parse"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/policy"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/prompts"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/servertools"
+	"github.com/alexberardi/jarvis-server/internal/modules/llm/pyjson"
 	"github.com/alexberardi/jarvis-server/internal/platform/authn"
 	"github.com/alexberardi/jarvis-server/internal/platform/mqtt"
 )
@@ -241,6 +248,82 @@ func (m *Module) speakerIsChild(ctx context.Context, conv *conversation) bool {
 func (m *Module) isChild(ctx context.Context, userID int64, householdID string) bool {
 	role, member, err := m.Auth.HouseholdRole(ctx, userID, householdID)
 	return err != nil || member && role == authn.RoleChild
+}
+
+// guestScopeRefusal is what a tool outside a guest's scopes gets instead of running (N10).
+const guestScopeRefusal = "A guest can't use this here: it's outside what their access covers."
+
+// speakerGuestScopes reports a turn whose identified speaker is a guest of the household, and
+// the capability tags they may use (N10). An ended guest has none; a failed lookup counts as a
+// guest with none: refusing is the safe side.
+func (m *Module) speakerGuestScopes(ctx context.Context, conv *conversation) ([]string, bool) {
+	if conv.speakerID == 0 {
+		return nil, false
+	}
+	gs, ok := m.Auth.(authn.GuestScoper)
+	if !ok {
+		role, member, err := m.Auth.HouseholdRole(ctx, conv.speakerID, conv.householdID)
+		return nil, err != nil || member && role == authn.RoleGuest
+	}
+	scopes, guest, err := gs.GuestScopes(ctx, conv.speakerID, conv.householdID)
+	return scopes, guest || err != nil
+}
+
+// callTag is a call's capability tag ("" = none): a device tool's is its device's domain tag.
+func (m *Module) callTag(ctx context.Context, conv *conversation, call parse.ToolCall) string {
+	name := call.Function.Name
+	if !policy.DeviceTools[name] {
+		return policy.ToolTag(name)
+	}
+	var args struct {
+		DeviceName string `json:"device_name"`
+		EntityID   string `json:"entity_id"`
+	}
+	if json.Unmarshal([]byte(call.Function.Arguments), &args) != nil {
+		return ""
+	}
+	devs, err := m.queryDevices(ctx, `d.household_id = ? AND COALESCE(d.is_active, 1) = 1`, conv.householdID)
+	if err != nil {
+		return ""
+	}
+	d, _ := resolveDevice(devs, args.EntityID, args.DeviceName)
+	if d == nil {
+		return ""
+	}
+	return policy.DomainTag(d.domain)
+}
+
+// guestTools is the tool list a guest's model sees: only what their scopes may run.
+func guestTools(tools []prompts.Tool, scopes []string) []prompts.Tool {
+	return slices.DeleteFunc(slices.Clone(tools), func(t prompts.Tool) bool {
+		n := toolName(t)
+		if policy.DeviceTools[n] {
+			return !policy.AnyDeviceScope(scopes)
+		}
+		return !policy.ScopeAllows(scopes, policy.ToolTag(n))
+	})
+}
+
+// refuseCalls is the turn's one per-person tool gate, checked before any call runs: a child's
+// purchase (N10) and a guest's call outside their scopes (N10) get a refusal instead of
+// running. Per-person house rules (N15) belong here too.
+func (m *Module) refuseCalls(ctx context.Context, conv *conversation, calls []parse.ToolCall, refused map[int]*pyjson.Object) {
+	if m.speakerIsChild(ctx, conv) {
+		for i := range calls {
+			if refused[i] == nil && policy.BuysByName(calls[i].Function.Name) {
+				refused[i] = servertools.Obj("success", false, "error", childPurchaseRefusal)
+				m.deps.Log.Info("cc: child_purchase_refused", "conversation_id", conv.id, "tool", calls[i].Function.Name)
+			}
+		}
+	}
+	if scopes, guest := m.speakerGuestScopes(ctx, conv); guest {
+		for i := range calls {
+			if refused[i] == nil && !policy.ScopeAllows(scopes, m.callTag(ctx, conv, calls[i])) {
+				refused[i] = servertools.Obj("success", false, "error", guestScopeRefusal)
+				m.deps.Log.Info("cc: guest_scope_refused", "conversation_id", conv.id, "tool", calls[i].Function.Name)
+			}
+		}
+	}
 }
 
 // requireRole checks the user's role in the TARGET household, among all of their memberships

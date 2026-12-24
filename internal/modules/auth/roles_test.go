@@ -79,11 +79,18 @@ func TestChildAndGuestRoles(t *testing.T) {
 		t.Fatal(r, ok)
 	}
 	e.expect(200, "", "GET", "/auth/me", nil, bearerH(gTok))
+	// cc's turn tool gate reads the scopes (authn.GuestScoper).
+	if sc, g, err := e.m.GuestScopes(ctx, guest, owner.household); err != nil || !g || fmt.Sprint(sc) != "[lights music]" {
+		t.Fatal(sc, g, err)
+	}
 
 	// The date passes: not a member any more, and refused at sign-in and on the token (401).
 	*clock = clock.Add(2 * time.Minute)
 	if _, ok, _ := e.m.HouseholdRole(ctx, guest, owner.household); ok {
 		t.Fatal("an ended guest is still a member")
+	}
+	if sc, g, err := e.m.GuestScopes(ctx, guest, owner.household); err != nil || !g || len(sc) != 0 {
+		t.Fatal("an ended guest keeps scopes, or stops counting as a guest:", sc, g, err)
 	}
 	e.expect(401, guestEndedDetail, "GET", "/auth/me", nil, bearerH(gTok))
 	if _, err := e.m.VerifyUser(ctx, gTok); err != authn.ErrInvalid {
@@ -104,6 +111,9 @@ func TestChildAndGuestRoles(t *testing.T) {
 	*clock = clock.Add(48 * time.Hour)
 	if r, ok, _ := e.m.HouseholdRole(ctx, guest, owner.household); !ok || r != authn.RoleMember {
 		t.Fatal(r, ok)
+	}
+	if _, g, _ := e.m.GuestScopes(ctx, guest, owner.household); g {
+		t.Fatal("a member counts as a guest")
 	}
 	// A guest added directly needs the end date too.
 	other := e.register()

@@ -11,7 +11,6 @@ import (
 
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/dates"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/parse"
-	"github.com/alexberardi/jarvis-server/internal/modules/cc/policy"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/prompts"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/servertools"
 	tf "github.com/alexberardi/jarvis-server/internal/modules/cc/textfilter"
@@ -172,7 +171,11 @@ func (m *Module) runEngine(ctx context.Context, in engineInput) (engineResult, [
 	native := conv.mode.Native()
 	var nativeTools []llm.Tool
 	if native {
-		nativeTools = nativePayload(conv.tools, in.utterance)
+		tools := conv.tools
+		if scopes, guest := m.speakerGuestScopes(ctx, conv); guest {
+			tools = guestTools(tools, scopes) // N10: a guest isn't offered what they can't run
+		}
+		nativeTools = nativePayload(tools, in.utterance)
 	}
 	smallMode := m.settings.Bool(ctx, settingSmallModelMode, settings.Scope{})
 	budget := m.thinkingBudget(ctx, hh)
@@ -440,15 +443,8 @@ func (m *Module) runEngine(ctx context.Context, in engineInput) (engineResult, [
 					calls[i].Function.Arguments = out
 				}
 			}
-			// 2d. N10: a child can't buy things; a purchase tool a child's turn calls doesn't run.
-			if m.speakerIsChild(ctx, conv) {
-				for i := range calls {
-					if confirmRefused[i] == nil && policy.BuysByName(calls[i].Function.Name) {
-						confirmRefused[i] = servertools.Obj("success", false, "error", childPurchaseRefusal)
-						m.deps.Log.Info("cc: child_purchase_refused", "conversation_id", conv.id, "tool", calls[i].Function.Name)
-					}
-				}
-			}
+			// 2d. N10: a child can't buy things; a guest runs only what their scopes cover.
+			m.refuseCalls(ctx, conv, calls, confirmRefused)
 			// The history keeps the calls as executed.
 			msgs[len(msgs)-1].ToolCalls = append([]parse.ToolCall(nil), calls...)
 
