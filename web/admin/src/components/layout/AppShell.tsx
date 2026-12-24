@@ -46,8 +46,8 @@ export default function AppShell() {
       <Sidebar open={navOpen} onClose={closeNav} />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <Header onOpenNav={() => setNavOpenOn(pathname)} navOpen={navOpen} />
+        <BrainBanner />
         <main className="min-w-0 flex-1 overflow-y-auto p-4 md:p-6">
-          <BrainBanner />
           <Outlet />
         </main>
       </div>
