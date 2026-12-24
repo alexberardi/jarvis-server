@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/alexberardi/jarvis-server/internal/modules/llm"
 	"github.com/alexberardi/jarvis-server/internal/modules/llm/pyjson"
@@ -171,10 +173,12 @@ A limit stops calls to the listed tools. For control_device you may narrow it to
 The limit only stops things. If the rule is about a time of day, how to talk, what to remember, or anything the tools below can't stop exactly, answer enforceable false and say why in why_not, in one short plain sentence. Never stretch a vague rule to block more than it says.
 reading is how you read the rule, as a short plain sentence starting lowercase with no name, such as "can't change the thermostat's temperature or mode". No tool names, no jargon.`
 
-var houseRuleSchema = json.RawMessage(`{"type":"object","properties":{"enforceable":{"type":"boolean"},` +
+// houseRuleSchema is {"name", "schema"}, the json_schema shape (llm.ResponseSchema): bare, the
+// engine doesn't hold the answer to it (seen live: fields missing).
+var houseRuleSchema = json.RawMessage(`{"name":"house_rule","schema":{"type":"object","properties":{"enforceable":{"type":"boolean"},` +
 	`"tools":{"type":"array","items":{"type":"string"}},"actions":{"type":"array","items":{"type":"string"}},` +
 	`"device":{"type":"string"},"reading":{"type":"string","maxLength":160},"why_not":{"type":"string","maxLength":160}},` +
-	`"required":["enforceable","tools","actions","device","reading","why_not"]}`)
+	`"required":["enforceable","tools","actions","device","reading","why_not"]}}`)
 
 func houseRulePrompt(text, person string, catalog []houseTool) string {
 	var b strings.Builder
@@ -199,7 +203,12 @@ func parseHouseRuleAnswer(content string, catalog []houseTool) (*houseLimit, str
 		return nil, "", err
 	}
 	guidance := func() (*houseLimit, string, error) {
-		return nil, cmp.Or(strings.TrimSpace(a.WhyNot), "it isn't something Jarvis can check before acting") + ". " + houseRuleGuidance, nil
+		why := "it isn't something Jarvis can check before acting"
+		if w := strings.TrimRight(strings.TrimSpace(a.WhyNot), ". "); w != "" && !a.Enforceable {
+			why = w // beside enforceable true it explains a limit that isn't there
+		}
+		r, n := utf8.DecodeRuneInString(why)
+		return nil, string(unicode.ToUpper(r)) + why[n:] + ". " + houseRuleGuidance, nil
 	}
 	if !a.Enforceable {
 		return guidance()

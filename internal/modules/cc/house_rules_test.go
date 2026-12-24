@@ -100,6 +100,16 @@ func TestParseHouseRuleAnswer(t *testing.T) {
 	if lim != nil || reading != "It's about a time of day. "+houseRuleGuidance {
 		t.Fatalf("not enforceable: %+v %q", lim, reading)
 	}
+	// Seen live (qwen3.5-9b): a why_not ending in a period, starting lowercase, or written beside
+	// enforceable true with no tools (it then contradicts itself, so it isn't shown).
+	_, reading, _ = parseHouseRuleAnswer(`{"enforceable": false, "tools": [], "actions": [], "device": "", "reading": "", "why_not": "it's about a time of day."}`, cat)
+	if reading != "It's about a time of day. "+houseRuleGuidance {
+		t.Fatalf("why_not tidied: %q", reading)
+	}
+	_, reading, _ = parseHouseRuleAnswer(`{"enforceable": true, "tools": [], "actions": [], "device": "", "reading": "can't unlock the door", "why_not": "unlocking is a control_device action."}`, cat)
+	if reading != "It isn't something Jarvis can check before acting. "+houseRuleGuidance {
+		t.Fatalf("enforceable with no tools: %q", reading)
+	}
 	if _, _, err := parseHouseRuleAnswer("not json", cat); err == nil {
 		t.Fatal("unreadable answer accepted")
 	}
