@@ -647,6 +647,19 @@ def seed_nodes(cc_url: str, token: str, household_id: str, node_id: str, home: s
     return keys
 
 
+def quiet_living_node(db_path: str) -> None:
+    """Help me fix it (SIMPLE-SETUP.md N8): the living-room speaker went quiet three hours ago, so
+    the Nodes page shows its "is offline since … · Help me fix it" line. Runs after verify, whose
+    node key check stamps last_seen; an update, so a rerun redoes it."""
+    cx = open_db(db_path)
+    try:
+        cx.execute("UPDATE cc_nodes SET last_seen = ? WHERE node_id = ?",
+                   (ts(datetime.now(timezone.utc) - timedelta(hours=3)), LIVING_NODE_ID))
+    finally:
+        cx.close()
+    log("living-room node set offline (3 h ago)", 1)
+
+
 # ── Layer 3: content (direct SQLite, one transaction) ─────────────────────────
 def open_db(path: str) -> sqlite3.Connection:
     if not os.path.exists(path):
@@ -910,10 +923,6 @@ def seed_rich(cx: sqlite3.Connection, household_id: str, node_id: str, primary: 
                    (tid, household_id, primary, name, hashlib.sha256(os.urandom(32)).hexdigest(),
                     ts(now - timedelta(days=made)), ts(expires) if expires else None, ts(now - used)))
     counts["cc_mcp_tokens"] = 2
-
-    # Help me fix it (SIMPLE-SETUP.md N8): the living-room speaker went quiet this morning, so the
-    # Nodes page shows its "is offline since … · Help me fix it" line. An update, so reruns redo it.
-    cx.execute("UPDATE cc_nodes SET last_seen = ? WHERE node_id = ?", (ts(now - timedelta(hours=3)), LIVING_NODE_ID))
 
     # User memories ---------------------------------------------------------
     # embedding stays NULL: jarvisd's embedding sweep fills it once an embedder is configured.
@@ -1372,6 +1381,8 @@ def main() -> int:
         seed_content(db_path, household_id, args.node_id, ident["user_ids"],
                      random.Random(args.seed), rich=args.profile == "rich")
         ok = verify(auth_url, cc_url, args.password, keys, people)
+        if args.profile == "rich":
+            quiet_living_node(db_path)
     except SeedError as e:
         print(f"FAILED: {e}", file=sys.stderr)
         return 1

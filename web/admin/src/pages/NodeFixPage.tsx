@@ -84,10 +84,10 @@ export default function NodeFixPage() {
             <li className="space-y-2">
               <p id="fix-light">Is the speaker’s light on?</p>
               <div role="group" aria-labelledby="fix-light" className="flex flex-wrap gap-2">
-                <Button size="sm" variant={light === true ? 'primary' : 'secondary'} aria-pressed={light === true} onClick={() => setLight(true)}>
+                <Button variant={light === true ? 'primary' : 'secondary'} aria-pressed={light === true} onClick={() => setLight(true)}>
                   Yes
                 </Button>
-                <Button size="sm" variant={light === false ? 'primary' : 'secondary'} aria-pressed={light === false} onClick={() => setLight(false)}>
+                <Button variant={light === false ? 'primary' : 'secondary'} aria-pressed={light === false} onClick={() => setLight(false)}>
                   No, it’s dark
                 </Button>
               </div>

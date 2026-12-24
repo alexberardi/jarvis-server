@@ -176,7 +176,7 @@ export function NodeCard({
         <p className="mt-2 text-small text-text">
           {capital(deviceName(live))} is offline{live.last_seen && ` since ${offlineSince(live.last_seen)}`}{' '}
           &middot;{' '}
-          <Link to={`/nodes/${encodeURIComponent(node.node_id)}/fix`} className="font-medium text-primary underline-offset-2 hover:underline">
+          <Link to={`/nodes/${encodeURIComponent(node.node_id)}/fix`} className="font-medium whitespace-nowrap text-primary underline-offset-2 hover:underline">
             Help me fix it
           </Link>
         </p>
