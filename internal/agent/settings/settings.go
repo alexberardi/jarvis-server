@@ -65,6 +65,9 @@ type Settings struct {
 	// ComputerControl: Jarvis may use this computer (COMPUTER-CONTROL.md C11). Unset is off:
 	// a new install and an upgrade both start off; the menu's toggle sets it.
 	ComputerControl *bool `json:"computer_control,omitempty"`
+	// WhoUses: who uses this computer, WhoUsesModes (the setup page's "Who uses this
+	// computer?", SIMPLE-SETUP.md N3). Unset is "me".
+	WhoUses *string `json:"who_uses,omitempty"`
 }
 
 // Key describes one setting: its name in the file, the `run` flag it stands for, and whether
@@ -113,6 +116,8 @@ var Keys = []Key{
 		func(s *Settings) any { return &s.MaintenanceRSSCeilingMB }},
 	{"computer_control", "computer-control", false, `let Jarvis use this computer (off by default; the menu's "Computer control" sets it)`,
 		func(s *Settings) any { return &s.ComputerControl }},
+	{"who_uses", "who-uses", false, `who uses this computer: me (Jarvis answers as the signed-in person) or family (the setup page sets it)`,
+		func(s *Settings) any { return &s.WhoUses }},
 }
 
 // Lookup finds a key by its name in the file.
@@ -136,6 +141,9 @@ func KeyNames() string {
 // ConfirmModes are confirm_dictation's values (dictate.Confirm*; repeated here so this package
 // stays a leaf).
 var ConfirmModes = []string{"off", "submit", "all"}
+
+// WhoUsesModes are who_uses's values (firstrun.WhoMe and WhoFamily).
+var WhoUsesModes = []string{"me", "family"}
 
 // DefaultPath is <user config dir>/jarvis-agent/agent.json.
 func DefaultPath() (string, error) {
@@ -186,6 +194,9 @@ func Load(path string) (Settings, []string, error) {
 func (s Settings) Validate() error {
 	if s.ConfirmDictation != nil && !slices.Contains(ConfirmModes, *s.ConfirmDictation) {
 		return fmt.Errorf("confirm_dictation is %q; use off, submit or all", *s.ConfirmDictation)
+	}
+	if s.WhoUses != nil && !slices.Contains(WhoUsesModes, *s.WhoUses) {
+		return fmt.Errorf("who_uses is %q; use me or family", *s.WhoUses)
 	}
 	if s.WakeThreshold != nil && (*s.WakeThreshold <= 0 || *s.WakeThreshold >= 1) {
 		return fmt.Errorf("wake_threshold is %v; use a number between 0 and 1", *s.WakeThreshold)

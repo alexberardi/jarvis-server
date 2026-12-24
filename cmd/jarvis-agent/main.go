@@ -583,6 +583,7 @@ type runFlags struct {
 	tf                 *toolFlags
 	voiceOn, noOverlay *bool
 	computerOn         *bool
+	whoUses            *string // agent.json's who_uses; stored only, until #83 acts on "family"
 	noTray             *bool
 	displayOn          *bool
 	noAutoUpdate       *bool
@@ -607,6 +608,8 @@ func newRunFlags(errs flag.ErrorHandling) (*flag.FlagSet, *runFlags) {
 		voiceOn:   fs.Bool("voice", voiceByDefault, `listen for "hey jarvis" and run voice turns`),
 		computerOn: fs.Bool("computer-control", false, `let Jarvis use this computer (computer tasks, recording); `+
 			`off by default, the menu's "Computer control" sets it`),
+		whoUses: fs.String("who-uses", "me", `who uses this computer: me (Jarvis answers as the signed-in person) or family `+
+			`(the setup page's "Who uses this computer?")`),
 		noOverlay: fs.Bool("no-overlay", false, "don't show the on-screen indicator (the island: voice states, the \"Jarvis is running\" pill)"),
 		noTray:    fs.Bool("no-tray", false, "don't show the status icon and its menu (menu bar, tray, notification area)"),
 		noAutoUpdate: fs.Bool("no-auto-update", false, "don't update to the server's version by itself, and refuse updates sent from Jarvis Automation "+
