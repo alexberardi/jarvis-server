@@ -10,7 +10,7 @@ Edit it only when the state changes: an item is ticked or added, or the Next lin
 
 ### Jarvis made simple (2026-12-24)
 
-Spec: [SIMPLE-SETUP.md](SIMPLE-SETUP.md) (S1–S8 decided; [decision](decisions/2026-12-24-jarvis-made-simple.md)). Mockups of every screen are done; new features and Q3–Q5 answered (N1–N13, N15 in; N14 not now); a non-technical tester signed off (Q1). Next: build steps 1–7 go to the loop.
+Spec: [SIMPLE-SETUP.md](SIMPLE-SETUP.md) (S1–S8 decided; [decision](decisions/2026-12-24-jarvis-made-simple.md)). Mockups of every screen are done; new features and Q3–Q5 answered (N1–N13, N15 in; N14 not now); one non-technical tester signed off (Q1) and a second is reviewing. Next: their feedback, then build steps 1–7 go to the loop.
 
 ### Skills and Jarvis as an MCP server (2026-12-22)
 
