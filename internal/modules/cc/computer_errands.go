@@ -76,11 +76,11 @@ func computerDefinitions() []settings.Definition {
 		return nil
 	}
 	return []settings.Definition{
-		{Key: computer.SettingMaxRounds, Category: "computer", Type: settings.Int, Default: int64(40), Validate: positive,
+		{Key: computer.SettingMaxRounds, Category: "computer", Screen: settings.ScreenErrands, Type: settings.Int, Default: int64(40), Validate: positive,
 			Description: "Most rounds (look, decide, act) one computer task may take before it gives up."},
-		{Key: computer.SettingMaxMinutes, Category: "computer", Type: settings.Int, Default: int64(20), Validate: positive,
+		{Key: computer.SettingMaxMinutes, Category: "computer", Screen: settings.ScreenErrands, Type: settings.Int, Default: int64(20), Validate: positive,
 			Description: "Most minutes one computer task may run before it gives up."},
-		{Key: computer.SettingThinkTokens, Category: "computer", Type: settings.Int, Default: int64(0),
+		{Key: computer.SettingThinkTokens, Category: "computer", Screen: settings.ScreenErrands, Type: settings.Int, Default: int64(0),
 			Validate: func(v any) error {
 				if n, _ := v.(int64); n < 0 || n > 8192 {
 					return errors.New("must be between 0 and 8192")
@@ -89,7 +89,7 @@ func computerDefinitions() []settings.Definition {
 			},
 			Description: "Most tokens the model may think before each round of a computer task (0 = it answers at once). " +
 				"Thinking makes each round slower and can make a local model more careful."},
-		{Key: computer.SettingLoop, Category: "computer", Type: settings.String, Default: computer.LoopAuto,
+		{Key: computer.SettingLoop, Category: "computer", Screen: settings.ScreenErrands, Type: settings.String, Default: computer.LoopAuto,
 			Validate: func(v any) error {
 				if s, _ := v.(string); s != computer.LoopAuto && s != computer.LoopRounds && s != computer.LoopTurns {
 					return errors.New(`must be "auto", "rounds" or "turns"`)
@@ -98,7 +98,7 @@ func computerDefinitions() []settings.Definition {
 			},
 			Description: "How a computer task talks to its model: auto (turns for a large model, about 20B and up or the cloud one; rounds for any other), rounds (a fresh prompt each round, with a line per past action) or " +
 				"turns (one conversation for the task: the plan, then each answer and what it changed on the screen, one action an answer)."},
-		{Key: computer.SettingModelSize, Category: "computer", Type: settings.String, Default: "auto",
+		{Key: computer.SettingModelSize, Category: "computer", Screen: settings.ScreenErrands, Type: settings.String, Default: "auto",
 			Validate: func(v any) error {
 				if s, _ := v.(string); s != "auto" && s != "large" && s != "small" {
 					return errors.New(`must be "auto", "large" or "small"`)
@@ -108,7 +108,7 @@ func computerDefinitions() []settings.Definition {
 			Description: "How large the model that drives computer tasks is: auto (from the model catalogue or the size in the model's name), " +
 				"large (about 20B and up) or small. Set it when the model runs elsewhere under a name that doesn't say. " +
 				"It picks the loop and click placing on auto, and whether a failed task says the model may be too small."},
-		{Key: computer.SettingLocateClicks, Category: "computer", Type: settings.String, Default: "auto",
+		{Key: computer.SettingLocateClicks, Category: "computer", Screen: settings.ScreenErrands, Type: settings.String, Default: "auto",
 			Validate: func(v any) error {
 				if s, _ := v.(string); s != "auto" && s != "on" && s != "off" {
 					return errors.New(`must be "auto", "on" or "off"`)
@@ -124,7 +124,7 @@ func computerDefinitions() []settings.Definition {
 			"Which model runs a workflow you taught: auto (the largest local vision model), live, background or cloud "+
 				"(the optional cloud slot: page contents and screenshots go to its provider). Learning a workflow "+
 				"has its own setting."),
-		{Key: computer.SettingCoordinates, Category: "computer", Type: settings.String, Default: "auto",
+		{Key: computer.SettingCoordinates, Category: "computer", Screen: settings.ScreenErrands, Type: settings.String, Default: "auto",
 			Options: []any{"auto", "pixels", "norm1000", "unit"},
 			Description: "How the model's click coordinates are read: auto (by the model's name: Qwen3.5 and 3.8 answer in " +
 				"thousandths of the screenshot, others in pixels), or pixels, norm1000 or unit for a model served under " +
@@ -137,7 +137,7 @@ func computerDefinitions() []settings.Definition {
 				}
 				return nil
 			}},
-		{Key: computer.SettingAutoApproveCents, Category: "computer", Type: settings.Int, Default: int64(0),
+		{Key: computer.SettingAutoApproveCents, Category: "computer", Screen: settings.ScreenErrands, Type: settings.Int, Default: int64(0),
 			Description: "Spend limit in cents: a computer task's checkout at most this much is approved without " +
 				"asking (the progress card says so). 0 = always ask.",
 			Validate: func(v any) error {

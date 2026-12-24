@@ -37,7 +37,7 @@ const (
 
 func porchDefinitions() []settings.Definition {
 	return []settings.Definition{
-		{Key: settingCameraRetention, Category: "cameras", Type: settings.Int, Default: int64(defaultCameraRetention),
+		{Key: settingCameraRetention, Category: "cameras", Screen: settings.ScreenCameras, Type: settings.Int, Default: int64(defaultCameraRetention),
 			Description: "Days what the cameras saw is kept in full (snapshots and details); after that only a one-line record of each visit stays.",
 			Validate: func(v any) error {
 				if n, ok := v.(int64); ok && (n < 1 || n > 3650) {

@@ -47,6 +47,7 @@ const (
 type Definition struct {
 	Key            string
 	Category       string
+	Screen         string // where the simple settings show it: one of Screens (screens.go)
 	Type           Type
 	Default        any
 	Description    string

@@ -26,7 +26,7 @@ func doorDefinitions() []settings.Definition {
 		opts[i] = m
 	}
 	return []settings.Definition{
-		{Key: settingDoorMode, Category: "cameras", Type: settings.String, Default: doorModeOff, Household: true, Options: opts,
+		{Key: settingDoorMode, Category: "cameras", Screen: settings.ScreenCameras, Type: settings.String, Default: doorModeOff, Household: true, Options: opts,
 			Validate: func(v any) error {
 				if s, ok := v.(string); !ok || !slices.Contains(doorModes, s) {
 					return errors.New("one of off, watch, talk, screen")

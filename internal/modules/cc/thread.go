@@ -53,7 +53,7 @@ type threadMessage struct {
 }
 
 func threadRetentionDefinition() settings.Definition {
-	return settings.Definition{Key: settingThreadRetention, Category: "chat", Type: settings.Int,
+	return settings.Definition{Key: settingThreadRetention, Category: "chat", Screen: settings.ScreenHome, Type: settings.Int,
 		Default: defaultThreadRetention,
 		Description: "Days a member's Jarvis thread (their chat, recognised voice turns and Jarvis's messages to " +
 			"them) is kept; older messages are deleted daily. Set per member.",

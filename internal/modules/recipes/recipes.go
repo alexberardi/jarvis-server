@@ -81,13 +81,13 @@ var Definitions = []settings.Definition{
 	llm.SlotSetting(SettingGroceryModel, "recipes",
 		"Which model matches ingredients to store items, a slow background pass: auto (background), live, "+
 			"background or cloud (the optional cloud slot: your ingredients and the store listing go to its provider)."),
-	{Key: SettingMaxRetries, Category: "queue", Type: settings.Int, Default: int64(3),
+	{Key: SettingMaxRetries, Category: "queue", Screen: settings.ScreenUpdates, Type: settings.Int, Default: int64(3),
 		Description: "Maximum retries for a failed recipe parse job"},
-	{Key: SettingAbandonMinutes, Category: "parse_job", Type: settings.Int, Default: int64(4320),
+	{Key: SettingAbandonMinutes, Category: "parse_job", Screen: settings.ScreenUpdates, Type: settings.Int, Default: int64(4320),
 		Description: "Minutes before an in-progress parse job is considered abandoned"},
-	{Key: SettingImageMaxBytes, Category: "image", Type: settings.Int, Default: int64(10 * 1024 * 1024),
+	{Key: SettingImageMaxBytes, Category: "image", Screen: settings.ScreenBrain, Type: settings.Int, Default: int64(10 * 1024 * 1024),
 		Description: "Maximum accepted size of a single uploaded recipe image, in bytes"},
-	{Key: SettingUserAgent, Category: "scraper", Type: settings.String,
+	{Key: SettingUserAgent, Category: "scraper", Screen: settings.ScreenUpdates, Type: settings.String,
 		Default:     "Mozilla/5.0 (Macintosh; Intel Mac OS X 13_6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
 		Description: "User-Agent header sent when fetching recipe pages"},
 }

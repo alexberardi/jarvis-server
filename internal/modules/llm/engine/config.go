@@ -311,31 +311,31 @@ func SettingDefinitions() []settings.Definition {
 				}
 			}
 			out = append(out, settings.Definition{
-				Key: d.Prefix + "." + f.name, Category: cat, Type: f.typ, Default: def,
+				Key: d.Prefix + "." + f.name, Category: cat, Screen: settings.ScreenBrain, Type: f.typ, Default: def,
 				Description: desc, RequiresReload: true, IsSecret: f.secret, Options: opts,
 			})
 		}
 	}
 	out = append(out,
-		settings.Definition{Key: KeyHFToken, Category: "engine.downloads", Type: settings.String, Default: "",
+		settings.Definition{Key: KeyHFToken, Category: "engine.downloads", Screen: settings.ScreenBrain, Type: settings.String, Default: "",
 			Description: "Hugging Face token for gated repos", IsSecret: true, EnvFallback: "HF_TOKEN"},
-		settings.Definition{Key: KeyHFEndpoint, Category: "engine.downloads", Type: settings.String, Default: "https://huggingface.co",
+		settings.Definition{Key: KeyHFEndpoint, Category: "engine.downloads", Screen: settings.ScreenBrain, Type: settings.String, Default: "https://huggingface.co",
 			Description: "Hugging Face endpoint (mirror)", EnvFallback: "HF_ENDPOINT"},
-		settings.Definition{Key: KeyLlamaBaseURL, Category: "engine.downloads", Type: settings.String, Default: Releases[KindLlama].DefaultBaseURL,
+		settings.Definition{Key: KeyLlamaBaseURL, Category: "engine.downloads", Screen: settings.ScreenBrain, Type: settings.String, Default: Releases[KindLlama].DefaultBaseURL,
 			Description: "llama.cpp release download base URL"},
-		settings.Definition{Key: KeyWhisperBaseURL, Category: "engine.downloads", Type: settings.String, Default: Releases[KindWhisper].DefaultBaseURL,
+		settings.Definition{Key: KeyWhisperBaseURL, Category: "engine.downloads", Screen: settings.ScreenBrain, Type: settings.String, Default: Releases[KindWhisper].DefaultBaseURL,
 			Description: "whisper.cpp release download base URL"},
-		settings.Definition{Key: KeyLlamaEnginePath, Category: "engine.downloads", Type: settings.String, Default: "",
+		settings.Definition{Key: KeyLlamaEnginePath, Category: "engine.downloads", Screen: settings.ScreenBrain, Type: settings.String, Default: "",
 			Description: "Use this llama-server binary instead of a downloaded build", RequiresReload: true},
-		settings.Definition{Key: KeyWhisperPath, Category: "engine.downloads", Type: settings.String, Default: "",
+		settings.Definition{Key: KeyWhisperPath, Category: "engine.downloads", Screen: settings.ScreenBrain, Type: settings.String, Default: "",
 			Description: "Use this whisper-server binary instead of a downloaded build (e.g. Homebrew's on macOS)", RequiresReload: true},
-		settings.Definition{Key: KeyFFmpegBaseURL, Category: "engine.downloads", Type: settings.String, Default: Releases[KindFFmpeg].DefaultBaseURL,
+		settings.Definition{Key: KeyFFmpegBaseURL, Category: "engine.downloads", Screen: settings.ScreenBrain, Type: settings.String, Default: Releases[KindFFmpeg].DefaultBaseURL,
 			Description: "Camera video decoder (ffmpeg) release download base URL"},
-		settings.Definition{Key: KeyFFmpegPath, Category: "engine.downloads", Type: settings.String, Default: "",
+		settings.Definition{Key: KeyFFmpegPath, Category: "engine.downloads", Screen: settings.ScreenBrain, Type: settings.String, Default: "",
 			Description: "Use this ffmpeg binary to decode camera video instead of the downloaded build"},
-		settings.Definition{Key: KeyChromiumBaseURL, Category: "engine.downloads", Type: settings.String, Default: Releases[KindChromium].DefaultBaseURL,
+		settings.Definition{Key: KeyChromiumBaseURL, Category: "engine.downloads", Screen: settings.ScreenBrain, Type: settings.String, Default: Releases[KindChromium].DefaultBaseURL,
 			Description: "Jarvis's own browser (chrome-headless-shell) download base URL"},
-		settings.Definition{Key: KeyChromiumPath, Category: "engine.downloads", Type: settings.String, Default: "",
+		settings.Definition{Key: KeyChromiumPath, Category: "engine.downloads", Screen: settings.ScreenBrain, Type: settings.String, Default: "",
 			Description: "Use this Chromium or chrome-headless-shell for Jarvis's own browser instead of the downloaded build"},
 	)
 	return out

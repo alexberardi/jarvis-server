@@ -42,12 +42,12 @@ const compactSystemPrompt = "You compress conversation history for a home voice 
 
 func compactionDefinitions() []settings.Definition {
 	return []settings.Definition{
-		{Key: settingCompactThreshold, Category: "conversation", Type: settings.Float, Default: 0.75,
+		{Key: settingCompactThreshold, Category: "conversation", Screen: settings.ScreenHome, Type: settings.Float, Default: 0.75,
 			Validate: floatRange(0.3, 0.95),
 			Description: "Context compaction: after a turn whose prompt reached this fraction of the live model's " +
 				"context, the background model summarizes the older turns into one message (the last two turns " +
 				"stay verbatim). 0.3-0.95."},
-		{Key: settingCompactHard, Category: "conversation", Type: settings.Float, Default: 0.90,
+		{Key: settingCompactHard, Category: "conversation", Screen: settings.ScreenHome, Type: settings.Float, Default: 0.90,
 			Validate: floatRange(0.5, 0.98),
 			Description: "Context compaction: a turn arriving at this fraction of the live model's context with " +
 				"nothing compacted yet compacts first, before the turn (adds a summarizer call to that turn). " +

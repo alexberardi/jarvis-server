@@ -94,7 +94,7 @@ func (r *autoReviewer) Review(ctx context.Context, hh string, a policy.Action) (
 }
 
 func autonomyInstructionsDefinition() settings.Definition {
-	return settings.Definition{Key: settingAutonomyInstructions, Category: "autonomy", Type: settings.String, Default: "",
+	return settings.Definition{Key: settingAutonomyInstructions, Category: "autonomy", Screen: settings.ScreenHouseRules, Type: settings.String, Default: "",
 		Description: "The household's instructions for what Jarvis does on its own (\"never spend money, never " +
 			"contact my boss\"). Auto-review checks every errand step and \"Just do it\" trigger against them, and " +
 			"against what was asked, before it runs; a step that goes against them asks first. At most " +

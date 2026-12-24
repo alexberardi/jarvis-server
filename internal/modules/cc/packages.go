@@ -74,7 +74,7 @@ const pantryDisabledDetail = "The Pantry package store is turned off for this ho
 // from the node, not just from jarvisd.
 func packageDefinitions() []settings.Definition {
 	return []settings.Definition{
-		{Key: settingPantryStores, Category: "pantry", Type: settings.JSON,
+		{Key: settingPantryStores, Category: "pantry", Screen: settings.ScreenPrivacy, Type: settings.JSON,
 			Default:   []any{map[string]any{"id": defaultPantryStoreID, "url": defaultPantryBaseURL, "name": defaultPantryStoreName}},
 			Normalize: newPantryStoreIDs,
 			Validate:  validatePantryStores,
@@ -85,12 +85,12 @@ func packageDefinitions() []settings.Definition {
 				"of a new store and jarvisd makes one, which installs then keep across URL or name edits. The first is " +
 				"the default for anything that doesn't pick one. Every node must be able to reach every URL, " +
 				"because nodes download from the store directly. Pantry on with an empty list is a config error."},
-		{Key: settingPantryEnabled, Category: "pantry", Type: settings.Bool, Default: false,
+		{Key: settingPantryEnabled, Category: "pantry", Screen: settings.ScreenPrivacy, Type: settings.Bool, Default: false,
 			Description: "The household may use the Pantry package store. When on, the app, nodes and jarvisd " +
 				"contact the Pantry (pantry.stores) to browse, download and verify packages. Default OFF: " +
 				"package installs and Forge test installs are refused (403, code pantry_disabled) until a " +
 				"household admin turns it on; uninstalling what's already installed keeps working."},
-		{Key: settingPantryDefaultBundle, Category: "pantry", Type: settings.String, Default: "",
+		{Key: settingPantryDefaultBundle, Category: "pantry", Screen: settings.ScreenPrivacy, Type: settings.String, Default: "",
 			Description: "The household's default bundle of Pantry packages, comma-separated package names. The " +
 				"admin Store offers them together for a node; nothing is installed automatically.",
 			Validate: func(v any) error {

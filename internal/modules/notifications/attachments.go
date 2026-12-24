@@ -48,9 +48,9 @@ func positiveInt(v any) error {
 }
 
 var attachmentDefinitions = []settings.Definition{
-	{Key: SettingAttachmentMaxFileBytes, Category: "inbox", Type: settings.Int, Default: int64(25 << 20), Validate: positiveInt,
+	{Key: SettingAttachmentMaxFileBytes, Category: "inbox", Screen: settings.ScreenNotifications, Type: settings.Int, Default: int64(25 << 20), Validate: positiveInt,
 		Description: "Largest inbox attachment (image or video) a service may upload, in bytes."},
-	{Key: SettingAttachmentMaxItemBytes, Category: "inbox", Type: settings.Int, Default: int64(50 << 20), Validate: positiveInt,
+	{Key: SettingAttachmentMaxItemBytes, Category: "inbox", Screen: settings.ScreenNotifications, Type: settings.Int, Default: int64(50 << 20), Validate: positiveInt,
 		Description: "Largest total size of the attachments on one inbox item, in bytes."},
 }
 
