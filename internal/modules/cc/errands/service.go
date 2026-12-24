@@ -182,6 +182,9 @@ type Service struct {
 	// Child reports an errand owner who is a child of the household (N10): their purchase steps
 	// don't run, and their computer steps can't pay. Nil: nobody is.
 	Child func(ctx context.Context, hh string, userID int64) bool
+	// HouseRule returns the refusal for a step a house rule stops for the errand's owner (0:
+	// nobody, held to rules for everyone), or "" (N15). Nil: no house rules.
+	HouseRule func(ctx context.Context, hh string, userID int64, tool string, args *pyjson.Object) string
 	// Activity is the autonomy activity log. Nil: nothing is recorded.
 	Activity interface {
 		Record(ctx context.Context, e policy.Event) error

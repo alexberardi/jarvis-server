@@ -449,6 +449,14 @@ func (m *Module) runEngine(ctx context.Context, in engineInput) (engineResult, [
 					}
 				}
 			}
+			// 2e. N15: a house rule's limit for this speaker (or everyone) stops the call before it runs.
+			for i := range calls {
+				if confirmRefused[i] == nil {
+					if msg := m.houseRuleBlock(ctx, conv.householdID, conv.speakerID, calls[i].Function.Name, argsObject(calls[i].Function.Arguments)); msg != "" {
+						confirmRefused[i] = servertools.Obj("success", false, "error", msg)
+					}
+				}
+			}
 			// The history keeps the calls as executed.
 			msgs[len(msgs)-1].ToolCalls = append([]parse.ToolCall(nil), calls...)
 

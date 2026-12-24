@@ -1,0 +1,391 @@
+package cc
+
+import (
+	"cmp"
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/alexberardi/jarvis-server/internal/modules/llm"
+	"github.com/alexberardi/jarvis-server/internal/modules/llm/pyjson"
+	"github.com/alexberardi/jarvis-server/internal/platform/authn"
+	"github.com/alexberardi/jarvis-server/internal/platform/httpx"
+)
+
+// House rules (N15, docs/SIMPLE-SETUP.md): plain sentences, each optionally for one person.
+// On save the model reads a sentence into a limit (which tools, which control_device actions,
+// which device); before a tool runs, live turns (engine step 2e) and errand steps check the
+// limits with no model involved. A sentence the model can't read as a limit stays guidance:
+// auto-review reads it with autonomy.instructions, and it is never enforced on a guess.
+
+const (
+	maxHouseRules       = 50
+	maxHouseRuleLength  = 300
+	houseRuleReadFor    = 60 * time.Second
+	houseRuleMaxTokens  = 400
+	houseRuleGuidance   = "Jarvis can't check this one before acting, so it's guidance only."
+	houseRuleDeviceTool = "control_device"
+)
+
+// houseLimit is what a rule stops: a call to one of Tools, narrowed to Actions (control_device's
+// action argument) and to Device (a word in the device's name or entity id) when they are set.
+type houseLimit struct {
+	Tools   []string `json:"tools"`
+	Actions []string `json:"actions,omitempty"`
+	Device  string   `json:"device,omitempty"`
+}
+
+type houseRule struct {
+	ID       string
+	Text     string
+	PersonID int64 // 0: everyone
+	Limit    *houseLimit
+	Reading  string
+}
+
+// appliesTo reports whether the rule limits this person's call. An unidentified speaker (uid 0)
+// is held only to rules for everyone.
+func (r houseRule) appliesTo(uid int64, tool string, args *pyjson.Object) bool {
+	if r.Limit == nil || (r.PersonID != 0 && r.PersonID != uid) || !slices.Contains(r.Limit.Tools, tool) {
+		return false
+	}
+	arg := func(k string) string {
+		if args == nil {
+			return ""
+		}
+		v, _ := args.Get(k)
+		s, _ := v.(string)
+		return strings.ToLower(strings.TrimSpace(s))
+	}
+	if len(r.Limit.Actions) > 0 && !slices.Contains(r.Limit.Actions, arg("action")) {
+		return false
+	}
+	if d := strings.ToLower(r.Limit.Device); d != "" && !strings.Contains(arg("device_name")+" "+arg("entity_id"), d) {
+		return false
+	}
+	return true
+}
+
+// houseRuleRefusal is what a call stopped by a rule gets instead of running.
+func houseRuleRefusal(r houseRule) string {
+	return fmt.Sprintf("Not done: it's against a house rule, %q Say so plainly; don't try another way.", r.Text)
+}
+
+// houseRuleBlock returns the refusal for a call one of the household's rules stops, or "". A
+// failed lookup refuses: the rules are limits, and running past them is the unsafe side.
+func (m *Module) houseRuleBlock(ctx context.Context, hh string, uid int64, tool string, args *pyjson.Object) string {
+	rules, err := m.houseRules(ctx, hh)
+	if err != nil {
+		m.deps.Log.Warn("cc: house rules unavailable; the call is refused", "household", hh, "tool", tool, "err", err)
+		return "Not done: Jarvis couldn't check the house rules just now. Try again in a moment."
+	}
+	for _, r := range rules {
+		if r.appliesTo(uid, tool, args) {
+			m.deps.Log.Info("cc: house_rule_refused", "household", hh, "rule", r.ID, "tool", tool, "user", uid)
+			return houseRuleRefusal(r)
+		}
+	}
+	return ""
+}
+
+func (m *Module) houseRules(ctx context.Context, hh string) ([]houseRule, error) {
+	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT id, text, COALESCE(person_id, 0), COALESCE(limit_json, ''), reading
+		FROM cc_house_rules WHERE household_id = ? ORDER BY created_at, id`, hh)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []houseRule
+	for rows.Next() {
+		var r houseRule
+		var lim string
+		if err := rows.Scan(&r.ID, &r.Text, &r.PersonID, &lim, &r.Reading); err != nil {
+			return nil, err
+		}
+		if lim != "" {
+			r.Limit = &houseLimit{}
+			if err := json.Unmarshal([]byte(lim), r.Limit); err != nil {
+				return nil, fmt.Errorf("house rule %s: %w", r.ID, err)
+			}
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// houseRuleGuidanceText is the rules auto-review reads beside autonomy.instructions.
+func (m *Module) houseRuleGuidanceText(ctx context.Context, hh string) string {
+	rules, err := m.houseRules(ctx, hh)
+	if err != nil {
+		return ""
+	}
+	var lines []string
+	for _, r := range rules {
+		who := ""
+		if r.PersonID != 0 {
+			who = " (for " + cmp.Or(m.userName(ctx, r.PersonID), "one member") + ")"
+		}
+		lines = append(lines, "- "+r.Text+who)
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return "House rules:\n" + strings.Join(lines, "\n")
+}
+
+// --- reading a rule ---
+
+// houseTool is one tool a rule can limit, from the server's tool registry.
+type houseTool struct{ Name, Description string }
+
+func (m *Module) houseRuleCatalog() []houseTool {
+	if m.tools == nil {
+		return nil
+	}
+	var out []houseTool
+	for _, d := range m.tools.Definitions(m.tools.Names()) {
+		var def struct {
+			Function struct{ Name, Description string } `json:"function"`
+		}
+		if json.Unmarshal([]byte(pyjson.Dumps(d, false)), &def) == nil && def.Function.Name != "" {
+			out = append(out, houseTool{def.Function.Name, def.Function.Description})
+		}
+	}
+	return out
+}
+
+// deviceActions are control_device's action values (device_tool.go's enum).
+var deviceActions = []string{"turn_on", "turn_off", "play", "pause", "volume_up", "volume_down", "next", "previous",
+	"lock", "unlock", "set_temperature", "set_mode", "set_brightness", "set_color"}
+
+const houseRuleSystem = `You read one house rule for Jarvis, a home assistant, into a limit Jarvis checks before it uses a tool.
+A limit stops calls to the listed tools. For control_device you may narrow it to some of its actions (prefer this: "change the thermostat" is set_temperature and set_mode) and to a device word that appears in the device's name (only when the rule names one device, such as "front door").
+The limit only stops things. If the rule is about a time of day, how to talk, what to remember, or anything the tools below can't stop exactly, answer enforceable false and say why in why_not, in one short plain sentence. Never stretch a vague rule to block more than it says.
+reading is how you read the rule, as a short plain sentence starting lowercase with no name, such as "can't change the thermostat's temperature or mode". No tool names, no jargon.`
+
+var houseRuleSchema = json.RawMessage(`{"type":"object","properties":{"enforceable":{"type":"boolean"},` +
+	`"tools":{"type":"array","items":{"type":"string"}},"actions":{"type":"array","items":{"type":"string"}},` +
+	`"device":{"type":"string"},"reading":{"type":"string","maxLength":160},"why_not":{"type":"string","maxLength":160}},` +
+	`"required":["enforceable","tools","actions","device","reading","why_not"]}`)
+
+func houseRulePrompt(text, person string, catalog []houseTool) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Rule: %s\nWho it's for: %s\n\nTools:\n", text, cmp.Or(person, "everyone in the home"))
+	for _, t := range catalog {
+		fmt.Fprintf(&b, "- %s: %s\n", t.Name, t.Description)
+	}
+	fmt.Fprintf(&b, "\ncontrol_device actions: %s\n", strings.Join(deviceActions, ", "))
+	return b.String()
+}
+
+// parseHouseRuleAnswer keeps only what Jarvis can check: tools in the catalog, control_device
+// actions it knows. Nothing left, or enforceable false, is guidance only (nil limit).
+func parseHouseRuleAnswer(content string, catalog []houseTool) (*houseLimit, string, error) {
+	var a struct {
+		Enforceable     bool
+		Tools, Actions  []string
+		Device, Reading string
+		WhyNot          string `json:"why_not"`
+	}
+	if err := json.Unmarshal([]byte(strings.TrimSpace(content)), &a); err != nil {
+		return nil, "", err
+	}
+	guidance := func() (*houseLimit, string, error) {
+		return nil, cmp.Or(strings.TrimSpace(a.WhyNot), "it isn't something Jarvis can check before acting") + ". " + houseRuleGuidance, nil
+	}
+	if !a.Enforceable {
+		return guidance()
+	}
+	lim := &houseLimit{Device: strings.ToLower(strings.TrimSpace(a.Device))}
+	for _, t := range a.Tools {
+		if slices.ContainsFunc(catalog, func(c houseTool) bool { return c.Name == t }) && !slices.Contains(lim.Tools, t) {
+			lim.Tools = append(lim.Tools, t)
+		}
+	}
+	if slices.Equal(lim.Tools, []string{houseRuleDeviceTool}) {
+		for _, x := range a.Actions {
+			if slices.Contains(deviceActions, x) && !slices.Contains(lim.Actions, x) {
+				lim.Actions = append(lim.Actions, x)
+			}
+		}
+	} else {
+		lim.Device = "" // a device word narrows control_device only
+	}
+	if len(lim.Tools) == 0 || strings.TrimSpace(a.Reading) == "" {
+		return guidance()
+	}
+	return lim, strings.TrimRight(strings.TrimSpace(a.Reading), "."), nil
+}
+
+// readHouseRule asks the model how to enforce a rule. It returns the limit (nil: guidance only)
+// and the plain reading shown under the rule.
+func (m *Module) readHouseRule(ctx context.Context, text, person string) (*houseLimit, string, error) {
+	if m.LLM == nil {
+		return nil, "", errors.New("no model")
+	}
+	catalog := m.houseRuleCatalog()
+	ctx, cancel := context.WithTimeout(ctx, houseRuleReadFor)
+	defer cancel()
+	temp, maxTokens, budget := 0.0, houseRuleMaxTokens, 0
+	resp, err := m.LLM.Chat(ctx, llm.ChatRequest{Label: m.featureSlot(ctx, SettingReviewModel, llm.LabelBackground),
+		Temperature: &temp, MaxTokens: &maxTokens, ReasoningBudget: &budget,
+		ResponseFormat: &llm.ResponseFormat{Type: llm.ResponseSchema, JSONSchema: houseRuleSchema},
+		Messages: []llm.Message{
+			{Role: "system", Content: llm.TextContent(houseRuleSystem)},
+			{Role: "user", Content: llm.TextContent(houseRulePrompt(text, person, catalog))},
+		}})
+	if err != nil {
+		return nil, "", err
+	}
+	return parseHouseRuleAnswer(resp.Content, catalog)
+}
+
+// --- routes (any member reads; a household admin or owner adds and removes, as settings) ---
+
+func (m *Module) registerHouseRules(mux *http.ServeMux) {
+	const path = "/api/v0/mobile/household/{household_id}/house-rules"
+	mux.HandleFunc("GET "+path, m.user(m.handleListHouseRules))
+	mux.HandleFunc("POST "+path, m.user(m.handleAddHouseRule))
+	mux.HandleFunc("DELETE "+path+"/{id}", m.user(m.handleDeleteHouseRule))
+}
+
+func (m *Module) houseRuleJSON(ctx context.Context, r houseRule) map[string]any {
+	out := map[string]any{"id": r.ID, "text": r.Text, "person_id": nil, "person_name": nil, "enforced": r.Limit != nil}
+	who := "Everyone"
+	if r.PersonID != 0 {
+		name := cmp.Or(m.userName(ctx, r.PersonID), "One member")
+		out["person_id"], out["person_name"], who = r.PersonID, name, name
+	}
+	if r.Limit != nil {
+		out["reading"] = who + ": " + r.Reading + "."
+		out["limit"] = r.Limit
+	} else {
+		out["reading"] = r.Reading
+		out["limit"] = nil
+	}
+	return out
+}
+
+func (m *Module) handleListHouseRules(w http.ResponseWriter, r *http.Request, u authn.User) {
+	ctx, hh := r.Context(), r.PathValue("household_id")
+	if err := m.requireRole(ctx, u.ID, hh, authn.RoleMember); err != nil {
+		m.writeErr(w, err)
+		return
+	}
+	rules, err := m.houseRules(ctx, hh)
+	if err != nil {
+		m.internalError(w, err)
+		return
+	}
+	out := make([]map[string]any, 0, len(rules))
+	for _, x := range rules {
+		out = append(out, m.houseRuleJSON(ctx, x))
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"rules": out})
+}
+
+// POST …/house-rules {"text", "person_id"?}: reads the rule and saves it with its reading. A
+// rule the model can't be asked about is not saved (503), so nothing is kept unread.
+func (m *Module) handleAddHouseRule(w http.ResponseWriter, r *http.Request, u authn.User) {
+	ctx, hh := r.Context(), r.PathValue("household_id")
+	if err := m.requireRole(ctx, u.ID, hh, authn.RoleAdmin); err != nil {
+		m.writeErr(w, err)
+		return
+	}
+	var body struct {
+		Text     string `json:"text"`
+		PersonID *int64 `json:"person_id"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&body); err != nil {
+		detail(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	body.Text = strings.TrimSpace(body.Text)
+	if body.Text == "" || len([]rune(body.Text)) > maxHouseRuleLength {
+		detail(w, http.StatusBadRequest, fmt.Sprintf("text: 1 to %d characters", maxHouseRuleLength))
+		return
+	}
+	var person int64
+	if body.PersonID != nil && *body.PersonID != 0 {
+		person = *body.PersonID
+		if _, member, err := m.Auth.HouseholdRole(ctx, person, hh); err != nil {
+			m.internalError(w, err)
+			return
+		} else if !member {
+			detail(w, http.StatusBadRequest, "person_id: not a member of this household")
+			return
+		}
+	}
+	var n int
+	if err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM cc_house_rules WHERE household_id = ?`, hh).Scan(&n); err != nil {
+		m.internalError(w, err)
+		return
+	}
+	if n >= maxHouseRules {
+		detail(w, http.StatusBadRequest, fmt.Sprintf("A home can have at most %d house rules.", maxHouseRules))
+		return
+	}
+	lim, reading, err := m.readHouseRule(ctx, body.Text, m.userName(ctx, person))
+	if err != nil {
+		m.deps.Log.Warn("cc: house rule unread", "household", hh, "err", err)
+		detail(w, http.StatusServiceUnavailable, "Jarvis couldn't read the rule just now. Check that its brain is working, then try again.")
+		return
+	}
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		m.internalError(w, err)
+		return
+	}
+	rule := houseRule{ID: "hr_" + hex.EncodeToString(b), Text: body.Text, PersonID: person, Limit: lim, Reading: reading}
+	var limJSON, personCol any
+	if lim != nil {
+		j, _ := json.Marshal(lim)
+		limJSON = string(j)
+	}
+	if person != 0 {
+		personCol = person
+	}
+	if _, err := m.deps.DB.Write.ExecContext(ctx, `INSERT INTO cc_house_rules
+		(id, household_id, text, person_id, limit_json, reading, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		rule.ID, hh, rule.Text, personCol, limJSON, reading, u.ID, m.now().UTC().Format(time.RFC3339Nano)); err != nil {
+		m.internalError(w, err)
+		return
+	}
+	m.deps.Log.Info("cc: house rule added", "household", hh, "rule", rule.ID, "enforced", lim != nil, "by", u.ID)
+	httpx.WriteJSON(w, http.StatusCreated, m.houseRuleJSON(ctx, rule))
+}
+
+func (m *Module) handleDeleteHouseRule(w http.ResponseWriter, r *http.Request, u authn.User) {
+	ctx, hh := r.Context(), r.PathValue("household_id")
+	if err := m.requireRole(ctx, u.ID, hh, authn.RoleAdmin); err != nil {
+		m.writeErr(w, err)
+		return
+	}
+	res, err := m.deps.DB.Write.ExecContext(ctx, `DELETE FROM cc_house_rules WHERE id = ? AND household_id = ?`, r.PathValue("id"), hh)
+	if err == nil {
+		var n int64
+		if n, err = res.RowsAffected(); err == nil && n == 0 {
+			detail(w, http.StatusNotFound, "No such house rule")
+			return
+		}
+	}
+	if err != nil {
+		m.internalError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// purgeHouseRules removes the rules about a deleted account (their person is gone).
+func purgeHouseRules(ctx context.Context, tx *sql.Tx, uid int64) error {
+	_, err := tx.ExecContext(ctx, `DELETE FROM cc_house_rules WHERE person_id = ?`, uid)
+	return err
+}

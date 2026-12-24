@@ -8,6 +8,7 @@ const api = vi.hoisted(() => ({
   listMembers: vi.fn(), setMemberRole: vi.fn(), removeMember: vi.fn(), renameHousehold: vi.fn(), leaveHousehold: vi.fn(),
   listInvites: vi.fn(), createInvite: vi.fn(), revokeInvite: vi.fn(), joinHousehold: vi.fn(),
   getHouseholdSettings: vi.fn(), putHouseholdSetting: vi.fn(), getPersonaPresets: vi.fn(), getHouseholdTimezone: vi.fn(), listSignalAutomations: vi.fn(), getCheckin: vi.fn(),
+  listHouseRules: vi.fn(), addHouseRule: vi.fn(), deleteHouseRule: vi.fn(),
 }))
 vi.mock('@/api/household', async (orig) => ({ ...(await orig<typeof import('@/api/household')>()), ...api }))
 const settingsApi = vi.hoisted(() => ({ getAllSettings: vi.fn(), updateSetting: vi.fn() }))
@@ -53,6 +54,7 @@ describe('HouseholdPage', () => {
       { ...invite, id: 7, code: 'EXPI-RED0', expires_at: '2020-01-01T00:00:00' },
     ])
     api.getHouseholdSettings.mockResolvedValue({})
+    api.listHouseRules.mockResolvedValue([])
     for (const f of [api.setMemberRole, api.removeMember, api.renameHousehold, api.leaveHousehold, api.revokeInvite, auth.reloadHouseholds, auth.switchHousehold]) f.mockResolvedValue(undefined)
   })
 
@@ -160,12 +162,13 @@ describe('HouseholdPage', () => {
     const rules = screen.getByRole('region', { name: 'House rules' })
     expect(within(rules).getByRole('switch', { name: 'Goals' })).toBeInTheDocument()
     expect(within(rules).getByRole('switch', { name: 'Suggested actions' })).toBeInTheDocument()
-    expect(within(rules).getByLabelText('Rules for acting on its own')).toBeInTheDocument()
+    expect(within(rules).getByRole('button', { name: 'Add a rule' })).toBeInTheDocument()
     expect(screen.queryByRole('switch', { name: 'Memory' })).toBeNull()
     expect(screen.queryByRole('switch', { name: 'Web search' })).toBeNull()
     expect(within(screen.getByRole('region', { name: 'Notifications' })).getByText(/Only the person who set up Jarvis/)).toBeInTheDocument()
-    // Settings are the superuser's, so a household admin has no Advanced here.
-    expect(screen.queryByTestId('advanced-home.rules')).toBeNull()
+    // The free-text instructions moved under the house rules' own Advanced.
+    const advanced = screen.getByTestId('advanced-home.rules')
+    expect(within(advanced).getByLabelText('Instructions for working on its own')).toBeInTheDocument()
   })
 
   it('a superuser holds back less urgent alerts for this household and finds a setting under its Advanced', async () => {

@@ -18,7 +18,8 @@ import {
   type Invite,
   type Member,
 } from '@/api/household'
-import HouseholdSettings from '@/components/account/HouseholdSettings'
+import HouseholdSettings, { AutonomyInstructions } from '@/components/account/HouseholdSettings'
+import { HouseRulesAdvanced } from '@/components/account/HouseRules'
 import ScreenAdvanced from '@/components/settings/ScreenAdvanced'
 import { updateSetting } from '@/api/settings'
 import SignalAutomations from '@/components/account/SignalAutomations'
@@ -78,8 +79,11 @@ export default function HouseholdPage() {
       <VoiceCard hh={hh} canEdit={isAdmin} />
       <PlaceCard hh={hh} canEdit={isAdmin} />
       <div id="house-rules" className="scroll-mt-4 space-y-4">
-        <HouseholdSettings id="household-rules" title="House rules" description="What Jarvis may do here on its own." keys={HOUSE_RULES} rules />
-        <ScreenAdvanced screens={['home.rules']} />
+        <HouseholdSettings id="household-rules" title="House rules" description="Plain sentences Jarvis always follows, and what it may do here on its own." keys={HOUSE_RULES} rules />
+        <ScreenAdvanced screens={['home.rules']}>
+          <HouseRulesAdvanced hh={hh} />
+          <AutonomyInstructions hh={hh} canEdit={isAdmin} />
+        </ScreenAdvanced>
       </div>
       <div id="notifications" className="scroll-mt-4 space-y-4">
         <NotificationsCard hh={hh} superuser={superuser} />

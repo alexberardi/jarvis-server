@@ -549,6 +549,7 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	m.registerCallbacks(mux)
 	// Household settings from mobile (doc 13 §3.7).
 	m.registerHouseholdSettings(mux)
+	m.registerHouseRules(mux) // N15
 	m.registerHouseholdPrompt(mux)
 	m.registerPorchRoutes(mux)
 	m.registerPorchLog(mux)
@@ -692,6 +693,9 @@ func (m *Module) PurgeUser(ctx context.Context, tx *sql.Tx, userID int64) error 
 		return err
 	}
 	if err := skills.PurgeUser(ctx, tx, userID); err != nil {
+		return err
+	}
+	if err := purgeHouseRules(ctx, tx, userID); err != nil {
 		return err
 	}
 	if m.autonomy != nil {
