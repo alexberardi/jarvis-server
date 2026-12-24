@@ -1051,3 +1051,28 @@ func TestSignalAutomationsScope(t *testing.T) {
 		t.Fatal(a)
 	}
 }
+
+// N15: a house rule for the automation's member stops an automatic automation before it runs;
+// the same rule for another member doesn't.
+func TestAutomationStoppedByHouseRule(t *testing.T) {
+	for _, c := range []struct {
+		person  int64
+		stopped bool
+	}{{5, true}, {6, false}} {
+		ae := newAutoEnv(t, "automatic", false, nodeReport())
+		if _, err := ae.m.deps.DB.Write.Exec(`INSERT INTO cc_house_rules (id, household_id, text, person_id, limit_json, reading,
+			created_by, created_at) VALUES ('hr_a', ?, 'No locking.', ?, '{"tools":["lock_door"]}', 'x', 6, '2026-12-24T00:00:00Z')`, sigHH, c.person); err != nil {
+			t.Fatal(err)
+		}
+		uid := int64(5)
+		rc := reactionCtx{HouseholdID: sigHH, Kind: "presence.left", NodeID: "n1", UserID: &uid, Facts: `{"state": "away"}`}
+		got := ae.m.reactAutomation(context.Background(), rc)
+		ae.wait()
+		if c.stopped && (got != "blocked:lock_door" || ae.agent.called("tool:lock_door")) {
+			t.Fatalf("rule for 5: status %q, ran %v", got, ae.agent.called("tool:lock_door"))
+		}
+		if !c.stopped && got != "ran:lock_door" {
+			t.Fatalf("rule for 6: status %q", got)
+		}
+	}
+}

@@ -787,6 +787,18 @@ func (m *Module) reactAutomation(ctx context.Context, rc reactionCtx) string {
 	if name == "" {
 		return "no_action"
 	}
+	// N15: a house rule for the automation's member (or everyone) stops the action before any path runs it.
+	var uid int64
+	if rc.UserID != nil {
+		uid = *rc.UserID
+	}
+	ruleArgs := pyjson.NewObject()
+	for k, v := range args {
+		ruleArgs.Set(k, v)
+	}
+	if msg := m.houseRuleBlock(ctx, rc.HouseholdID, uid, name, ruleArgs); msg != "" {
+		return "blocked:" + name
+	}
 	if m.policy != nil && m.householdBool(ctx, errands.SettingAutonomous, rc.HouseholdID) {
 		return m.automationByRule(ctx, rc, rule, nodeID, name, args, label, rep, claimKey, sig)
 	}
