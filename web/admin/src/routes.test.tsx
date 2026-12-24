@@ -26,6 +26,8 @@ vi.mock('@/pages/TraceDetailPage', () => ({ default: () => <p>trace detail page<
 vi.mock('@/pages/ConnectionsPage', () => ({ default: () => <p>connections page</p> }))
 vi.mock('@/pages/ChatPage', () => ({ default: () => <h1>Chat</h1> }))
 vi.mock('@/pages/UsersPage', () => ({ default: () => <p>users page</p> }))
+vi.mock('@/pages/TasksPage', () => ({ default: () => <p>jobs page</p> }))
+vi.mock('@/pages/ErrandsPage', () => ({ default: () => <p>errands page</p> }))
 
 /** A fake JWT whose payload carries the household claim, as auth mints them. */
 function jwt(household: string): string {
@@ -128,6 +130,18 @@ describe('member shell (webapp 01 P2)', () => {
     renderAt(from)
     expect(await screen.findByText(page)).toBeInTheDocument()
     expect(where()).toBe(to)
+  })
+
+  it.each([
+    ['/routines/errands', '/tasks', 'jobs page'],
+    ['/errands', '/errands', 'errands page'],
+  ])('sends a member from %s to %s (scheduled errands are jobs now)', async (from, to, page) => {
+    signIn({ is_superuser: false })
+    renderAt(from)
+    expect(await screen.findByText(page)).toBeInTheDocument()
+    expect(where()).toBe(to)
+    expect(within(nav()).getByRole('link', { name: 'Jobs' })).toHaveAttribute('href', '/tasks')
+    expect(within(nav()).getByRole('link', { name: 'Errands' })).toHaveAttribute('href', '/errands')
   })
 
   it('sends a member home to Chat', async () => {

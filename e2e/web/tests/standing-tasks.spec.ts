@@ -36,7 +36,7 @@ test('a repeating errand is approved once from its setup card and runs on its ow
   await page.getByRole('button', { name: 'Run this every day' }).click()
   await expect(page.getByText('It runs on its own now')).toBeVisible({ timeout: 30_000 }) // the tap's result comes back through the job queue
 
-  await sidebar(page).getByRole('link', { name: 'Tasks' }).click()
+  await sidebar(page).getByRole('link', { name: 'Jobs' }).click()
   const scheduled = page.getByRole('region', { name: 'Scheduled' })
   await expect(scheduled.getByText(/Every day .* · Runs on its own/)).toBeVisible()
 })

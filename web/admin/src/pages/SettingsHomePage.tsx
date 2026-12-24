@@ -44,7 +44,7 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
     entries: [
       { title: "Jarvis's brain", description: 'The AI that answers, and what it can do', icon: Box, to: '/admin/models' },
       { title: 'Routines', description: 'What Jarvis does when something happens', icon: Workflow, to: '/routines' },
-      { title: 'Errands', description: 'Jobs Jarvis does for you on a computer', icon: ListChecks, to: '/routines/errands' },
+      { title: 'Errands', description: 'Things Jarvis does on the web for you', icon: ListChecks, to: '/errands' },
       { title: 'Add-ons', description: 'Extra skills from the store', icon: Puzzle, to: '/addons' },
       { title: 'Use Jarvis in other apps', description: 'Let other apps talk to Jarvis', icon: Plug, to: '/connectors' },
       { title: 'Updates and health', description: 'Keep Jarvis up to date and working', icon: ArrowUpCircle, to: '/admin/update' },

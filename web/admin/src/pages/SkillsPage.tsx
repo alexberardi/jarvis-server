@@ -1,10 +1,10 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { MessageSquare, Pencil, Play, Sparkles, Trash2, Wand2 } from 'lucide-react'
+import { Pencil, Play, Sparkles, Trash2, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { deleteSkill, listSkills, reviseSkill, trySkill, updateSkill, type Skill, type SkillChange } from '@/api/skills'
-import { Alert, Badge, Button, Card, Dialog, EmptyState, ErrorState, Input, PageHeader, SkeletonList, Switch, buttonStyles } from '@/components/ui'
+import { Advanced, Alert, Badge, Button, Card, Dialog, EmptyState, ErrorState, Input, PageHeader, SayItBox, SkeletonList, Switch } from '@/components/ui'
 import { FieldFrame } from '@/components/ui/Field'
 import { fieldControl } from '@/components/ui/fieldStyles'
 import { useAuth } from '@/hooks/useAuth'
@@ -13,8 +13,10 @@ import { cn } from '@/lib/utils'
 
 /**
  * SkillsPage is the caller's skills and the household's shared ones
- * (docs/autonomy/SKILLS-AND-MCP-SERVER.md S5): Try it, Edit (by hand or "describe the change"),
- * Share, Delete, and the drafts Jarvis made in chat that wait for Save.
+ * (docs/autonomy/SKILLS-AND-MCP-SERVER.md S5; docs/SIMPLE-SETUP.md, "Things you've taught Jarvis"):
+ * Try it, Edit (by hand or "describe the change"), Delete, and the drafts Jarvis made in chat that
+ * wait for Save. The box drafts a new one in chat; a skill's instructions, phrases, sharing and
+ * "may send" are under its Advanced fold.
  */
 export default function SkillsPage() {
   const { activeHouseholdId: hh } = useAuth()
@@ -45,15 +47,13 @@ export default function SkillsPage() {
   const drafts = list.data?.drafts ?? []
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader
-        title="Skills"
-        description="Your own ways of getting things done, in plain words. Ask in a way that fits one, or say its name, and Jarvis follows it."
-        actions={
-          <Link to="/chat" className={buttonStyles({ variant: 'primary', size: 'sm' })}>
-            <MessageSquare size={16} aria-hidden />
-            Make one in chat
-          </Link>
-        }
+      <PageHeader title="Things you’ve taught Jarvis" description="Your own way of doing things. Jarvis uses them when they fit." />
+      <SayItBox
+        label="Teach Jarvis something"
+        action="Teach"
+        lead="Make a skill: "
+        hint="Jarvis writes it up and shows you before it starts using it. You can also say “remember how to do that” after any chat."
+        example="Make a skill for my grocery list, sorted by aisle"
       />
       {list.isError ? (
         <Card flush>
@@ -68,7 +68,7 @@ export default function SkillsPage() {
           <EmptyState
             icon={<Sparkles size={20} />}
             title="No skills yet"
-            description="In chat, say “make a skill for …” and describe how you want it done. Jarvis drafts it; you try it and save it."
+            description="Teach Jarvis something above, or say “make a skill for …” in chat. Jarvis drafts it; you try it and save it."
           />
         </Card>
       ) : (
@@ -177,15 +177,19 @@ function SkillCard({ hh, skill: s, onEdit, onRemove }: { hh: string; skill: Skil
         <div className="flex flex-wrap items-start gap-3 px-4 pt-3">
           <div className="min-w-0 flex-1">
             <h3 className="text-body font-semibold text-text [overflow-wrap:anywhere]">{s.name}</h3>
-            <p className="mt-1.5 flex flex-wrap gap-1.5">
-              {!s.saved ? (
+            {!s.saved ? (
+              <p className="mt-1.5">
                 <Badge tone="warning">Draft</Badge>
-              ) : s.mine ? (
-                <Badge tone={s.visibility === 'household' ? 'success' : 'neutral'}>{s.visibility === 'household' ? 'Shared' : 'Only you'}</Badge>
-              ) : (
-                <Badge>Shared by {s.owner_name || 'a member'}</Badge>
-              )}
-            </p>
+              </p>
+            ) : (
+              <p className="mt-0.5 text-small text-text-muted">
+                {s.mine
+                  ? s.visibility === 'household'
+                    ? 'Yours · shared with the family'
+                    : 'Yours'
+                  : `Shared with the family by ${s.owner_name || 'someone at home'}`}
+              </p>
+            )}
           </div>
           <div className="flex shrink-0 gap-1">
             {s.can_edit && (
@@ -200,7 +204,24 @@ function SkillCard({ hh, skill: s, onEdit, onRemove }: { hh: string; skill: Skil
             )}
           </div>
         </div>
-        <dl className="space-y-3 px-4 py-3">
+        {blocked && (
+          <div className="px-4 pt-3">
+            <Alert tone="warning" title="Needs something you haven't connected">
+              <ul className="list-disc pl-4">
+                {s.missing.map((m) => (
+                  <li key={m.what}>
+                    {m.what} ({m.why})
+                  </li>
+                ))}
+              </ul>
+              <Link to="/connectors" className="mt-2 inline-block font-medium text-primary underline underline-offset-2">
+                Add it on the Connectors page
+              </Link>
+            </Alert>
+          </div>
+        )}
+        <Advanced summary="Instructions text, trigger phrases, sharing, what it may send" className="px-4 py-2">
+        <dl className="space-y-3">
           {s.when_to_use && (
             <div>
               <dt className="text-small text-text-muted">When to use it</dt>
@@ -226,33 +247,8 @@ function SkillCard({ hh, skill: s, onEdit, onRemove }: { hh: string; skill: Skil
             <dd className="text-body whitespace-pre-line text-text [overflow-wrap:anywhere]">{s.instructions}</dd>
           </div>
         </dl>
-        {blocked && (
-          <div className="px-4 pb-3">
-            <Alert tone="warning" title="Needs something you haven't connected">
-              <ul className="list-disc pl-4">
-                {s.missing.map((m) => (
-                  <li key={m.what}>
-                    {m.what} ({m.why})
-                  </li>
-                ))}
-              </ul>
-              <Link to="/connectors" className="mt-2 inline-block font-medium text-primary underline underline-offset-2">
-                Add it on the Connectors page
-              </Link>
-            </Alert>
-          </div>
-        )}
-        <div className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-2.5">
-          <Button size="sm" icon={<Play size={14} aria-hidden />} loading={trying} disabled={blocked} onClick={() => void tryIt()}>
-            Try it
-          </Button>
-          {!s.saved && (
-            <Button size="sm" variant="primary" loading={saving} disabled={blocked} onClick={() => void save()}>
-              Save
-            </Button>
-          )}
           {s.mine && (
-            <div className="flex w-full flex-wrap items-center gap-x-5 gap-y-2 sm:ml-auto sm:w-auto">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
               <Switch
                 checked={s.may_send}
                 disabled={sharing}
@@ -264,10 +260,20 @@ function SkillCard({ hh, skill: s, onEdit, onRemove }: { hh: string; skill: Skil
                   checked={s.visibility === 'household'}
                   disabled={sharing}
                   onCheckedChange={(v) => void change({ visibility: v ? 'household' : 'private' }, 'Could not change sharing')}
-                  label="Share with the household"
+                  label="Share with the family"
                 />
               )}
             </div>
+          )}
+        </Advanced>
+        <div className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-2.5">
+          <Button size="sm" icon={<Play size={14} aria-hidden />} loading={trying} disabled={blocked} onClick={() => void tryIt()}>
+            Try it
+          </Button>
+          {!s.saved && (
+            <Button size="sm" variant="primary" loading={saving} disabled={blocked} onClick={() => void save()}>
+              Save
+            </Button>
           )}
         </div>
       </Card>

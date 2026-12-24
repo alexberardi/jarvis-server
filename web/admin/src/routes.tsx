@@ -122,10 +122,10 @@ export function shellRoutes() {
       <Route path="/phonebook" element={<PhonebookPage />} />
       <Route path="/recent" element={<RecentCommandsPage />} />
       <Route path="/routines/new" element={<RoutineEditPage />} />
-      <Route path="/routines/errands" element={<ErrandsPage />} />
+      {/* Scheduled errands repeat, so they are Jobs now (docs/SIMPLE-SETUP.md). */}
+      <Route path="/routines/errands" element={<Navigate to="/tasks" replace />} />
       <Route path="/routines/:id" element={<RoutineEditPage />} />
-      {/* Scheduled errands moved under Routines (as on mobile). */}
-      <Route path="/errands" element={<Navigate to="/routines/errands" replace />} />
+      <Route path="/errands" element={<ErrandsPage />} />
       <Route path="/inbox/suppressed" element={<SuppressedSuggestionsPage />} />
       <Route path="/inbox/:id" element={<InboxItemPage />} />
       <Route path="/workflows" element={<WorkflowsPage />} />

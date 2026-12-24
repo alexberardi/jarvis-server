@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { getNodeTools } from '@/api/chat'
 import { deviceNodeName } from '@/api/devices'
 import { createRoutine, deleteRoutine, getRoutine, updateRoutine, type ResponseLength, type Routine, type RoutineStep, type RoutineWrite } from '@/api/routines'
-import { Alert, Button, Card, Dialog, ErrorState, Input, PageHeader, Select, Skeleton, Switch } from '@/components/ui'
+import { Advanced, Alert, Button, Card, Dialog, ErrorState, Input, PageHeader, Select, Skeleton, Switch } from '@/components/ui'
 import { fieldControl } from '@/components/ui/fieldStyles'
 import { ChoiceGroup } from '@/components/ui'
 import StepCard from '@/components/routines/StepCard'
@@ -191,20 +191,6 @@ function RoutineForm({ initial }: { initial: Routine | null }) {
         }}
       >
         <Card className="space-y-4">
-          <ChoiceGroup
-            legend="Kind"
-            value={mode}
-            onChange={setMode}
-            options={[
-              { value: 'simple', label: 'Simple' },
-              { value: 'advanced', label: 'Advanced' },
-            ]}
-          />
-          <p className="text-small text-text-muted">
-            {mode === 'simple'
-              ? 'Simple: one instruction in your own words, worked out each time it runs.'
-              : 'Advanced: a fixed list of commands, run in order, then one reply.'}
-          </p>
           <Input label="Name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Good morning" />
           <div className="space-y-2">
             <div className="flex items-end gap-2">
@@ -241,7 +227,7 @@ function RoutineForm({ initial }: { initial: Routine | null }) {
           </div>
         </Card>
 
-        {mode === 'simple' ? (
+        {mode === 'simple' && (
           <Card className="space-y-2">
             <label htmlFor="routine-utterance" className="text-small font-medium text-text">
               What should Jarvis do?
@@ -257,7 +243,16 @@ function RoutineForm({ initial }: { initial: Routine | null }) {
             />
             <p className="text-small text-text-muted">Write it as you’d ask Jarvis. It works it out each time.</p>
           </Card>
-        ) : (
+        )}
+        {/* The step editor is the technical way to build one: under Advanced, open when it is in use. */}
+        <Advanced summary="Step editor, conditions, raw steps" open={mode === 'advanced'}>
+          <Switch
+            checked={mode === 'advanced'}
+            onCheckedChange={(v) => setMode(v ? 'advanced' : 'simple')}
+            label="Fixed steps"
+            description="A list of commands, run in order, then one reply, instead of one instruction."
+          />
+          {mode === 'advanced' && (
           <Card className="space-y-4">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <h2 className="text-subheading">Steps</h2>
@@ -313,7 +308,8 @@ function RoutineForm({ initial }: { initial: Routine | null }) {
               ]}
             />
           </Card>
-        )}
+          )}
+        </Advanced>
 
         <Card className="space-y-4">
           <Switch checked={scheduled} onCheckedChange={setScheduled} label="Run on a schedule" description="Besides its phrases, run it at set times." />

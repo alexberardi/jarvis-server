@@ -144,9 +144,9 @@ export default function LiveViewPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <Link to="/tasks" className="inline-flex items-center gap-1.5 text-small text-text-muted hover:text-text">
+      <Link to="/errands" className="inline-flex items-center gap-1.5 text-small text-text-muted hover:text-text">
         <ArrowLeft size={14} aria-hidden />
-        Tasks
+        Errands
       </Link>
       <PageHeader title="Live view" description={title ?? 'An errand in Jarvis’s own browser.'} />
 

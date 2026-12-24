@@ -1,34 +1,25 @@
-// Scheduled errands on the web (mobile's Schedules screen): an errand scheduled in chat
-// (scripted model, e2e/llm/web.json) is listed with its cadence, and Stop cancels it on the server.
-import { must, newUser, provisionNode, unique, useScript } from '../helpers/api'
-import { env } from '../helpers/env'
+// Errands on the web (docs/SIMPLE-SETUP.md, the Errands board): what Jarvis does in its own
+// browser. The box drafts the errand in chat; scheduled errands repeat, so they are Jobs now and
+// the old address opens Jobs. A running errand needs a real Chromium the web lane doesn't install
+// (see /tasks/errand/:id/live in e2e/coverage.json); the page's rows are covered by ErrandsPage.test.tsx.
+import { newUser, provisionNode, unique } from '../helpers/api'
 import { expect, sidebar, test } from '../helpers/fixtures'
 
-test.beforeAll(() => useScript('e2e/llm/web.json'))
-
-test('an errand scheduled in chat is listed, and Stop cancels it', async ({ asUser }) => {
+test('Errands drafts an errand in chat, and scheduled errands open Jobs', async ({ asUser }) => {
   const u = await newUser('errands')
-  await provisionNode(u.token, u.householdId, { id: unique('kitchen'), name: 'Kitchen', room: 'kitchen' })
+  await provisionNode(u.token, u.householdId, { id: unique('kitchen'), name: 'Kitchen', room: 'kitchen' }) // chat asks for a node
   const page = await asUser(u)
-  await page.goto('/errands') // the old address redirects to /routines/errands
-  await expect(page.getByText('No scheduled errands')).toBeVisible()
+  await page.goto('/errands')
+  await expect(page.getByRole('heading', { level: 1, name: 'Errands' })).toBeVisible()
+  await expect(page.getByText('No errands right now')).toBeVisible()
+  await expect(sidebar(page).getByRole('link', { name: 'Errands' })).toHaveAttribute('href', '/errands')
 
-  await sidebar(page).getByRole('link', { name: 'Chat' }).click()
-  await page.getByLabel('Message').fill('every morning at 8, check the e2e weather')
-  await page.getByRole('button', { name: 'Send' }).click()
-  await expect(page.locator('[data-role="assistant"]').last()).toContainText("Okay — I'll do that every day, starting")
+  await page.getByLabel('Send Jarvis on an errand').fill('find rain boots in size 11')
+  await page.getByRole('button', { name: 'Go' }).click()
+  await expect(page).toHaveURL(/\/chat$/)
+  await expect(page.getByLabel('Message')).toHaveValue('Errand: find rain boots in size 11')
 
-  await sidebar(page).getByRole('link', { name: 'Routines' }).click()
-  await page.getByRole('link', { name: 'Scheduled errands' }).click()
-  const goal = 'Check the e2e weather and say if I need an umbrella'
-  await expect(page.getByText(goal)).toBeVisible()
-  await expect(page.getByText(/every day/)).toBeVisible()
-
-  await page.getByRole('button', { name: `Stop: ${goal}` }).click()
-  const dialog = page.getByRole('dialog', { name: 'Stop this errand?' })
-  await expect(dialog).toContainText('It will stop repeating.')
-  await dialog.getByRole('button', { name: 'Stop errand' }).click()
-  await expect(page.getByText('No scheduled errands')).toBeVisible()
-  const left = await must('GET', `${env('SBX_CC')}/api/v0/mobile/household/${u.householdId}/schedules`, { token: u.token })
-  expect(left.schedules).toEqual([])
+  await page.goto('/routines/errands')
+  await expect(page).toHaveURL(/\/tasks$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Jobs Jarvis does on its own' })).toBeVisible()
 })

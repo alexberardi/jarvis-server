@@ -37,8 +37,9 @@ test('a skill made in chat is saved from its card, used, and shared from the Ski
 
   await sidebar(page).getByRole('link', { name: 'Skills' }).click()
   const card = page.getByRole('article', { name: 'E2E notes' })
-  await expect(card.getByText('Only you')).toBeVisible()
-  await card.getByRole('switch', { name: /Share with the household/ }).click()
-  await expect(card.getByText('Shared')).toBeVisible()
+  await expect(card.getByText('Yours', { exact: true })).toBeVisible()
+  await card.getByText('Instructions text, trigger phrases, sharing, what it may send').click() // the skill's Advanced fold
+  await card.getByRole('switch', { name: /Share with the family/ }).click()
+  await expect(card.getByText('Yours · shared with the family')).toBeVisible()
   expect((await skills()).skills[0].visibility).toBe('household')
 })
