@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { apiClient } from './client'
-import { controlDevice, importDevices, requestDeviceJob } from './devices'
+import { controlDevice, importDevices, requestDeviceJob, waitForSpeaker } from './devices'
 
 vi.mock('./client', () => ({ apiClient: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() } }))
 beforeEach(() => { vi.clearAllMocks(); vi.useFakeTimers() })
@@ -53,4 +53,30 @@ it('imports with the selected node and allows the server pairing wait', async ()
   expect(apiClient.post).toHaveBeenLastCalledWith('/api/cc/api/v0/households/h/devices/import', { node_id: 'n', devices: [] }, expect.objectContaining({ signal }))
   await controlDevice('h', 'd', 'pair_finish', { session_id: 's', pin: '0123' }, signal)
   expect(apiClient.post).toHaveBeenLastCalledWith('/api/cc/api/v0/households/h/devices/d/control', { action: 'pair_finish', data: { session_id: 's', pin: '0123' } }, expect.objectContaining({ timeout: 30000, signal }))
+})
+
+it('waits through a speaker that drops off while it changes networks, until it joined', async () => {
+  vi.mocked(apiClient.get).mockRejectedValueOnce({ response: { status: 502 } })
+    .mockResolvedValueOnce({ data: { state: 'CONNECTING' } })
+    .mockResolvedValueOnce({ data: { state: 'PROVISIONED' } })
+  const wait = waitForSpeaker('h1', { address: '192.168.1.50', port: 8080 }, 'n1', 'MapleHome', new AbortController().signal)
+  await vi.advanceTimersByTimeAsync(6000)
+  await expect(wait).resolves.toBe('n1')
+  expect(apiClient.get).toHaveBeenLastCalledWith('/api/cc/api/v0/households/h1/lan-devices/speaker/status',
+    expect.objectContaining({ params: { address: '192.168.1.50', port: 8080, node_id: 'n1' } }))
+})
+
+it('says in words why a speaker could not join, and gives up when it stays quiet', async () => {
+  vi.mocked(apiClient.get).mockResolvedValueOnce({ data: { state: 'ERROR', error_code: 'wifi_connect_failed' } })
+  const at = { address: 'a', port: 1 }
+  const failed = waitForSpeaker('h1', at, 'n1', 'MapleHome', new AbortController().signal)
+  const failedSeen = expect(failed).rejects.toThrow("The speaker couldn't join MapleHome. Check the password, then try again.")
+  await vi.advanceTimersByTimeAsync(2000)
+  await failedSeen
+
+  vi.mocked(apiClient.get).mockRejectedValue(new Error('unreachable'))
+  const quiet = waitForSpeaker('h1', at, 'n1', 'MapleHome', new AbortController().signal)
+  const quietSeen = expect(quiet).rejects.toThrow('The speaker went quiet')
+  await vi.advanceTimersByTimeAsync(3 * 60 * 1000 + 2000)
+  await quietSeen
 })

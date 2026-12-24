@@ -1,9 +1,10 @@
 // /devices/add, "Add to your home" (docs/SIMPLE-SETUP.md N12): the real lan-devices route answers
 // a member, then, with the browse stubbed (no real LAN in screenshots), a member ticks a find and
 // a camera added by hand and gets each kind's next step; a superuser's "Find its add-on" opens the
-// store searched for it.
+// store searched for it. A found speaker is set up from there (Speaker 1-2): with the speaker's own
+// answers stubbed (no real speaker in the sandbox), jarvisd's status route and the room are real.
 import type { Page } from '@playwright/test'
-import { householdOf, must, tokenOf } from '../helpers/api'
+import { householdOf, must, newUser, provisionNode, tokenOf, unique } from '../helpers/api'
 import { env, stateFile } from '../helpers/env'
 import { expect, test } from '../helpers/fixtures'
 
@@ -73,4 +74,48 @@ test.describe('superuser', () => {
     await expect(page).toHaveURL(/\/admin\/store\?q=Hue$/)
     await expect(page.getByRole('searchbox', { name: 'Search packages' })).toHaveValue('Hue')
   })
+})
+
+test('a found speaker gets its Wi-Fi, then its room', async ({ asUser }) => {
+  const u = await newUser('speaker')
+  const id = unique('speaker')
+  const page = await asUser(u)
+  const speaker = { kind: 'speaker', name: 'Jarvis setup', address: '192.168.1.50', port: 8080, service: '_jarvis-setup._tcp' }
+  await page.route('**/lan-devices', (r) => r.fulfill({ json: { devices: [speaker] } }))
+  await page.route((url) => url.pathname.endsWith('/lan-devices/speaker'), (r) => r.fulfill({ json: {
+    info: { node_id: 'pi-e2e', firmware_version: '1.0.0', setup_mode: 'lan' },
+    networks: [{ ssid: 'MapleHome', signal_strength: -40, security: 'WPA2' }, { ssid: 'MapleHome-5G', signal_strength: -60, security: 'WPA2' }],
+  } }))
+  // The speaker would redeem the token jarvisd hands it; the test registers the node the same way.
+  let sent: Record<string, unknown> = {}
+  await page.route('**/lan-devices/speaker/provision', async (r) => {
+    sent = r.request().postDataJSON()
+    await provisionNode(u.token, u.householdId, { id, name: id, room: 'default' })
+    await r.fulfill({ json: { node_id: id } })
+  })
+
+  await page.goto('/devices/add')
+  await page.getByRole('checkbox', { name: 'Add Jarvis setup' }).check()
+  await page.getByRole('button', { name: 'Continue (1)' }).click()
+  await page.getByRole('link', { name: 'Set it up' }).click()
+  await expect(page.getByRole('heading', { name: 'Found a Jarvis speaker' })).toBeVisible()
+  await expect(page.getByLabel('Wi-Fi', { exact: true })).toHaveValue('MapleHome')
+  await expect(page.getByText('192.168.1.50:8080')).toBeHidden()
+  await capture(page, 'speaker-found')
+  await page.getByLabel('Wi-Fi password').fill('hunter22')
+  await page.getByRole('button', { name: 'Connect speaker' }).click()
+
+  await expect(page.getByRole('heading', { name: 'Where is it?' })).toBeVisible({ timeout: 15000 })
+  expect(sent).toMatchObject({ address: '192.168.1.50', port: 8080, wifi_ssid: 'MapleHome', wifi_password: 'hunter22' })
+  await page.getByRole('button', { name: 'New room' }).click()
+  await page.getByLabel('New room').fill('Kitchen')
+  await page.getByRole('button', { name: 'Add room' }).click()
+  await expect(page.getByRole('radio', { name: 'Kitchen' })).toBeChecked()
+  await capture(page, 'speaker-room')
+  await page.getByRole('button', { name: 'Done' }).click()
+
+  await expect(page).toHaveURL(/\/nodes$/)
+  const card = page.getByTestId(`node-${id}`)
+  await expect(card.getByRole('heading', { name: 'Kitchen speaker' })).toBeVisible()
+  await expect(card.getByText('Room: Kitchen')).toBeVisible()
 })

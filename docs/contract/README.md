@@ -33,7 +33,9 @@ doesn't take, Favorites can't be deleted) (docs/BOARDS.md).
 LAN discovery is **jarvisd-only**: `TestCCLANDevices` freezes
 `GET /api/v0/households/{household_id}/lan-devices` (rows of `kind`, `name`, `address`,
 `port`, `service`, plus an optional `error` when jarvisd can't listen for mDNS; still 200)
-(docs/SIMPLE-SETUP.md N12).
+(docs/SIMPLE-SETUP.md N12). The same test checks that speaker setup through jarvisd
+(`GET …/lan-devices/speaker`, `POST …/speaker/provision`, `GET …/speaker/status`) refuses
+with 404 an address it did not hear announce `_jarvis-setup._tcp`.
 
 ## Running
 

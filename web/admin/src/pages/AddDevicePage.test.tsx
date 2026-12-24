@@ -63,7 +63,7 @@ it('ticks a find and a device added by hand, then offers each kind its add-on', 
   expect(links).toEqual(['/admin/store?q=Home%20Assistant', '/admin/store?q=Camera'])
 })
 
-it('sends a member to their admin and a speaker to the phone app', async () => {
+it('sends a member to their admin and a found speaker to its setup', async () => {
   auth.state.user.is_superuser = false
   api.listLANDevices.mockResolvedValue({ devices: [ha, { kind: 'speaker', name: 'Jarvis setup', address: '192.168.1.50', port: 8080, service: '_jarvis-setup._tcp' }] })
   view()
@@ -71,7 +71,7 @@ it('sends a member to their admin and a speaker to the phone app', async () => {
   fireEvent.click(screen.getByRole('checkbox', { name: 'Add Jarvis setup' }))
   fireEvent.click(screen.getByRole('button', { name: 'Continue (2)' }))
   expect(screen.getByText('Ask your household admin to install its add-on.')).toBeVisible()
-  expect(screen.getByText('Finish setting it up in the Jarvis phone app.')).toBeVisible()
+  expect(screen.getByRole('link', { name: 'Set it up' })).toHaveAttribute('href', '/devices/add/speaker?address=192.168.1.50&port=8080&name=Jarvis+setup')
   expect(screen.queryByRole('link', { name: 'Find its add-on' })).toBeNull()
 })
 

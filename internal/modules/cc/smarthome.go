@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/netip"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/alexberardi/jarvis-server/internal/platform/authn"
@@ -56,6 +57,9 @@ type smartHome struct {
 	guard func(ip netip.Addr, local bool) bool
 	// browse stands in for the LAN browse of GET .../lan-devices (tests; landevices.go).
 	browse func(context.Context) ([]mdns.Found, error)
+	// speakers: setup speakers a browse heard, by host:port, when (landevices_speaker.go).
+	mu       sync.Mutex
+	speakers map[string]time.Time
 	// tls overrides the exchange client's TLS config (tests trust a local server).
 	tls *tls.Config
 }
@@ -77,6 +81,10 @@ func (m *Module) registerSmartHome(mux *http.ServeMux) {
 	mux.HandleFunc("PUT "+hh+"/smart-home/config", m.prov(m.handlePutSmartHomeConfig))
 	// What jarvisd hears on its Wi-Fi, for "Add to your home" (landevices.go).
 	mux.HandleFunc("GET "+hh+"/lan-devices", m.prov(m.handleLANDevices))
+	// Setting up a Jarvis speaker it heard there (landevices_speaker.go).
+	mux.HandleFunc("GET "+hh+"/lan-devices/speaker", m.prov(m.handleSpeakerInfo))
+	mux.HandleFunc("POST "+hh+"/lan-devices/speaker/provision", m.prov(m.handleSpeakerProvision))
+	mux.HandleFunc("GET "+hh+"/lan-devices/speaker/status", m.prov(m.handleSpeakerStatus))
 
 	// Rooms. GET also takes node auth scoped to the node's own household (Q7).
 	mux.HandleFunc("GET "+hh+"/rooms", m.handleListRooms)
