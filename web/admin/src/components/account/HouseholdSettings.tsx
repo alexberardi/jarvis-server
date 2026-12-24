@@ -36,6 +36,12 @@ const SWITCHES = [
     on: false,
   },
   {
+    key: 'proposals.enabled',
+    label: 'Suggested actions',
+    help: "Lets Jarvis's helpers suggest something to do, such as adding an email's event to the calendar, as a card you tap to approve.",
+    on: false,
+  },
+  {
     key: 'browser.enabled',
     label: "Jarvis's own browser",
     help: "Lets members' errands browse on the server when none of their computers can, each in their own browser. Downloads Chromium (130 MB) and uses about 300 MB of memory per member while browsing, which can slow a server with less than 8 GB.",
@@ -73,11 +79,23 @@ const ADMIN_ROLES = new Set(['admin', 'owner'])
 const INSTRUCTIONS_KEY = 'autonomy.instructions'
 const INSTRUCTIONS_MAX = 2000
 
+interface Props {
+  /** The section's heading id and title. */
+  id: string
+  title: string
+  description?: string
+  /** Which switches, in this order. */
+  keys: string[]
+  /** Show the rules Jarvis checks before acting on its own. */
+  rules?: boolean
+}
+
 /**
- * HouseholdSettings is the active household's feature switches on the Account page: any member
- * sees them, only a household admin or owner can flip them (cc enforces the same).
+ * HouseholdSettings is a set of the active household's switches (Privacy, Your home's house
+ * rules): any member sees them, only a household admin or owner can flip them (cc enforces the
+ * same).
  */
-export default function HouseholdSettings() {
+export default function HouseholdSettings({ id, title, description, keys, rules = false }: Props) {
   const { households, activeHouseholdId } = useAuth()
   const qc = useQueryClient()
   const hh = activeHouseholdId
@@ -107,11 +125,11 @@ export default function HouseholdSettings() {
 
   if (!hh) return null
   return (
-    <Card as="section" aria-labelledby="household-settings">
+    <Card as="section" aria-labelledby={id}>
       <CardHeader
-        id="household-settings"
-        title="Features"
-        description={membership && !canEdit ? 'Only a household admin can change these.' : undefined}
+        id={id}
+        title={title}
+        description={membership && !canEdit ? 'Only a household admin can change these.' : description}
       />
       {error && (
         <Alert tone="danger" title="Couldn't load the household's settings" className="mb-4">
@@ -119,7 +137,7 @@ export default function HouseholdSettings() {
         </Alert>
       )}
       <ul className="space-y-4">
-        {SWITCHES.map((s) => (
+        {keys.flatMap((k) => SWITCHES.filter((s) => s.key === k)).map((s) => (
           <li key={s.key}>
             <Switch
               id={`hh-${s.key.replace(/\W/g, '-')}`}
@@ -132,45 +150,47 @@ export default function HouseholdSettings() {
           </li>
         ))}
       </ul>
-      <form
-        className="mt-6 border-t border-border pt-5"
-        onSubmit={(e) => {
-          e.preventDefault()
-          write.mutate({ key: INSTRUCTIONS_KEY, value: instructions.trim() })
-        }}
-      >
-        <label htmlFor="hh-autonomy-instructions" className="block text-body text-text">
-          Rules for acting on its own
-        </label>
-        <p id="hh-autonomy-instructions-help" className="mb-3 text-small text-text-muted">
-          Before an errand step or a &ldquo;Just do it&rdquo; trigger runs without asking, Jarvis checks it against
-          these and against what was asked. Anything that goes against them asks first.
-        </p>
-        <textarea
-          id="hh-autonomy-instructions"
-          rows={4}
-          className={`${fieldControl} h-auto py-2`}
-          value={instructions}
-          placeholder="Never spend money without asking. Never contact my boss. No music after 9 PM."
-          aria-describedby={canEdit ? 'hh-autonomy-instructions-help hh-autonomy-instructions-count' : 'hh-autonomy-instructions-help'}
-          aria-invalid={over > 0 || undefined}
-          readOnly={!canEdit}
-          disabled={isLoading || !!error}
-          onChange={(e) => setDraft(e.target.value)}
-        />
-        {canEdit && (
-          <div className="mt-2 flex items-center justify-between gap-3">
-            <p id="hh-autonomy-instructions-count" className={`text-small tabular-nums ${over > 0 ? 'text-danger' : 'text-text-muted'}`}>
-              {over > 0
-                ? `${over} ${over === 1 ? 'character' : 'characters'} over the ${INSTRUCTIONS_MAX} limit`
-                : `${instructions.length} / ${INSTRUCTIONS_MAX}`}
-            </p>
-            <Button type="submit" disabled={draft === null || draft === stored || over > 0 || write.isPending}>
-              Save rules
-            </Button>
-          </div>
-        )}
-      </form>
+      {rules && (
+        <form
+          className="mt-6 border-t border-border pt-5"
+          onSubmit={(e) => {
+            e.preventDefault()
+            write.mutate({ key: INSTRUCTIONS_KEY, value: instructions.trim() })
+          }}
+        >
+          <label htmlFor="hh-autonomy-instructions" className="block text-body text-text">
+            Rules for acting on its own
+          </label>
+          <p id="hh-autonomy-instructions-help" className="mb-3 text-small text-text-muted">
+            Before an errand step or a &ldquo;Just do it&rdquo; trigger runs without asking, Jarvis checks it against
+            these and against what was asked. Anything that goes against them asks first.
+          </p>
+          <textarea
+            id="hh-autonomy-instructions"
+            rows={4}
+            className={`${fieldControl} h-auto py-2`}
+            value={instructions}
+            placeholder="Never spend money without asking. Never contact my boss. No music after 9 PM."
+            aria-describedby={canEdit ? 'hh-autonomy-instructions-help hh-autonomy-instructions-count' : 'hh-autonomy-instructions-help'}
+            aria-invalid={over > 0 || undefined}
+            readOnly={!canEdit}
+            disabled={isLoading || !!error}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+          {canEdit && (
+            <div className="mt-2 flex items-center justify-between gap-3">
+              <p id="hh-autonomy-instructions-count" className={`text-small tabular-nums ${over > 0 ? 'text-danger' : 'text-text-muted'}`}>
+                {over > 0
+                  ? `${over} ${over === 1 ? 'character' : 'characters'} over the ${INSTRUCTIONS_MAX} limit`
+                  : `${instructions.length} / ${INSTRUCTIONS_MAX}`}
+              </p>
+              <Button type="submit" disabled={draft === null || draft === stored || over > 0 || write.isPending}>
+                Save rules
+              </Button>
+            </div>
+          )}
+        </form>
+      )}
     </Card>
   )
 }

@@ -17,7 +17,7 @@ import {
   ArrowUpCircle,
   X,
   MessageSquare,
-  KeyRound,
+  Lock,
   Plug,
   Puzzle,
   Inbox,
@@ -57,8 +57,7 @@ const memberNav: NavItem[] = [
   { label: 'Nodes', icon: Cpu, path: '/nodes' },
   { label: 'Now playing', icon: Music, path: '/now-playing' },
   { label: 'Add-ons', icon: Puzzle, path: '/addons' },
-  { label: 'Connectors', icon: Plug, path: '/connectors' },
-  { label: 'Access tokens', icon: KeyRound, path: '/access-tokens' },
+  { label: 'Other apps', icon: Plug, path: '/connectors' },
   { label: 'Skills', icon: Sparkles, path: '/skills' },
   { label: 'Inbox', icon: Inbox, path: '/inbox' },
   { label: 'Tasks', icon: ListChecks, path: '/tasks' },
@@ -67,7 +66,8 @@ const memberNav: NavItem[] = [
   { label: 'Routines', icon: Workflow, path: '/routines' },
   { label: 'Memories', icon: Brain, path: '/memories' },
   { label: 'Phonebook', icon: BookUser, path: '/phonebook' },
-  { label: 'Household', icon: House, path: '/household' },
+  { label: 'Your home', icon: House, path: '/household' },
+  { label: 'Privacy', icon: Lock, path: '/privacy' },
   { label: 'Autonomy', icon: ShieldCheck, path: '/autonomy' },
   // Workflows and Recordings are shelved (docs/decisions/2026-11-15-taught-workflows-shelved.md):
   // their pages and routes stay, with no link to them.

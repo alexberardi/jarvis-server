@@ -13,7 +13,7 @@ test('rename, invite, join, change a role and remove', async ({ asUser }) => {
 
   const page = await asUser(owner)
   await page.goto('/chat')
-  await sidebar(page).getByRole('link', { name: 'Household' }).click()
+  await sidebar(page).getByRole('link', { name: 'Your home' }).click()
   await page.getByLabel('Household name').fill('The E2E House')
   await page.getByRole('region', { name: 'Name' }).getByRole('button', { name: 'Save' }).click()
   await expect.poll(async () => (await must('GET', `${auth}/households/${owner.householdId}`, { token: owner.token })).name).toBe('The E2E House')
@@ -28,8 +28,8 @@ test('rename, invite, join, change a role and remove', async ({ asUser }) => {
   const join = guestPage.getByRole('region', { name: 'Join a household' })
   await join.getByLabel('Invite code').fill(code)
   await join.getByRole('button', { name: 'Join' }).click()
-  await expect(guestPage.getByRole('heading', { name: 'Household', exact: true })).toBeVisible()
-  await expect(guestPage.getByText(/^The E2E House ·/)).toBeVisible()
+  await expect(guestPage.getByRole('heading', { name: 'Your home', exact: true })).toBeVisible()
+  await expect(guestPage.getByText(/of The E2E House\.$/)).toBeVisible()
 
   await page.reload()
   const list = page.getByRole('list', { name: 'Members' })

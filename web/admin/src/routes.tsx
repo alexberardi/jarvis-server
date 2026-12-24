@@ -14,7 +14,6 @@ import CameraLivePage from '@/pages/CameraLivePage'
 import DevicesPage from '@/pages/DevicesPage'
 import ConnectionsPage from '@/pages/ConnectionsPage'
 import ConnectorsPage from '@/pages/ConnectorsPage'
-import AccessTokensPage from '@/pages/AccessTokensPage'
 import SkillsPage from '@/pages/SkillsPage'
 import ErrandsPage from '@/pages/ErrandsPage'
 import MemoriesPage from '@/pages/MemoriesPage'
@@ -39,6 +38,7 @@ import NodeTuningPage from '@/pages/NodeTuningPage'
 import NodeTestPage from '@/pages/NodeTestPage'
 import NotFoundPage from '@/pages/NotFoundPage'
 import PhonePage from '@/pages/PhonePage'
+import PrivacyPage from '@/pages/PrivacyPage'
 import RecordingsPage from '@/pages/RecordingsPage'
 import AutonomyPage from '@/pages/AutonomyPage'
 import TasksPage from '@/pages/TasksPage'
@@ -119,7 +119,9 @@ export function shellRoutes() {
       <Route path="/routines" element={<RoutinesPage />} />
       <Route path="/memories" element={<MemoriesPage />} />
       <Route path="/connectors" element={<ConnectorsPage />} />
-      <Route path="/access-tokens" element={<AccessTokensPage />} />
+      {/* Access tokens are part of Use Jarvis in other apps (SIMPLE-SETUP). */}
+      <Route path="/access-tokens" element={<Navigate to="/connectors#access-tokens" replace />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
       <Route path="/skills" element={<SkillsPage />} />
       <Route path="/phonebook" element={<PhonebookPage />} />
       <Route path="/recent" element={<RecentCommandsPage />} />

@@ -12,15 +12,18 @@ const MEMBER_PAGES = [
   { label: 'Nodes', path: '/nodes' },
   { label: 'Now playing', path: '/now-playing' },
   { label: 'Add-ons', path: '/addons' },
+  { label: 'Other apps', path: '/connectors' },
+  { label: 'Skills', path: '/skills' },
   { label: 'Inbox', path: '/inbox' },
   { label: 'Tasks', path: '/tasks' },
   { label: 'Recent commands', path: '/recent' },
   { label: 'Routines', path: '/routines' },
   { label: 'Memories', path: '/memories' },
   { label: 'Phonebook', path: '/phonebook' },
-  { label: 'Household', path: '/household' },
+  { label: 'Your home', path: '/household' },
+  { label: 'Privacy', path: '/privacy' },
   { label: 'Autonomy', path: '/autonomy' },
-  // The Boards group: Favorites always, then the user's boards (none for the seeded users).
+  // The Boards group: Favorites always, then the household's boards.
   { label: 'Favorites', path: '/boards/favorites' },
 ]
 
@@ -38,7 +41,7 @@ const ADMIN_PAGES: { label: string; path: string; heading: string; api?: string 
   { label: 'All nodes', path: '/admin/nodes', heading: 'Nodes', api: '/api/admin/nodes' },
   { label: 'Users', path: '/admin/users', heading: 'Users', api: '/api/admin/users' },
   { label: 'Phone', path: '/admin/phone', heading: 'Phone', api: '/api/phone/sip' },
-  { label: 'Updates', path: '/admin/update', heading: 'Updates', api: '/api/update' },
+  { label: 'Updates', path: '/admin/update', heading: 'Updates and health', api: '/api/update' },
 ]
 
 const NOTICE = "This page is for the install's administrator"
@@ -95,7 +98,13 @@ for (const role of ['admin', 'power', 'member'] as Role[]) {
     test('sees all member pages and no admin pages', async ({ page }) => {
       await page.goto('/chat')
       const links = sidebar(page).getByRole('link')
-      await expect(links).toHaveText(MEMBER_PAGES.map((p) => new RegExp(`^${p.label}`)))
+      // Exact through Favorites; after it only the household's own boards (the seeded Climate,
+      // a test's Today), whose count depends on which tests ran first.
+      await expect
+        .poll(async () => (await links.allTextContents()).slice(0, MEMBER_PAGES.length))
+        .toEqual(MEMBER_PAGES.map((p) => expect.stringMatching(new RegExp(`^${p.label}`))))
+      const hrefs = await links.evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''))
+      expect(hrefs.slice(MEMBER_PAGES.length).filter((h) => !h.startsWith('/boards/'))).toEqual([])
       await expect(sidebar(page).getByText('Admin', { exact: true })).toHaveCount(0)
     })
 

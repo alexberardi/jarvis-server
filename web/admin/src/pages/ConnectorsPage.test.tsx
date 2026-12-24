@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AxiosError, type AxiosResponse } from 'axios'
+import { MemoryRouter } from 'react-router-dom'
 import ConnectorsPage from './ConnectorsPage'
 
 const api = vi.hoisted(() => ({
@@ -13,7 +14,8 @@ const api = vi.hoisted(() => ({
   connectorSignIn: vi.fn(),
 }))
 vi.mock('@/api/connectors', async (orig) => ({ ...(await orig<typeof import('@/api/connectors')>()), ...api }))
-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ activeHouseholdId: 'h1', households: [{ id: 'h1', name: 'Home', role: 'member' }] }) }))
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ activeHouseholdId: 'h1', households: [{ id: 'h1', name: 'Home', role: 'member' }], state: { user: { id: 7 } } }) }))
+vi.mock('@/api/mcpTokens', async (orig) => ({ ...(await orig<typeof import('@/api/mcpTokens')>()), listMCPTokens: vi.fn().mockResolvedValue([]) }))
 
 const conn = (over: Record<string, unknown>) => ({
   id: 'cn_1',
@@ -34,7 +36,9 @@ const conn = (over: Record<string, unknown>) => ({
 function renderPage() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <ConnectorsPage />
+      <MemoryRouter>
+        <ConnectorsPage />
+      </MemoryRouter>
     </QueryClientProvider>,
   )
 }
@@ -131,5 +135,17 @@ describe('ConnectorsPage', () => {
     fireEvent.click(within(await screen.findByRole('article', { name: 'Notes' })).getByRole('button', { name: 'Sign in' }))
     expect(api.connectorSignIn).not.toHaveBeenCalled()
     open.mockRestore()
+  })
+
+  it('is Use Jarvis in other apps: connectors, then access tokens, with the MCP address only under Advanced', async () => {
+    api.listConnectors.mockResolvedValue({ connectors: [], model_warning: '' })
+    renderPage()
+    expect(screen.getByRole('heading', { name: 'Use Jarvis in other apps', level: 1 })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Apps Jarvis uses' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Assistants that use Jarvis' })).toBeInTheDocument()
+    expect(await screen.findByText('No tokens yet')).toBeInTheDocument()
+    const advanced = screen.getByTestId('advanced-screen')
+    expect(advanced).not.toHaveAttribute('open')
+    expect(within(advanced).getByText(`${window.location.origin}/api/cc/api/v0/mcp`)).toBeInTheDocument()
   })
 })

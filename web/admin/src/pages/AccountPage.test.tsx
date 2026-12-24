@@ -45,7 +45,7 @@ function renderSettings() {
   render(
     <QueryClientProvider client={qc}>
       <AuthProvider>
-        <HouseholdSettings />
+        <HouseholdSettings id="hh" title="Switches" keys={['web_search.enabled', 'pantry.enabled', 'watches.enabled', 'goals.enabled', 'proposals.enabled', 'browser.enabled', 'errands.autonomous_enabled', 'errands.standing_tasks', 'memory.enabled', 'memory.extraction_enabled']} rules />
       </AuthProvider>
     </QueryClientProvider>,
   )
@@ -96,7 +96,7 @@ describe('HouseholdSettings', () => {
     expect(errands).not.toBeChecked()
     expect(screen.getByRole('switch', { name: 'Goals' })).not.toBeChecked()
     expect(screen.getByRole('switch', { name: "Jarvis's own browser" })).not.toBeChecked()
-    expect(screen.getAllByText(/Off by default/)).toHaveLength(6) // web search, Pantry, watches, goals, own browser, errand autonomy
+    expect(screen.getAllByText(/Off by default/)).toHaveLength(7) // web search, Pantry, watches, goals, suggested actions, own browser, errand autonomy
     expect(screen.getAllByText(/On by default/)).toHaveLength(3) // + standing tasks
     expect(screen.getByRole('switch', { name: 'Standing tasks' })).toBeChecked()
     expect(screen.queryByText(/Only a household admin can change/)).toBeNull()
