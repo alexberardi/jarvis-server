@@ -40,6 +40,8 @@ Scripts live with the tests in `e2e/llm/*.json`; the sandbox starts with `e2e/ll
 
 - Rules are tried in order; the first that applies answers. `reply` is the text, `tool_calls`
   the calls (ids are generated; `finish_reason` is `tool_calls`). A rule may have both.
+  `status` (400-599) refuses the turn with that HTTP status instead, as a cloud brain out of
+  credit does (402; e2e/llm/brain-down.json, the brain-down fallback's spec).
 - The turn is the request's **last message that is not a system message**. cc appends system
   notes after a tool result (`[TOOLS_FAILED]`, `[TOOL_DEDUPE]`) and context around the user's
   words, so those are skipped. Write `match` unanchored.

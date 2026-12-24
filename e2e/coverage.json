@@ -47,7 +47,7 @@
     "/dev/ui": { "manual": "the design-system gallery, dev-only (vite dev or a VITE_UI_GALLERY=1 build): reviewed by scripts/screenshots --pages /dev/ui; each component's behaviour is in web/admin/src/components/ui/*.test.tsx" },
     "/admin": { "tests": ["e2e/web/tests/roles.spec.ts"] },
     "/admin/dashboard": { "tests": ["e2e/web/tests/admin/dashboard.spec.ts", "e2e/web/tests/roles.spec.ts"] },
-    "/admin/brain": { "tests": ["e2e/web/tests/admin/brain.spec.ts", "e2e/web/tests/roles.spec.ts"] },
+    "/admin/brain": { "tests": ["e2e/web/tests/admin/brain.spec.ts", "e2e/web/tests/admin/brain-down.spec.ts", "e2e/web/tests/roles.spec.ts"] },
     "/admin/models": { "tests": ["e2e/web/tests/admin/brain.spec.ts"] },
     "/admin/settings": { "tests": ["e2e/web/tests/admin/settings.spec.ts", "e2e/web/tests/roles.spec.ts"] },
     "/admin/settings/all": { "tests": ["e2e/web/tests/admin/settings.spec.ts"] },

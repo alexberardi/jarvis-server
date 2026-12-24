@@ -106,7 +106,11 @@ export default function BrainPage() {
   const live = label('live')
   const brain = brainOf(live?.config)
   const llmJob = job('llm')
-  const problem = live && (['failed', 'degraded'].includes(live.state) || live.config.problem) ? live.reason || live.config.problem : undefined
+  // A remote live label with a reason is a cloud brain refusing requests (N7).
+  const problem =
+    live && (['failed', 'degraded'].includes(live.state) || live.config.problem || (live.state === 'remote' && live.reason))
+      ? live.reason || live.config.problem
+      : undefined
 
   let brainStatus: string
   if (!brain) brainStatus = "Jarvis can't answer until it has a brain."

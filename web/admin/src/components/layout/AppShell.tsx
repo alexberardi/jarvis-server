@@ -3,6 +3,7 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import Sidebar from './Sidebar'
 import Header from './Header'
+import BrainBanner from './BrainBanner'
 
 export default function AppShell() {
   const { state, mustChangePassword } = useAuth()
@@ -45,6 +46,7 @@ export default function AppShell() {
       <Sidebar open={navOpen} onClose={closeNav} />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <Header onOpenNav={() => setNavOpenOn(pathname)} navOpen={navOpen} />
+        <BrainBanner />
         <main className="min-w-0 flex-1 overflow-y-auto p-4 md:p-6">
           <Outlet />
         </main>

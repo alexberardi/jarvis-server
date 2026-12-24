@@ -166,6 +166,14 @@ describe("Jarvis's brain page", () => {
     expect(await screen.findByRole('switch', { name: 'Remembering and searching' })).toHaveAttribute('aria-checked', 'true')
   })
 
+  it('shows a refusing cloud brain as the problem (N7)', async () => {
+    const [live, ...rest] = labelsResponse.labels
+    api.getLabels.mockResolvedValue({ ...labelsResponse, labels: [{ ...live, reason: "Claude stopped accepting Jarvis's key." }, ...rest] })
+    renderPage()
+    const card = await screen.findByRole('region', { name: 'Brain' })
+    expect(await within(card).findByTestId('brain-status')).toHaveTextContent("Claude stopped accepting Jarvis's key.")
+  })
+
   it('a switch writes the setting that turns the feature on or off', async () => {
     renderPage()
     fireEvent.click(await screen.findByRole('switch', { name: 'Remembering and searching' }))

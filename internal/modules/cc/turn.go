@@ -311,6 +311,9 @@ func (m *Module) processTurn(ctx context.Context, n *nodeCtx, in turnInput) (tur
 	if res.Stop != stopNotForMe && res.Stop != stopError {
 		conv.answeredRounds++
 	}
+	if n != nil {
+		res = m.brainDownReply(ctx, conv.householdID, res) // N7: a speaker says the brain is down, once
+	}
 	m.noteTranscript(ctx, conv, withImageMarkers(in.VoiceCommand, len(in.Images)), user.id, res)
 	return turnOutcome{res: res, conv: conv, imageMsgID: imageMsgID}, nil
 }

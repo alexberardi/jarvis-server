@@ -189,6 +189,11 @@ type Module struct {
 	OCR ImageOCR
 	// Phone configures phone calls (5c, docs/cc/11; phone_wire.go).
 	Phone PhoneConfig
+	// BrainProblem is why the live cloud brain refuses requests (llm.Service.BrainProblem);
+	// HouseholdAdmins lists each household's admins (auth), who are told (brain_down.go, N7).
+	// Nil: speakers say nothing special and nobody is told.
+	BrainProblem    func() (llm.BrainProblem, bool)
+	HouseholdAdmins func(ctx context.Context) (map[string][]int64, error)
 
 	// 5c errand hooks (docs/cc/09): default to the module's own phone service (doc 11) and
 	// schedules store (doc 08); tests replace them.
@@ -248,6 +253,9 @@ type Module struct {
 	recordingOn sync.Map
 	// keyframeMu makes a keyframe's limit check and store one step (recording_keyframes.go).
 	keyframeMu sync.Mutex
+	// brainSaid is when the brain outage speakers last told about began (brain_down.go).
+	brainMu   sync.Mutex
+	brainSaid time.Time
 	// wakes arbitrates one wake heard by several nodes (arbitration.go); wakeAfter is its
 	// timer (tests replace it).
 	wakes     *wakeArbiter
