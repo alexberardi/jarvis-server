@@ -588,6 +588,13 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 	if code, out := call(t, "GET", base+"/api/cc/api/v0/households/"+h2+"/lan-devices", nil, bearer(m1)...); code != 403 {
 		t.Errorf("foreign lan-devices: %d %v", code, out)
 	}
+	// A node's room and name: its own household's member, not another's.
+	if code, out := call(t, "PATCH", base+"/api/cc/api/v0/nodes/node-h1", map[string]any{"room": "Office"}, bearer(m1)...); code != 200 {
+		t.Errorf("own node placement: %d %v", code, out)
+	}
+	if code, out := call(t, "PATCH", base+"/api/cc/api/v0/nodes/node-h2", map[string]any{"room": "Office"}, bearer(m1)...); code != 403 {
+		t.Errorf("foreign node placement: %d %v", code, out)
+	}
 	// Speaker setup: the same, before jarvisd talks to any speaker.
 	for _, path := range []string{"/lan-devices/speaker?address=192.168.1.50&port=8080", "/lan-devices/speaker/status?address=192.168.1.50&port=8080&node_id=x"} {
 		if code, out := call(t, "GET", base+"/api/cc/api/v0/households/"+h2+path, nil, bearer(m1)...); code != 403 {

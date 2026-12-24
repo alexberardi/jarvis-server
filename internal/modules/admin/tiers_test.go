@@ -54,6 +54,7 @@ var wantTiers = map[string]tier{
 	"GET /api/cc/api/v0/admin/nodes":                                                                  tierUser,
 	"GET /api/cc/api/v0/nodes/{node_id}/node-config":                                                  tierUser,
 	"PATCH /api/cc/api/v0/nodes/{node_id}/node-config":                                                tierUser,
+	"PATCH /api/cc/api/v0/nodes/{node_id}":                                                            tierUser,
 	"POST /api/cc/api/v0/nodes/{node_id}/node-config/basic":                                           tierUser,
 	"POST /api/cc/api/v0/mobile/chat":                                                                 tierUser,
 	"POST /api/cc/api/v0/mobile/chat/warmup":                                                          tierUser,
