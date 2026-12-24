@@ -35,9 +35,26 @@ func (m *Module) SetupCounts(ctx context.Context) (SetupCounts, error) {
 }
 
 // UserHouseholds lists the households userID belongs to, oldest membership first (the first
-// is the one a fresh token names). Recipes reads the union of them (docs/recipes RD7).
+// is the one a fresh token names). Recipes reads the union of them (docs/recipes RD7). A guest
+// membership, live or ended, is left out: a guest is refused everywhere until its scopes are
+// enforced (authn/principal.go). Only a guest ever ends, so this is live memberships only too.
+// The account purge reads every membership with userHouseholds instead.
 func (m *Module) UserHouseholds(ctx context.Context, userID int64) ([]string, error) {
-	return userHouseholds(ctx, m.deps.DB.Read, userID)
+	rows, err := m.deps.DB.Read.QueryContext(ctx,
+		`SELECT household_id FROM auth_household_memberships WHERE user_id = ? AND role <> 'guest' ORDER BY id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var hh string
+		if err := rows.Scan(&hh); err != nil {
+			return nil, err
+		}
+		out = append(out, hh)
+	}
+	return out, rows.Err()
 }
 
 // promptName is the SQL for the name a member goes by in the assistant's prompts: the

@@ -262,6 +262,7 @@ func (m *Module) handleListMembers(w http.ResponseWriter, r *http.Request, u *us
 		m.writeErr(w, err)
 		return
 	}
+	// Raw on purpose: the admin manages an ended guest's row (extend it, remove it).
 	rows, err := m.deps.DB.Read.QueryContext(ctx, `
 		SELECT u.id, u.username, u.display_name, u.email, m.role, m.created_at, m.expires_at, m.scopes
 		FROM auth_household_memberships m JOIN auth_users u ON u.id = m.user_id

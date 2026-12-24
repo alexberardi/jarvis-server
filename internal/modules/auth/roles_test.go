@@ -30,6 +30,16 @@ func TestChildAndGuestRoles(t *testing.T) {
 	if r, ok, _ := e.m.HouseholdRole(ctx, kid, owner.household); !ok || r != authn.RoleChild {
 		t.Fatal(r, ok)
 	}
+	households := func(id int64) string {
+		hhs, err := e.m.UserHouseholds(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprint(hhs)
+	}
+	if got := households(kid); got != fmt.Sprint([]string{owner.household}) {
+		t.Fatal("a child keeps the household's recipes:", got)
+	}
 	m := e.expect(200, "", "POST", "/internal/validate-household-access", map[string]any{"user_id": kid, "household_id": owner.household, "required_role": "member"}, e.appH())
 	if m["valid"] != false || m["reason"] != "User has child role, requires member or higher" {
 		t.Fatal(m)
@@ -119,6 +129,10 @@ func TestChildAndGuestRoles(t *testing.T) {
 	if got := nodeMembers(); got != fmt.Sprint([]int64{owner.id, kid, guest, other.id}) {
 		t.Fatal("a live guest is one of the node's members:", got)
 	}
+	// Recipes (UserHouseholds) leaves out a guest's household, live or ended.
+	if got := households(kid); got != fmt.Sprint([]string{other.household}) {
+		t.Fatal("a live guest reaches the household's recipes:", got)
+	}
 	// A guest who is also a member elsewhere keeps signing in when the guest access ends.
 	*clock = clock.Add(2 * time.Hour)
 	e.relogin(other)
@@ -132,6 +146,11 @@ func TestChildAndGuestRoles(t *testing.T) {
 	}
 	if hh, err := firstHouseholdID(ctx, e.m.deps.DB.Read, kid); err != nil || hh != other.household {
 		t.Fatalf("token household %q (%v), want %q", hh, err, other.household)
+	}
+	for _, id := range []int64{kid, other.id} {
+		if got := households(id); got != fmt.Sprint([]string{other.household}) {
+			t.Fatal("an ended guest reaches the household's recipes:", got)
+		}
 	}
 }
 

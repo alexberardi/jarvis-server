@@ -57,6 +57,7 @@ func ReadDirectory(ctx context.Context, q *sql.DB) (Directory, error) {
 	if err := rows.Err(); err != nil {
 		return d, err
 	}
+	// Raw on purpose: the recipes import maps every legacy row; it grants no access.
 	rows, err = q.QueryContext(ctx, `SELECT m.household_id, m.user_id, m.role FROM auth_household_memberships m
 		JOIN auth_users u ON u.id = m.user_id WHERE u.is_active = 1 ORDER BY m.id`)
 	if err != nil {
