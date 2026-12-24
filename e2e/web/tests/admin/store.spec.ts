@@ -127,6 +127,8 @@ test('browses the store picked from several', async ({ page }) => {
     // The new store is sent without an id: cc makes it.
     await put([...one, { url: `http://127.0.0.1:${(workshop.address() as AddressInfo).port}`, name: 'Workshop' }])
     await page.goto('/admin/store')
+    // Which store is under Advanced.
+    await page.locator('summary', { hasText: 'Advanced' }).click()
     const picker = page.getByRole('combobox', { name: 'Pantry store' })
     await expect(picker).toHaveValue(one[0].id)
     await expect(page.getByTestId('package-e2e_hello')).toBeVisible()
