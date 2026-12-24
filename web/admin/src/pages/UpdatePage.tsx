@@ -22,9 +22,9 @@ const toneIcon: Record<Tone, string> = {
   warning: 'bg-warning-soft text-warning',
 }
 
-function VerdictLine({ icon, tone, title, children }: { icon: ReactNode; tone: Tone; title: ReactNode; children: ReactNode }) {
+function VerdictLine({ icon, tone, title, children, testId = 'verdict' }: { icon: ReactNode; tone: Tone; title: ReactNode; children: ReactNode; testId?: string }) {
   return (
-    <div className="flex min-w-0 items-start gap-3" data-testid="verdict">
+    <div className="flex min-w-0 items-start gap-3" data-testid={testId}>
       <span aria-hidden className={cn('flex size-10 shrink-0 items-center justify-center rounded-pill', toneIcon[tone])}>
         {icon}
       </span>
@@ -365,7 +365,7 @@ function HealthCard() {
   const problem = data !== undefined && data.status !== 'ok'
   return (
     <Card className="space-y-4" aria-busy={isLoading || undefined}>
-      <VerdictLine icon={tone === 'success' ? <CheckCircle2 size={20} /> : <Stethoscope size={20} />} tone={tone} title={title}>
+      <VerdictLine testId="health" icon={tone === 'success' ? <CheckCircle2 size={20} /> : <Stethoscope size={20} />} tone={tone} title={title}>
         {line}
       </VerdictLine>
       <div className="flex flex-wrap gap-2">

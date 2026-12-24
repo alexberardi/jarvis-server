@@ -39,7 +39,7 @@ const ownValue = (s: Setting, hh: string) => s.household_values?.find((v) => v.h
 test.describe('admin settings', () => {
   test('the settings home finds a setting by its key, names its screen and opens it', async ({ page }) => {
     await page.goto('/admin/settings')
-    await page.getByRole('link', { name: /Privacy/ }).click()
+    await page.getByRole('link', { name: 'Privacy What Jarvis remembers and shares' }).click()
     await expect(page).toHaveURL(/\/privacy$/)
     await expect(page.getByRole('heading', { name: 'Privacy', level: 1 })).toBeVisible()
     await page.goBack()

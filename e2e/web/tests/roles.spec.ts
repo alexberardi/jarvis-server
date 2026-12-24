@@ -23,7 +23,7 @@ const MEMBER_PAGES = [
   { label: 'Your home', path: '/household' },
   { label: 'Privacy', path: '/privacy' },
   { label: 'Autonomy', path: '/autonomy' },
-  // The Boards group: Favorites always, then the user's boards (none for the seeded users).
+  // The Boards group: Favorites always, then the household's boards.
   { label: 'Favorites', path: '/boards/favorites' },
 ]
 
@@ -98,7 +98,10 @@ for (const role of ['admin', 'power', 'member'] as Role[]) {
     test('sees all member pages and no admin pages', async ({ page }) => {
       await page.goto('/chat')
       const links = sidebar(page).getByRole('link')
-      await expect(links).toHaveText(MEMBER_PAGES.map((p) => new RegExp(`^${p.label}`)))
+      // The household's own boards (the seeded Climate, a test's Today) follow Favorites.
+      await expect
+        .poll(async () => (await links.allTextContents()).slice(0, MEMBER_PAGES.length))
+        .toEqual(MEMBER_PAGES.map((p) => expect.stringMatching(new RegExp(`^${p.label}`))))
       await expect(sidebar(page).getByText('Admin', { exact: true })).toHaveCount(0)
     })
 

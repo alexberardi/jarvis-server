@@ -29,7 +29,7 @@ test('rename, invite, join, change a role and remove', async ({ asUser }) => {
   await join.getByLabel('Invite code').fill(code)
   await join.getByRole('button', { name: 'Join' }).click()
   await expect(guestPage.getByRole('heading', { name: 'Your home', exact: true })).toBeVisible()
-  await expect(guestPage.getByText(/^The E2E House ·/)).toBeVisible()
+  await expect(guestPage.getByText(/of The E2E House\.$/)).toBeVisible()
 
   await page.reload()
   const list = page.getByRole('list', { name: 'Members' })
