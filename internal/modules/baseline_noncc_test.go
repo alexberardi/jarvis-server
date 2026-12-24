@@ -27,8 +27,8 @@ var nonCCBaselines = []struct {
 }{
 	{"auth", auth.Migrations(), []string{
 		"auth_app_clients", "auth_household_invites", "auth_household_memberships", "auth_households",
-		"auth_node_registrations", "auth_node_service_access", "auth_refresh_tokens", "auth_signing_keys",
-		"auth_users",
+		"auth_node_registrations", "auth_node_service_access", "auth_refresh_tokens", "auth_signin_codes",
+		"auth_signing_keys", "auth_users",
 	}},
 	{"config", config.Migrations(), []string{"config_services"}},
 	{"logs", logs.Migrations(), []string{"logs_entries"}},
