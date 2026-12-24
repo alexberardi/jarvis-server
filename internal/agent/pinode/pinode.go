@@ -44,6 +44,11 @@ type Audio interface {
 	SetMuted(ctx context.Context, muted bool) bool
 }
 
+// Sound plays the test sound through the running voice pipeline (*voice.Mic).
+type Sound interface {
+	TestSound(ctx context.Context) error
+}
+
 // State is the node settings the agent runs with now, under their meaning in the Python node's
 // config.json: what the settings snapshot's node_config reports.
 type State struct {
@@ -85,6 +90,7 @@ type Node struct {
 	LEDs             LEDs       // nil: no HAT
 	Voice            Voice      // nil: voice can't run on this build
 	Audio            Audio      // nil: no mixer to set
+	Sound            Sound      // nil: nothing to play the test sound on
 	// MeasureWait is how long a measurement may wait for a turn in progress to end (30 s).
 	MeasureWait time.Duration
 
@@ -117,6 +123,7 @@ func (n *Node) Verbs() map[string]Verb {
 		"get_node_config":       func(ctx context.Context, cc node.Backend, det map[string]any) { n.configCommand(ctx, cc, det, false) },
 		"preview_led_pattern":   n.previewLEDPattern,
 		"measure_ambient_noise": n.measureAmbientNoise,
+		"play_test_sound":       n.playTestSound,
 	}
 }
 
@@ -432,6 +439,25 @@ func (n *Node) previewLEDPattern(_ context.Context, _ node.Backend, det map[stri
 	// An unknown pattern renders off, as Python's.
 	n.LEDs.Preview(pattern, d)
 	n.log.Info("LED preview", "pattern", pattern, "duration_seconds", d.Seconds())
+}
+
+// --- play_test_sound ---
+
+// playTestSound is N5, a speaker's page's Test sound: a short chime that starts quiet
+// (voice.TestSoundFloor) and ramps up to the speaker's volume. It waits up to MeasureWait for
+// a turn in progress to end.
+func (n *Node) playTestSound(ctx context.Context, _ node.Backend, _ map[string]any) {
+	if n.Sound == nil {
+		n.log.Warn("play_test_sound: no voice pipeline to play it on")
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, n.MeasureWait)
+	defer cancel()
+	if err := n.Sound.TestSound(ctx); err != nil {
+		n.log.Warn("play_test_sound failed", "err", err)
+		return
+	}
+	n.log.Info("played the test sound")
 }
 
 // --- measure_ambient_noise ---

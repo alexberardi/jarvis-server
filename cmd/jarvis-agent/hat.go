@@ -320,7 +320,7 @@ type piAudio interface {
 }
 
 // wirePiNode gives the runner the Pi's verbs (update_node_config, preview_led_pattern,
-// measure_ambient_noise; internal/agent/pinode): changes go to the HAT's LEDs (hd, nil
+// measure_ambient_noise, play_test_sound (its Sound set by the caller); internal/agent/pinode): changes go to the HAT's LEDs (hd, nil
 // without one), to the voice pipeline through live, to the speaker through audio (nil: none),
 // and into agent.json at path. It returns the settings snapshot's node_config, which reports them,
 // and the settings in effect (the maintenance restart reads them: mf is its flags).

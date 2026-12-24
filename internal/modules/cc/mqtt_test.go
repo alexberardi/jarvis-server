@@ -243,6 +243,27 @@ func TestFireAndForgetCommands(t *testing.T) {
 	}
 }
 
+// N5: a speaker's page's Test sound, for members of the node's household only.
+func TestTestSound(t *testing.T) {
+	e := newEnv(t)
+	owner := e.auth.addUser(1, "hh1", authn.RoleMember)
+	stranger := e.auth.addUser(2, "hh2", authn.RoleMember)
+	n := e.createNode("n1", "hh1")
+	c := e.dialNode(n)
+	c.subscribe("jarvis/nodes/n1/#")
+
+	e.do("POST", "/api/v0/nodes/n1/test-sound", nil, bearer(stranger)).want(403)
+	r := e.do("POST", "/api/v0/nodes/n1/test-sound", nil, bearer(owner)).want(200).json()
+	verb, d := command(t, c.next())
+	if verb != "play_test_sound" || d["request_id"] != r["request_id"] || r["status"] != "sent" {
+		t.Fatal(verb, d, r)
+	}
+	e.do("POST", "/api/v0/nodes/n1/test-sound", map[string]any{}, bearer(owner)).want(200)
+	if verb, _ := command(t, c.next()); verb != "play_test_sound" {
+		t.Fatal(verb)
+	}
+}
+
 func TestAmbientNoise(t *testing.T) {
 	e := newEnv(t)
 	owner := e.auth.addUser(1, "hh1", authn.RoleMember)
