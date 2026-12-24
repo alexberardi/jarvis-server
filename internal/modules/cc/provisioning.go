@@ -14,6 +14,7 @@ import (
 
 	"github.com/alexberardi/jarvis-server/internal/platform/authn"
 	"github.com/alexberardi/jarvis-server/internal/platform/httpx"
+	"github.com/alexberardi/jarvis-server/internal/platform/netaddr"
 )
 
 // provisioningTTL: a provisioning token lives 30 minutes (legacy provisioning.py: 10). A user
@@ -83,7 +84,7 @@ func (m *Module) handleProvisioningToken(w http.ResponseWriter, r *http.Request)
 // addNodeURLs adds the URLs to hand a node, which may differ from the ones the caller used
 // (nodeurl.go).
 func (m *Module) addNodeURLs(r *http.Request, out map[string]any) {
-	ccURL, cfgURL := nodeURLs(r, m.deps.Config, m.nodeLANAddr)
+	ccURL, cfgURL := netaddr.ServerURLs(r, m.deps.Config, m.nodeLANAddr)
 	if ccURL != "" {
 		out["node_command_center_url"] = ccURL
 	}
