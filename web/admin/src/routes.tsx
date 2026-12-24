@@ -7,6 +7,7 @@ import ToAdmin from '@/components/layout/ToAdmin'
 import AccountPage from '@/pages/AccountPage'
 import AddonsPage from '@/pages/AddonsPage'
 import BoardPage from '@/pages/BoardPage'
+import CameraAddPage from '@/pages/CameraAddPage'
 import ChangePasswordPage from '@/pages/ChangePasswordPage'
 import ChatPage from '@/pages/ChatPage'
 import CameraAreasPage from '@/pages/CameraAreasPage'
@@ -19,6 +20,8 @@ import DevicesPage from '@/pages/DevicesPage'
 import ConnectionsPage from '@/pages/ConnectionsPage'
 import ConnectorsPage from '@/pages/ConnectorsPage'
 import SkillsPage from '@/pages/SkillsPage'
+import SmartHomePage from '@/pages/SmartHomePage'
+import SmartHomeRoomsPage from '@/pages/SmartHomeRoomsPage'
 import ErrandsPage from '@/pages/ErrandsPage'
 import MemoriesPage from '@/pages/MemoriesPage'
 import PhonebookPage from '@/pages/PhonebookPage'
@@ -121,6 +124,9 @@ export function shellRoutes() {
       <Route path="/devices/add" element={<AddDevicePage />} />
       <Route path="/devices/add/speaker" element={<SpeakerFoundPage />} />
       <Route path="/devices/add/speaker/room" element={<SpeakerRoomPage />} />
+      <Route path="/devices/add/smart-home" element={<SmartHomePage />} />
+      <Route path="/devices/add/smart-home/rooms" element={<SmartHomeRoomsPage />} />
+      <Route path="/devices/add/camera" element={<CameraAddPage />} />
       <Route path="/devices/:id/live" element={<CameraLivePage />} />
       <Route path="/devices/:id/areas" element={<CameraAreasPage />} />
       <Route path="/addons" element={<AddonsPage />} />

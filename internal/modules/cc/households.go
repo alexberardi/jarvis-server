@@ -17,6 +17,9 @@ func (m *Module) PurgeUserHousehold(ctx context.Context, tx *sql.Tx, userID int6
 	if err := purgeMemoryUserHousehold(ctx, tx, userID, hh); err != nil {
 		return err
 	}
+	if err := m.purgeAccountSignIns(ctx, tx, `user_id = ? AND household_id = ?`, userID, hh); err != nil { // revoked after the commit
+		return err
+	}
 	for _, q := range []string{
 		// Their schedules' triggers go with them (a fired trigger with no row only lapses).
 		`DELETE FROM platform_triggers WHERE name IN
@@ -34,6 +37,7 @@ func (m *Module) PurgeUserHousehold(ctx context.Context, tx *sql.Tx, userID int6
 		`DELETE FROM cc_callback_jobs WHERE user_id = ? AND household_id = ?`,
 		// Their accounts on chat services no longer speak in this household (docs/CHANNELS.md).
 		`DELETE FROM cc_channel_links WHERE user_id = ? AND household_id = ?`,
+		`DELETE FROM cc_account_signins WHERE user_id = ? AND household_id = ?`, // their Google and Microsoft sign-ins
 		`DELETE FROM cc_request_traces WHERE user_id = ? AND household_id = ?`,
 		`UPDATE cc_bluetooth_scan_requests SET user_id = NULL WHERE user_id = ? AND household_id = ?`,
 		`UPDATE cc_provisioning_tokens SET created_by_user_id = NULL WHERE created_by_user_id = ? AND household_id = ?`,
@@ -73,6 +77,9 @@ func (m *Module) PurgeHousehold(ctx context.Context, tx *sql.Tx, hh string) erro
 		if _, err := tx.ExecContext(ctx, q, hh); err != nil {
 			return fmt.Errorf("cc: purge household: %w", err)
 		}
+	}
+	if err := m.purgeAccountSignIns(ctx, tx, `household_id = ?`, hh); err != nil { // revoked after the commit
+		return err
 	}
 	tables, err := householdTables(ctx, tx)
 	if err != nil {

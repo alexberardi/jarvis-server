@@ -512,6 +512,12 @@ func TestSmartHomeConfig(t *testing.T) {
 		len(nodes) != 1 || nodes[0].(map[string]any)["online"] != true || nodes[0].(map[string]any)["room"] != "kitchen" {
 		t.Fatal(r)
 	}
+	// Changing what controls the whole home is a household admin's (simple setup 5a).
+	e.do("PUT", path, map[string]any{"device_manager": "home_assistant"}, bearer(tok)).want(403)
+	if r := e.do("GET", path, nil, bearer(tok)).want(200).json(); r["device_manager"] != "jarvis_direct" {
+		t.Fatal("a member's refused PUT changed the config:", r)
+	}
+	tok = e.auth.addUser(2, "hh1", authn.RoleAdmin)
 	e.do("PUT", path, map[string]any{"primary_node_id": "x1"}, bearer(tok)).detail(400, "Node not in this household")
 	r = e.do("PUT", path, map[string]any{"primary_node_id": "n1", "device_manager": "home_assistant", "use_external_devices": true}, bearer(tok)).want(200).json()
 	if r["device_manager"] != "home_assistant" || r["primary_node_id"] != "n1" || r["use_external_devices"] != true || r["nodes"] != nil {
