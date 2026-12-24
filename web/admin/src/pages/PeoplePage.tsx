@@ -42,8 +42,9 @@ const ROLE_DETAIL: Record<HouseholdRole, string> = {
   guest: 'Uses only what they were given (for example lights and music), until the end date you pick. Invite codes can’t make a guest: invite them, then change their role here.',
 }
 
-// shortcut: a fixed list until the server lists capability tags (#98's tool tags), then read it from there.
-const GUEST_SCOPES = ['lights', 'music']
+// The capability tags a guest's turn checks (internal/modules/cc/policy/scope.go).
+// shortcut: copied by hand; read them from the server once it lists them.
+const GUEST_SCOPES = ['lights', 'music', 'climate', 'locks', 'covers', 'timers', 'weather', 'time', 'fun', 'calculator', 'sports']
 const scopeLabel = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ')
 
 /** A guest's row: until when, and what they can use. */

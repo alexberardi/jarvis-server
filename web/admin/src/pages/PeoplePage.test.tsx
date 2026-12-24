@@ -77,8 +77,9 @@ describe('PeoplePage', () => {
     expect(save).toBeDisabled()
     fireEvent.change(within(dialog).getByLabelText('Access ends'), { target: { value: '2099-03-04' } })
     fireEvent.click(within(dialog).getByLabelText('Lights'))
+    fireEvent.click(within(dialog).getByLabelText('Timers')) // the server's tags (cc/policy/scope.go), not just lights and music
     fireEvent.click(save)
-    await vi.waitFor(() => expect(api.setMemberRole).toHaveBeenCalledWith('h1', 8, 'guest', { expires_at: new Date('2099-03-04T23:59:59').toISOString(), scopes: ['lights'] }))
+    await vi.waitFor(() => expect(api.setMemberRole).toHaveBeenCalledWith('h1', 8, 'guest', { expires_at: new Date('2099-03-04T23:59:59').toISOString(), scopes: ['lights', 'timers'] }))
   })
 
   it('editing a guest starts from their date and scopes; removing is in the edit flow', async () => {
