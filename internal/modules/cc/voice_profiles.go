@@ -28,7 +28,7 @@ func (m *Module) voiceProfileHousehold(w http.ResponseWriter, r *http.Request, u
 		validationError(w, "query -> household_id: Field required")
 		return "", false
 	}
-	if err := m.requireRole(r.Context(), u.ID, hh[0], authn.RoleMember); err != nil {
+	if err := m.requireRole(r.Context(), u.ID, hh[0], authn.RoleChild); err != nil { // a child keeps their own voice
 		m.writeErr(w, err)
 		return "", false
 	}

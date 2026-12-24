@@ -114,7 +114,7 @@ func (computerHandler) Run(ctx context.Context, s *Service, rc *runCtx, cmd stri
 	if rc.workflowID == "" {
 		return failed("computer step has no workflow link")
 	}
-	t := computer.Task{HouseholdID: rc.householdID, UserID: rc.userID, WorkflowID: rc.workflowID, Step: i,
+	t := computer.Task{HouseholdID: rc.householdID, UserID: rc.userID, WorkflowID: rc.workflowID, Step: i, NoPurchases: s.childRun(ctx, rc),
 		Today: s.now().In(zoneOf(rc.timezone)).Format("Monday, January 2, 2006")}
 	// A saved workflow replays (its own goal, targets and success check); anything else is the
 	// loop on the step's goal.

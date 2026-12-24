@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"errors"
@@ -34,6 +35,17 @@ func bearer(r *http.Request) (string, bool) {
 func unauthenticated(w http.ResponseWriter, msg string) {
 	w.Header().Set("WWW-Authenticate", "Bearer")
 	detail(w, http.StatusUnauthorized, msg)
+}
+
+// guestEndedDetail is the 401 for a guest whose every household access has ended (N10).
+const guestEndedDetail = "Your guest access has ended"
+
+// guestHasEnded is guestEnded for a signed-in user; a superuser's access never ends.
+func (m *Module) guestHasEnded(ctx context.Context, u *user) (bool, error) {
+	if u.isSuperuser {
+		return false, nil
+	}
+	return guestEnded(ctx, m.deps.DB.Read, u.id)
 }
 
 // currentUser is get_current_user: a valid JWT whose sub is an active user who doesn't have to
@@ -72,6 +84,13 @@ func (m *Module) currentUserPending(w http.ResponseWriter, r *http.Request) (*us
 	}
 	if u == nil || !u.isActive {
 		unauthenticated(w, "Could not validate credentials")
+		return nil, false
+	}
+	if ended, err := m.guestHasEnded(r.Context(), u); err != nil {
+		m.internalError(w, err)
+		return nil, false
+	} else if ended {
+		unauthenticated(w, guestEndedDetail)
 		return nil, false
 	}
 	return u, true

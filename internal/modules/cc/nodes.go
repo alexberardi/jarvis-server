@@ -224,7 +224,7 @@ func (m *Module) handleListNodes(w http.ResponseWriter, r *http.Request, u authn
 			}
 			ok, seen := member[n.householdID.String]
 			if !seen {
-				_, ok, err = m.Auth.HouseholdRole(ctx, u.ID, n.householdID.String)
+				_, ok, err = m.memberRole(ctx, u.ID, n.householdID.String)
 				if err != nil {
 					m.internalError(w, err)
 					return

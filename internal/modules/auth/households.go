@@ -3,8 +3,10 @@ package auth
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -72,7 +74,7 @@ func (m *Module) handleListHouseholds(w http.ResponseWriter, r *http.Request, u 
 	rows, err := m.deps.DB.Read.QueryContext(r.Context(), `
 		SELECT h.id, h.name, m.role, h.created_at
 		FROM auth_household_memberships m JOIN auth_households h ON h.id = m.household_id
-		WHERE m.user_id = ? ORDER BY m.id`, u.id)
+		WHERE m.user_id = ? AND `+liveMembership+` ORDER BY m.id`, u.id, dbTime(now()))
 	if err != nil {
 		m.internalError(w, err)
 		return
@@ -175,9 +177,82 @@ func (m *Module) handleDeleteHousehold(w http.ResponseWriter, r *http.Request, u
 
 // --- members ---
 
-func memberResponse(userID int64, username string, displayName sql.NullString, email string, r role, created string) map[string]any {
-	return map[string]any{"user_id": userID, "username": username, "display_name": nullStr(displayName), "email": email,
+func memberResponse(userID int64, username string, displayName sql.NullString, email string, r role, created string, g guestAccess) map[string]any {
+	out := map[string]any{"user_id": userID, "username": username, "display_name": nullStr(displayName), "email": email,
 		"role": string(r), "created_at": pyTime(created)}
+	if r == roleGuest { // additive: only a guest's row carries them
+		var scopes []string
+		if json.Unmarshal([]byte(g.scopes), &scopes) != nil || scopes == nil {
+			scopes = []string{}
+		}
+		out["expires_at"], out["scopes"] = nil, scopes
+		if g.expiresAt.Valid {
+			out["expires_at"] = pyTime(g.expiresAt.String)
+		}
+	}
+	return out
+}
+
+// guestAccess is a guest membership's end date and the capability tags it covers (a JSON list);
+// other roles have neither.
+type guestAccess struct {
+	expiresAt sql.NullString
+	scopes    string
+}
+
+var scopeTag = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+
+// guest reads a membership's expires_at and scopes for role rl: required (an end date in the
+// future) for a guest, refused for any other role.
+func (b *body) guest(rl role) guestAccess {
+	exp, hasExp := b.m["expires_at"]
+	_, hasScopes := b.m["scopes"]
+	if rl != roleGuest {
+		const msg = "Only a guest has an end date and scopes; send role 'guest' with them"
+		if hasExp {
+			b.fail("expires_at", "value_error", msg, exp)
+		}
+		if hasScopes {
+			b.fail("scopes", "value_error", msg, b.m["scopes"])
+		}
+		return guestAccess{scopes: "[]"}
+	}
+	g := guestAccess{scopes: "[]"}
+	switch s, _ := exp.(string); {
+	case !hasExp:
+		b.fail("expires_at", "missing", "A guest needs an end date", b.m)
+	default:
+		t, ok := parseTime(s)
+		if !ok {
+			b.fail("expires_at", "datetime_parsing", "Input should be a valid datetime", exp)
+		} else if !t.After(now()) {
+			b.fail("expires_at", "value_error", "A guest's access must end in the future", exp)
+		} else {
+			g.expiresAt = sql.NullString{String: dbTime(t), Valid: true}
+		}
+	}
+	scopes := b.strList("scopes")
+	if len(scopes) > 32 {
+		b.fail("scopes", "too_long", "At most 32 scopes", len(scopes))
+	}
+	for i, sc := range scopes {
+		if !scopeTag.MatchString(sc) {
+			b.errs = append(b.errs, httpx.FieldError{Type: "value_error", Loc: []any{"body", "scopes", i},
+				Msg: "A scope is a capability tag such as lights or music", Input: sc})
+		}
+	}
+	if scopes != nil {
+		raw, _ := json.Marshal(scopes)
+		g.scopes = string(raw)
+	}
+	return g
+}
+
+// setGuest stores a membership's guest access (cleared for any other role).
+func setGuest(ctx context.Context, tx *sql.Tx, householdID string, userID int64, g guestAccess) error {
+	_, err := tx.ExecContext(ctx, `UPDATE auth_household_memberships SET expires_at = ?, scopes = ?
+		WHERE household_id = ? AND user_id = ?`, g.expiresAt, g.scopes, householdID, userID)
+	return err
 }
 
 func (m *Module) handleListMembers(w http.ResponseWriter, r *http.Request, u *user) {
@@ -187,8 +262,9 @@ func (m *Module) handleListMembers(w http.ResponseWriter, r *http.Request, u *us
 		m.writeErr(w, err)
 		return
 	}
+	// Raw on purpose: the admin manages an ended guest's row (extend it, remove it).
 	rows, err := m.deps.DB.Read.QueryContext(ctx, `
-		SELECT u.id, u.username, u.display_name, u.email, m.role, m.created_at
+		SELECT u.id, u.username, u.display_name, u.email, m.role, m.created_at, m.expires_at, m.scopes
 		FROM auth_household_memberships m JOIN auth_users u ON u.id = m.user_id
 		WHERE m.household_id = ? ORDER BY m.id`, id)
 	if err != nil {
@@ -201,11 +277,12 @@ func (m *Module) handleListMembers(w http.ResponseWriter, r *http.Request, u *us
 		var uid int64
 		var username, email, rl, created string
 		var display sql.NullString
-		if err := rows.Scan(&uid, &username, &display, &email, &rl, &created); err != nil {
+		var g guestAccess
+		if err := rows.Scan(&uid, &username, &display, &email, &rl, &created, &g.expiresAt, &g.scopes); err != nil {
 			m.internalError(w, err)
 			return
 		}
-		out = append(out, memberResponse(uid, username, display, email, role(strings.ToLower(rl)), created))
+		out = append(out, memberResponse(uid, username, display, email, role(strings.ToLower(rl)), created, g))
 	}
 	if err := rows.Err(); err != nil {
 		m.internalError(w, err)
@@ -221,6 +298,7 @@ func (m *Module) handleAddMember(w http.ResponseWriter, r *http.Request, u *user
 	}
 	uid, _ := b.integer("user_id", true)
 	rl := b.role("role", roleMember, false)
+	g := b.guest(rl)
 	if !b.done(w) {
 		return
 	}
@@ -243,7 +321,7 @@ func (m *Module) handleAddMember(w http.ResponseWriter, r *http.Request, u *user
 		if err != nil {
 			return err
 		}
-		if _, member, err := membershipRole(ctx, tx, hh, uid); err != nil {
+		if _, member, err := membershipRow(ctx, tx, hh, uid); err != nil {
 			return err
 		} else if member {
 			return fail(http.StatusBadRequest, "User is already a member of this household")
@@ -251,12 +329,17 @@ func (m *Module) handleAddMember(w http.ResponseWriter, r *http.Request, u *user
 		if err := addMembership(ctx, tx, hh, uid, rl); err != nil {
 			return err
 		}
+		if rl == roleGuest {
+			if err := setGuest(ctx, tx, hh, uid, g); err != nil {
+				return err
+			}
+		}
 		var created string
 		if err := tx.QueryRowContext(ctx, `SELECT created_at FROM auth_household_memberships WHERE household_id = ? AND user_id = ?`,
 			hh, uid).Scan(&created); err != nil {
 			return err
 		}
-		resp = memberResponse(target.id, target.username, target.displayName, target.email, rl, created)
+		resp = memberResponse(target.id, target.username, target.displayName, target.email, rl, created, g)
 		return nil
 	})
 	if err != nil {
@@ -281,6 +364,7 @@ func (m *Module) handleUpdateMember(w http.ResponseWriter, r *http.Request, u *u
 	display, setDisplay := b.displayName("display_name", false)
 	_, hasRole := b.m["role"]
 	rl := b.role("role", "", !setDisplay)
+	g := b.guest(rl)
 	if !b.done(w) {
 		return
 	}
@@ -294,7 +378,7 @@ func (m *Module) handleUpdateMember(w http.ResponseWriter, r *http.Request, u *u
 		if hasRole && uid == u.id && rl != roleAdmin {
 			return fail(http.StatusBadRequest, "Cannot demote yourself")
 		}
-		cur, member, err := membershipRole(ctx, tx, hh, uid)
+		cur, member, err := membershipRow(ctx, tx, hh, uid)
 		if err != nil {
 			return err
 		} else if !member {
@@ -320,13 +404,16 @@ func (m *Module) handleUpdateMember(w http.ResponseWriter, r *http.Request, u *u
 				WHERE household_id = ? AND user_id = ?`, string(rl), dbTime(now()), hh, uid); err != nil {
 				return err
 			}
+			if err := setGuest(ctx, tx, hh, uid, g); err != nil {
+				return err
+			}
 		}
 		var created string
-		if err := tx.QueryRowContext(ctx, `SELECT created_at FROM auth_household_memberships WHERE household_id = ? AND user_id = ?`,
-			hh, uid).Scan(&created); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT created_at, expires_at, scopes FROM auth_household_memberships
+			WHERE household_id = ? AND user_id = ?`, hh, uid).Scan(&created, &g.expiresAt, &g.scopes); err != nil {
 			return err
 		}
-		resp = memberResponse(target.id, target.username, target.displayName, target.email, rl, created)
+		resp = memberResponse(target.id, target.username, target.displayName, target.email, rl, created, g)
 		return nil
 	})
 	if err != nil {
@@ -571,6 +658,9 @@ func (m *Module) handleCreateInvite(w http.ResponseWriter, r *http.Request, u *u
 		if rl == roleAdmin {
 			return fail(http.StatusBadRequest, "Invite codes cannot assign admin role")
 		}
+		if rl == roleGuest { // a guest needs an end date and scopes: an admin adds them
+			return fail(http.StatusBadRequest, "Invite codes cannot assign guest role")
+		}
 		t := now()
 		for range 20 {
 			code := randomFrom(codeAlphabet, 8)
@@ -698,7 +788,7 @@ func (m *Module) handleJoin(w http.ResponseWriter, r *http.Request, u *user) {
 		if i == nil {
 			return fail(http.StatusBadRequest, "Invalid or expired invite code")
 		}
-		if _, member, err := membershipRole(ctx, tx, i.householdID, u.id); err != nil {
+		if _, member, err := membershipRow(ctx, tx, i.householdID, u.id); err != nil {
 			return err
 		} else if member {
 			return fail(http.StatusBadRequest, "Already a member of this household")

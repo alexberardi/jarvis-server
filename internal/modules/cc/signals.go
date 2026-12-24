@@ -712,6 +712,8 @@ func (m *Module) isMember(ctx context.Context, a signalAuth, hh string, userID i
 	if a.node && a.householdID == hh && a.members != nil {
 		return containsID(a.members, userID)
 	}
+	// Raw on purpose (N10): this asks whether the person lives here (a child's presence counts), not
+	// what they may do; an ended guest is already not a member.
 	_, member, err := m.Auth.HouseholdRole(ctx, userID, hh)
 	return err == nil && member
 }

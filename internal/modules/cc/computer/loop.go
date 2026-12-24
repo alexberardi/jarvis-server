@@ -153,6 +153,8 @@ type Task struct {
 	RunID       string // "" starts a new run
 	HouseholdID string
 	UserID      *int64
+	// NoPurchases blocks every pay action (a child's run, N10), whatever the household's rules.
+	NoPurchases bool
 	NodeID      string
 	WorkflowID  string
 	Step        int
@@ -1809,6 +1811,10 @@ func (l *Loop) decide(ctx context.Context, t Task, tgt computeruse.Target, obs O
 	}
 	if d.risk.Level == computeruse.LevelConfirm {
 		targets = append(targets, policy.TargetAction+d.risk.Category)
+	}
+	if t.NoPurchases && d.risk.Category == computeruse.CatPay {
+		d.verdict, d.target = policy.Verdict{Effect: policy.Block, Reason: "a child's account can't buy things"}, policy.TargetAction+computeruse.CatPay
+		return d
 	}
 	d.verdict = policy.Verdict{Effect: policy.Allow, Reason: "no rule for this action"}
 	for _, target := range targets {

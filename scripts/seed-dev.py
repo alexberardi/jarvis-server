@@ -106,6 +106,14 @@ PEOPLE = [
     # A relative who helps run the house: a power user, the role between member and admin.
     ("robin@jarvisautomation.io", "robin", "Robin", "power_user", False),
 ]
+# Rich profile only (N10): a child, and a guest (the dog sitter) whose access covers lights and
+# music and ends two weeks after each seeding, so the People page shows both roles.
+RICH_PEOPLE = [
+    ("kai@jarvisautomation.io", "kai", "Kai", "child", False),
+    ("pat@jarvisautomation.io", "pat", "Pat", "guest", False),
+]
+GUEST_SCOPES = ["lights", "music"]
+GUEST_DAYS = 14
 
 ROOMS = [
     # (name, legacy normalized name, icon); jarvisd normalizes room names as lower(trim(name)).
@@ -423,7 +431,7 @@ def read_setup_token(home: str, flag: str) -> str:
                         "(sudo -u jarvisd ...) or pass --setup-token.") from None
 
 
-def seed_identity(auth_url: str, home: str, password: str, setup_token: str) -> dict:
+def seed_identity(auth_url: str, home: str, password: str, setup_token: str, people: list) -> dict:
     """Create the superuser, name the household, and add the other members.
 
     Idempotent: once setup is done /auth/setup-status says so and everything falls through to
@@ -480,7 +488,7 @@ def seed_identity(auth_url: str, home: str, password: str, setup_token: str) -> 
             log(f"reusing household {household_id}", 1)
 
     members = list_members(auth_url, household_id, token)
-    for email_i, username_i, display_i, role, _ in PEOPLE[1:]:
+    for email_i, username_i, display_i, role, _ in people[1:]:
         if email_i not in members:
             add_member(auth_url, household_id, token, email_i, username_i, display_i, password)
             members = list_members(auth_url, household_id, token)
@@ -489,10 +497,15 @@ def seed_identity(auth_url: str, home: str, password: str, setup_token: str) -> 
         else:
             log(f"{display_i} already a member", 1)
         uid, current = members[email_i]
-        if current != role:
-            # Invites can't grant admin, so promote afterwards (the household admin may).
+        if current != role or role == "guest":
+            # Invites can't grant admin, so promote afterwards (the household admin may). A
+            # guest's end date moves forward on every run, so the demo guest never lapses.
+            change = {"role": role}
+            if role == "guest":
+                end = datetime.now(timezone.utc) + timedelta(days=GUEST_DAYS)
+                change.update(expires_at=end.strftime("%Y-%m-%dT%H:%M:%SZ"), scopes=GUEST_SCOPES)
             status, body = request("PATCH", f"{auth_url}/households/{household_id}/members/{uid}",
-                                   {"role": role}, bearer(token))
+                                   change, bearer(token))
             if status != 200:
                 raise SeedError(f"could not make {display_i} {role}: {status} {detail(body)}")
             log(f"{display_i}: {current} -> {role}", 1)
@@ -503,7 +516,7 @@ def seed_identity(auth_url: str, home: str, password: str, setup_token: str) -> 
     if status != 200 or not isinstance(body, list):
         raise SeedError(f"GET members failed: {status} {detail(body)}")
     shown = {m["email"]: (int(m["user_id"]), m.get("display_name")) for m in body}
-    for email_i, _, display_i, _, _ in PEOPLE:
+    for email_i, _, display_i, _, _ in people:
         uid, current = shown[email_i]
         if current != display_i:
             status, body = request("PATCH", f"{auth_url}/households/{household_id}/members/{uid}",
@@ -1228,11 +1241,11 @@ def seed_rich(cx: sqlite3.Connection, household_id: str, node_id: str, primary: 
 
 
 # ── Verify ────────────────────────────────────────────────────────────────────
-def verify(auth_url: str, cc_url: str, password: str, keys: dict[str, str]) -> bool:
+def verify(auth_url: str, cc_url: str, password: str, keys: dict[str, str], people: list) -> bool:
     """A green run must mean it actually works, not that inserts succeeded."""
     log("-- verify --")
     ok = True
-    for email, _, display, _, _ in PEOPLE:
+    for email, _, display, _, _ in people:
         status, _ = login(auth_url, email, password)
         log(f"{'ok ' if status == 200 else 'BAD'} login {display} ({email})", 1)
         ok &= status == 200
@@ -1348,12 +1361,13 @@ def main() -> int:
         wait_for(f"{auth_url}/health", "auth")
         wait_for(f"{cc_url}/health", "command-center")
 
-        ident = seed_identity(auth_url, home, args.password, args.setup_token)
+        people = PEOPLE + (RICH_PEOPLE if args.profile == "rich" else [])
+        ident = seed_identity(auth_url, home, args.password, args.setup_token, people)
         household_id = ident["household_id"]
         keys = seed_nodes(cc_url, ident["token"], household_id, args.node_id, home, db_path)
         seed_content(db_path, household_id, args.node_id, ident["user_ids"],
                      random.Random(args.seed), rich=args.profile == "rich")
-        ok = verify(auth_url, cc_url, args.password, keys)
+        ok = verify(auth_url, cc_url, args.password, keys, people)
     except SeedError as e:
         print(f"FAILED: {e}", file=sys.stderr)
         return 1
@@ -1363,7 +1377,7 @@ def main() -> int:
     log(f"admin     : {base}:{args.admin_port}")
     log(f"household : {household_id} ({HOUSEHOLD_NAME})")
     log(f"password  : {args.password}   (all users)")
-    for email, _, display, role, _ in PEOPLE:
+    for email, _, display, role, _ in people:
         log(f"  {display:8} {email:34} {role}")
     node_key = keys.get(args.node_id, "")
     if node_key:

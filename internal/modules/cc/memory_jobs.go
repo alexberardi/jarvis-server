@@ -125,7 +125,8 @@ func (m *Module) extractionTick(ctx context.Context) error {
 		if !m.extractionEnabled(ctx, p.hh) {
 			continue
 		}
-		// A user who is no longer a member of the household is never mined for it.
+		// A user who is no longer a member of the household is never mined for it. Raw on purpose
+		// (N10): a child's own memories are mined like anyone's; an ended guest isn't a member.
 		if _, member, err := m.Auth.HouseholdRole(ctx, p.uid, p.hh); err != nil || !member {
 			continue
 		}

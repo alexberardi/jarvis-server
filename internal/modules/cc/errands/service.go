@@ -179,6 +179,9 @@ type Service struct {
 	// SkillLive reports whether the member may still run the skill under its sign-off (saved,
 	// theirs or still shared). Nil: always.
 	SkillLive func(ctx context.Context, hh, skillID string, userID int64) bool
+	// Child reports an errand owner who is a child of the household (N10): their purchase steps
+	// don't run, and their computer steps can't pay. Nil: nobody is.
+	Child func(ctx context.Context, hh string, userID int64) bool
 	// Activity is the autonomy activity log. Nil: nothing is recorded.
 	Activity interface {
 		Record(ctx context.Context, e policy.Event) error

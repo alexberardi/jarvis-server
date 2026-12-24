@@ -35,7 +35,7 @@ func (m *Module) registerServerBrowserLive(mux *http.ServeMux) {
 func (m *Module) liveRun(w http.ResponseWriter, r *http.Request, u authn.User) (string, *computer.Run, serverbrowser.Viewer, bool) {
 	hh, id := r.PathValue("household_id"), r.PathValue("task_id")
 	ctx := r.Context()
-	if _, member, err := m.Auth.HouseholdRole(ctx, u.ID, hh); err != nil || !member {
+	if _, member, err := m.memberRole(ctx, u.ID, hh); err != nil || !member {
 		detail(w, http.StatusForbidden, "Not a member of this household")
 		return "", nil, serverbrowser.Viewer{}, false
 	}

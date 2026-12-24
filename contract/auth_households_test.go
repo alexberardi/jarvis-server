@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"testing"
+	"time"
 )
 
 // jarvis-auth households.py: household CRUD, members, leave, and household-scoped nodes.
@@ -221,5 +222,70 @@ func TestAuthHouseholdNodes(t *testing.T) {
 			t.Fatalf("services: want [%s], got %v", app.ID, s)
 		}
 		tg.Get(t, Auth, base, outsider.H()).ExpectError(http.StatusForbidden, "Not a member of this household")
+	})
+}
+
+// TestAuthHouseholdChildAndGuest is N10's two roles below member (jarvisd only). A child joins
+// by invite and is refused member-tier work; a guest is never made by invite, needs an end date
+// in the future and valid capability tags, and once the date passes is refused on every token
+// (401), when the guest access was all they had.
+func TestAuthHouseholdChildAndGuest(t *testing.T) {
+	if !Jarvisd() {
+		t.Skip("contract: Child and Guest roles are jarvisd-only (N10); set " + EnvImpl + "=jarvisd")
+	}
+	tg := T(t)
+	owner := NewUser(t)
+	hh := NewHousehold(t, owner, "contract child and guest")
+	base := "/households/" + hh + "/members"
+	inv := tg.Post(t, Auth, "/households/"+hh+"/invites", map[string]any{"default_role": "child", "max_uses": 2}, owner.H()).
+		Expect(http.StatusCreated, All(inviteShape, Open{"default_role": Eq("child")})).Object()["code"].(string)
+	kid := RegisterUser(t, map[string]string{"invite_code": inv})
+	guest := RegisterUser(t, map[string]string{"invite_code": inv})
+
+	t.Run("child", func(t *testing.T) {
+		if m := findBy(listOf(t, base, owner.H()), "user_id", kid.ID); m == nil || m["role"] != "child" {
+			t.Fatalf("the invite's child: %v", m)
+		}
+		tg.Post(t, Auth, "/households/"+hh+"/invites", map[string]any{}, kid.H()).
+			ExpectError(http.StatusForbidden, "Requires power_user role or higher")
+		tg.Post(t, Auth, "/internal/validate-household-access",
+			map[string]any{"user_id": kid.ID, "household_id": hh, "required_role": "member"}, SharedApp(t).H()).
+			Expect(http.StatusOK, Open{"valid": Eq(false), "reason": Eq("User has child role, requires member or higher")})
+	})
+
+	t.Run("guest validation", func(t *testing.T) {
+		gp := base + "/" + strconv.Itoa(guest.ID)
+		future := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+		for _, c := range []struct {
+			body map[string]any
+			loc  []any
+		}{
+			{map[string]any{"role": "guest"}, []any{"body", "expires_at"}},
+			{map[string]any{"role": "guest", "expires_at": time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)}, []any{"body", "expires_at"}},
+			{map[string]any{"role": "guest", "expires_at": future, "scopes": []any{"Lights!"}}, []any{"body", "scopes", 0}},
+			{map[string]any{"role": "member", "expires_at": future}, []any{"body", "expires_at"}},
+		} {
+			tg.Do(t, Auth, http.MethodPatch, gp, c.body, owner.H()).
+				ExpectStatus(http.StatusUnprocessableEntity).ExpectShape(ValidationError(c.loc...))
+		}
+		tg.Post(t, Auth, base, map[string]any{"user_id": NewUser(t).ID, "role": "guest"}, owner.H()).
+			ExpectStatus(http.StatusUnprocessableEntity).ExpectShape(ValidationError("body", "expires_at"))
+		tg.Do(t, Auth, http.MethodPatch, gp, map[string]any{"role": "guest", "expires_at": future, "scopes": []any{"lights", "music"}}, owner.H()).
+			Expect(http.StatusOK, All(guestMemberShape, Open{"role": Eq("guest"), "scopes": Eq([]any{"lights", "music"})}))
+	})
+
+	t.Run("guest ends", func(t *testing.T) {
+		end := time.Now().Add(4 * time.Second).UTC()
+		tg.Do(t, Auth, http.MethodPatch, base+"/"+strconv.Itoa(guest.ID), map[string]any{"role": "guest", "expires_at": end.Format(time.RFC3339Nano)}, owner.H()).
+			Expect(http.StatusOK, guestMemberShape)
+		tg.Get(t, Auth, "/auth/me", guest.H()).ExpectStatus(http.StatusOK)
+		time.Sleep(time.Until(end) + 2*time.Second)
+		tg.Get(t, Auth, "/auth/me", guest.H()).ExpectError(http.StatusUnauthorized, "Your guest access has ended")
+		// The admin still sees the row and removes it; in no household, the account signs in again
+		// (and the fixture cleanup can delete it).
+		if m := findBy(listOf(t, base, owner.H()), "user_id", guest.ID); m == nil || m["role"] != "guest" {
+			t.Fatalf("the ended guest's row: %v", m)
+		}
+		tg.Do(t, Auth, http.MethodDelete, base+"/"+strconv.Itoa(guest.ID), nil, owner.H()).ExpectStatus(http.StatusNoContent)
 	})
 }

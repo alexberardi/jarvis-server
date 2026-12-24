@@ -527,7 +527,8 @@ func (m *Module) handleStartNodeVoice(kind string, defaultSecs float64) userHand
 		hh := ""
 		if row.householdID.Valid {
 			hh = row.householdID.String
-			if err := m.requireRole(ctx, u.ID, hh, authn.RoleMember); err != nil {
+			// Only the voice-profile routes use this: a child keeps their own voice (N10).
+			if err := m.requireRole(ctx, u.ID, hh, authn.RoleChild); err != nil {
 				m.writeErr(w, err)
 				return
 			}

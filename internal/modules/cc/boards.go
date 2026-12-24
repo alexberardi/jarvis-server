@@ -97,7 +97,7 @@ func (m *Module) registerBoards(mux *http.ServeMux) {
 // boardCaller is the household and the caller's role in it; a non-member is refused.
 func (m *Module) boardCaller(w http.ResponseWriter, r *http.Request, u authn.User) (string, authn.Role, bool) {
 	hh := r.PathValue("household_id")
-	role, member, err := m.Auth.HouseholdRole(r.Context(), u.ID, hh)
+	role, member, err := m.memberRole(r.Context(), u.ID, hh)
 	if err != nil {
 		m.internalError(w, err)
 		return "", "", false

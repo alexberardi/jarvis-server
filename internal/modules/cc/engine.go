@@ -11,6 +11,7 @@ import (
 
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/dates"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/parse"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/policy"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/prompts"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/servertools"
 	tf "github.com/alexberardi/jarvis-server/internal/modules/cc/textfilter"
@@ -437,6 +438,15 @@ func (m *Module) runEngine(ctx context.Context, in engineInput) (engineResult, [
 					m.deps.Log.Warn("cc: confirm_refused", "conversation_id", conv.id, "reason", "no_user_answer")
 				} else {
 					calls[i].Function.Arguments = out
+				}
+			}
+			// 2d. N10: a child can't buy things; a purchase tool a child's turn calls doesn't run.
+			if m.speakerIsChild(ctx, conv) {
+				for i := range calls {
+					if confirmRefused[i] == nil && policy.BuysByName(calls[i].Function.Name) {
+						confirmRefused[i] = servertools.Obj("success", false, "error", childPurchaseRefusal)
+						m.deps.Log.Info("cc: child_purchase_refused", "conversation_id", conv.id, "tool", calls[i].Function.Name)
+					}
 				}
 			}
 			// The history keeps the calls as executed.
