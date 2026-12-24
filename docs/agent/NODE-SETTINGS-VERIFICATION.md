@@ -32,6 +32,14 @@ disposable agents and scripted jarvisd sandboxes; no installed agent or producti
   2026-12-22 it also drives the Secrets section through the agent's own handler and store
   (a provider preset, a sensitive value saved and never shown again, a clear) and saves
   `desktop-secrets-*.png` next to the settings shots (`JARVIS_SETTINGS_SHOTS=<dir>`).
+- K2 in the macOS login keychain is a one-time manual check, run by a person in Terminal
+  on the Mac from a jarvis-server checkout:
+  `JARVIS_KEYCHAIN_NATIVE=1 go test -count=1 -run TestNativeRoundTrip ./internal/agent/keychain/`
+  (about 1 s; it adds, replaces and deletes a throwaway `jarvis-agent-k2` item). The loop's
+  agents can't run it: their sandboxes on the Mac runner can't reach the login keychain, and
+  they are kept out of it on purpose because it holds the user's own secrets. There, `security`
+  never answers, so each call times out after 30 s and K2 stays in `k2.json` (the
+  `keychain_darwin_test.go` tests).
 
 Use the toolchain and cache configuration in the repository guide. Browser integration
 requires `npm ci` in `e2e/web` and its Playwright Chromium installation.

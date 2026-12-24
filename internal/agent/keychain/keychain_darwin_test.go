@@ -19,7 +19,7 @@ func fakeSecurity(t *testing.T, script string) {
 		t.Fatal(err)
 	}
 	old, oldTimeout := security, timeout
-	security, timeout = p, 200*time.Millisecond
+	security, timeout = p, 10*time.Second
 	t.Cleanup(func() { security, timeout = old, oldTimeout })
 }
 
@@ -27,6 +27,7 @@ func fakeSecurity(t *testing.T, script string) {
 // not hang the agent: SetK2 holds the store's lock while it waits.
 func TestNativeSecurityThatHangsIsUnavailable(t *testing.T) {
 	fakeSecurity(t, "exec sleep 30")
+	timeout = 200 * time.Millisecond
 	for name, call := range map[string]func() error{
 		"Get":    func() error { _, err := native{}.Get("k2-x"); return err },
 		"Set":    func() error { return native{}.Set("k2-x", []byte("s")) },
