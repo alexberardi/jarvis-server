@@ -21,6 +21,7 @@ vi.mock('@/api/traces', () => ({ fetchTraces: hooks.fetchTraces }))
 // The banners and the power buttons have their own tests.
 vi.mock('@/components/dashboard/ModelBanner', () => ({ default: () => null }))
 vi.mock('@/components/dashboard/UpdateBanner', () => ({ default: () => null }))
+vi.mock('@/components/dashboard/ChecklistCard', () => ({ default: () => null }))
 vi.mock('@/components/dashboard/PowerControls', () => ({ default: () => null }))
 
 /** A react-query result: nothing loaded, nothing failed, unless `over` says so. */

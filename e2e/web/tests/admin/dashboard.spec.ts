@@ -13,6 +13,30 @@ const REQUIRED: Record<string, string> = { llm: 'Language model', stt: 'Speech-t
 const UNDER_WAY = ['ready', 'loading', 'downloading']
 
 test.describe('admin dashboard', () => {
+  test('Get more out of Jarvis: counts the ticks, opens the phone code, and Hide for now survives a reload', async ({ page }) => {
+    await page.goto('/admin/dashboard')
+    const card = page.getByRole('region', { name: 'Get more out of Jarvis' })
+    await expect(card).toBeVisible()
+    await expect(card).toContainText(/\d of 6 done/)
+    await expect(card.getByText('Teach Jarvis everyone’s voice')).toBeVisible()
+
+    const code = page.waitForResponse((r) => r.url().endsWith('/api/auth/signin-codes') && r.request().method() === 'POST')
+    await card.getByRole('button', { name: 'Show code' }).click()
+    expect((await code).status()).toBe(200)
+    const dialog = page.getByRole('dialog', { name: 'Get Jarvis on your phone' })
+    await expect(dialog.getByRole('img', { name: 'Sign-in code for the Jarvis app' })).toBeVisible()
+    const shot = test.info().outputPath('dashboard-checklist-code.png')
+    await page.screenshot({ path: shot, animations: 'disabled' })
+    await test.info().attach('screenshot', { path: shot, contentType: 'image/png' })
+    await page.keyboard.press('Escape')
+
+    await card.getByRole('button', { name: 'Hide for now' }).click()
+    await expect(card).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByRole('region', { name: 'System' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Get more out of Jarvis' })).toHaveCount(0)
+  })
+
   test('the System card shows what the server reports', async ({ page }) => {
     const info = await api('/api/system/info')
     await page.goto('/admin/dashboard')

@@ -30,6 +30,9 @@ for (const [viewport, size] of [
     await expect(page.locator('[data-role="assistant"]').last()).toHaveText('Hello from the scripted model.')
     await expect(box).toHaveValue('')
 
+    // The phone's sign-in QR (N2) from POST /api/auth/signin-codes, in place of the old placeholder.
+    await expect(page.getByRole('img', { name: 'Sign-in code for the Jarvis app' })).toBeVisible()
+
     const shot = test.info().outputPath(`say-hi-${viewport}.png`)
     await page.screenshot({ path: shot, fullPage: true, animations: 'disabled' })
     await test.info().attach('screenshot', { path: shot, contentType: 'image/png' })
