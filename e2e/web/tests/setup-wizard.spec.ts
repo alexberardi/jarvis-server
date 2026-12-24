@@ -1,5 +1,5 @@
 // First-run setup on the empty sandbox (scripts/sandbox --profile empty, E2E_SETUP_*): the
-// wizard creates the superuser, every model step is skipped (no download), and afterwards the
+// wizard creates the superuser, the brain step is skipped (no download), and afterwards the
 // install is set up: the new superuser signs in and the setup token is spent.
 import { call } from '../helpers/api'
 import { env } from '../helpers/env'
@@ -22,39 +22,37 @@ test('the wizard sets up an empty install', async ({ freshPage }) => {
   const step = (name: string) => expect(page.getByRole('heading', { name }).first()).toBeVisible()
   const click = (name: string) => page.getByRole('button', { name, exact: true }).last().click()
 
-  await step('Check this machine')
-  await click('Continue')
-  await step('Create Account')
+  // S4: You → Jarvis's brain → Your home → Say hi.
+  await step("Welcome. Let's set up Jarvis.")
   // The token came with the link: the form does not ask for it.
   await expect(page.getByLabel('Setup token')).toHaveCount(0)
   const email = `owner-${Date.now().toString(36)}@jarvisautomation.io`
   const password = 'Owner-Pass-123'
-  await page.getByLabel('Display name').fill('Owner')
+  await page.getByLabel('Your name').fill('Owner')
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Password', { exact: true }).fill(password)
-  await page.getByLabel('Confirm password').fill(password)
-  await click('Create superuser account')
+  await click('Next')
 
-  await step('Hardware')
-  await click('Looks good')
-  for (const [name, skip] of [
-    ['Language model', 'Skip for now'],
-    ['Speech-to-text', 'Skip for now'],
-    ['Voice', 'Skip for now'],
-    ['Voice recognition', 'Skip'],
-    ['Memory & search', 'Skip'],
-  ]) {
-    await step(name)
-    await click(skip)
-  }
-  await step('Privacy')
-  await click('Continue')
-  await step('Also use Jarvis Automation on this computer')
+  // Jarvis's brain: the five cards; skipped, so nothing downloads.
+  await step('Where should Jarvis do its thinking?')
+  await expect(page.getByRole('group', { name: 'Where Jarvis does its thinking' }).getByRole('button')).toHaveCount(5)
+  await page.getByRole('button', { name: 'How to get a key' }).click()
+  const help = page.getByRole('dialog', { name: 'How to get a Claude key' })
+  await expect(help.getByRole('link', { name: 'Open the Claude Console' })).toHaveAttribute('href', /^https:\/\/platform\.claude\.com\//)
+  await page.keyboard.press('Escape')
+  await expect(help).toHaveCount(0)
   await click('Skip for now')
-  await step('Cameras')
-  await click('Skip for now')
-  await step('Jarvis is set up')
-  await click('Go to the dashboard')
+
+  // Your home: the town and time zone are saved to the household.
+  await step('Your home')
+  await page.getByLabel('Town').fill('Springfield, IL')
+  await click('Next')
+
+  // Say hi: the chat, the phone and the privacy line; Go to Jarvis finishes setup.
+  await step('Say hi to Jarvis')
+  await expect(page.getByText('Get Jarvis on your phone')).toBeVisible()
+  await expect(page.getByText(/web search is (on|off)/)).toBeVisible()
+  await click('Go to Jarvis')
   await expect(page).toHaveURL(/\/admin\/dashboard$/)
   await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible()
 

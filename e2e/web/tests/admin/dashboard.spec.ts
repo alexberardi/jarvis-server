@@ -67,7 +67,7 @@ test.describe('admin dashboard', () => {
       await setCompleted(false)
       expect((await api('/api/setup/state')).setup_step).toBeTruthy()
       await page.goto('/admin/dashboard')
-      await expect(page.getByText("Setup isn't finished: models, privacy choices and next steps.")).toBeVisible()
+      await expect(page.getByText("Setup isn't finished: Jarvis's brain, your home and saying hi.")).toBeVisible()
       await expect(page.getByRole('link', { name: 'Finish setup' })).toHaveAttribute('href', '/setup')
       await expect(page.getByRole('status', { name: 'Voice setup' })).toHaveCount(0)
     })
