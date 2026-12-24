@@ -169,7 +169,12 @@ func (m *Module) handleSpeakerProvision(w http.ResponseWriter, r *http.Request, 
 	if !a.admin {
 		by = &a.user.ID
 	}
-	token, nodeID, _, err := m.mintProvisioningToken(r.Context(), hh, nil, nil, "", by)
+	shared, err := m.mintsShared(r.Context(), a, hh)
+	if err != nil {
+		m.writeErr(w, err)
+		return
+	}
+	token, nodeID, _, err := m.mintProvisioningToken(r.Context(), hh, nil, nil, "", by, shared)
 	if err != nil {
 		m.writeErr(w, err)
 		return

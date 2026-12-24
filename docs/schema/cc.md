@@ -41,7 +41,7 @@ Migration: `internal/modules/cc/migrations/00001_baseline.sql` (goose, version t
 | 00 platform | none of its own. `cc_settings` comes from the platform. Legacy `service_configs` is dropped (discovery is in-process). |
 | 01 voice / 02 tool loop / 03 prompts | none. Conversation state is in memory. |
 | 04 memory | `cc_user_memories`, `cc_conversation_transcripts`, `cc_person_characterizations` (dormant, D30) |
-| 05 nodes | `cc_nodes` (00170: `node_kind`, `capabilities`; 00180: `owner_user_id`, who paired it, and `last_addr`, the latest heartbeat's TCP peer address, for device sign-out and "this computer"; 00190: `device_id`, the desktop agent's per-computer-and-user identity, so re-enrolling a computer replaces its node; 00320: `managers`, the package device managers the node runs, from its heartbeat), `cc_node_tasks`, `cc_provisioning_tokens`, `cc_settings_requests`, `cc_settings_snapshots`, `cc_request_traces` |
+| 05 nodes | `cc_nodes` (00170: `node_kind`, `capabilities`; 00180: `owner_user_id`, who paired it, and `last_addr`, the latest heartbeat's TCP peer address, for device sign-out and "this computer"; 00190: `device_id`, the desktop agent's per-computer-and-user identity, so re-enrolling a computer replaces its node; 00320: `managers`, the package device managers the node runs, from its heartbeat; 20261224235259: `shared`, set at register from its provisioning token's `shared`, 1 when an admin or the admin key set it up, never written by a heartbeat, so it serves every member's sign-in, NULL for an older node until start decides it), `cc_node_tasks`, `cc_provisioning_tokens`, `cc_settings_requests`, `cc_settings_snapshots`, `cc_request_traces` |
 | 06 media / voice identity | none. Voiceprints belong to the stt module (D34/D36). |
 | 07 smart home | `cc_rooms`, `cc_devices`, `cc_device_scan_requests`, `cc_device_list_requests`, `cc_config_pushes`, `cc_auth_sessions`, `cc_bluetooth_scan_requests`, `cc_bluetooth_pair_requests` |
 | 08 routines | `cc_routines`, `cc_schedules`, `cc_routine_seeds` (00080: households whose D44 defaults were seeded, so a deleted default stays deleted) |
@@ -166,4 +166,5 @@ household ([decision](../decisions/2026-12-24-shared-sign-in.md)): the account's
 cc's token cipher and never returned. Deleted on sign-out, when the member leaves the household, with
 the household and with their account (a purge revokes the tokens with the provider once it commits).
 `cc_provider_scopes` is what each node's installed packages ask of each provider, by `package` (`''`
-when the node didn't say), as the node last reported it; it goes with the node. Not imported from legacy (no equivalent).
+when the node didn't say), as the node last reported it; it goes with the node. Only shared nodes'
+(`cc_nodes.shared`) and a member's own nodes count for that member's sign-in. Not imported from legacy (no equivalent).

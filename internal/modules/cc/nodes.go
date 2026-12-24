@@ -40,11 +40,12 @@ type nodeRow struct {
 	ownerUserID     sql.NullInt64  // who paired it (migration 00180); NULL: the admin key, or unknown
 	lastAddr        sql.NullString // the latest heartbeat's TCP peer address (thisdevice.go)
 	runtime         sql.NullString // version_info.runtime: "go" for the Go node core, NULL for Python
+	shared          bool           // an admin set it up: serves every member's sign-in (NULL reads false)
 }
 
 const nodeCols = `node_id, room, "user", voice_mode, last_seen, household_id, last_seen_version,
 	install_mode, is_busy, git_sha, is_active, protocols, needs_k2, contacted, node_kind, capabilities,
-	owner_user_id, last_addr, runtime, managers`
+	owner_user_id, last_addr, runtime, managers, COALESCE(shared, 0)`
 
 type scanner interface{ Scan(...any) error }
 
@@ -52,7 +53,7 @@ func scanNode(s scanner) (*nodeRow, error) {
 	var n nodeRow
 	err := s.Scan(&n.nodeID, &n.room, &n.user, &n.voiceMode, &n.lastSeen, &n.householdID, &n.lastSeenVersion,
 		&n.installMode, &n.isBusy, &n.gitSHA, &n.isActive, &n.protocols, &n.needsK2, &n.contacted,
-		&n.nodeKind, &n.capabilities, &n.ownerUserID, &n.lastAddr, &n.runtime, &n.managers)
+		&n.nodeKind, &n.capabilities, &n.ownerUserID, &n.lastAddr, &n.runtime, &n.managers, &n.shared)
 	if err != nil {
 		return nil, err
 	}
@@ -531,13 +532,14 @@ func createdNode(id, room, user, voiceMode, key string) map[string]any {
 // insertNode writes the local row; on failure the auth registration is rolled back (legacy
 // left it orphaned, §3.1).
 // owner is who paired it (the provisioning token's minter), nil for the admin key.
-func (m *Module) insertNode(ctx context.Context, tx *sql.Tx, id, room, user, voiceMode, householdID string, owner *int64) error {
+// shared is written only here and by backfillShared (loop item #125): a heartbeat never does.
+func (m *Module) insertNode(ctx context.Context, tx *sql.Tx, id, room, user, voiceMode, householdID string, owner *int64, shared bool) error {
 	var by any
 	if owner != nil {
 		by = *owner
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO cc_nodes (node_id, room, "user", voice_mode, household_id, last_seen, contacted, owner_user_id)
-		VALUES (?, ?, ?, ?, ?, ?, 0, ?)`, id, room, user, voiceMode, householdID, dbTime(m.now()), by)
+	_, err := tx.ExecContext(ctx, `INSERT INTO cc_nodes (node_id, room, "user", voice_mode, household_id, last_seen, contacted, owner_user_id, shared)
+		VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`, id, room, user, voiceMode, householdID, dbTime(m.now()), by, shared)
 	return err
 }
 
@@ -577,7 +579,7 @@ func (m *Module) handleCreateNode(w http.ResponseWriter, r *http.Request) {
 		m.writeErr(w, err)
 		return
 	}
-	if err := m.deps.DB.Tx(ctx, func(tx *sql.Tx) error { return m.insertNode(ctx, tx, id, room, user, voice, hh, nil) }); err != nil {
+	if err := m.deps.DB.Tx(ctx, func(tx *sql.Tx) error { return m.insertNode(ctx, tx, id, room, user, voice, hh, nil, true) }); err != nil {
 		_ = m.Nodes.DeactivateNode(context.WithoutCancel(ctx), id)
 		m.internalError(w, err)
 		return
