@@ -249,7 +249,7 @@ step depends on a later one.
 
 - **Q1** A second non-technical tester is reviewing the mockups (2026-12-24); build waits for that feedback.
 
-Answered: the first non-technical tester signed off on the overall effort and may send tweaks later (Q1, 2026-12-24), Q2 (the N list above) and Q3–Q5 ([decision](decisions/2026-12-24-simple-setup-q3-q5.md)): the
+Answered: the first non-technical tester signed off on the overall effort and may send tweaks later (Q1,
+2026-12-24), Q2 (the N list above) and Q3–Q5 ([decision](decisions/2026-12-24-simple-setup-q3-q5.md)): the
 download page stays on jarvisautomation.io with one button for the visitor's computer; "Another computer"
-covers Ollama and OpenAI-compatible servers, with another Jarvis server in Advanced; the cloud cards as in
-N6.
+covers Ollama and OpenAI-compatible servers, with another Jarvis server in Advanced; the cloud cards as in N6.
