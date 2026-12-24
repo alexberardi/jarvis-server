@@ -43,6 +43,7 @@ import RecordingsPage from '@/pages/RecordingsPage'
 import AutonomyPage from '@/pages/AutonomyPage'
 import TasksPage from '@/pages/TasksPage'
 import LiveViewPage from '@/pages/LiveViewPage'
+import SettingsHomePage from '@/pages/SettingsHomePage'
 import SettingsPage from '@/pages/SettingsPage'
 import SetupWizard from '@/pages/SetupWizard'
 import SuppressedSuggestionsPage from '@/pages/SuppressedSuggestionsPage'
@@ -72,7 +73,9 @@ const adminPages: { path: string; element: ReactNode }[] = [
   { path: 'store', element: <StorePage /> },
   { path: 'store/:name', element: <StorePackagePage /> },
   { path: 'models', element: <ModelsPage /> },
-  { path: 'settings', element: <SettingsPage /> },
+  { path: 'settings', element: <SettingsHomePage /> },
+  // The raw list, reached from the home's search until every screen is built (SIMPLE-SETUP step 7).
+  { path: 'settings/all', element: <SettingsPage /> },
   { path: 'connections', element: <ConnectionsPage /> },
   { path: 'logs', element: <LogsPage /> },
   { path: 'traces', element: <TracesPage /> },

@@ -1,0 +1,93 @@
+import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { getAllSettings } from '@/api/settings'
+import type { AggregatedSettingsResponse } from '@/types/settings'
+import SettingsHomePage from './SettingsHomePage'
+
+vi.mock('@/api/settings', async (orig) => ({
+  ...(await orig<typeof import('@/api/settings')>()),
+  getAllSettings: vi.fn(),
+}))
+
+const setting = (key: string, category: string, screen: string, description: string) => ({
+  key, category, screen, description, value: '', value_type: 'string', from_db: false, is_secret: false, requires_reload: false,
+})
+
+const data = {
+  services: [
+    {
+      service_name: 'cc', display_name: 'Command center', success: true, error: null, latency_ms: 3,
+      settings: [
+        setting('relay.url', 'relay', 'privacy', 'Where push notifications are relayed'),
+        setting('web_search.enabled', 'web_search', 'privacy', 'Let Jarvis search the web'),
+        setting('setup.step', 'setup', 'none', 'The wizard step reached'),
+      ],
+    },
+    {
+      service_name: 'llm', display_name: 'Models', success: true, error: null, latency_ms: 3,
+      settings: [setting('llm.live.ctx', 'engine.live', 'brain', 'Relayed context size')],
+    },
+  ],
+  total_services: 2, successful_services: 2, failed_services: 0,
+} as unknown as AggregatedSettingsResponse
+
+function Where() {
+  const l = useLocation()
+  return <p data-testid="where">{l.pathname + l.search}</p>
+}
+
+function renderHome() {
+  vi.mocked(getAllSettings).mockResolvedValue(data)
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={['/admin/settings']}>
+        <Routes>
+          <Route path="/admin/settings" element={<SettingsHomePage />} />
+          <Route path="*" element={<Where />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+describe('SettingsHomePage', () => {
+  it('shows the groups, each a link to its screen, and no keys', () => {
+    renderHome()
+    expect(screen.getByRole('heading', { name: 'Settings', level: 1 })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Jarvis's brain/ })).toHaveAttribute('href', '/admin/models')
+    expect(screen.getByRole('link', { name: /People/ })).toHaveAttribute('href', '/admin/users')
+    expect(screen.getByRole('link', { name: /Privacy/ })).toHaveAttribute('href', '/admin/settings/all?screen=privacy')
+    expect(screen.getByRole('link', { name: /Updates and health/ })).toHaveAttribute('href', '/admin/update')
+    expect(screen.queryByText(/relay\.url/)).toBeNull()
+  })
+
+  it('finds a setting by its key and names its screen', async () => {
+    renderHome()
+    fireEvent.change(screen.getByLabelText('Search settings'), { target: { value: 'relay.url' } })
+    const results = await screen.findByRole('list', { name: 'Matching settings' })
+    const hit = within(results).getByRole('link', { name: /Where push notifications are relayed/ })
+    expect(hit).toHaveTextContent('Privacy')
+    expect(within(results).getAllByRole('link')).toHaveLength(1)
+    fireEvent.click(hit)
+    expect(screen.getByTestId('where')).toHaveTextContent('/admin/settings/all?q=relay.url')
+  })
+
+  it('finds by a word from the description, leaving out internal and model-label settings', async () => {
+    renderHome()
+    fireEvent.change(screen.getByLabelText('Search settings'), { target: { value: 'relay' } })
+    const results = await screen.findByRole('list', { name: 'Matching settings' })
+    expect(within(results).getAllByRole('link')).toHaveLength(1) // not llm.live.ctx ("Relayed")
+    fireEvent.change(screen.getByLabelText('Search settings'), { target: { value: 'wizard' } })
+    expect(await screen.findByText('No settings match')).toBeInTheDocument()
+  })
+
+  it('finds by the screen name', async () => {
+    renderHome()
+    fireEvent.change(screen.getByLabelText('Search settings'), { target: { value: 'privacy' } })
+    const results = await screen.findByRole('list', { name: 'Matching settings' })
+    expect(within(results).getAllByRole('link')).toHaveLength(2)
+  })
+})
