@@ -232,4 +232,83 @@ describe("Jarvis's brain page", () => {
       background: expect.objectContaining({ engine: 'remote', remote_model: 'claude-haiku-5-5', remote_api_key: 'sk-ant-1' }),
     })
   })
+
+  it('Seeing pictures is a switch: remote_vision for a remote brain', async () => {
+    renderPage()
+    const sw = await screen.findByRole('switch', { name: 'Seeing pictures' })
+    expect(sw).toHaveAttribute('aria-checked', 'false')
+    fireEvent.click(sw)
+    await vi.waitFor(() => expect(api.putLabels).toHaveBeenCalledWith({ live: { remote_vision: true } }))
+  })
+
+  it("Seeing pictures is a switch: mmproj 'none' turns it off for a local brain", async () => {
+    const local = { ...labelsResponse, labels: [{ label: 'live' as const, state: 'running', config: labelConfig({ engine: 'local', model: 'qwen3-4b', mmproj: '' }) }] }
+    api.getLabels.mockResolvedValue(local)
+    renderPage()
+    const sw = await screen.findByRole('switch', { name: 'Seeing pictures' })
+    expect(sw).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(sw)
+    await vi.waitFor(() => expect(api.putLabels).toHaveBeenCalledWith({ live: { mmproj: 'none' } }))
+  })
+
+  it('Hearing you: off writes engine off, back on picks the local whisper model even next to a remote', async () => {
+    const withStt = (engine: string) => ({
+      ...labelsResponse,
+      labels: [
+        ...labelsResponse.labels.filter((l) => l.label !== 'stt'),
+        { label: 'stt' as const, state: 'running', config: labelConfig({ engine, model: 'whisper-base.en', remote_url: 'https://stt.example', remote_model: 'w' }) },
+      ],
+    })
+    api.getLabels.mockResolvedValue(withStt('remote'))
+    renderPage()
+    const sw = await screen.findByRole('switch', { name: 'Hearing you' })
+    expect(sw).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(sw)
+    await vi.waitFor(() => expect(api.putLabels).toHaveBeenCalledWith({ stt: { engine: 'off' } }))
+  })
+
+  it('Hearing you back on writes the engine: local with a model, remote with only a remote', async () => {
+    api.getLabels.mockResolvedValue({
+      ...labelsResponse,
+      labels: [...labelsResponse.labels.filter((l) => l.label !== 'stt'), { label: 'stt', state: 'off', config: labelConfig({ engine: 'off', model: 'whisper-base.en', remote_url: 'https://stt.example', remote_model: 'w' }) }],
+    })
+    renderPage()
+    fireEvent.click(await screen.findByRole('switch', { name: 'Hearing you' }))
+    await vi.waitFor(() => expect(api.putLabels).toHaveBeenCalledWith({ stt: { engine: 'local' } }))
+  })
+
+  it('Hearing you back on with only a remote service writes remote', async () => {
+    api.getLabels.mockResolvedValue({
+      ...labelsResponse,
+      labels: [...labelsResponse.labels.filter((l) => l.label !== 'stt'), { label: 'stt', state: 'off', config: labelConfig({ engine: 'off', model: '', remote_url: 'https://stt.example', remote_model: 'w' }) }],
+    })
+    renderPage()
+    fireEvent.click(await screen.findByRole('switch', { name: 'Hearing you' }))
+    await vi.waitFor(() => expect(api.putLabels).toHaveBeenCalledWith({ stt: { engine: 'remote' } }))
+  })
+
+  it('the Jobs checklist offers Set up only where nothing is on the way', async () => {
+    renderPage('/admin/brain?tab=jobs')
+    const list = await screen.findByRole('list', { name: 'Model jobs' })
+    expect(within(list).getByTestId('job-stt')).toHaveTextContent('Not set up')
+    expect(within(list).getByTestId('job-voice')).toHaveTextContent('Downloading')
+    expect(screen.getByRole('button', { name: 'Set up Speech-to-text' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Set up Voice recognition' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Set up Language model' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Set up Voice' })).toBeNull()
+  })
+
+  it('under a job filter, Install recommended narrows with it', async () => {
+    renderPage('/admin/brain?tab=catalog&job=stt')
+    expect(await screen.findByTestId('catalog-whisper-base.en')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Install recommended \(1\)/ })).toBeInTheDocument()
+  })
+
+  it('from ?job=speaker, Show all widens the library and keeps it selected', async () => {
+    renderPage('/admin/brain?job=speaker')
+    expect(await screen.findByTestId('catalog-eres2net')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Show all/ }))
+    expect(await screen.findByTestId('catalog-whisper-base.en')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Model library/ })).toHaveAttribute('aria-pressed', 'true')
+  })
 })

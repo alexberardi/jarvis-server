@@ -59,7 +59,8 @@ function contextOf(check: BrainCheck, model: string, fallback: number): number {
  */
 export function cloudLabels(check: BrainCheck, model: string, key: string, presetContext: number): Partial<Record<Label, LabelUpdate>> {
   const background = check.background_model || model
-  const common = { engine: 'remote', remote_url: check.url ?? '', remote_api: check.api ?? 'auto', remote_api_key: key, remote_app_id: '' }
+  // The three cloud providers' current models all read pictures (S3: the card fills in the rest).
+  const common = { engine: 'remote', remote_url: check.url ?? '', remote_api: check.api ?? 'auto', remote_api_key: key, remote_app_id: '', remote_vision: true }
   return {
     live: { ...common, remote_model: model, context: contextOf(check, model, presetContext) },
     background: { ...common, remote_model: background, context: contextOf(check, background, presetContext) },
@@ -79,6 +80,8 @@ export function otherLabels(check: BrainCheck, model: string): Partial<Record<La
       remote_model: model,
       remote_api_key: '',
       remote_app_id: '',
+      // Unknown model there: pictures stay off until the user turns them on.
+      remote_vision: false,
       context: contextOf(check, model, 0),
     },
     background: { engine: 'shared' },

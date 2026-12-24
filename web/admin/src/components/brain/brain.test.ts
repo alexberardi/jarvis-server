@@ -33,13 +33,13 @@ describe('the card writes', () => {
 
   it('a cloud card sets live and background remote, with the key and the cheaper background model', () => {
     const body = cloudLabels(check, 'claude-sonnet-5-5', 'sk-1', 500)
-    expect(body.live).toMatchObject({ engine: 'remote', remote_url: check.url, remote_api: 'anthropic', remote_model: 'claude-sonnet-5-5', remote_api_key: 'sk-1', context: 1000 })
-    expect(body.background).toMatchObject({ engine: 'remote', remote_model: 'claude-haiku-5-5', remote_api_key: 'sk-1', context: 500 })
+    expect(body.live).toMatchObject({ engine: 'remote', remote_url: check.url, remote_api: 'anthropic', remote_model: 'claude-sonnet-5-5', remote_api_key: 'sk-1', remote_vision: true, context: 1000 })
+    expect(body.background).toMatchObject({ engine: 'remote', remote_model: 'claude-haiku-5-5', remote_api_key: 'sk-1', remote_vision: true, context: 500 })
   })
 
   it('another computer clears the key and shares live with background', () => {
     const body = otherLabels({ ok: true, url: 'http://h:11434/v1', api: 'openai', models: [{ id: 'qwen3:14b', context: 32768 }] }, 'qwen3:14b')
-    expect(body.live).toMatchObject({ engine: 'remote', remote_url: 'http://h:11434/v1', remote_model: 'qwen3:14b', remote_api_key: '', context: 32768 })
+    expect(body.live).toMatchObject({ engine: 'remote', remote_url: 'http://h:11434/v1', remote_model: 'qwen3:14b', remote_api_key: '', remote_vision: false, context: 32768 })
     expect(body.background).toEqual({ engine: 'shared' })
   })
 })

@@ -67,8 +67,9 @@ export default function BrainPicker({ current, onDone }: { current?: CardId; onD
           await put.mutateAsync({ live: { engine: 'local', model: local.id }, background: { engine: 'shared' } })
         } else {
           // The install points live at the model when it lands; until then the current brain answers.
-          await put.mutateAsync({ background: { engine: 'shared' } })
+          // Background is shared only once the install started, so a refused one keeps the old model.
           if (!(await install({ catalog_id: local.id, assign: ['live'], with_mmproj: local.mmproj ? true : undefined }, 'the brain'))) return
+          await put.mutateAsync({ background: { engine: 'shared' } })
         }
       } else if (ok) {
         await put.mutateAsync(card.cloud ? cloudLabels(ok, model, key.trim(), preset?.context ?? 0) : otherLabels(ok, model))

@@ -182,7 +182,9 @@ export default function BrainPage() {
     off: !hearing,
     actions: !sttSet
       ? setUp('stt', 'Hearing you')
-      : toggle('Hearing you', hearing, (on) =>
+      : // Back on, a whisper model wins over a remote service (no audio leaves home unasked), even
+        // when that model is only the remote's CPU fallback; the user picks remote again in Advanced.
+        toggle('Hearing you', hearing, (on) =>
           put.mutate(
             { stt: { engine: on ? (stt?.config.remote_url && !stt.config.model ? 'remote' : 'local') : 'off' } },
             { onError: (err) => toast.error(`Couldn't save: ${errorMessage(err)}`) },
@@ -244,15 +246,21 @@ export default function BrainPage() {
   })
 
   const sees = !!live?.endpoint?.vision
+  // The on/off setting: remote_vision for a remote brain, mmproj ('' on, 'none' off) for a local one.
+  const local = live?.config.engine === 'local'
+  const picturesOn = local ? live?.config.mmproj !== 'none' : !!live?.config.remote_vision
   rows.push({
     name: 'Seeing pictures',
-    status: sees ? 'Reads photos, receipts and screenshots' : "Off. This brain can't read pictures.",
+    status: sees ? 'Reads photos, receipts and screenshots' : picturesOn && brain ? "This brain can't read pictures." : 'Off. Jarvis only reads text.',
     off: !sees,
-    actions: (
-      <Button size="sm" onClick={() => openAdvanced('engine')} aria-label="Change seeing pictures">
-        Change
-      </Button>
-    ),
+    actions:
+      brain &&
+      toggle('Seeing pictures', picturesOn, (on) =>
+        put.mutate(
+          { live: local ? { mmproj: on ? '' : 'none' } : { remote_vision: on } },
+          { onError: (err) => toast.error(`Couldn't save: ${errorMessage(err)}`) },
+        ),
+      ),
   })
 
   const cams = underWay(job('cameras').state)
