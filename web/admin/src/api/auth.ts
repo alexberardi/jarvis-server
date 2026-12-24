@@ -195,3 +195,17 @@ export async function getSetupState(): Promise<SetupState> {
   const { data } = await apiClient.get<SetupState>('/api/setup/state')
   return data
 }
+
+/** A one-use phone sign-in code (N2): the QR carries `url`, and the code lives a few minutes. */
+export interface SigninCode {
+  code: string
+  expires_at: string
+  url: string
+  qr_svg: string
+}
+
+/** createSigninCode makes a QR that signs the phone in as the caller; it replaces their unused one. */
+export async function createSigninCode(): Promise<SigninCode> {
+  const { data } = await apiClient.post<SigninCode>('/api/auth/signin-codes')
+  return data
+}
