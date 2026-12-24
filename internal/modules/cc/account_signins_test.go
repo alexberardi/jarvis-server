@@ -267,7 +267,9 @@ func TestAccountSignInPurge(t *testing.T) {
 	locked := func(hh string) bool { _, ok := e.m.accountRefresh.Load(accountRefreshKey(hh, 7, "google")); return ok }
 	rows := func(hh string) int {
 		var c int
-		e.d.Read.QueryRow(`SELECT COUNT(*) FROM cc_account_signins WHERE user_id = 7 AND household_id LIKE ?`, hh).Scan(&c)
+		if err := e.d.Read.QueryRow(`SELECT COUNT(*) FROM cc_account_signins WHERE user_id = 7 AND household_id LIKE ?`, hh).Scan(&c); err != nil {
+			t.Fatal(err)
+		}
 		return c
 	}
 	purge := func(f func(*sql.Tx) error) {
