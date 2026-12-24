@@ -8,6 +8,7 @@ import AppShell from './AppShell'
 
 vi.mock('./Header', () => ({ default: () => null }))
 vi.mock('./Sidebar', () => ({ default: () => null }))
+vi.mock('./BrainBanner', () => ({ default: () => null }))
 
 function signIn(mustChange: boolean) {
   localStorage.setItem('jarvis-admin:access_token', 'a')

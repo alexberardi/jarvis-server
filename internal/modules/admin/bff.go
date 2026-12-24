@@ -54,6 +54,8 @@ type Models interface {
 	HardwareSummary(ctx context.Context) (llmmod.SetupHardware, bool)
 	// RecentInstalls lists the latest installs, newest first (the per-job summary, AD3b).
 	RecentInstalls(ctx context.Context) []llmmod.SetupInstall
+	// BrainProblem is why the live cloud brain refuses requests (N7); false while it answers.
+	BrainProblem(ctx context.Context) (llmmod.BrainProblem, bool)
 }
 
 // PromptProviders reads and overrides the prompt provider (the cc module, AD4).
@@ -799,6 +801,9 @@ func (m *Module) handleSetupState(w http.ResponseWriter, r *http.Request) {
 		}
 		if hw, ok := m.Models.HardwareSummary(ctx); ok {
 			hardware = hw
+		}
+		if p, ok := m.Models.BrainProblem(ctx); ok {
+			out["brain_problem"] = p // N7: the banner on every page
 		}
 	}
 	live := labels["live"]

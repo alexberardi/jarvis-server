@@ -165,6 +165,9 @@ type Resolver struct {
 	// SpeechFallback, if set, reports a remote speech label's fallback counts (the stt module's)
 	// for Status; false = none recorded.
 	SpeechFallback func(label string) (fallback.Status, bool)
+	// RemoteProblem, if set, says in plain words why a remote label's last request was refused
+	// (the llm layer's BrainProblem, N7), for Status's Reason; false while it answers.
+	RemoteProblem func(label string) (string, bool)
 	// CPUIdle stops a CPU fallback engine nobody asked for in that long (default 10 min); CPUWait
 	// is how long ResolveCPU waits for one that is still loading (default 30 s).
 	CPUIdle, CPUWait time.Duration
@@ -1067,6 +1070,11 @@ func (r *Resolver) Status(ctx context.Context) []LabelStatus {
 			switch {
 			case ep.Remote:
 				ls.State = "remote"
+				if r.RemoteProblem != nil {
+					if why, bad := r.RemoteProblem(d.Name); bad {
+						ls.Reason = why
+					}
+				}
 			case ep.Degraded:
 				ls.State = "degraded"
 			default:

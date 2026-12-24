@@ -80,6 +80,10 @@ func (m *Module) attachStack() {
 		st.Resolver.Source = src
 	}
 	st.Resolver.SpeechFallback = m.SpeechFallback
+	st.Resolver.RemoteProblem = func(label string) (string, bool) {
+		p, ok := m.Service().BrainProblem()
+		return p.Reason, ok && label == LabelLive
+	}
 	st.Manager.SpeechFallback = m.SpeechFallback
 	st.Resolver.OnReady = func(labels []string) {
 		chat := func(ctx context.Context, r ChatRequest) error {
@@ -285,6 +289,12 @@ func (m *Module) LabelStates(ctx context.Context) map[string]string {
 		out[LabelFFmpeg] = StateNotConfigured
 	}
 	return out
+}
+
+// BrainProblem is why the live label's remote brain refuses requests (N7); false while it
+// answers, or when live runs on this computer.
+func (m *Module) BrainProblem(context.Context) (BrainProblem, bool) {
+	return m.Service().BrainProblem()
 }
 
 // LabelFFmpeg is ffmpeg's entry in LabelStates.

@@ -52,6 +52,11 @@ type Service struct {
 	mu      sync.Mutex
 	streams map[string]*streamHandle
 
+	// The live brain's current outage (BrainProblem) and who hears when one starts.
+	pmu         sync.Mutex
+	problem     *BrainProblem
+	onBrainDown func(BrainProblem)
+
 	db       *db.DB
 	queue    *queue.Queue
 	nmu      sync.RWMutex
@@ -73,6 +78,9 @@ type ServiceConfig struct {
 	// DB and Queue enable Enqueue (the durable job path).
 	DB    *db.DB
 	Queue *queue.Queue
+	// OnBrainDown, if set, runs (in its own goroutine) when the live label's remote brain starts
+	// refusing requests: once per outage (N7, BrainProblem).
+	OnBrainDown func(BrainProblem)
 }
 
 // NewService builds a Service.
@@ -97,6 +105,9 @@ func (s *Service) configure(c ServiceConfig) {
 	}
 	s.bg = make(chan struct{}, n)
 	s.db, s.queue = c.DB, c.Queue
+	s.pmu.Lock()
+	s.onBrainDown = c.OnBrainDown
+	s.pmu.Unlock()
 }
 
 // setNow swaps the clock (tests).
@@ -592,6 +603,7 @@ func (s *Service) prepare(ctx context.Context, req *ChatRequest) (string, Endpoi
 	if err != nil {
 		return label, ep, nil, err
 	}
+	ep.Label = label
 	images, err := checkMessages(req.Messages)
 	if err != nil {
 		return label, ep, nil, err

@@ -6,7 +6,9 @@
 package brainpresets
 
 import (
+	"net/url"
 	"regexp"
+	"strings"
 
 	"github.com/alexberardi/jarvis-server/internal/modules/llm/engine"
 )
@@ -25,8 +27,11 @@ type Preset struct {
 	BackgroundModel string `json:"background_model"`
 	// Context is the context size used when the provider doesn't report one.
 	Context int `json:"context"`
-	// KeyURL is where a person makes an API key.
-	KeyURL string `json:"key_url"`
+	// KeyURL is where a person makes an API key; BillingURL where they add credit, at
+	// Company (the brain-down banner's "Add credit at <Company>", N7).
+	KeyURL     string `json:"key_url"`
+	BillingURL string `json:"billing_url"`
+	Company    string `json:"company"`
 	// midTier matches the provider's mid-tier family, for when Model isn't listed (renamed or
 	// retired): the check chooses the highest listed id it matches.
 	midTier *regexp.Regexp
@@ -45,19 +50,37 @@ const (
 var Cloud = []Preset{
 	{ID: Claude, Name: "Claude", URL: "https://api.anthropic.com", API: engine.APIAnthropic,
 		Model: "claude-sonnet-5-5", BackgroundModel: "claude-haiku-5-5", Context: 1_000_000,
-		KeyURL: "https://platform.claude.com/settings/keys", midTier: regexp.MustCompile(`^claude-sonnet-\d`)},
+		KeyURL: "https://platform.claude.com/settings/keys", Company: "Anthropic",
+		BillingURL: "https://platform.claude.com/settings/billing", midTier: regexp.MustCompile(`^claude-sonnet-\d`)},
 	{ID: ChatGPT, Name: "ChatGPT", URL: "https://api.openai.com/v1", API: engine.APIOpenAI,
 		Model: "gpt-6.2-sol", BackgroundModel: "gpt-6-luna", Context: 922_000,
-		KeyURL: "https://platform.openai.com/api-keys", midTier: regexp.MustCompile(`^gpt-[\d.]+-sol$`)},
+		KeyURL: "https://platform.openai.com/api-keys", Company: "OpenAI",
+		BillingURL: "https://platform.openai.com/settings/organization/billing/overview", midTier: regexp.MustCompile(`^gpt-[\d.]+-sol$`)},
 	{ID: Gemini, Name: "Gemini", URL: "https://generativelanguage.googleapis.com/v1beta/openai", API: engine.APIOpenAI,
 		Model: "gemini-3.8-flash", BackgroundModel: "gemini-3.1-flash-lite", Context: 1_048_576,
-		KeyURL: "https://aistudio.google.com/apikey", midTier: regexp.MustCompile(`^gemini-[\d.]+-flash$`)},
+		KeyURL: "https://aistudio.google.com/apikey", Company: "Google",
+		BillingURL: "https://aistudio.google.com/usage", midTier: regexp.MustCompile(`^gemini-[\d.]+-flash$`)},
 }
 
 // Find returns the cloud preset with this id.
 func Find(id string) (Preset, bool) {
 	for _, p := range Cloud {
 		if p.ID == id {
+			return p, true
+		}
+	}
+	return Preset{}, false
+}
+
+// ForURL returns the cloud preset whose host a label's remote address (in any form
+// NormalizeBaseURL leaves it) is on; false for another computer's.
+func ForURL(u string) (Preset, bool) {
+	h, err := url.Parse(strings.TrimSpace(u))
+	if err != nil || h.Hostname() == "" {
+		return Preset{}, false
+	}
+	for _, p := range Cloud {
+		if c, _ := url.Parse(p.URL); strings.EqualFold(h.Hostname(), c.Hostname()) {
 			return p, true
 		}
 	}

@@ -73,6 +73,27 @@ func (m *Module) UserNames(ctx context.Context, ids []int64) (map[int64]string, 
 	return out, rows.Err()
 }
 
+// HouseholdAdmins lists every household's admins by id, oldest membership first: who set
+// Jarvis up, and hears when its brain is down (docs/SIMPLE-SETUP.md N7).
+func (m *Module) HouseholdAdmins(ctx context.Context) (map[string][]int64, error) {
+	rows, err := m.deps.DB.Read.QueryContext(ctx,
+		`SELECT household_id, user_id FROM auth_household_memberships WHERE role = 'admin' ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]int64{}
+	for rows.Next() {
+		var hh string
+		var id int64
+		if err := rows.Scan(&hh, &id); err != nil {
+			return nil, err
+		}
+		out[hh] = append(out[hh], id)
+	}
+	return out, rows.Err()
+}
+
 // HouseholdNames maps every household's id to its name (the admin's per-household setting
 // values name the household).
 func (m *Module) HouseholdNames(ctx context.Context) (map[string]string, error) {

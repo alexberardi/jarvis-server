@@ -259,6 +259,7 @@ func (s *Service) post(ctx context.Context, ep Endpoint, path string, body any) 
 		resp, err := s.postOnce(ctx, ep, path, raw)
 		var apiErr *APIError
 		if !ep.Remote || attempt >= len(remoteRetryDelays) || !errors.As(err, &apiErr) || !retryableStatus(apiErr.Status) {
+			s.noteRemote(ctx, ep, err)
 			return resp, err
 		}
 		s.log.Info("llm: remote refused, retrying", "status", apiErr.Status, "attempt", attempt+1)

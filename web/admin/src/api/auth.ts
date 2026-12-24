@@ -175,6 +175,20 @@ export interface SetupState {
   setup_step?: string
   /** The per-job model checklist, in wizard order (AD3b). */
   jobs?: SetupJob[]
+  /** Why the live cloud brain refuses requests, until one succeeds (N7); absent while it answers. */
+  brain_problem?: BrainProblem
+}
+
+/** The live brain's outage (SIMPLE-SETUP N7): kind key (revoked), credit, unreachable or error. */
+export interface BrainProblem {
+  kind: 'key' | 'credit' | 'unreachable' | 'error'
+  /** The cloud card's name; absent for another computer. */
+  provider?: string
+  company?: string
+  billing_url?: string
+  /** The problem in plain words. */
+  reason: string
+  since: string
 }
 
 export async function getSetupState(): Promise<SetupState> {

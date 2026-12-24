@@ -89,6 +89,9 @@ type Module struct {
 	// OnEngineReady, if set, runs after a local engine became healthy and was warmed, with the
 	// labels it serves (command-center re-warms its prompts there).
 	OnEngineReady func(labels []string)
+	// OnBrainDown, if set, runs once when the live label's remote brain starts refusing
+	// requests (N7: command-center tells the household admins).
+	OnBrainDown func(BrainProblem)
 	// NodeAdapters, if set, lists the node LoRA adapters trained on the model file with this
 	// sha256 (cc's cc_node_adapters); call AdaptersChanged after changing them.
 	NodeAdapters func(ctx context.Context, baseSHA256 string) []engine.Adapter
@@ -193,7 +196,7 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	}
 	s := m.Service()
 	s.configure(ServiceConfig{Resolver: m.Resolver, HTTPClient: m.HTTPClient, Settings: svc, Log: deps.Log,
-		BackgroundParallel: m.BackgroundParallel, DB: deps.DB, Queue: deps.Queue})
+		BackgroundParallel: m.BackgroundParallel, DB: deps.DB, Queue: deps.Queue, OnBrainDown: m.OnBrainDown})
 
 	mux.HandleFunc("POST /v1/chat/completions", m.app(m.handleChat))
 	mux.HandleFunc("POST /openai/v1/chat/completions", m.app(m.handleOpenAIChat))
