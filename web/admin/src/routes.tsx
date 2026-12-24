@@ -13,6 +13,7 @@ import CameraAreasPage from '@/pages/CameraAreasPage'
 import AddDevicePage from '@/pages/AddDevicePage'
 import CameraLivePage from '@/pages/CameraLivePage'
 import DevicesPage from '@/pages/DevicesPage'
+import SpeakerPage from '@/pages/SpeakerPage'
 import ConnectionsPage from '@/pages/ConnectionsPage'
 import ConnectorsPage from '@/pages/ConnectorsPage'
 import SkillsPage from '@/pages/SkillsPage'
@@ -26,7 +27,6 @@ import DashboardPage from '@/pages/DashboardPage'
 import HomeRedirect from '@/pages/HomeRedirect'
 import HouseholdPage from '@/pages/HouseholdPage'
 import CallDetailsPage from '@/pages/CallDetailsPage'
-import HouseholdNodesPage from '@/pages/HouseholdNodesPage'
 import NowPlayingPage from '@/pages/NowPlayingPage'
 import StoredDataPage from '@/pages/StoredDataPage'
 import InboxItemPage from '@/pages/InboxItemPage'
@@ -114,6 +114,7 @@ export function shellRoutes() {
       <Route path="/boards/:id" element={<BoardPage />} />
       <Route path="/devices" element={<DevicesPage />} />
       <Route path="/devices/add" element={<AddDevicePage />} />
+      <Route path="/devices/speaker/:id" element={<SpeakerPage />} />
       <Route path="/devices/:id/live" element={<CameraLivePage />} />
       <Route path="/devices/:id/areas" element={<CameraAreasPage />} />
       <Route path="/addons" element={<AddonsPage />} />
@@ -143,7 +144,8 @@ export function shellRoutes() {
       <Route path="/tasks/errand/:id/live" element={<LiveViewPage />} />
       <Route path="/autonomy" element={<AutonomyPage />} />
       <Route path="/call-details" element={<CallDetailsPage />} />
-      <Route path="/nodes" element={<HouseholdNodesPage />} />
+      {/* The household's nodes are Devices and rooms' Advanced section now (SIMPLE-SETUP 5b). */}
+      <Route path="/nodes" element={<Navigate to="/devices?advanced=devices" replace />} />
       <Route path="/now-playing" element={<NowPlayingPage />} />
       <Route path="/nodes/:id/data" element={<StoredDataPage />} />
       <Route path="/nodes/:id/tuning" element={<NodeTuningPage />} />
@@ -165,7 +167,7 @@ export function shellRoutes() {
         <Route path="services" element={<Navigate to="/admin/connections" replace />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
-      {/* /nodes is now the household's own page (HouseholdNodesPage), not the old admin path. */}
+      {/* /nodes is the household's (it lands on Devices and rooms' Advanced), not the old admin path. */}
       {adminPages
         .filter((p) => p.path !== 'nodes')
         .map((p) => (

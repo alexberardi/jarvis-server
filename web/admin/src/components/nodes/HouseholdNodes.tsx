@@ -1,34 +1,20 @@
 import { useQuery } from '@tanstack/react-query'
 import { Cpu } from 'lucide-react'
 import { listChatNodes } from '@/api/chat'
-import type { AdminNode } from '@/api/admin'
-import type { NodeLiveness } from '@/api/nodes'
+import { asNode } from '@/lib/devices'
 import PendingPairings from '@/components/nodes/PendingPairings'
-import { Card, EmptyState, ErrorState, PageHeader, SkeletonList } from '@/components/ui'
+import { Card, EmptyState, ErrorState, SkeletonList } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
 import { errorMessage } from '@/lib/errors'
-import { NodeCard } from './NodesPage'
-
-/** asNode is the card's node from cc's liveness: cc lists only active registrations. */
-const asNode = (n: NodeLiveness, household: string): AdminNode => ({
-  node_id: n.node_id,
-  name: n.name || n.room || n.node_id,
-  household_id: n.household_id ?? household,
-  is_active: true,
-  registered_by_user_id: n.owner_user_id ?? null,
-  created_at: '',
-  updated_at: null,
-  last_rotated_at: null,
-  services: [],
-})
+import { NodeCard } from '@/pages/NodesPage'
 
 /**
- * HouseholdNodesPage is the active household's voice nodes and computers (mobile's Nodes tab),
- * for every member: whether each is online, its settings, approving a computer's code, and
- * removing one that's offline. cc decides who may change what; the admin's Nodes page is the
- * whole install.
+ * HouseholdNodes is the active household's voice nodes and computers with their technical
+ * settings, for every member: whether each is online, its settings, approving a computer's code,
+ * and removing one that's offline. It is Devices and rooms' Advanced section (/nodes lands there).
+ * cc decides who may change what; the admin's Nodes page is the whole install.
  */
-export default function HouseholdNodesPage() {
+export function HouseholdNodes() {
   const { activeHouseholdId: hh, state, households } = useAuth()
   // Training a node's model is a household admin's (cc checks the same).
   const role = households.find((h) => h.id === hh)?.role
@@ -44,8 +30,8 @@ export default function HouseholdNodesPage() {
   const nodes = [...(q.data ?? [])].sort((a, b) => (a.name || a.room || '').localeCompare(b.name || b.room || ''))
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <PageHeader title="Nodes" description="The household’s voice nodes and computers." />
+    <div className="space-y-3">
+      <h3 className="text-subheading text-text">Speakers and computers</h3>
       {/* /api/system/info is the operator's: anyone else gets the default port in the instructions. */}
       <PendingPairings systemInfo={Boolean(state.user?.is_superuser)} />
       {q.isError ? (
@@ -65,7 +51,7 @@ export default function HouseholdNodesPage() {
           />
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3">
           {nodes.map((n) => (
             <NodeCard key={n.node_id} node={asNode(n, hh)} live={n} forge={false} data tuning={admin} resetKey={admin} />
           ))}
