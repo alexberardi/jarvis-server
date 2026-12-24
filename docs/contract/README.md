@@ -30,6 +30,11 @@ Boards are **jarvisd-only**: `TestCCBoards` freezes
 and `PUT …/board-selection` (the board and tile shapes, the 400 for a tile size its type
 doesn't take, Favorites can't be deleted) (docs/BOARDS.md).
 
+LAN discovery is **jarvisd-only**: `TestCCLANDevices` freezes
+`GET /api/v0/households/{household_id}/lan-devices` (rows of `kind`, `name`, `address`,
+`port`, `service`, plus an optional `error` when jarvisd can't listen for mDNS; still 200)
+(docs/SIMPLE-SETUP.md N12).
+
 ## Running
 
 ```sh

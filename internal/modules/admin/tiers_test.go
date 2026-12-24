@@ -100,6 +100,7 @@ var wantTiers = map[string]tier{
 	"PATCH /api/cc/api/v0/mobile/command-data/nodes/{node_id}/commands/{command_name}/records/{key}":  tierUser,
 	"GET /api/cc/api/v0/mobile/nodes/{node_id}/browser/matches":                                       tierUser,
 	"GET /api/cc/api/v0/households/{household_id}/smart-home/config":                                  tierUser,
+	"GET /api/cc/api/v0/households/{household_id}/lan-devices":                                        tierUser,
 	// Member Devices: CC retains household and node authorization.
 	"GET /api/cc/api/v0/households/{household_id}/rooms":                        tierUser,
 	"POST /api/cc/api/v0/households/{household_id}/rooms":                       tierUser,

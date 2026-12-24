@@ -14,6 +14,7 @@ import (
 
 	"github.com/alexberardi/jarvis-server/internal/platform/authn"
 	"github.com/alexberardi/jarvis-server/internal/platform/httpx"
+	"github.com/alexberardi/jarvis-server/internal/platform/mdns"
 	"github.com/alexberardi/jarvis-server/internal/platform/settings"
 )
 
@@ -53,6 +54,8 @@ type smartHome struct {
 	// guard decides whether the token exchange may connect to ip; local is the
 	// provider_base_url (LAN) mode. Default oauthBlocked.
 	guard func(ip netip.Addr, local bool) bool
+	// browse stands in for the LAN browse of GET .../lan-devices (tests; landevices.go).
+	browse func(context.Context) ([]mdns.Found, error)
 	// tls overrides the exchange client's TLS config (tests trust a local server).
 	tls *tls.Config
 }
@@ -72,6 +75,8 @@ func (m *Module) registerSmartHome(mux *http.ServeMux) {
 	hh := v0 + "/households/{household_id}"
 	mux.HandleFunc("GET "+hh+"/smart-home/config", m.prov(m.handleGetSmartHomeConfig))
 	mux.HandleFunc("PUT "+hh+"/smart-home/config", m.prov(m.handlePutSmartHomeConfig))
+	// What jarvisd hears on its Wi-Fi, for "Add to your home" (landevices.go).
+	mux.HandleFunc("GET "+hh+"/lan-devices", m.prov(m.handleLANDevices))
 
 	// Rooms. GET also takes node auth scoped to the node's own household (Q7).
 	mux.HandleFunc("GET "+hh+"/rooms", m.handleListRooms)
