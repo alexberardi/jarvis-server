@@ -40,7 +40,7 @@ test('a refusing brain: admins told once, the speaker says it once, a banner on 
 
   for (const path of ['/admin/dashboard', '/chat']) {
     await page.goto(path)
-    await expect(banner(page)).toContainText("Until it's fixed, Jarvis can't answer questions.")
+    await expect(banner(page)).toContainText("Until it's fixed, Jarvis can still turn on lights, set timers and play music, but can't answer questions.")
   }
   await banner(page).getByRole('link', { name: 'Use a different brain' }).click()
   await expect(page).toHaveURL(/\/admin\/brain$/)
