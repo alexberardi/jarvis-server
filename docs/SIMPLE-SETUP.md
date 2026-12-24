@@ -233,8 +233,8 @@ step depends on a later one.
 6. **The desktop agent and voices.** Its two pairing screens, its settings page, N3, N4, and the phone's voice
    screen.
 7. **Everything else** restyled to the writing rules: routines, jobs, skills, errands, boards, cameras, phone
-   line, alarms, check-in, inbox, recipes, phonebook, chat, add-ons; N7, N8, N9, N10, N11, N12, N13, N15 where
-   their screens are (N9 and N13 can go with step 3, N12 with step 5, N10 with step 4's People). Then, once every
+   line, alarms, check-in, inbox, recipes, phonebook, chat, add-ons; N7, N8, N11, N15, and N9, N10, N12, N13 if
+   not done earlier (N9 and N13 fit step 3, N10 step 4's People, N12 step 5). Then, once every
    definition's screen is built, the raw settings page goes.
 
 ## Open questions
