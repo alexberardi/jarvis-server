@@ -2,11 +2,13 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { getAllSettings, resetHouseholdSetting, updateSetting } from '@/api/settings'
 import type { AggregatedSettingsResponse, ServiceUpdateResponse } from '@/types/settings'
 
-export function useAllSettings() {
+/** Every module's settings; `enabled` false for a caller who can't read them (superuser only). */
+export function useAllSettings(enabled = true) {
   return useQuery<AggregatedSettingsResponse>({
     queryKey: ['settings'],
     queryFn: getAllSettings,
     staleTime: 30_000,
+    enabled,
   })
 }
 

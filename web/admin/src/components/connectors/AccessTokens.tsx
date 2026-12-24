@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, KeyRound, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { createMCPToken, listMCPTokens, mcpURL, revokeMCPToken, type MCPToken, type NewMCPToken } from '@/api/mcpTokens'
-import { Alert, Button, Card, Dialog, EmptyState, ErrorState, Input, PageHeader, Select, SkeletonList } from '@/components/ui'
+import { Alert, Button, Card, Dialog, EmptyState, ErrorState, Input, Select, SkeletonList } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
 import { errorMessage } from '@/lib/errors'
 import { formatServerTime, timeAgo } from '@/lib/time'
@@ -15,11 +15,11 @@ const expiryOptions = [
 ]
 
 /**
- * AccessTokensPage lets another assistant (Claude Code, Cursor, Claude Desktop) use Jarvis as an
+ * AccessTokens (on Use Jarvis in other apps) lets another assistant (Claude Code, Cursor, Claude Desktop) use Jarvis as an
  * MCP server (SKILLS-AND-MCP-SERVER.md M3): a token acts as the caller in this household, with
  * their tools and connectors, until it expires or is revoked.
  */
-export default function AccessTokensPage() {
+export default function AccessTokens() {
   const { activeHouseholdId: hh } = useAuth()
   const qc = useQueryClient()
   const key = ['mcp-tokens', hh]
@@ -46,19 +46,17 @@ export default function AccessTokensPage() {
 
   const items = list.data ?? []
   return (
-    <div className="mx-auto max-w-3xl">
-      <PageHeader
-        title="Access tokens"
+    <section aria-labelledby="access-tokens-title" id="access-tokens" className="scroll-mt-4 space-y-3">
+      <SectionHeader
+        id="access-tokens-title"
+        title="Assistants that use Jarvis"
         description="Let another assistant, such as Claude Code, Cursor or Claude Desktop, use Jarvis. A token acts as you in this household, with your tools and connectors."
-        actions={
+        action={
           <Button size="sm" variant="primary" icon={<Plus size={16} aria-hidden />} onClick={() => setCreating(true)}>
             New token
           </Button>
         }
       />
-      <Card className="mb-4">
-        <CopyField label="Jarvis's MCP address" value={mcpURL()} hint="Add it to the assistant as a streamable HTTP server, with a token as its bearer key." />
-      </Card>
       {list.isError ? (
         <Card flush>
           <ErrorState title="Couldn't load your tokens" message={errorMessage(list.error, 'Check your connection and try again.')} onRetry={() => list.refetch()} />
@@ -126,6 +124,26 @@ export default function AccessTokensPage() {
           </>
         }
       />
+    </section>
+  )
+}
+
+/** Jarvis's MCP address, for Advanced (an address is technical). */
+export function McpAddress() {
+  return <CopyField label="Jarvis's MCP address" value={mcpURL()} hint="Add it to the assistant as a streamable HTTP server, with a token as its bearer key." />
+}
+
+/** A section's heading on a page of several (h2, a line under it, one action). */
+export function SectionHeader({ id, title, description, action }: { id: string; title: string; description: string; action?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0">
+        <h2 id={id} className="text-heading text-text">
+          {title}
+        </h2>
+        <p className="mt-1 text-small text-text-muted">{description}</p>
+      </div>
+      {action}
     </div>
   )
 }

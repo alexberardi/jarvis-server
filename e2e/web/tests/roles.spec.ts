@@ -12,13 +12,16 @@ const MEMBER_PAGES = [
   { label: 'Nodes', path: '/nodes' },
   { label: 'Now playing', path: '/now-playing' },
   { label: 'Add-ons', path: '/addons' },
+  { label: 'Other apps', path: '/connectors' },
+  { label: 'Skills', path: '/skills' },
   { label: 'Inbox', path: '/inbox' },
   { label: 'Tasks', path: '/tasks' },
   { label: 'Recent commands', path: '/recent' },
   { label: 'Routines', path: '/routines' },
   { label: 'Memories', path: '/memories' },
   { label: 'Phonebook', path: '/phonebook' },
-  { label: 'Household', path: '/household' },
+  { label: 'Your home', path: '/household' },
+  { label: 'Privacy', path: '/privacy' },
   { label: 'Autonomy', path: '/autonomy' },
   // The Boards group: Favorites always, then the user's boards (none for the seeded users).
   { label: 'Favorites', path: '/boards/favorites' },
@@ -38,7 +41,7 @@ const ADMIN_PAGES: { label: string; path: string; heading: string; api?: string 
   { label: 'All nodes', path: '/admin/nodes', heading: 'Nodes', api: '/api/admin/nodes' },
   { label: 'Users', path: '/admin/users', heading: 'Users', api: '/api/admin/users' },
   { label: 'Phone', path: '/admin/phone', heading: 'Phone', api: '/api/phone/sip' },
-  { label: 'Updates', path: '/admin/update', heading: 'Updates', api: '/api/update' },
+  { label: 'Updates', path: '/admin/update', heading: 'Updates and health', api: '/api/update' },
 ]
 
 const NOTICE = "This page is for the install's administrator"
