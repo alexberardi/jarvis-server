@@ -47,6 +47,11 @@ interface Row {
   actions?: ReactNode
 }
 
+/** usesName reads a card inside a sentence ("Uses your other computer"). */
+function usesName(c: { id: string; name: string }): string {
+  return c.id === 'local' ? 'this computer' : c.id === 'other' ? 'your other computer' : c.name
+}
+
 function settingOn(data: ReturnType<typeof useAllSettings>['data'], service: string, key: string): boolean | undefined {
   const row = data?.services.find((s) => s.service_name === service)?.settings.find((s) => s.key === key)
   return row ? row.value === true || row.value === 'true' : undefined
@@ -137,7 +142,7 @@ export default function BrainPage() {
   const rows: Row[] = []
   rows.push({
     name: 'Talking and answering',
-    status: brain ? (underWay(llmJob.state) || live?.state === 'remote' ? `Uses ${brain.name}` : jobStateText(llmJob)) : 'Not set up. Choose a brain above.',
+    status: brain ? (underWay(llmJob.state) || live?.state === 'remote' ? `Uses ${usesName(brain)}` : jobStateText(llmJob)) : 'Not set up. Choose a brain above.',
     off: !brain,
     actions: brain && (
       <Link to="/chat" className={buttonStyles({ size: 'sm' })}>
@@ -153,7 +158,7 @@ export default function BrainPage() {
     status:
       bg?.config.engine === 'off' || !bgBrain
         ? 'Off. Reminders, sorting your inbox and errands wait for you to ask.'
-        : `Reminders, sorting your inbox, errands and the daily check-in. Uses ${bgBrain.name}${bg?.config.shared_with || bgBrain.id === brain?.id ? ' too' : ''}.`,
+        : `Reminders, sorting your inbox, errands and the daily check-in. Uses ${usesName(bgBrain)}${bg?.config.shared_with || bgBrain.id === brain?.id ? ' too' : ''}.`,
     off: bg?.config.engine === 'off' || !bgBrain,
     actions: (
       <Button size="sm" onClick={() => openAdvanced('engine')} aria-label="Change what works on its own">
