@@ -193,14 +193,20 @@ Decided (build them):
 - **N5, test sound on a speaker's page.** Plays a short sound on that node. It starts at a low volume.
 - **N6, provider cards and key check.** The five brain cards with a live "Key works" check and per-provider
   defaults. The provider addresses and dialects are known (`internal/modules/llm/engine/config.go`; the
-  test-only `livetest` table has them too, with cheap models picked for CI). Each card shows a model list with
-  the provider's mid-tier model chosen; any listed model can be picked (Q5). Under it, an estimate of the
-  monthly bill for a stated day ("10 questions, 1 errand, 3 skills or routines a day", editable).
-  **(proposal)** It is computed from a price list shipped and updated with each release and from measured
-  tokens per kind of action, and once Jarvis has history the screen shows what was actually spent instead. The
-  estimate assumes prompt caching, which jarvisd uses for Claude and the providers apply on their own. A first
-  measurement (2026-12-24, 36 node tools) put a question at about 1.8 model calls of 5,800 input and 45 output
-  tokens; an errand is not measured yet and probably dominates the bill. Each cloud card has **How to get a
+  test-only `livetest` table has them too, with cheap models picked for CI). Each card shows a model
+  list with the provider's mid-tier model chosen; any listed model can be picked (Q5). Under it, an
+  estimate of the monthly bill for a stated day ("10 questions, 1 errand, 3 skills or routines a day",
+  editable). **(proposal)** It is computed from a price list shipped and updated with each release and
+  from measured tokens per kind of action, and once Jarvis has history the screen shows what was actually
+  spent instead. The
+  estimate assumes prompt caching, which jarvisd uses for Claude and the providers apply on their own.
+  A first measurement (2026-12-24, 36 node tools) put a question at about 1.8 model calls of 5,800 input
+  and 45 output tokens; an errand is not measured yet and probably dominates the bill.
+  Server side built (2026-12-24): `internal/modules/llm/brainpresets` (presets, the dated price list
+  `PricesAsOf`, tokens per action, the check) behind `GET /api/brain/providers`, `POST /api/brain/check`
+  and `GET /api/brain/estimate`, all superuser. The errand and skill token figures there are placeholders
+  until usage history measures them. `TestQuestionCachePrefixIsStable` (cc) keeps the cached prefix free of
+  the clock and the speaker. Each cloud card has **How to get a
   key**, a popup with four plain steps (a picture each) and a button to the provider's key page:
   platform.claude.com/settings/keys, platform.openai.com/api-keys and aistudio.google.com/apikey (check each
   address when building). It says that paying for a key is separate from a Claude.ai or ChatGPT Plus

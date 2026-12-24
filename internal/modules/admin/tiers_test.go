@@ -319,6 +319,11 @@ var wantTiers = map[string]tier{
 	// and a test that transcribes a bundled clip through the configured stt engine.
 	"GET /api/speech/presets":   tierSuperuser,
 	"POST /api/speech/stt-test": tierSuperuser,
+	// Jarvis's brain cards: the cloud presets, a key check that sends the key to the chosen
+	// provider (or probes an address on the network), and the cost estimate.
+	"GET /api/brain/providers": tierSuperuser,
+	"POST /api/brain/check":    tierSuperuser,
+	"GET /api/brain/estimate":  tierSuperuser,
 	// The Phone page (SIP support): every household's SIP accounts, self-tests that dial out
 	// through the PBX, and the SIP trace (numbers and caller IDs of every household's calls).
 	"GET /api/phone/sip":                      tierSuperuser,
@@ -452,6 +457,7 @@ func TestNoMemberReachesInstallWideRoutes(t *testing.T) {
 		for _, prefix := range []string{
 			"/api/settings", "/api/traces", "/api/logs", "/api/connections", "/api/update",
 			"/api/system", "/api/llm/", "/api/admin/", "/api/config/", "/api/prompt-provider", "/api/tts/", "/api/speech/",
+			"/api/brain/",
 		} {
 			if strings.HasPrefix(path, prefix) && rt.tier != tierSuperuser {
 				t.Errorf("%q is %s; everything under %s must be superuser", rt.pattern, rt.tier, prefix)
