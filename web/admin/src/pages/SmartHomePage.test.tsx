@@ -25,7 +25,7 @@ beforeEach(() => {
   api.createRoom.mockResolvedValue({ id: 'r2', name: 'Den' })
   api.importDevices.mockResolvedValue({ created: 2, updated: 0 })
   api.requestDeviceJob.mockResolvedValue({ status: 'completed', error_message: null, devices: [
-    found('light.ceiling', { area: 'Kitchen' }), found('switch.coffee', { area: 'Den' }), found('light.old', { already_registered: true }), found('fan.loose'),
+    found('light.ceiling', { area: 'Kitchen' }), found('switch.coffee', { area: 'Den' }), found('light.old', { already_registered: true }), found('fan.loose'), found('camera.front'),
   ] })
 })
 

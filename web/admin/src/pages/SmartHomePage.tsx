@@ -46,7 +46,7 @@ function SmartHome({ household, superuser }: { household: string; superuser: boo
           throw err
         }
       }
-      const r = await scanAndImport(household, config.data!, controller.signal)
+      const r = await scanAndImport(household, config.data!, controller.signal, (d) => d.domain !== 'camera') // cameras have their own board
       void qc.invalidateQueries({ queryKey: ['devices', household] })
       if (r.imported.length) navigate('/devices/add/smart-home/rooms', { state: { entityIds: r.imported.map((d) => d.entity_id) } })
       else setResult(r)

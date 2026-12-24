@@ -133,7 +133,7 @@ test.describe('admin', () => {
     await expect(page.getByText('1 without a room')).toBeVisible()
     await capture(page, 'smart-home-rooms')
     await page.getByRole('button', { name: 'Move Desk fan' }).click()
-    await page.getByLabel('Room').selectOption('room-k')
+    await page.getByLabel('Room', { exact: true }).selectOption('room-k')
     await page.getByRole('button', { name: 'Move', exact: true }).click()
     await expect(page.getByRole('region', { name: 'Kitchen' }).getByRole('button', { name: 'Move Desk fan' })).toBeVisible()
     await expect(page.getByText('without a room')).toHaveCount(0)
