@@ -26,13 +26,13 @@ export default function CameraLivePage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
-      <Link to="/devices" className="inline-flex min-h-10 items-center gap-1 rounded-control text-small text-text-muted transition-colors duration-(--duration-hover) hover:text-text">
-        <ArrowLeft size={16} aria-hidden /> Devices
+      <Link to="/cameras" className="inline-flex min-h-10 items-center gap-1 rounded-control text-small text-text-muted transition-colors duration-(--duration-hover) hover:text-text">
+        <ArrowLeft size={16} aria-hidden /> Cameras
       </Link>
       {!hh ? <EmptyState title="Select a household" description="Choose a household to watch its cameras." />
         : cameras.isError ? <Card flush><ErrorState title="Couldn't load the camera" message={errorMessage(cameras.error)} onRetry={() => cameras.refetch()} /></Card>
         : !camera ? cameras.isPending ? <Skeleton className="aspect-video h-auto w-full rounded-card" /> : <Card flush><EmptyState icon={<VideoOff size={20} />} title="Camera not found" description="It may have been removed from this household."
-            action={<Link to="/devices" className={buttonStyles({})}>Back to devices</Link>} /></Card>
+            action={<Link to="/cameras" className={buttonStyles({})}>Back to cameras</Link>} /></Card>
         : <>
           <LiveView key={`${hh}:${id}`} household={hh} device={id} name={camera.name} room={camera.room_name} />
           {isAdmin && <CameraWatchCard hh={hh} device={id} />}
@@ -81,7 +81,7 @@ function LiveView({ household, device, name, room }: { household: string; device
         {/* The area editor draws on the frame showing now, frozen. */}
         <Link to={areas} className={buttonStyles({ size: 'sm' })}
           onClick={(e) => { e.preventDefault(); navigate(areas, { state: { frame: frameOf(video.current) } }) }}>
-          <LandPlot size={16} aria-hidden />Areas
+          <LandPlot size={16} aria-hidden />Detection zones
         </Link>
       </>} />
     <Card flush className="overflow-hidden">

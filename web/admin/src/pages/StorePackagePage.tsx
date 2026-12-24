@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, ArrowLeft, Download, ExternalLink, ShieldAlert } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
+import ScreenAdvanced from '@/components/settings/ScreenAdvanced'
+import { ChangeButton, SummaryList, SummaryRow } from '@/components/settings/SummaryRow'
 import { getStorePackage } from '@/api/store'
 import type { StoreDetail } from '@/api/store'
 import InstallDialog from '@/components/store/InstallDialog'
@@ -51,6 +53,8 @@ export default function StorePackagePage() {
   })
   const d = detail.data
   const title = d?.display_name || d?.command_name || name
+  const risk = RISK[d?.danger_rating ?? 0]
+  const safety = d?.verified ? 'Reviewed for safety' : 'Not reviewed by the store yet'
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
@@ -61,7 +65,7 @@ export default function StorePackagePage() {
         icon={<ArrowLeft size={16} aria-hidden />}
         onClick={() => navigate('/admin/store')}
       >
-        Back to the Store
+        Back to add-ons
       </Button>
 
       {detail.isError ? (
@@ -82,46 +86,63 @@ export default function StorePackagePage() {
             title={title}
             description={d.description}
             actions={
-              <div className="flex items-center gap-4">
-                {canEdit && (
-                  <Switch
-                    checked={bundle.includes(d.command_name)}
-                    onCheckedChange={(on) => toggle(d.command_name, on)}
-                    label="In bundle"
-                    aria-label={`${title} in the default bundle`}
-                    className="items-center [&>span]:pt-0"
-                  />
-                )}
-                <Button variant="primary" icon={<Download size={16} aria-hidden />} onClick={() => setInstalling(true)}>
-                  Install
-                </Button>
-              </div>
+              <Button variant="primary" icon={<Download size={16} aria-hidden />} onClick={() => setInstalling(true)}>
+                Get
+              </Button>
             }
           />
 
-          <Facts d={d} />
-
           {!!d.apt_packages?.length && (
-            <Banner tone="warning" icon={<AlertTriangle size={18} />} title="Installs system packages as root on Pi nodes">
-              {d.apt_packages.join(', ')}
+            <Banner tone="warning" icon={<AlertTriangle size={18} />} title="It installs extra system software on your speakers">
+              Its list is under Advanced.
             </Banner>
           )}
 
-          {!!d.components?.length && (
-            <Card as="section" aria-labelledby="pkg-components">
-              <CardHeader id="pkg-components" title="What it adds" className="mb-3" />
-              <ul className="divide-y divide-border">
-                {d.components.map((c) => (
-                  <li key={`${c.type}/${c.name}`} className="flex items-center justify-between gap-3 py-2">
-                    <span className="min-w-0 truncate font-mono text-small text-text">{c.name}</span>
-                    <Badge>{COMPONENT[c.type] ?? c.type}</Badge>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          )}
+          <SummaryList label="About this add-on">
+            <SummaryRow title="Works on">
+              {notForComputer(d) ? 'Your speakers. You choose which when you get it.' : 'Your speakers and computers. You choose which when you get it.'}
+            </SummaryRow>
+            <SummaryRow
+              title={safety}
+              action={d.security_report && <ChangeButton what={safety} target="pkg-security">Details</ChangeButton>}
+            >
+              {[d.verified && 'Checked by the Jarvis store.', risk && `Its safety check says: ${risk.label.toLowerCase()}.`].filter(Boolean).join(' ') ||
+                'Look at what it does before you get it.'}
+            </SummaryRow>
+          </SummaryList>
 
-          {d.security_report && <Security d={d} />}
+          <ScreenAdvanced screens={[]}>
+            {canEdit && (
+              <Switch
+                checked={bundle.includes(d.command_name)}
+                onCheckedChange={(on) => toggle(d.command_name, on)}
+                label="In the bundle"
+                description="Every new speaker gets it."
+                aria-label={`${title} in the default bundle`}
+              />
+            )}
+            <Facts d={d} />
+            {!!d.apt_packages?.length && (
+              <Card as="section" aria-labelledby="pkg-apt">
+                <CardHeader id="pkg-apt" title="System packages it installs as root on Pi nodes" className="mb-2" />
+                <p className="font-mono text-small break-words text-text">{d.apt_packages.join(', ')}</p>
+              </Card>
+            )}
+            {!!d.components?.length && (
+              <Card as="section" aria-labelledby="pkg-components">
+                <CardHeader id="pkg-components" title="What it adds" className="mb-3" />
+                <ul className="divide-y divide-border">
+                  {d.components.map((c) => (
+                    <li key={`${c.type}/${c.name}`} className="flex items-center justify-between gap-3 py-2">
+                      <span className="min-w-0 truncate font-mono text-small text-text">{c.name}</span>
+                      <Badge>{COMPONENT[c.type] ?? c.type}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
+            {d.security_report && <Security d={d} />}
+          </ScreenAdvanced>
         </>
       )}
 

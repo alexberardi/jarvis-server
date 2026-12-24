@@ -55,7 +55,7 @@ function renderPage() {
   )
 }
 
-const pkgs = { get_news: detail('get_news'), doorbell: detail('doorbell', { targets: ['node'], apt_packages: ['ffmpeg'] }) }
+const pkgs = { get_news: detail('get_news', { categories: ['news'] }), doorbell: detail('doorbell', { targets: ['node'], apt_packages: ['ffmpeg'], categories: ['smart home'] }) }
 
 beforeEach(() => {
   localStorage.clear()
@@ -101,7 +101,7 @@ describe('StorePage', () => {
     await waitFor(() => expect(store.browseStore).toHaveBeenCalledWith('h1', '', 's2'))
     expect(localStorage.getItem('jarvis-admin:pantry-store:h1')).toBe('s2')
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Install News' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Get News' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('From Workshop. Choose the nodes to install on.')).toBeInTheDocument()
     fireEvent.click(await within(dialog).findByRole('checkbox', { name: /kitchen/ }))
@@ -110,20 +110,25 @@ describe('StorePage', () => {
     expect(store.getStorePackage).toHaveBeenCalledWith('h1', 'get_news', true, 's2')
   })
 
-  it('lists the packages and keeps the default bundle', async () => {
+  it('lists the add-ons by category with Get, and keeps the store and bundle under Advanced', async () => {
     renderPage()
-    expect(await screen.findByTestId('package-doorbell')).toHaveTextContent('Doorbell')
+    const doorbell = await screen.findByTestId('package-doorbell')
+    expect(doorbell).toHaveTextContent('Doorbell')
+    expect(doorbell).not.toHaveTextContent('1.0.0')
+    fireEvent.click(screen.getByRole('button', { name: 'News' }))
+    expect(screen.queryByTestId('package-doorbell')).toBeNull()
+    expect(screen.getByTestId('package-get_news')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'All' }))
+    expect(screen.getByTestId('package-doorbell')).toBeInTheDocument()
+
     const bundle = screen.getByRole('list', { name: 'In the bundle' })
     await waitFor(() => expect(bundle).toHaveTextContent('News'))
-
-    fireEvent.click(screen.getByRole('switch', { name: 'Doorbell in the default bundle' }))
-    await waitFor(() => expect(settings.putHouseholdSetting).toHaveBeenCalledWith('h1', 'pantry.default_bundle', 'get_news,doorbell'))
-    await waitFor(() => expect(bundle).toHaveTextContent('Doorbell'))
+    expect(bundle.closest('details')).not.toHaveAttribute('open')
   })
 
   it('installs a package on the chosen nodes, leaving out what cannot run it', async () => {
     renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: 'Install Doorbell' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Get Doorbell' }))
     const dialog = await screen.findByRole('dialog')
     // One household: straight to its nodes.
     const kitchen = await within(dialog).findByRole('checkbox', { name: /kitchen/ })
@@ -144,7 +149,7 @@ describe('StorePage', () => {
   it('installs the bundle, and shows a node that refused', async () => {
     store.requestInstall.mockRejectedValueOnce(new Error('Only the member who added this computer, or a household admin, can change its packages'))
     renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: 'Install bundle' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Get the bundle' }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(await within(dialog).findByRole('checkbox', { name: /Laptop/ }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Install on 1 node' }))

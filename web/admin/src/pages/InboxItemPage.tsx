@@ -7,12 +7,13 @@ import { confirmationOf, deleteItem, getInboxItem, markRead, sourcesOf } from '@
 import type { InboxAction } from '@/api/inbox'
 import { sendNodeAction } from '@/api/chat'
 import Markdown from '@/components/chat/Markdown'
-import { Badge, Button, Card, ErrorState, Skeleton, type ButtonVariant } from '@/components/ui'
+import { Button, Card, ErrorState, Skeleton, type ButtonVariant } from '@/components/ui'
 import InboxAttachments from '@/components/inbox/InboxAttachments'
 import InboxCardActions from '@/components/inbox/InboxCardActions'
 import { RanCard, WatchAlertCard } from '@/components/inbox/AutonomyCards'
 import { parseRanCard, parseWatchAlert } from '@/lib/inbox/autonomyCards'
 import InteractiveList from '@/components/inbox/InteractiveList'
+import ScreenAdvanced from '@/components/settings/ScreenAdvanced'
 import { parsePayload } from '@/lib/inbox/interactiveList'
 import { useAuth } from '@/hooks/useAuth'
 import { inboxKeys } from '@/hooks/useInbox'
@@ -68,11 +69,11 @@ export default function InboxItemPage() {
         action_name: a.button_action,
         context: confirmation.context,
       })
-      if (res.status === 'timeout') setDone('The device did not answer in time.')
-      else if (res.success === false) setDone(res.error || 'Action failed.')
+      if (res.status === 'timeout') setDone("The device didn't answer in time. Try again.")
+      else if (res.success === false) setDone(res.error || "That didn't work. Try again.")
       else setDone(a.button_action.includes('cancel') ? 'Cancelled.' : 'Done!')
     } catch (err) {
-      setDone(errorMessage(err, 'Action failed.'))
+      setDone(errorMessage(err, "That didn't work. Try again."))
     } finally {
       setRunning(null)
     }
@@ -119,10 +120,7 @@ export default function InboxItemPage() {
       </div>
       <header className="space-y-2">
         <h1 className="text-title text-text [overflow-wrap:anywhere]">{listOk?.payload.title_override ?? item.title}</h1>
-        <p className="flex flex-wrap items-center gap-2 text-small text-text-muted">
-          <Badge>{item.category.replace(/_/g, ' ')}</Badge>
-          <span>{formatServerTime(item.created_at)}</span>
-        </p>
+        <p className="text-small text-text-muted">{formatServerTime(item.created_at)}</p>
       </header>
 
       {confirmation && (
@@ -205,12 +203,21 @@ export default function InboxItemPage() {
           </ol>
         </section>
       )}
-      {stats && (
-        <p className="text-caption text-text-muted">
-          Researched in {String(m.elapsed_seconds)}s
-          {m.pages_attempted != null && ` · ${String(m.pages_scraped ?? 0)}/${String(m.pages_attempted)} pages`}
-        </p>
-      )}
+      <ScreenAdvanced screens={[]}>
+        <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-small">
+          <dt className="text-text-muted">Kind</dt>
+          <dd className="font-mono text-text">{item.category}</dd>
+          {stats && (
+            <>
+              <dt className="text-text-muted">Research</dt>
+              <dd className="text-text">
+                {String(m.elapsed_seconds)}s
+                {m.pages_attempted != null && ` · ${String(m.pages_scraped ?? 0)}/${String(m.pages_attempted)} pages read`}
+              </dd>
+            </>
+          )}
+        </dl>
+      </ScreenAdvanced>
     </article>
   )
 }

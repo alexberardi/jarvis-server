@@ -7,7 +7,8 @@ import { browseStore } from '@/api/store'
 import type { StorePackage } from '@/api/store'
 import InstallDialog from '@/components/store/InstallDialog'
 import StorePicker from '@/components/store/StorePicker'
-import { Badge, Banner, Button, Card, CardHeader, EmptyState, ErrorState, Input, List, PageHeader, SkeletonList, Switch } from '@/components/ui'
+import { Badge, Banner, Button, Card, CardHeader, EmptyState, ErrorState, Input, List, PageHeader, SkeletonList } from '@/components/ui'
+import ScreenAdvanced from '@/components/settings/ScreenAdvanced'
 import { useAuth } from '@/hooks/useAuth'
 import { useBundle } from '@/hooks/useBundle'
 import { usePantryStore } from '@/hooks/usePantryStore'
@@ -43,15 +44,20 @@ export default function StorePage() {
     queryFn: () => browseStore(hh, term, pantry.storeId),
     enabled: !!hh && pantry.ready,
   })
-  const { bundle, canEdit, toggle } = useBundle()
+  const { bundle, canEdit } = useBundle()
   const items = list.data ?? []
   const nameOf = (n: string) => items.find((p) => p.command_name === n)?.display_name || n
+  const [category, setCategory] = useState('')
+  const categories = [...new Set(items.flatMap((p) => p.categories ?? []))].sort()
+  // A category the search left no add-on in shows them all again.
+  const active = categories.includes(category) ? category : ''
+  const shown = active ? items.filter((p) => p.categories?.includes(active)) : items
 
   if (!hh) {
     return (
       <div className="mx-auto max-w-3xl">
-        <PageHeader title="Store" />
-        <EmptyState icon={<Package size={20} />} title="You aren't in a household" description="Packages install on a household's nodes." />
+        <PageHeader title="Get add-ons" />
+        <EmptyState icon={<Package size={20} />} title="You aren't in a household" description="Add-ons work on a household's speakers." />
       </div>
     )
   }
@@ -59,8 +65,8 @@ export default function StorePage() {
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <PageHeader
-        title="Store"
-        description={`Packages from the Pantry for ${household?.name ?? 'this household'}. Each installs only on the nodes you choose.`}
+        title="Get add-ons"
+        description={`Extra things Jarvis can do for ${household?.name ?? 'your home'}. Each one works only on the speakers you choose.`}
       />
 
       {pantryOff(list.error) ? (
@@ -75,80 +81,87 @@ export default function StorePage() {
         />
       ) : (
         <>
-          <Card as="section" aria-labelledby="store-bundle">
-            <CardHeader
-              id="store-bundle"
-              title="Default bundle"
-              icon={<PackageOpen size={18} />}
-              description="The packages a new node usually needs, installed together."
-              actions={
-                <Button
-                  variant="primary"
-                  icon={<Download size={16} aria-hidden />}
-                  disabled={bundle.length === 0}
-                  onClick={() => setInstalling({ names: bundle, label: 'the default bundle' })}
-                >
-                  Install bundle
+          <Input
+            type="search"
+            aria-label="Search add-ons"
+            placeholder="Search add-ons"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          {categories.length > 1 && (
+            <div role="group" aria-label="Categories" className="flex flex-wrap gap-2">
+              {['', ...categories].map((c) => (
+                <Button key={c || 'all'} size="sm" className="rounded-pill" variant={active === c ? 'primary' : 'secondary'} aria-pressed={active === c} onClick={() => setCategory(c)}>
+                  {c ? c.charAt(0).toUpperCase() + c.slice(1) : 'All'}
                 </Button>
-              }
-              className="mb-3"
-            />
-            {bundle.length ? (
-              <ul className="flex flex-wrap gap-2" aria-label="In the bundle">
-                {bundle.map((n) => (
-                  <li key={n}>
-                    <Badge tone="primary">{nameOf(n)}</Badge>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-small text-text-muted">
-                {canEdit ? 'Empty. Turn on “In bundle” for a package below.' : 'Empty. A household admin chooses its packages.'}
-              </p>
-            )}
-          </Card>
-
-          {/* The store scopes the search, so it comes first. */}
-          <div className={pantry.stores.length > 1 ? 'grid gap-3 sm:grid-cols-[16rem_minmax(0,1fr)]' : undefined}>
-            <StorePicker {...pantry} />
-            <Input
-              type="search"
-              aria-label="Search packages"
-              placeholder="Search packages"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-            />
-          </div>
+              ))}
+            </div>
+          )}
 
           <Card flush className="overflow-hidden">
             {list.isError ? (
               <ErrorState
-                title="Couldn't load the Pantry"
+                title="Couldn't load the add-ons"
                 message={errorMessage(list.error, 'Check your connection and try again.')}
                 onRetry={() => list.refetch()}
               />
             ) : list.isPending ? (
-              <SkeletonList rows={4} label="Loading packages" />
-            ) : items.length === 0 ? (
+              <SkeletonList rows={4} label="Loading add-ons" />
+            ) : shown.length === 0 ? (
               <EmptyState
                 icon={<Search size={20} />}
-                title={term ? 'No packages match' : `${pantry.storeId ? pantry.store?.name : 'The Pantry'} has no packages`}
+                title={term ? 'No add-ons match' : `${pantry.storeId ? pantry.store?.name : 'The store'} has no add-ons`}
               />
             ) : (
-              <List label="Packages">
-                {items.map((p) => (
+              <List label="Add-ons">
+                {shown.map((p) => (
                   <PackageRow
                     key={p.command_name}
                     pkg={p}
-                    inBundle={bundle.includes(p.command_name)}
-                    canEdit={canEdit}
-                    onBundle={(on) => toggle(p.command_name, on)}
                     onInstall={() => setInstalling({ names: [p.command_name], label: p.display_name || p.command_name })}
                   />
                 ))}
               </List>
             )}
           </Card>
+
+          <ScreenAdvanced screens={[]}>
+            <p className="text-small text-text-muted">Which store to get add-ons from, and the bundle every new speaker gets.</p>
+            <StorePicker {...pantry} />
+            <Card as="section" aria-labelledby="store-bundle">
+              <CardHeader
+                id="store-bundle"
+                title="Default bundle"
+                icon={<PackageOpen size={18} />}
+                description="The add-ons a new speaker usually needs, got together."
+                actions={
+                  <Button
+                    variant="primary"
+                    icon={<Download size={16} aria-hidden />}
+                    disabled={bundle.length === 0}
+                    onClick={() => setInstalling({ names: bundle, label: 'the default bundle' })}
+                  >
+                    Get the bundle
+                  </Button>
+                }
+                className="mb-3"
+              />
+              {bundle.length ? (
+                <ul className="flex flex-wrap gap-2" aria-label="In the bundle">
+                  {bundle.map((n) => (
+                    <li key={n}>
+                      <Badge tone="primary">{nameOf(n)}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-small text-text-muted">
+                  {canEdit ? 'Empty. Turn on “In the bundle” under Advanced on an add-on’s page.' : 'Empty. A household admin chooses what goes in it.'}
+                </p>
+              )}
+            </Card>
+
+          </ScreenAdvanced>
         </>
       )}
 
@@ -167,13 +180,10 @@ export default function StorePage() {
 
 interface PackageRowProps {
   pkg: StorePackage
-  inBundle: boolean
-  canEdit: boolean
-  onBundle: (on: boolean) => void
   onInstall: () => void
 }
 
-function PackageRow({ pkg, inBundle, canEdit, onBundle, onInstall }: PackageRowProps) {
+function PackageRow({ pkg, onInstall }: PackageRowProps) {
   const name = pkg.display_name || pkg.command_name
   return (
     <li className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center" data-testid={`package-${pkg.command_name}`}>
@@ -181,25 +191,12 @@ function PackageRow({ pkg, inBundle, canEdit, onBundle, onInstall }: PackageRowP
         to={`/admin/store/${encodeURIComponent(pkg.command_name)}`}
         className="group block min-w-0 flex-1 rounded-control"
       >
-        <p className="text-subheading text-text group-hover:underline group-hover:underline-offset-2">
-          {name} <span className="text-small font-normal text-text-muted">v{pkg.latest_version}</span>
-        </p>
+        <p className="text-subheading text-text group-hover:underline group-hover:underline-offset-2">{name}</p>
         <p className="mt-0.5 line-clamp-2 text-small text-text-muted">{pkg.description}</p>
       </Link>
-      <div className="flex shrink-0 items-center gap-4">
-        {canEdit && (
-          <Switch
-            checked={inBundle}
-            onCheckedChange={onBundle}
-            label="In bundle"
-            aria-label={`${name} in the default bundle`}
-            className="items-center [&>span]:pt-0"
-          />
-        )}
-        <Button size="sm" icon={<Download size={16} aria-hidden />} onClick={onInstall} aria-label={`Install ${name}`}>
-          Install
-        </Button>
-      </div>
+      <Button size="sm" className="shrink-0 self-start sm:self-center" icon={<Download size={16} aria-hidden />} onClick={onInstall} aria-label={`Get ${name}`}>
+        Get
+      </Button>
     </li>
   )
 }

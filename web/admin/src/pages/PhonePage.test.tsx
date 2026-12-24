@@ -7,6 +7,8 @@ import { apiClient } from '@/api/client'
 import type { SipAccount, SipStatus, SipTraceDialog } from '@/api/phone'
 import PhonePage from './PhonePage'
 
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ state: { user: { id: 1, is_superuser: true } } }) }))
+
 vi.mock('sonner', () => ({
   toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn(), loading: vi.fn() }),
 }))
@@ -65,11 +67,43 @@ beforeEach(() => {
 })
 
 describe('PhonePage', () => {
-  it('shows the empty state with a way to the phone settings when no SIP account runs', async () => {
+  it('with no line, says what connecting one needs and links the guide', async () => {
     status.accounts = []
     renderPage()
-    expect(await screen.findByRole('heading', { name: 'No SIP account is running' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Set up the phone line' })).toHaveAttribute('href', '#phone-calls-section')
+    expect(await screen.findByRole('heading', { name: 'Connect a phone line' })).toBeInTheDocument()
+    expect(screen.getByText(/phone service account \(SIP\) that you set up yourself/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Read the phone line guide' })).toHaveAttribute('href', expect.stringContaining('docs/cc/phone-sip.md'))
+  })
+
+  it('says in plain words what happens on a call, with the SIP details folded under Advanced', async () => {
+    get.mockImplementation(async (url: string) => {
+      if (url === '/api/phone/sip') return { data: status }
+      if (url === '/api/phone/sip/trace') return { data: { dialogs: [] } }
+      const set = (key: string, value: unknown) => ({ key, value, value_type: 'string', description: '', category: 'phone_calls' })
+      return {
+        data: {
+          services: [{ service_name: 'cc', success: true, error: null, latency_ms: 1, settings: [
+            set('phone.inbound.enabled', true),
+            set('phone.inbound.answer_delay_seconds', 12),
+            set('phone.inbound.transfer_targets', JSON.stringify([{ label: 'Mom', number: '101', when: 'family' }])),
+          ] }],
+          total_services: 1, successful_services: 1, failed_services: 0,
+        },
+      }
+    })
+    renderPage()
+    expect(await screen.findByRole('heading', { name: 'Your home phone line' })).toBeInTheDocument()
+    expect(await screen.findByText('Your phone line is working')).toBeInTheDocument()
+    const calls = await screen.findByRole('region', { name: 'How Jarvis handles calls' })
+    expect(within(calls).getByText('Jarvis answers after 12 seconds and takes a message')).toBeInTheDocument()
+    expect(within(calls).getByText('Mom')).toBeInTheDocument()
+    // The extension, server and self-tests are in the Advanced fold, closed until opened.
+    const card = screen.getByRole('region', { name: 'Extension 100 on pbx.lan:5060' })
+    const fold = card.closest('details')!
+    expect(fold).not.toHaveAttribute('open')
+    expect(within(calls).queryByText(/pbx\.lan|5060|SIP/)).toBeNull()
+    fireEvent.click(within(calls).getByRole('button', { name: 'Change: When someone calls' }))
+    expect(fold).toHaveAttribute('open')
   })
 
   it('shows an account: registration, round trips and the five self-tests', async () => {
@@ -84,12 +118,17 @@ describe('PhonePage', () => {
     }
   })
 
-  it('a stopped registration says what went wrong and what to do', async () => {
+  it('a stopped registration is a sentence with a button that tries again; the details stay in Advanced', async () => {
     status.accounts = [account({ state: 'stopped', last_error: 'REGISTER: 403 Forbidden', hint: 'unblock it in the PBX firewall' })]
     renderPage()
-    const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('REGISTER: 403 Forbidden')
-    expect(alert).toHaveTextContent('unblock it in the PBX firewall')
+    const banner = await screen.findByText("Jarvis can't reach your phone line")
+    const problem = banner.closest('[role="alert"]') as HTMLElement
+    expect(problem).toHaveTextContent('unblock it in the PBX firewall')
+    expect(problem).not.toHaveTextContent('403')
+    fireEvent.click(within(problem).getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/phone/sip/5062/tests/connection', {}))
+    const card = screen.getByRole('region', { name: 'Extension 100 on pbx.lan:5060' })
+    expect(within(card).getByText('REGISTER: 403 Forbidden')).toBeInTheDocument()
     expect(screen.getByText('Stopped')).toBeInTheDocument()
   })
 

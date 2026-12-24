@@ -20,7 +20,7 @@ test('household admin draws a camera area; a member sees it read-only', async ({
   const porchURL = `${env('SBX_CC')}/api/v0/households/${hh}/cameras/${device}/porch`
   try {
     await page.goto(`/devices/${device}/areas`)
-    await expect(page.getByRole('heading', { name: 'Areas', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Detection zones', exact: true })).toBeVisible()
     await expect(page.getByText(/No picture from the camera/)).toBeVisible()
 
     await page.getByLabel('New area').selectOption('path')

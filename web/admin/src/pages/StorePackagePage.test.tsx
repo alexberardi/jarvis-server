@@ -85,18 +85,32 @@ describe('StorePackagePage', () => {
     expect(within(security).getByText('Hardcoded endpoint URLs')).toBeInTheDocument()
   })
 
+  it('says where it works and how safe it is in plain words; the particulars wait under Advanced', async () => {
+    renderPage()
+    const summary = await screen.findByRole('region', { name: 'About this add-on' })
+    expect(within(summary).getByText('Your speakers. You choose which when you get it.')).toBeInTheDocument()
+    expect(within(summary).getByText(/Its safety check says: risky\./)).toBeInTheDocument()
+    expect(screen.getByText('It installs extra system software on your speakers')).toBeInTheDocument()
+    const about = screen.getByRole('region', { name: 'About this package' })
+    const fold = about.closest('details')!
+    expect(fold).not.toHaveAttribute('open')
+    expect(screen.getByRole('region', { name: 'Security review' }).closest('details')).toBe(fold)
+    fireEvent.click(within(summary).getByRole('button', { name: 'Details: Not reviewed by the store yet' }))
+    expect(fold).toHaveAttribute('open')
+  })
+
   it('adds it to the bundle and opens Install, which asks for the commit', async () => {
     renderPage()
     fireEvent.click(await screen.findByRole('switch', { name: 'Home Assistant in the default bundle' }))
     await waitFor(() => expect(settings.putHouseholdSetting).toHaveBeenCalledWith('h1', 'pantry.default_bundle', 'home-assistant'))
-    fireEvent.click(screen.getByRole('button', { name: 'Install' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Get' }))
     await screen.findByRole('dialog')
     await waitFor(() => expect(store.getStorePackage).toHaveBeenCalledWith('h1', 'home-assistant', true, undefined))
   })
 
-  it('goes back to the Store', async () => {
+  it('goes back to the add-ons', async () => {
     renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: 'Back to the Store' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to add-ons' }))
     expect(await screen.findByText('the store')).toBeInTheDocument()
   })
 

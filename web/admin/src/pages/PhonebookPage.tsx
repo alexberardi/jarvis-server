@@ -52,8 +52,8 @@ export default function PhonebookPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader
-        title="Phonebook"
-        description="Businesses Jarvis can call for you."
+        title="Places Jarvis can call"
+        description={<>So “call the pizza place” just works. Or just say it: “Call Main St Pizza”, and Jarvis looks the number up.</>}
         actions={
           <Button size="sm" variant="primary" icon={<Plus size={16} aria-hidden />} onClick={() => setEditing({ contact: null })}>
             Add business

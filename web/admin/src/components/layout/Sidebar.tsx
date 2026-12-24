@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom'
 import {
+  Cctv,
   Workflow,
   History,
   ShieldCheck,
@@ -55,6 +56,7 @@ interface NavItem {
 const memberNav: NavItem[] = [
   { label: 'Chat', icon: MessageSquare, path: '/chat' },
   { label: 'Devices', icon: Radio, path: '/devices' },
+  { label: 'Cameras', icon: Cctv, path: '/cameras' },
   { label: 'Nodes', icon: Cpu, path: '/nodes' },
   { label: 'Now playing', icon: Music, path: '/now-playing' },
   { label: 'Add-ons', icon: Puzzle, path: '/addons' },

@@ -34,7 +34,7 @@ function picture() {
 
 it('draws a bin area, warns without a porch or path area and saves without touching faces', async () => {
   view()
-  expect(await screen.findByRole('heading', { name: 'Areas' })).toBeVisible()
+  expect(await screen.findByRole('heading', { name: 'Detection zones' })).toBeVisible()
   expect(screen.getByText(/No picture from the camera/)).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Delete the Path area' }))
   fireEvent.change(screen.getByLabelText('New area'), { target: { value: 'bin' } })

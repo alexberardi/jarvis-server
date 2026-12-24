@@ -2,7 +2,7 @@ import { createElement, useState, type DragEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { LayoutGrid, Sparkles, Lock, Maximize2, Minimize2, Pencil, Plus, Star, Trash2, Users, X } from 'lucide-react'
+import { Braces, LayoutGrid, Sparkles, Lock, Maximize2, Minimize2, Pencil, Plus, Star, Trash2, Users, X } from 'lucide-react'
 import { deleteBoard, FAVORITES_ID, getTileData, moveTile, nextSize, saveBoard, TILE_SIZES, type Board, type BoardTile as Tile, type PackageTileEntry, type TileSize } from '@/api/boards'
 import { deviceNodeName, getDeviceConfig, listDeviceRooms, listDevices, type Device } from '@/api/devices'
 import { listRoutines } from '@/api/routines'
@@ -16,6 +16,7 @@ import { ownTitle, TILE_POLL_MS, tileIcon, tileSpan, tileTitle, type TileContext
 import { packageSize, tileDataKey } from '@/lib/packageTiles'
 import AddTileDialog from '@/components/boards/AddTileDialog'
 import BoardJsonView from '@/components/boards/BoardJsonView'
+import ScreenAdvanced from '@/components/settings/ScreenAdvanced'
 import DeviceDetails from '@/components/devices/DeviceDetails'
 import { useAuth } from '@/hooks/useAuth'
 import { boardsKey, putBoardInCache, useBoards } from '@/hooks/useBoards'
@@ -190,12 +191,11 @@ function BoardView({ hh, board }: { hh: string; board: Board }) {
         actions={arranging
           ? <><Button disabled={busy} onClick={cancel}>Cancel</Button><Button variant="primary" loading={busy} onClick={() => void done()}>Done</Button></>
           : board.can_edit && <>
-              {!favorites && <Button variant="ghost" icon={<Sparkles size={16} aria-hidden />} onClick={() => setJsonOpen(true)}>Build</Button>}
-              <Button icon={<LayoutGrid size={16} aria-hidden />} onClick={() => setDraft({ name: board.name, visibility: board.visibility, tiles: board.tiles })}>Arrange</Button>
+              <Button icon={<LayoutGrid size={16} aria-hidden />} onClick={() => setDraft({ name: board.name, visibility: board.visibility, tiles: board.tiles })}>Edit</Button>
             </>} />
 
       {arranging && (
-        <div role="toolbar" aria-label="Arrange" className="flex flex-wrap items-center gap-2">
+        <div role="toolbar" aria-label="Edit tiles" className="flex flex-wrap items-center gap-2">
           <Button variant="primary" size="sm" icon={<Plus size={16} aria-hidden />} onClick={() => setAdding(true)}>Add tile</Button>
           {!favorites && <>
             <Button size="sm" icon={<Pencil size={16} aria-hidden />} onClick={() => setRenaming(draft.name)}>Rename</Button>
@@ -213,8 +213,8 @@ function BoardView({ hh, board }: { hh: string; board: Board }) {
       {tiles.length === 0 ? (
         <EmptyState icon={<Star size={20} />}
           title={favorites ? 'No favorites yet' : 'This board is empty'}
-          description={favorites ? 'Star devices, scenes and routines on the Devices and Routines pages, or add them here with Arrange.' : board.can_edit ? 'Use Arrange, then Add tile.' : 'Its owner has not added any tiles yet.'}
-          action={arranging ? undefined : board.can_edit && <Button icon={<LayoutGrid size={16} aria-hidden />} onClick={() => setDraft({ name: board.name, visibility: board.visibility, tiles: board.tiles })}>Arrange</Button>} />
+          description={favorites ? 'Star devices, scenes and routines on the Devices and Routines pages, or add them here with Edit.' : board.can_edit ? 'Press Edit, then Add tile.' : 'Its owner has not added any tiles yet.'}
+          action={arranging ? undefined : board.can_edit && <Button icon={<LayoutGrid size={16} aria-hidden />} onClick={() => setDraft({ name: board.name, visibility: board.visibility, tiles: board.tiles })}>Edit</Button>} />
       ) : (
         <ul aria-label={`${board.name} tiles`} className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3">
           {tiles.map((t, i) => (
@@ -244,6 +244,18 @@ function BoardView({ hh, board }: { hh: string; board: Board }) {
         </ul>
       )}
 
+      {!arranging && board.can_edit && !favorites && (
+        <>
+          <p className="flex flex-wrap items-center gap-x-2 text-small text-text-muted">
+            <span>Change it by asking: “Add the laundry status to {board.name}”, or press Edit to drag tiles around.</span>
+            <Button variant="ghost" size="sm" icon={<Sparkles size={16} aria-hidden />} onClick={() => setJsonOpen(true)}>Ask</Button>
+          </p>
+          <ScreenAdvanced screens={[]}>
+            <p className="text-small text-text-muted">The board as text (JSON), checked as you type, with the builder's chat beside it.</p>
+            <Button icon={<Braces size={16} aria-hidden />} onClick={() => setJsonOpen(true)}>Edit as JSON</Button>
+          </ScreenAdvanced>
+        </>
+      )}
       {adding && <AddTileDialog ctx={ctx} favorites={favorites} onClose={() => setAdding(false)} onAdd={(t) => { setTiles((ts) => [...ts, t]); setAdding(false) }} />}
       {renaming !== null && draft && (
         <Dialog open onClose={() => setRenaming(null)} title="Rename board"
