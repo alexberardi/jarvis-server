@@ -50,7 +50,7 @@ export default function CamerasStep({ onNext, onBack }: { onNext: () => void; on
       <StepHeader icon={<Cctv size={22} />} title="Cameras">
         Optional. When a camera sees movement out front, Jarvis looks at its video on your Jarvis server and
         keeps track of who and what was there. Nothing goes to the cloud. You can do this later on the{' '}
-        <strong className="font-medium text-text">Models</strong> page.
+        <strong className="font-medium text-text">Jarvis's brain</strong> page.
       </StepHeader>
 
       <div className="space-y-3">

@@ -42,7 +42,7 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
   {
     title: 'Jarvis',
     entries: [
-      { title: "Jarvis's brain", description: 'The AI that answers, and what it can do', icon: Box, to: '/admin/models' },
+      { title: "Jarvis's brain", description: 'The AI that answers, and what it can do', icon: Box, to: '/admin/brain' },
       { title: 'Routines', description: 'What Jarvis does when something happens', icon: Workflow, to: '/routines' },
       { title: 'Errands', description: 'Jobs Jarvis does for you on a computer', icon: ListChecks, to: '/routines/errands' },
       { title: 'Add-ons', description: 'Extra skills from the store', icon: Puzzle, to: '/addons' },

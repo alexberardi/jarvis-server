@@ -138,7 +138,7 @@ function PrivacyForm({ services, onDone }: { services: ServiceSettingsResult[]; 
         </p>
         <p>
           <strong className="font-medium text-text">Remote model endpoints</strong> are off. A job sends your requests
-          to another server only if you point it at one on the Models page.
+          to another server only if you point it at one on the Jarvis's brain page.
         </p>
         <p>
           These are the defaults for the whole install. Each household can change its own from the mobile app, and a

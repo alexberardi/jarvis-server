@@ -33,7 +33,7 @@ import InboxItemPage from '@/pages/InboxItemPage'
 import InboxPage from '@/pages/InboxPage'
 import LoginPage from '@/pages/LoginPage'
 import LogsPage from '@/pages/LogsPage'
-import ModelsPage from '@/pages/ModelsPage'
+import BrainPage from '@/pages/BrainPage'
 import NodesPage from '@/pages/NodesPage'
 import NodeTuningPage from '@/pages/NodeTuningPage'
 import NodeTestPage from '@/pages/NodeTestPage'
@@ -72,7 +72,9 @@ const adminPages: { path: string; element: ReactNode }[] = [
   { path: 'dashboard', element: <DashboardPage /> },
   { path: 'store', element: <StorePage /> },
   { path: 'store/:name', element: <StorePackagePage /> },
-  { path: 'models', element: <ModelsPage /> },
+  { path: 'brain', element: <BrainPage /> },
+  // The Models page became Jarvis's brain (simple setup S5); ?tab= and ?job= still land.
+  { path: 'models', element: <ToAdmin to="/admin/brain" /> },
   { path: 'settings', element: <SettingsHomePage /> },
   // The raw list, reached from the home's search until every screen is built (SIMPLE-SETUP step 7).
   { path: 'settings/all', element: <SettingsPage /> },

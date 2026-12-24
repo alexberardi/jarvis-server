@@ -1,4 +1,5 @@
-// /admin/models: the catalog against the server's, a job's "Set up" narrowing it, a model
+// /admin/brain (Jarvis's brain, simple setup S5; /admin/models redirects to it): the brain card
+// and what Jarvis can do, Advanced folded until asked; then, in Advanced, the catalog against the server's, a job's "Set up" narrowing it, a model
 // assigned to a label (saved on the server, survives a reload), installs that never start, and
 // the optional cloud slot picked for computer control (with what it sends where), and speech to
 // text sent to a remote provider (its key never read back).
@@ -23,7 +24,30 @@ interface CatalogEntry {
   kind: string
 }
 
-test.describe('admin models', () => {
+test.describe("admin Jarvis's brain", () => {
+  test('shows the brain card and the eight things Jarvis can do, with Advanced folded', async ({ page }) => {
+    await page.goto('/admin/brain')
+    await expect(page.getByRole('heading', { name: "Jarvis's brain", exact: true })).toBeVisible()
+    // The sandbox's live label is a remote (the scripted model on another port).
+    await expect(page.getByRole('region', { name: 'Brain' })).toContainText('Another computer')
+    for (const name of ['Talking and answering', 'Working on its own', 'Hearing you', 'Speaking voice',
+      'Knowing who is talking', 'Remembering and searching', 'Seeing pictures', 'Watching cameras']) {
+      await expect(page.getByTestId(`can-${name}`)).toBeVisible()
+    }
+    await expect(page.getByRole('button', { name: /^Advanced/ })).toHaveAttribute('aria-expanded', 'false')
+    await page.getByRole('button', { name: 'Change', exact: true }).click()
+    for (const c of ['Claude', 'ChatGPT', 'Gemini', 'On this computer', 'Another computer']) {
+      await expect(page.getByRole('group', { name: 'Where Jarvis does its thinking' }).getByRole('button', { name: new RegExp(`^${c}`) })).toBeVisible()
+    }
+  })
+
+  test('the old Models address lands on the same group, open', async ({ page }) => {
+    await page.goto('/admin/models?tab=catalog')
+    await expect(page).toHaveURL(/\/admin\/brain\?tab=catalog$/)
+    await expect(page.getByRole('button', { name: /^Advanced/ })).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.getByRole('button', { name: /^Model library/ })).toHaveAttribute('aria-pressed', 'true')
+  })
+
   test('lists the whole catalog; Install asks first and nothing downloads', async ({ page }) => {
     const catalog: CatalogEntry[] = (await get('/catalog')).models.filter((m: CatalogEntry) => LISTED.includes(m.kind))
     expect(catalog.length).toBeGreaterThan(0)
@@ -31,8 +55,7 @@ test.describe('admin models', () => {
     page.on('request', (r) => {
       if (r.method() === 'POST' && /\/api\/llm\/v1\/models\/(install|hf)/.test(r.url())) installs.push(r.url())
     })
-    await page.goto('/admin/models')
-    await page.getByRole('tab', { name: 'Catalog' }).click()
+    await page.goto('/admin/brain?tab=catalog')
     const section = page.getByRole('region', { name: 'Catalog' })
     for (const m of catalog) await expect(section.getByTestId(`catalog-${m.id}`)).toContainText(m.display)
 
@@ -46,7 +69,7 @@ test.describe('admin models', () => {
 
   test("a job's Set up narrows the catalog to its models, and Show all brings the rest back", async ({ page }) => {
     const catalog: CatalogEntry[] = (await get('/catalog')).models.filter((m: CatalogEntry) => LISTED.includes(m.kind))
-    await page.goto('/admin/models')
+    await page.goto('/admin/brain?tab=jobs')
     const setUp = page.getByRole('region', { name: 'Jobs' }).getByRole('button', { name: /^Set up / })
     // The sandbox never sets up stt or voice (no downloads), so a Set up button is always there.
     await expect(setUp.first()).toBeVisible()
@@ -73,7 +96,7 @@ test.describe('admin models', () => {
     expect(before.engine).toBe('remote')
     const model = `scripted-e2e-${Date.now().toString(36)}`
     try {
-      await page.goto('/admin/models')
+      await page.goto('/admin/brain?tab=engine')
       const card = page.getByTestId('label-live')
       await card.getByLabel('Model name').fill(model)
       await card.getByRole('button', { name: 'Save' }).click()
@@ -98,11 +121,12 @@ test.describe('admin models', () => {
     const cloudOf = (b: any) => b.labels.find((l: { label: string }) => l.label === 'cloud')
     expect(cloudOf(await get('/labels'))).toMatchObject({ state: 'not_configured', config: { remote_url: '' } })
     try {
-      await page.goto('/admin/models')
+      await page.goto('/admin/brain?tab=jobs')
       const select = page.getByLabel('Computer control')
       await expect(select).toHaveValue('auto')
       await expect(select.getByRole('option', { name: 'Cloud — not set up' })).toBeDisabled()
 
+      await page.getByRole('button', { name: /^Engine settings/ }).click()
       const card = page.getByTestId('label-cloud')
       await card.getByLabel('Base URL').fill('https://api.anthropic.com')
       await card.getByLabel('Model name').fill('claude-sonnet-5-5')
@@ -113,6 +137,7 @@ test.describe('admin models', () => {
       await expect(page.getByText('Cloud (optional) saved; its engine restarts if needed')).toBeVisible()
       expect(cloudOf(await get('/labels'))).toMatchObject({ state: 'remote', config: { remote_url: 'https://api.anthropic.com' } })
 
+      await page.getByRole('button', { name: /^Models for each job/ }).click()
       await select.selectOption('cloud')
       const notice = page.getByText(
         'Page contents and screenshots of your browser are sent to Anthropic (api.anthropic.com) while a task runs.',
@@ -141,7 +166,7 @@ test.describe('admin models', () => {
     const before = sttOf(await get('/labels')).config
     const key = `sk-e2e-${Date.now().toString(36)}`
     try {
-      await page.goto('/admin/models')
+      await page.goto('/admin/brain?tab=engine')
       const card = page.getByTestId('label-stt')
       await card.getByLabel('Runs').selectOption('remote')
       await expect(card.getByText(/The audio of every voice turn leaves this machine/)).toBeVisible()
@@ -182,7 +207,7 @@ test.describe('admin models', () => {
 // a fake OpenAI-compatible provider on a local port — never a real one.
 test.describe('admin speech section', () => {
   test('an stt preset fills URL, API and model, which stay editable', async ({ page }) => {
-    await page.goto('/admin/models')
+    await page.goto('/admin/brain?tab=engine')
     const card = page.getByTestId('label-stt')
     await card.getByLabel('Runs').selectOption('remote')
     await card.getByLabel('Provider', { exact: true }).selectOption('groq')
@@ -204,7 +229,7 @@ test.describe('admin speech section', () => {
     }
     const kokoroVoiceBefore = (await settingsOf()).all.find((s: any) => s.key === 'tts.kokoro_voice')?.value
     try {
-      await page.goto('/admin/models')
+      await page.goto('/admin/brain?tab=jobs')
       const card = page.getByTestId('speech-card')
       await card.getByLabel('Runs').selectOption('remote')
       await expect(card.getByText(/Everything Jarvis says leaves this machine/)).toBeVisible()
@@ -281,13 +306,14 @@ test.describe('admin speech section', () => {
         await must('PUT', `${env('SBX_ADMIN')}/api/settings/tts/${k}`, { ...superuser, body: { value: v } })
       }
 
-      await page.goto('/admin/models')
+      await page.goto('/admin/brain?tab=engine')
       const stt = page.getByTestId('label-stt')
       await stt.getByRole('button', { name: 'Test transcription' }).click()
       await expect(stt.getByTestId('stt-test').getByRole('status')).toHaveText(
         /Heard “tell me a joke” in .*, by the remote provider\. The clip says “tell me a joke”\./,
       )
 
+      await page.getByRole('button', { name: /^Models for each job/ }).click()
       const speech = page.getByTestId('speech-card')
       await speech.getByRole('button', { name: 'Play test sentence' }).click()
       await expect(speech.getByTestId('tts-test').getByRole('status')).toHaveText(

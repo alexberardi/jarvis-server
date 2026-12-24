@@ -88,7 +88,7 @@ test.describe('admin dashboard', () => {
       for (const id of missing) await expect(banner).toContainText(REQUIRED[id])
       await expect(page.getByRole('link', { name: 'Finish setup' })).toHaveCount(0)
       await banner.getByRole('link', { name: 'Set up models' }).click()
-      await expect(page).toHaveURL(new RegExp(`/admin/models\\?job=${missing[0]}$`))
+      await expect(page).toHaveURL(new RegExp(`/admin/brain\\?job=${missing[0]}$`))
       await expect(page.getByText('Showing models for')).toContainText(REQUIRED[missing[0]])
     })
   })

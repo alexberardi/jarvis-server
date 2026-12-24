@@ -45,7 +45,7 @@ export default function ModelBanner() {
         icon={<Brain size={20} />}
         title={`Voice isn't ready: ${names} ${missing.length > 1 ? 'are' : 'is'} missing`}
         actions={
-          <Link to={`/admin/models?job=${missing[0]?.id ?? 'llm'}`} className={buttonStyles({ variant: 'primary', size: 'sm' })}>
+          <Link to={`/admin/brain?job=${missing[0]?.id ?? 'llm'}`} className={buttonStyles({ variant: 'primary', size: 'sm' })}>
             Set up models
           </Link>
         }
@@ -60,7 +60,7 @@ export default function ModelBanner() {
       <Banner role="status" tone="warning" icon={<Spinner className="size-5" />}>
         <p className="text-body">
           {downloading.map(({ d, j }) => `${d.title}: ${jobStateText(j).toLowerCase()}`).join(' · ')}.{' '}
-          <Link to="/admin/models" className="text-primary underline-offset-2 hover:underline">
+          <Link to="/admin/brain" className="text-primary underline-offset-2 hover:underline">
             Details
           </Link>
         </p>
@@ -75,7 +75,7 @@ export default function ModelBanner() {
       <Banner tone="warning" icon={<Spinner className="size-5" />}>
         <p className="text-body">
           The live model is {STATE_TEXT[st] ?? st}. Voice requests are answered once it is ready.{' '}
-          <Link to="/admin/models" className="text-primary underline-offset-2 hover:underline">
+          <Link to="/admin/brain" className="text-primary underline-offset-2 hover:underline">
             Details
           </Link>
         </p>
