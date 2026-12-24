@@ -680,6 +680,9 @@ func (m *Module) PurgeUser(ctx context.Context, tx *sql.Tx, userID int64) error 
 	if err := connectors.PurgeUser(ctx, tx, userID); err != nil {
 		return err
 	}
+	if err := m.purgeAccountSignIns(ctx, tx, `user_id = ?`, userID); err != nil { // revoked after the commit
+		return err
+	}
 	if err := skills.PurgeUser(ctx, tx, userID); err != nil {
 		return err
 	}

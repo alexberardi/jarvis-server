@@ -91,6 +91,14 @@ func TestAccountSignIn(t *testing.T) {
 	e.auth.addUser(9, "hh-2", "member")
 	n1 := e.createNode("node-1", "hh-1")
 	n2 := e.createNode("node-2", "hh-2")
+	desk7 := e.createNode("desk-7", "hh-1")    // user 7's computer
+	desk8 := e.createNode("desk-8", "hh-1")    // user 8's computer
+	deskNone := e.createNode("desk-0", "hh-1") // a computer nobody is signed in on
+	for id, owner := range map[string]any{"desk-7": 7, "desk-8": 8, "desk-0": nil} {
+		if _, err := e.d.Write.Exec(`UPDATE cc_nodes SET node_kind = 'desktop', owner_user_id = ? WHERE node_id = ?`, owner, id); err != nil {
+			t.Fatal(err)
+		}
+	}
 	g := newFakeGoogle(t)
 	path := "/api/v0/mobile/household/hh-1/accounts"
 	ctx := context.Background()
@@ -116,6 +124,17 @@ func TestAccountSignIn(t *testing.T) {
 	e.do("PUT", scopes, map[string]any{"providers": map[string]any{"yahoo": []string{"x"}}}, n1.h()).want(400)
 	e.do("PUT", scopes, map[string]any{"providers": map[string]any{"google": []string{"https://www.googleapis.com/auth/calendar.readonly"}}}, n1.h()).want(204)
 	e.do("PUT", scopes, map[string]any{"providers": map[string]any{"google": []string{"https://mail.google.com/"}}}, n2.h()).want(204) // another home
+	// User 8's own computer asks for Drive: it widens user 8's sign-in, never user 7's.
+	drive := "https://www.googleapis.com/auth/drive"
+	e.do("PUT", scopes, map[string]any{"packages": map[string]any{"files": map[string]any{"google": []string{drive}}}}, desk8.h()).want(204)
+	var pkg string
+	if err := e.d.Read.QueryRow(`SELECT package FROM cc_provider_scopes WHERE node_id = 'desk-8'`).Scan(&pkg); err != nil || pkg != "files" {
+		t.Fatalf("package = %q, %v", pkg, err)
+	}
+	au8, _ := url.Parse(e.do("POST", path+"/google/sign-in", nil, bearer("tok-8")).want(200).json()["authorize_url"].(string))
+	if sc := au8.Query().Get("scope"); !strings.Contains(sc, drive) || !strings.Contains(sc, "calendar.readonly") {
+		t.Fatalf("user 8's scopes = %s", sc)
+	}
 
 	start := e.do("POST", path+"/google/sign-in", nil, bearer("tok-7")).want(200).json()
 	au, err := url.Parse(start["authorize_url"].(string))
@@ -163,6 +182,11 @@ func TestAccountSignIn(t *testing.T) {
 	if acct := e.do("GET", path, nil, bearer("tok-7")).want(200).json()["accounts"].([]any)[0].(map[string]any); acct["needs_more"] != true {
 		t.Fatalf("after a new scope = %v", acct)
 	}
+	// What user 7's own computer asks counts for them too.
+	e.do("PUT", scopes, map[string]any{"providers": map[string]any{"google": []string{"https://www.googleapis.com/auth/tasks"}}}, desk7.h()).want(204)
+	if got, _ := e.m.memberScopes(ctx, "hh-1", 7, "google"); strings.Join(got, " ") != "https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/tasks" {
+		t.Fatalf("user 7's scopes = %v", got)
+	}
 
 	// The node gets a fresh access token, refreshed once, never the refresh token.
 	tok := "/api/v0/node/provider-token/google?user_id="
@@ -177,7 +201,12 @@ func TestAccountSignIn(t *testing.T) {
 		t.Fatalf("token requests = %s", grants)
 	}
 	g.mu.Unlock()
-	e.do("GET", tok+"8", nil, n1.h()).want(404)          // not signed in
+	e.do("GET", tok+"8", nil, n1.h()).want(404) // not signed in
+	// A computer gets only the tokens of the member signed in on it.
+	e.do("GET", tok+"7", nil, desk7.h()).want(200)
+	e.do("GET", tok+"7", nil, desk8.h()).detail(403, "This computer can only use the sign-in of the member signed in on it")
+	e.do("GET", tok+"8", nil, desk7.h()).want(403)
+	e.do("GET", tok+"7", nil, deskNone.h()).want(403)
 	e.do("GET", tok+"7", nil, n2.h()).want(403)          // another home's node
 	e.do("GET", tok+"7", nil, bearer("tok-7")).want(400) // only a node
 	e.do("GET", "/api/v0/node/provider-token/yahoo?user_id=7", nil, n1.h()).want(404)
@@ -211,13 +240,31 @@ func TestAccountSignInExpired(t *testing.T) {
 // A member's stored sign-ins go when they leave a household (that household's only) and when the user is deleted.
 func TestAccountSignInPurge(t *testing.T) {
 	e := newEnv(t, envOpts{noMQTT: true})
+	g := newFakeGoogle(t)
 	ctx := context.Background()
-	for _, hh := range []string{"hh-1", "hh-2"} {
+	for _, hh := range []string{"hh-1", "hh-2", "hh-3"} {
 		if err := e.m.saveAccountSignIn(ctx, hh, 7, "google", "jordan@example.com", "openid email",
-			accountTokens{ClientID: "own-id", Token: &oauth2.Token{AccessToken: "at", RefreshToken: "rt"}}); err != nil {
+			accountTokens{ClientID: "own-id", Token: &oauth2.Token{AccessToken: "at", RefreshToken: "rt-" + hh}}); err != nil {
 			t.Fatal(err)
 		}
+		e.m.accountRefresh.Store(accountRefreshKey(hh, 7, "google"), &sync.Mutex{})
 	}
+	// Revocations run once the purge's transaction ends; wait for them.
+	revoked := func(want string) {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+			g.mu.Lock()
+			got := strings.Join(g.revoked, ",")
+			g.mu.Unlock()
+			if got == want {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("revoked = %q, want %q", got, want)
+			}
+		}
+	}
+	locked := func(hh string) bool { _, ok := e.m.accountRefresh.Load(accountRefreshKey(hh, 7, "google")); return ok }
 	rows := func(hh string) int {
 		var c int
 		e.d.Read.QueryRow(`SELECT COUNT(*) FROM cc_account_signins WHERE user_id = 7 AND household_id LIKE ?`, hh).Scan(&c)
@@ -235,12 +282,72 @@ func TestAccountSignInPurge(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// A rolled-back purge revokes nothing.
+	tx, err := e.d.Write.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.PurgeUserHousehold(ctx, tx, 7, "hh-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
 	purge(func(tx *sql.Tx) error { return e.m.PurgeUserHousehold(ctx, tx, 7, "hh-1") })
 	if rows("hh-1") != 0 || rows("hh-2") != 1 {
 		t.Fatal("leaving hh-1:", rows("hh-1"), rows("hh-2"))
 	}
+	revoked("rt-hh-1")
+	if locked("hh-1") || !locked("hh-2") {
+		t.Fatal("refresh locks:", locked("hh-1"), locked("hh-2"))
+	}
+	purge(func(tx *sql.Tx) error { return e.m.PurgeHousehold(ctx, tx, "hh-3") })
+	revoked("rt-hh-1,rt-hh-3")
 	purge(func(tx *sql.Tx) error { return e.m.PurgeUser(ctx, tx, 7) })
 	if rows("%") != 0 {
 		t.Fatal("user delete left", rows("%"))
 	}
+	revoked("rt-hh-1,rt-hh-3,rt-hh-2")
+}
+
+// A member removed from the household while signing in: the tokens are revoked, never stored.
+func TestAccountSignInRemovedMember(t *testing.T) {
+	e := newEnv(t, envOpts{noMQTT: true})
+	e.auth.addUser(7, "hh-1", "member")
+	g := newFakeGoogle(t)
+	ctx := context.Background()
+	for k, v := range map[string]string{"accounts.google.client_id": "own-id", "accounts.google.client_secret": "own-secret"} {
+		if err := e.m.Settings().Set(ctx, k, v, settings.Scope{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	au, _ := url.Parse(e.do("POST", "/api/v0/mobile/household/hh-1/accounts/google/sign-in", nil, bearer("tok-7")).want(200).json()["authorize_url"].(string))
+	g.mu.Lock()
+	g.challenge = au.Query().Get("code_challenge")
+	g.mu.Unlock()
+	e.auth.removeMember(7, "hh-1")
+	e.do("GET", "/api/v0/accounts/oauth/callback?code=code-1&state="+url.QueryEscape(au.Query().Get("state")), nil, nil).want(403)
+	var c int
+	e.d.Read.QueryRow(`SELECT COUNT(*) FROM cc_account_signins`).Scan(&c)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if c != 0 || strings.Join(g.revoked, ",") != "rt-1" {
+		t.Fatalf("rows = %d, revoked = %v", c, g.revoked)
+	}
+}
+
+// A member can have at most five sign-ins under way.
+func TestAccountSignInPendingCap(t *testing.T) {
+	e := newEnv(t, envOpts{noMQTT: true})
+	e.auth.addUser(7, "hh-1", "member")
+	e.auth.addUser(8, "hh-1", "member")
+	if err := e.m.Settings().Set(context.Background(), "accounts.google.client_id", "own-id", settings.Scope{}); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/v0/mobile/household/hh-1/accounts/google/sign-in"
+	for range maxPendingSignIns {
+		e.do("POST", path, nil, bearer("tok-7")).want(200)
+	}
+	e.do("POST", path, nil, bearer("tok-7")).detail(429, "Too many sign-ins started. Finish one, or try again in 10 minutes.")
+	e.do("POST", path, nil, bearer("tok-8")).want(200) // per member
 }

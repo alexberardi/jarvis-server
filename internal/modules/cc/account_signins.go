@@ -31,6 +31,9 @@ import (
 
 const accountCallbackPath = "/api/v0/accounts/oauth/callback"
 
+// maxPendingSignIns caps a member's unfinished sign-ins, each held in memory until it expires.
+const maxPendingSignIns = 5
+
 // signInProvider is a built-in sign-in provider.
 type signInProvider struct {
 	Label     string
@@ -142,9 +145,13 @@ func providerOf(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return p, true
 }
 
-// householdScopes is every scope the household's packages ask of p, sorted.
-func (m *Module) householdScopes(ctx context.Context, hh, p string) ([]string, error) {
-	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT scopes FROM cc_provider_scopes WHERE household_id = ? AND provider = ?`, hh, p)
+// memberScopes is every scope of p that uid's sign-in should hold, sorted: what packages ask on
+// the household's shared nodes (a Pi) and on uid's own desktop agents. Another member's desktop
+// agent can't widen uid's sign-in.
+func (m *Module) memberScopes(ctx context.Context, hh string, uid int64, p string) ([]string, error) {
+	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT s.scopes FROM cc_provider_scopes s JOIN cc_nodes n ON n.node_id = s.node_id
+		WHERE s.household_id = ? AND s.provider = ? AND (n.owner_user_id = ?
+			OR NOT (COALESCE(n.node_kind, '') = 'desktop' OR COALESCE(n.install_mode, '') = 'desktop-agent'))`, hh, p, uid)
 	if err != nil {
 		return nil, err
 	}
@@ -171,12 +178,17 @@ func (m *Module) accountRow(ctx context.Context, hh string, uid int64, p string)
 	return a, err
 }
 
-func (m *Module) saveAccountSignIn(ctx context.Context, hh string, uid int64, p, email, scopes string, t accountTokens) error {
+// sealAccount is t encrypted for secret_enc.
+func (m *Module) sealAccount(t accountTokens) (string, error) {
 	b, err := json.Marshal(t)
 	if err != nil {
-		return err
+		return "", err
 	}
-	enc, err := m.smart.cipher.encrypt(string(b))
+	return m.smart.cipher.encrypt(string(b))
+}
+
+func (m *Module) saveAccountSignIn(ctx context.Context, hh string, uid int64, p, email, scopes string, t accountTokens) error {
+	enc, err := m.sealAccount(t)
 	if err != nil {
 		return err
 	}
@@ -209,7 +221,7 @@ func (m *Module) handleListAccounts(w http.ResponseWriter, r *http.Request, u au
 			m.internalError(w, err)
 			return
 		default:
-			want, err := m.householdScopes(ctx, hh, p)
+			want, err := m.memberScopes(ctx, hh, u.ID, p)
 			if err != nil {
 				m.internalError(w, err)
 				return
@@ -224,7 +236,7 @@ func (m *Module) handleListAccounts(w http.ResponseWriter, r *http.Request, u au
 }
 
 // POST …/accounts/{provider}/sign-in {"app"?}: returns {"authorize_url"} for the member to open,
-// asking for every scope the household's packages want.
+// asking for every scope the member's packages want (memberScopes).
 func (m *Module) handleAccountSignIn(w http.ResponseWriter, r *http.Request, u authn.User) {
 	hh, ok := m.threadCaller(w, r, u)
 	if !ok {
@@ -251,19 +263,26 @@ func (m *Module) handleAccountSignIn(w http.ResponseWriter, r *http.Request, u a
 			" app's client ID and secret under Accounts, Advanced.", "account_provider_not_set_up")
 		return
 	}
-	want, err := m.householdScopes(ctx, hh, p)
+	want, err := m.memberScopes(ctx, hh, u.ID, p)
 	if err != nil {
 		m.internalError(w, err)
 		return
 	}
 	scopes := slices.Concat(prov.Scopes, slices.DeleteFunc(want, func(s string) bool { return slices.Contains(prov.Scopes, s) }))
 	now := m.now()
+	pending := 0
 	m.accountSignIns.Range(func(k, v any) bool { // sign-ins never finished
-		if now.After(v.(*accountSignIn).expires) {
+		if s := v.(*accountSignIn); now.After(s.expires) {
 			m.accountSignIns.Delete(k)
+		} else if s.uid == u.ID {
+			pending++
 		}
 		return true
 	})
+	if pending >= maxPendingSignIns {
+		detail(w, http.StatusTooManyRequests, "Too many sign-ins started. Finish one, or try again in 10 minutes.")
+		return
+	}
 	redirect := m.callerBase(ctx, r) + accountCallbackPath
 	state, verifier := tokenURLSafe(32), oauth2.GenerateVerifier()
 	tokens := accountTokens{ClientID: id, ClientSecret: secret}
@@ -311,6 +330,12 @@ func (m *Module) handleAccountCallback(w http.ResponseWriter, r *http.Request) {
 		granted = s.scopes
 	}
 	s.tokens.Token = tok
+	// Removed from the household while signing in: the tokens are dropped, never stored.
+	if _, member, err := m.Auth.HouseholdRole(ctx, s.uid, s.hh); err != nil || !member {
+		m.revokeAccount(ctx, s.provider, tok)
+		finish(http.StatusForbidden, "You aren't a member of this household any more, so you aren't signed in.")
+		return
+	}
 	if err := m.saveAccountSignIn(r.Context(), s.hh, s.uid, s.provider, idTokenEmail(tok), granted, s.tokens); err != nil {
 		m.deps.Log.Warn("cc: account sign-in not saved", "provider", s.provider, "err", err)
 		finish(http.StatusInternalServerError, "The sign-in couldn't be saved. Try again.")
@@ -367,11 +392,60 @@ func (m *Module) handleAccountSignOut(w http.ResponseWriter, r *http.Request, u 
 		m.internalError(w, err)
 		return
 	}
-	var t accountTokens
-	if plain, err := m.smart.cipher.decrypt(row.secretEnc); err == nil && json.Unmarshal([]byte(plain), &t) == nil && t.Token != nil {
-		m.revokeAccount(r.Context(), p, t.Token)
-	}
+	m.accountRefresh.Delete(accountRefreshKey(hh, u.ID, p))
+	m.revokeSealed(r.Context(), p, row.secretEnc)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// revokeSealed revokes a stored sign-in's tokens, best effort.
+func (m *Module) revokeSealed(ctx context.Context, p, secretEnc string) {
+	if m.smart == nil || m.smart.cipher == nil {
+		return
+	}
+	var t accountTokens
+	if plain, err := m.smart.cipher.decrypt(secretEnc); err == nil && json.Unmarshal([]byte(plain), &t) == nil && t.Token != nil {
+		m.revokeAccount(ctx, p, t.Token)
+	}
+}
+
+// purgeAccountSignIns is called in a purge's transaction before it deletes the sign-ins matching
+// where: once the transaction ends, each one it really deleted is revoked with the provider
+// (best effort) and its refresh lock forgotten. A rolled-back purge revokes nothing.
+func (m *Module) purgeAccountSignIns(ctx context.Context, tx *sql.Tx, where string, args ...any) error {
+	rows, err := tx.QueryContext(ctx, `SELECT household_id, user_id, provider, secret_enc FROM cc_account_signins WHERE `+where, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type gone struct {
+		hh, p, enc string
+		uid        int64
+	}
+	var all []gone
+	for rows.Next() {
+		var g gone
+		if err := rows.Scan(&g.hh, &g.uid, &g.p, &g.enc); err != nil {
+			return err
+		}
+		all = append(all, g)
+	}
+	if err := rows.Err(); err != nil || len(all) == 0 {
+		return err
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		defer cancel()
+		for _, g := range all {
+			// DB.Write is one connection: this waits for the purge's transaction to end.
+			var left int
+			if err := m.deps.DB.Write.QueryRowContext(ctx, `SELECT COUNT(*) FROM cc_account_signins WHERE secret_enc = ?`, g.enc).Scan(&left); err != nil || left > 0 {
+				continue
+			}
+			m.accountRefresh.Delete(accountRefreshKey(g.hh, g.uid, g.p))
+			m.revokeSealed(ctx, g.p, g.enc)
+		}
+	}()
+	return nil
 }
 
 // revokeAccount tells the provider a sign-in is gone, best effort: the row is already deleted.
@@ -399,26 +473,44 @@ func (m *Module) revokeAccount(ctx context.Context, p string, tok *oauth2.Token)
 	res.Body.Close()
 }
 
-// PUT /api/v0/node/provider-scopes {"providers": {"google": [scope, …]}}: everything this node's
-// installed packages ask of each built-in provider, replacing what it reported before.
+// PUT /api/v0/node/provider-scopes {"packages": {"<package>": {"google": [scope, …]}}}: everything
+// this node's installed packages ask of each built-in provider, by package, replacing what it
+// reported before. {"providers": {"google": […]}} (no package) is still taken, as package "".
 func (m *Module) handleProviderScopes(w http.ResponseWriter, r *http.Request, n *nodeCtx) {
 	var body struct {
-		Providers map[string][]string `json:"providers"`
+		Packages  map[string]map[string][]string `json:"packages"`
+		Providers map[string][]string            `json:"providers"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
 		detail(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	for p, scopes := range body.Providers {
-		if _, ok := signInProviders[p]; !ok {
-			detail(w, http.StatusBadRequest, "unknown provider: "+p)
+	if body.Packages == nil {
+		body.Packages = map[string]map[string][]string{}
+	}
+	if len(body.Providers) > 0 {
+		body.Packages[""] = body.Providers
+	}
+	if len(body.Packages) > 200 {
+		detail(w, http.StatusBadRequest, "packages: up to 200")
+		return
+	}
+	for pkg, provs := range body.Packages {
+		if len(pkg) > 128 {
+			detail(w, http.StatusBadRequest, "package: up to 128 characters")
 			return
 		}
-		if len(scopes) > 100 || slices.ContainsFunc(scopes, func(s string) bool {
-			return s == "" || len(s) > 512 || strings.ContainsAny(s, " \t\r\n")
-		}) {
-			detail(w, http.StatusBadRequest, "scopes: up to 100 per provider, each up to 512 characters with no spaces")
-			return
+		for p, scopes := range provs {
+			if _, ok := signInProviders[p]; !ok {
+				detail(w, http.StatusBadRequest, "unknown provider: "+p)
+				return
+			}
+			if len(scopes) > 100 || slices.ContainsFunc(scopes, func(s string) bool {
+				return s == "" || len(s) > 512 || strings.ContainsAny(s, " \t\r\n")
+			}) {
+				detail(w, http.StatusBadRequest, "scopes: up to 100 per provider, each up to 512 characters with no spaces")
+				return
+			}
 		}
 	}
 	now := dbTime(m.now())
@@ -426,13 +518,15 @@ func (m *Module) handleProviderScopes(w http.ResponseWriter, r *http.Request, n 
 		if _, err := tx.ExecContext(r.Context(), `DELETE FROM cc_provider_scopes WHERE node_id = ?`, n.ID); err != nil {
 			return err
 		}
-		for p, scopes := range body.Providers {
-			if len(scopes) == 0 {
-				continue
-			}
-			if _, err := tx.ExecContext(r.Context(), `INSERT INTO cc_provider_scopes (household_id, node_id, provider, scopes, updated_at)
-				VALUES (?, ?, ?, ?, ?)`, n.HouseholdID, n.ID, p, strings.Join(scopes, " "), now); err != nil {
-				return err
+		for pkg, provs := range body.Packages {
+			for p, scopes := range provs {
+				if len(scopes) == 0 {
+					continue
+				}
+				if _, err := tx.ExecContext(r.Context(), `INSERT INTO cc_provider_scopes (household_id, node_id, package, provider, scopes, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?)`, n.HouseholdID, n.ID, pkg, p, strings.Join(scopes, " "), now); err != nil {
+					return err
+				}
 			}
 		}
 		return nil
@@ -460,6 +554,12 @@ func (m *Module) handleProviderToken(w http.ResponseWriter, r *http.Request, n *
 		detail(w, http.StatusForbidden, "Not a member of this node's household")
 		return
 	}
+	// A desktop agent is one member's computer: it gets only its signed-in owner's tokens. A
+	// shared node (a Pi) gets any member's (decision 2026-12-24-shared-sign-in).
+	if n.row != nil && n.row.desktop() && deviceOwner(n) != uid {
+		detail(w, http.StatusForbidden, "This computer can only use the sign-in of the member signed in on it")
+		return
+	}
 	label := signInProviders[p].Label
 	tok, scopes, err := m.accountToken(r.Context(), n.HouseholdID, uid, p)
 	switch {
@@ -482,7 +582,7 @@ func (m *Module) handleProviderToken(w http.ResponseWriter, r *http.Request, n *
 // accountToken is a member's access token for p, refreshed (and saved) when it has expired.
 // One refresh at a time per sign-in: a refresh token may be single-use.
 func (m *Module) accountToken(ctx context.Context, hh string, uid int64, p string) (*oauth2.Token, string, error) {
-	mu, _ := m.accountRefresh.LoadOrStore(hh+"\x00"+strconv.FormatInt(uid, 10)+"\x00"+p, &sync.Mutex{})
+	mu, _ := m.accountRefresh.LoadOrStore(accountRefreshKey(hh, uid, p), &sync.Mutex{})
 	mu.(*sync.Mutex).Lock()
 	defer mu.(*sync.Mutex).Unlock()
 	row, err := m.accountRow(ctx, hh, uid, p) // read under the lock: another call may have just refreshed it
@@ -506,9 +606,19 @@ func (m *Module) accountToken(ctx context.Context, hh string, uid int64, p strin
 	}
 	if tok.AccessToken != t.Token.AccessToken {
 		t.Token = tok
-		if err := m.saveAccountSignIn(ctx, hh, uid, p, row.email, row.scopes, t); err != nil {
+		enc, err := m.sealAccount(t)
+		if err != nil {
+			return nil, "", err
+		}
+		// An update, never an insert: a sign-out or purge during the refresh stays signed out.
+		if _, err := m.deps.DB.Write.ExecContext(ctx, `UPDATE cc_account_signins SET secret_enc = ?, updated_at = ?
+			WHERE household_id = ? AND user_id = ? AND provider = ?`, enc, dbTime(m.now()), hh, uid, p); err != nil {
 			return nil, "", err
 		}
 	}
 	return tok, row.scopes, nil
+}
+
+func accountRefreshKey(hh string, uid int64, p string) string {
+	return hh + "\x00" + strconv.FormatInt(uid, 10) + "\x00" + p
 }
