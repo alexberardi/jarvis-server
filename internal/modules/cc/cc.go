@@ -62,7 +62,7 @@ const settingUpdatesAllowCheck = "updates.allow_check"
 // keys are marked Household, so the admin shows and edits each household's own value.
 func Definitions() []settings.Definition {
 	return markHouseholdControllable(routineDefinitions(slices.Concat(nodeDefinitions(),
-		voiceDefinitions(prompts.DefaultPersona), followUpGateDefinitions(), packageDefinitions(), smartHomeDefinitions(),
+		voiceDefinitions(prompts.DefaultPersona), followUpGateDefinitions(), packageDefinitions(), smartHomeDefinitions(), accountDefinitions(),
 		memoryDefinitions(), signalDefinitions(), phone.Definitions(), errands.Definitions(), slotDefinitions(),
 		householdSettingDefinitions(), compactionDefinitions(), watchDefinitions(), goalDefinitions(),
 		recordingDefinitions(), computerDefinitions(), serverBrowserDefinitions(), cameraTurnDefinitions(), porchDefinitions(), doorDefinitions())))
@@ -304,6 +304,9 @@ type Module struct {
 	// connectorSignIns: OAuth sign-ins under way, by state; connectorRefresh: a *sync.Mutex per
 	// connector, one token refresh at a time (connector_oauth.go).
 	connectorSignIns, connectorRefresh sync.Map
+	// accountSignIns, accountRefresh: the same for shared Google and Microsoft sign-ins
+	// (account_signins.go).
+	accountSignIns, accountRefresh sync.Map
 	// mcpSessions: each MCP token's assembled toolset, by token id; mcpFails: failed MCP sign-ins
 	// per address; mcpFiles: documents behind download links (mcp_server.go, mcp_tokens.go).
 	mcpSessions sync.Map
@@ -444,6 +447,7 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	mux.HandleFunc("POST "+v0+"/nodes/pairings/approve", m.user(m.handleApprovePairing))
 	mux.HandleFunc("POST "+v0+"/nodes/pairings/deny", m.user(m.handleDenyPairing))
 	mux.HandleFunc("GET "+v0+"/node/mqtt-credentials", m.node(m.handleMQTTCredentials))
+	m.registerAccountRoutes(mux)
 
 	// Settings snapshots and K2 (node_settings.py).
 	mux.HandleFunc("POST "+v0+"/nodes/{node_id}/settings/requests", m.user(m.handleCreateSettingsRequest))
@@ -695,6 +699,7 @@ func (m *Module) PurgeUser(ctx context.Context, tx *sql.Tx, userID int64) error 
 		// Smart home (D20): rooms and devices are the household's and stay; the user's OAuth
 		// sessions (their provider tokens) go, and voice-scan rows forget them.
 		`DELETE FROM cc_auth_sessions WHERE user_id = ?`,
+		`DELETE FROM cc_account_signins WHERE user_id = ?`, // their Google and Microsoft sign-ins
 		`UPDATE cc_bluetooth_scan_requests SET user_id = NULL WHERE user_id = ?`,
 		// Their standing tasks' approvals go with the schedules (ALWAYS-ON.md G9).
 		`DELETE FROM cc_tool_rules WHERE scope_kind = 'schedule' AND scope_id IN (SELECT id FROM cc_schedules WHERE user_id = ?)`,

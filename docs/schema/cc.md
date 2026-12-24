@@ -157,3 +157,12 @@ No PIN or verifier is included in administrative configuration reads. See
 member in one household. Only `token_hash` (SHA-256 of the `jat_…` token) is kept; the token is
 shown once. `expires_at` NULL never expires; revoking deletes the row. `last_used_at` is written
 at most once a minute. Not imported from legacy (no equivalent).
+
+## Shared sign-in (20261224194115)
+
+`cc_account_signins` holds a member's sign-in with a built-in provider (`google`, `microsoft`) in one
+household ([decision](../decisions/2026-12-24-shared-sign-in.md)): the account's `email`, the granted
+`scopes` (space-separated) and `secret_enc`, the app it signed in with and its tokens, encrypted with
+cc's token cipher and never returned. Deleted on sign-out, when the member leaves the household and
+with their account. `cc_provider_scopes` is what each node's installed packages ask of each provider,
+as the node last reported it; it goes with the node. Not imported from legacy (no equivalent).

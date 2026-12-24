@@ -1,0 +1,514 @@
+package cc
+
+import (
+	"context"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"golang.org/x/oauth2"
+
+	"github.com/alexberardi/jarvis-server/internal/platform/authn"
+	"github.com/alexberardi/jarvis-server/internal/platform/httpx"
+	"github.com/alexberardi/jarvis-server/internal/platform/settings"
+)
+
+// Shared sign-in with Google and Microsoft (docs/SIMPLE-SETUP.md S6 and N1, decision
+// docs/decisions/2026-12-24-shared-sign-in.md). Each member signs in once per provider per
+// household; packages that declare only provider="google" and their scopes get a fresh access
+// token from jarvisd when they run (the SDK's get_access_token, through the node). The sign-in
+// asks for every scope the household's packages want, as their nodes report it. It follows the
+// connector sign-in (connector_oauth.go): state in memory, PKCE, jarvisd's own callback, tokens
+// encrypted with cc's token cipher and refreshed one at a time.
+
+const accountCallbackPath = "/api/v0/accounts/oauth/callback"
+
+// signInProvider is a built-in sign-in provider.
+type signInProvider struct {
+	Label     string
+	Endpoint  oauth2.Endpoint
+	RevokeURL string   // told of a sign-out, best effort; "" when the provider has none
+	Scopes    []string // always asked: who signed in, and a refresh token
+	Params    []oauth2.AuthCodeOption
+	// Jarvis Automation's own app, used unless the household enters its own (Advanced).
+	// shortcut: empty until the user registers and verifies the apps; fill them in then.
+	ClientID, ClientSecret string
+}
+
+// signInProviders are the built-in providers, by the name packages declare.
+var signInProviders = map[string]signInProvider{
+	"google": {Label: "Google",
+		Endpoint: oauth2.Endpoint{AuthURL: "https://accounts.google.com/o/oauth2/v2/auth", TokenURL: "https://oauth2.googleapis.com/token",
+			AuthStyle: oauth2.AuthStyleInParams}, // one style: no retry that resends a refresh token
+		RevokeURL: "https://oauth2.googleapis.com/revoke",
+		Scopes:    []string{"openid", "email"},
+		Params: []oauth2.AuthCodeOption{oauth2.AccessTypeOffline, oauth2.ApprovalForce,
+			oauth2.SetAuthURLParam("include_granted_scopes", "true")}},
+	"microsoft": {Label: "Microsoft",
+		Endpoint: oauth2.Endpoint{AuthURL: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+			TokenURL:  "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+			AuthStyle: oauth2.AuthStyleInParams}, // one style: no retry that resends a refresh token,
+		Scopes: []string{"openid", "email", "offline_access"},
+		Params: []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("prompt", "select_account")}},
+}
+
+// signInOrder is the order the accounts list shows them in.
+var signInOrder = []string{"google", "microsoft"}
+
+func accountClientIDKey(p string) string     { return "accounts." + p + ".client_id" }
+func accountClientSecretKey(p string) string { return "accounts." + p + ".client_secret" }
+
+func accountDefinitions() []settings.Definition {
+	var out []settings.Definition
+	for _, p := range signInOrder {
+		l := signInProviders[p].Label
+		out = append(out,
+			settings.Definition{Key: accountClientIDKey(p), Category: "accounts", Screen: settings.ScreenAccounts, Type: settings.String, Default: "",
+				Description: "Your own " + l + " app's client ID, for signing in with " + l + ". Empty: Jarvis Automation's app."},
+			settings.Definition{Key: accountClientSecretKey(p), Category: "accounts", Screen: settings.ScreenAccounts, Type: settings.String, Default: "", IsSecret: true,
+				Description: "Your own " + l + " app's client secret. Write-only. Used only with your own client ID."})
+	}
+	return out
+}
+
+// accountClient is the app a household signs in with: its own when it entered one, else
+// Jarvis Automation's. An empty ID: neither is set up.
+func (m *Module) accountClient(ctx context.Context, hh, p string) (id, secret string) {
+	sc := settings.Scope{HouseholdID: hh}
+	if id := strings.TrimSpace(m.settings.String(ctx, accountClientIDKey(p), sc)); id != "" {
+		return id, strings.TrimSpace(m.settings.String(ctx, accountClientSecretKey(p), sc))
+	}
+	return signInProviders[p].ClientID, signInProviders[p].ClientSecret
+}
+
+// accountTokens is what secret_enc holds: the app the member signed in with and its tokens.
+type accountTokens struct {
+	ClientID     string        `json:"client_id"`
+	ClientSecret string        `json:"client_secret,omitempty"`
+	Token        *oauth2.Token `json:"token"`
+}
+
+func (t accountTokens) config(p string) *oauth2.Config {
+	return &oauth2.Config{ClientID: t.ClientID, ClientSecret: t.ClientSecret, Endpoint: signInProviders[p].Endpoint}
+}
+
+// accountSignIn is a sign-in under way, keyed by its state.
+type accountSignIn struct {
+	hh, provider string
+	uid          int64
+	tokens       accountTokens
+	scopes       string
+	verifier     string
+	redirect     string
+	app          bool
+	expires      time.Time
+}
+
+// accountRow is a stored sign-in.
+type accountRow struct {
+	email, scopes, secretEnc string
+}
+
+var (
+	errNotSignedIn   = errors.New("not signed in")
+	errSignInExpired = errors.New("sign-in expired")
+)
+
+func (m *Module) registerAccountRoutes(mux *http.ServeMux) {
+	const path = "/api/v0/mobile/household/{household_id}/accounts"
+	mux.HandleFunc("GET "+path, m.user(m.handleListAccounts))
+	mux.HandleFunc("POST "+path+"/{provider}/sign-in", m.user(m.handleAccountSignIn))
+	mux.HandleFunc("DELETE "+path+"/{provider}", m.user(m.handleAccountSignOut))
+	mux.HandleFunc("GET "+accountCallbackPath, m.handleAccountCallback) // the state is the capability
+	mux.HandleFunc("PUT /api/v0/node/provider-scopes", m.node(m.handleProviderScopes))
+	mux.HandleFunc("GET /api/v0/node/provider-token/{provider}", m.node(m.handleProviderToken))
+}
+
+// providerOf is the path's provider, or a 404.
+func providerOf(w http.ResponseWriter, r *http.Request) (string, bool) {
+	p := r.PathValue("provider")
+	if _, ok := signInProviders[p]; !ok {
+		detail(w, http.StatusNotFound, "No such sign-in provider")
+		return "", false
+	}
+	return p, true
+}
+
+// householdScopes is every scope the household's packages ask of p, sorted.
+func (m *Module) householdScopes(ctx context.Context, hh, p string) ([]string, error) {
+	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT scopes FROM cc_provider_scopes WHERE household_id = ? AND provider = ?`, hh, p)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			return nil, err
+		}
+		out = append(out, strings.Fields(s)...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out), rows.Err()
+}
+
+func (m *Module) accountRow(ctx context.Context, hh string, uid int64, p string) (accountRow, error) {
+	var a accountRow
+	err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT email, scopes, secret_enc FROM cc_account_signins
+		WHERE household_id = ? AND user_id = ? AND provider = ?`, hh, uid, p).Scan(&a.email, &a.scopes, &a.secretEnc)
+	if errors.Is(err, sql.ErrNoRows) {
+		return a, errNotSignedIn
+	}
+	return a, err
+}
+
+func (m *Module) saveAccountSignIn(ctx context.Context, hh string, uid int64, p, email, scopes string, t accountTokens) error {
+	b, err := json.Marshal(t)
+	if err != nil {
+		return err
+	}
+	enc, err := m.smart.cipher.encrypt(string(b))
+	if err != nil {
+		return err
+	}
+	now := dbTime(m.now())
+	_, err = m.deps.DB.Write.ExecContext(ctx, `INSERT INTO cc_account_signins
+		(household_id, user_id, provider, email, scopes, secret_enc, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (household_id, user_id, provider) DO UPDATE SET
+		email = excluded.email, scopes = excluded.scopes, secret_enc = excluded.secret_enc, updated_at = excluded.updated_at`,
+		hh, uid, p, email, scopes, enc, now, now)
+	return err
+}
+
+// GET …/accounts: each provider, whether it is set up, and the caller's own sign-in. Never tokens.
+func (m *Module) handleListAccounts(w http.ResponseWriter, r *http.Request, u authn.User) {
+	hh, ok := m.threadCaller(w, r, u)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	out := make([]map[string]any, 0, len(signInOrder))
+	for _, p := range signInOrder {
+		id, _ := m.accountClient(ctx, hh, p)
+		a := map[string]any{"provider": p, "label": signInProviders[p].Label, "ready": id != "", "signed_in": false,
+			"email": "", "scopes": []string{}, "needs_more": false,
+			"callback_url": m.callerBase(ctx, r) + accountCallbackPath} // what an own app registers
+		row, err := m.accountRow(ctx, hh, u.ID, p)
+		switch {
+		case errors.Is(err, errNotSignedIn):
+		case err != nil:
+			m.internalError(w, err)
+			return
+		default:
+			want, err := m.householdScopes(ctx, hh, p)
+			if err != nil {
+				m.internalError(w, err)
+				return
+			}
+			granted := strings.Fields(row.scopes)
+			a["signed_in"], a["email"], a["scopes"] = true, row.email, granted
+			a["needs_more"] = slices.ContainsFunc(want, func(s string) bool { return !slices.Contains(granted, s) })
+		}
+		out = append(out, a)
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"accounts": out})
+}
+
+// POST …/accounts/{provider}/sign-in {"app"?}: returns {"authorize_url"} for the member to open,
+// asking for every scope the household's packages want.
+func (m *Module) handleAccountSignIn(w http.ResponseWriter, r *http.Request, u authn.User) {
+	hh, ok := m.threadCaller(w, r, u)
+	if !ok {
+		return
+	}
+	p, ok := providerOf(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		App bool `json:"app"`
+	}
+	if r.ContentLength != 0 {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&body); err != nil {
+			detail(w, http.StatusBadRequest, "invalid body")
+			return
+		}
+	}
+	ctx := r.Context()
+	prov := signInProviders[p]
+	id, secret := m.accountClient(ctx, hh, p)
+	if id == "" {
+		detailCode(w, http.StatusConflict, prov.Label+" sign-in isn't set up yet. An admin can enter your own "+prov.Label+
+			" app's client ID and secret under Accounts, Advanced.", "account_provider_not_set_up")
+		return
+	}
+	want, err := m.householdScopes(ctx, hh, p)
+	if err != nil {
+		m.internalError(w, err)
+		return
+	}
+	scopes := slices.Concat(prov.Scopes, slices.DeleteFunc(want, func(s string) bool { return slices.Contains(prov.Scopes, s) }))
+	now := m.now()
+	m.accountSignIns.Range(func(k, v any) bool { // sign-ins never finished
+		if now.After(v.(*accountSignIn).expires) {
+			m.accountSignIns.Delete(k)
+		}
+		return true
+	})
+	redirect := m.callerBase(ctx, r) + accountCallbackPath
+	state, verifier := tokenURLSafe(32), oauth2.GenerateVerifier()
+	tokens := accountTokens{ClientID: id, ClientSecret: secret}
+	m.accountSignIns.Store(state, &accountSignIn{hh: hh, provider: p, uid: u.ID, tokens: tokens, scopes: strings.Join(scopes, " "),
+		verifier: verifier, redirect: redirect, app: body.App, expires: now.Add(connectorSignInTTL)})
+	cfg := tokens.config(p)
+	cfg.RedirectURL, cfg.Scopes = redirect, scopes
+	opts := append([]oauth2.AuthCodeOption{oauth2.S256ChallengeOption(verifier)}, prov.Params...)
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"authorize_url": cfg.AuthCodeURL(state, opts...)})
+}
+
+// GET /api/v0/accounts/oauth/callback?code&state: exchanges the code and keeps the tokens encrypted.
+func (m *Module) handleAccountCallback(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	v, ok := m.accountSignIns.LoadAndDelete(q.Get("state"))
+	s, _ := v.(*accountSignIn)
+	if !ok || s == nil || m.now().After(s.expires) {
+		signInPage(w, http.StatusBadRequest, "That sign-in has expired. Start it again from Accounts.")
+		return
+	}
+	label := signInProviders[s.provider].Label
+	finish := func(status int, msg string) {
+		if s.app {
+			http.Redirect(w, r, authCompleteURI+"?provider="+url.QueryEscape(s.provider), http.StatusFound)
+			return
+		}
+		signInPage(w, status, msg)
+	}
+	if q.Get("error") != "" {
+		finish(http.StatusOK, "The "+label+" sign-in was refused, so you aren't signed in.")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), connectorTimeout)
+	defer cancel()
+	cfg := s.tokens.config(s.provider)
+	cfg.RedirectURL = s.redirect
+	tok, err := cfg.Exchange(m.connectorClient().TokenContext(ctx), q.Get("code"), oauth2.VerifierOption(s.verifier))
+	if err != nil {
+		m.deps.Log.Warn("cc: account sign-in didn't finish", "provider", s.provider, "err", err)
+		finish(http.StatusOK, "The "+label+" sign-in didn't finish. Try again from Accounts.")
+		return
+	}
+	granted, _ := tok.Extra("scope").(string)
+	if strings.TrimSpace(granted) == "" {
+		granted = s.scopes
+	}
+	s.tokens.Token = tok
+	if err := m.saveAccountSignIn(r.Context(), s.hh, s.uid, s.provider, idTokenEmail(tok), granted, s.tokens); err != nil {
+		m.deps.Log.Warn("cc: account sign-in not saved", "provider", s.provider, "err", err)
+		finish(http.StatusInternalServerError, "The sign-in couldn't be saved. Try again.")
+		return
+	}
+	finish(http.StatusOK, "Signed in with "+label+". You can close this window.")
+}
+
+// idTokenEmail is the address in the token response's id token. Not verified: it came straight
+// from the provider's token endpoint over TLS, and is only shown.
+func idTokenEmail(tok *oauth2.Token) string {
+	raw, _ := tok.Extra("id_token").(string)
+	parts := strings.Split(raw, ".")
+	if len(parts) != 3 {
+		return ""
+	}
+	b, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return ""
+	}
+	var c struct {
+		Email             string `json:"email"`
+		PreferredUsername string `json:"preferred_username"` // Microsoft work accounts
+	}
+	if json.Unmarshal(b, &c) != nil {
+		return ""
+	}
+	if c.Email != "" {
+		return c.Email
+	}
+	return c.PreferredUsername
+}
+
+// DELETE …/accounts/{provider}: signs the caller out, telling the provider when it can be told.
+func (m *Module) handleAccountSignOut(w http.ResponseWriter, r *http.Request, u authn.User) {
+	hh, ok := m.threadCaller(w, r, u)
+	if !ok {
+		return
+	}
+	p, ok := providerOf(w, r)
+	if !ok {
+		return
+	}
+	row, err := m.accountRow(r.Context(), hh, u.ID, p)
+	if errors.Is(err, errNotSignedIn) {
+		detail(w, http.StatusNotFound, "You aren't signed in with "+signInProviders[p].Label)
+		return
+	} else if err != nil {
+		m.internalError(w, err)
+		return
+	}
+	if _, err := m.deps.DB.Write.ExecContext(r.Context(), `DELETE FROM cc_account_signins
+		WHERE household_id = ? AND user_id = ? AND provider = ?`, hh, u.ID, p); err != nil {
+		m.internalError(w, err)
+		return
+	}
+	var t accountTokens
+	if plain, err := m.smart.cipher.decrypt(row.secretEnc); err == nil && json.Unmarshal([]byte(plain), &t) == nil && t.Token != nil {
+		m.revokeAccount(r.Context(), p, t.Token)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// revokeAccount tells the provider a sign-in is gone, best effort: the row is already deleted.
+func (m *Module) revokeAccount(ctx context.Context, p string, tok *oauth2.Token) {
+	revoke := signInProviders[p].RevokeURL
+	t := tok.RefreshToken
+	if t == "" {
+		t = tok.AccessToken
+	}
+	if revoke == "" || t == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, revoke, strings.NewReader(url.Values{"token": {t}}.Encode()))
+	if err != nil {
+		return
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	res, err := m.connectorClient().HTTP.Do(req)
+	if err != nil {
+		m.deps.Log.Warn("cc: sign-out not sent to the provider", "provider", p, "err", err)
+		return
+	}
+	res.Body.Close()
+}
+
+// PUT /api/v0/node/provider-scopes {"providers": {"google": [scope, …]}}: everything this node's
+// installed packages ask of each built-in provider, replacing what it reported before.
+func (m *Module) handleProviderScopes(w http.ResponseWriter, r *http.Request, n *nodeCtx) {
+	var body struct {
+		Providers map[string][]string `json:"providers"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		detail(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	for p, scopes := range body.Providers {
+		if _, ok := signInProviders[p]; !ok {
+			detail(w, http.StatusBadRequest, "unknown provider: "+p)
+			return
+		}
+		if len(scopes) > 100 || slices.ContainsFunc(scopes, func(s string) bool {
+			return s == "" || len(s) > 512 || strings.ContainsAny(s, " \t\r\n")
+		}) {
+			detail(w, http.StatusBadRequest, "scopes: up to 100 per provider, each up to 512 characters with no spaces")
+			return
+		}
+	}
+	now := dbTime(m.now())
+	err := m.deps.DB.Tx(r.Context(), func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(r.Context(), `DELETE FROM cc_provider_scopes WHERE node_id = ?`, n.ID); err != nil {
+			return err
+		}
+		for p, scopes := range body.Providers {
+			if len(scopes) == 0 {
+				continue
+			}
+			if _, err := tx.ExecContext(r.Context(), `INSERT INTO cc_provider_scopes (household_id, node_id, provider, scopes, updated_at)
+				VALUES (?, ?, ?, ?, ?)`, n.HouseholdID, n.ID, p, strings.Join(scopes, " "), now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		m.internalError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// GET /api/v0/node/provider-token/{provider}?user_id=: a fresh access token for a member of the
+// node's household who signed in, for a package's command. Never the refresh token.
+func (m *Module) handleProviderToken(w http.ResponseWriter, r *http.Request, n *nodeCtx) {
+	p, ok := providerOf(w, r)
+	if !ok {
+		return
+	}
+	uid, err := strconv.ParseInt(r.URL.Query().Get("user_id"), 10, 64)
+	if err != nil || uid <= 0 {
+		detail(w, http.StatusBadRequest, "user_id is required")
+		return
+	}
+	if !slices.Contains(n.HouseholdMemberIDs, uid) {
+		detail(w, http.StatusForbidden, "Not a member of this node's household")
+		return
+	}
+	label := signInProviders[p].Label
+	tok, scopes, err := m.accountToken(r.Context(), n.HouseholdID, uid, p)
+	switch {
+	case errors.Is(err, errNotSignedIn):
+		detailCode(w, http.StatusNotFound, "This person hasn't signed in with "+label+". They can under Accounts.", "account_not_signed_in")
+	case errors.Is(err, errSignInExpired):
+		detailCode(w, http.StatusConflict, "The "+label+" sign-in has expired. Sign in again under Accounts.", "account_sign_in_expired")
+	case err != nil:
+		m.internalError(w, err)
+	default:
+		var expires any
+		if !tok.Expiry.IsZero() {
+			expires = tok.Expiry.UTC().Format(time.RFC3339)
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"access_token": tok.AccessToken, "expires_at": expires,
+			"scopes": strings.Fields(scopes)})
+	}
+}
+
+// accountToken is a member's access token for p, refreshed (and saved) when it has expired.
+// One refresh at a time per sign-in: a refresh token may be single-use.
+func (m *Module) accountToken(ctx context.Context, hh string, uid int64, p string) (*oauth2.Token, string, error) {
+	mu, _ := m.accountRefresh.LoadOrStore(hh+"\x00"+strconv.FormatInt(uid, 10)+"\x00"+p, &sync.Mutex{})
+	mu.(*sync.Mutex).Lock()
+	defer mu.(*sync.Mutex).Unlock()
+	row, err := m.accountRow(ctx, hh, uid, p) // read under the lock: another call may have just refreshed it
+	if err != nil {
+		return nil, "", err
+	}
+	plain, err := m.smart.cipher.decrypt(row.secretEnc)
+	if err != nil {
+		return nil, "", err
+	}
+	var t accountTokens
+	if err := json.Unmarshal([]byte(plain), &t); err != nil || t.Token == nil {
+		return nil, "", errSignInExpired
+	}
+	ctx, cancel := context.WithTimeout(ctx, connectorTimeout)
+	defer cancel()
+	tok, err := t.config(p).TokenSource(m.connectorClient().TokenContext(ctx), t.Token).Token()
+	if err != nil {
+		m.deps.Log.Warn("cc: account token refresh failed", "provider", p, "err", err)
+		return nil, "", errSignInExpired
+	}
+	if tok.AccessToken != t.Token.AccessToken {
+		t.Token = tok
+		if err := m.saveAccountSignIn(ctx, hh, uid, p, row.email, row.scopes, t); err != nil {
+			return nil, "", err
+		}
+	}
+	return tok, row.scopes, nil
+}
