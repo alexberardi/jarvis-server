@@ -181,8 +181,14 @@ Decided (build them):
 - **N5, test sound on a speaker's page.** Plays a short sound on that node. It starts at a low volume.
 - **N6, provider cards and key check.** The five brain cards with a live "Key works" check and per-provider
   defaults. The provider addresses and dialects are known (`internal/modules/llm/engine/config.go`; the
-  test-only `livetest` table has them too, with cheap models picked for CI). Which models a person gets by
-  default for chat and background work is open (Q5).
+  test-only `livetest` table has them too, with cheap models picked for CI). Each card shows a model
+  list with the provider's mid-tier model chosen; any listed model can be picked (Q5). Under it, an
+  estimate of the monthly bill for a stated day ("10 questions, 1 errand, 3 skills or routines a day",
+  editable), computed from a price list shipped and updated with each release and from measured tokens
+  per kind of action. Once Jarvis has history, the screen shows what was actually spent instead. The
+  estimate assumes prompt caching, which jarvisd uses for Claude and the providers apply on their own.
+  A first measurement (2026-12-24, 36 node tools) put a question at about 1.8 model calls of 5,800 input
+  and 45 output tokens; an errand is not measured yet and probably dominates the bill.
 
 Decided on 2026-12-24 (Q2, user):
 
@@ -242,8 +248,8 @@ step depends on a later one.
 Asked one at a time, in this order:
 
 - **Q1** Feedback from the non-technical testers on the mockups, before step 1 starts.
-- **Q3** Does the installer page stay on jarvisautomation.io, with the download picked for the visitor's
-  computer?
-- **Q4** Where does "Another computer" end: Ollama and OpenAI-compatible only, or also another Jarvis server
-  (today's "App id" field)?
-- **Q5** The default models behind each cloud card, for chat and for background work.
+
+Decided on 2026-12-24 (user): **Q3** the download page stays on jarvisautomation.io, with one button for the
+visitor's computer and "Other downloads" under it. **Q4** "Another computer" covers Ollama and
+OpenAI-compatible servers; another Jarvis server (the "App id" field, mostly for staging) is in Advanced.
+**Q5** as in N6 above.
