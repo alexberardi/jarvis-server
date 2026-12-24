@@ -288,6 +288,7 @@ func (m *Module) continueBlocking(ctx context.Context, convID string, results []
 		}
 	}
 	res = applyExchangeComplete(res)
+	res.Child = m.speakerIsChild(ctx, conv)
 	m.completeTranscript(ctx, conv, res)
 	return res, conv, nil
 }

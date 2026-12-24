@@ -80,6 +80,9 @@ type engineResult struct {
 	// StoodDown: another node of the household answers this wake (arbitration.go); the stop
 	// is not_for_me, sent with stood_down: true.
 	StoodDown bool
+	// Child: the turn's speaker is a child (N10); request_information gets content_filter
+	// "no_explicit" so the node's commands (music) ask for suitable content.
+	Child     bool
 	Reasoning string
 	Err       string
 	// ImageArgs are the photos a client call's image parameters resolved to, by call id
