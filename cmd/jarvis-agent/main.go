@@ -893,7 +893,7 @@ func runAgent(ctx context.Context, args []string) error {
 		displayEngine.SetPlayback(hub) // the now-playing view
 	}
 	go reporter.run(ctx)
-	tools = append(tools, &playback.Tools{Hub: hub})
+	tools = append(tools, &builtins.Playback{Tools: &playback.Tools{Hub: hub}, Store: st})
 	var servedTools node.Toolset = tools
 	if displayEngine != nil {
 		servedTools = node.Multi{displayEngine, tools}
@@ -1444,7 +1444,7 @@ func (f *toolFlags) addCommon(ctx context.Context, log *slog.Logger, st *nodeset
 	}
 	f.registry = &devices.Registry{}
 	f.routine = &builtins.Routine{Store: st, Pantry: pantryRoutineDefs(f.pkgs, log), CC: cc, Log: log}
-	tools = append(tools, &builtins.ControlDevice{Devices: f.registry, Families: live, CC: cc},
+	tools = append(tools, &builtins.ControlDevice{Devices: f.registry, Families: live, CC: cc, Store: st},
 		&builtins.SendLink{CC: cc}, f.routine, &builtins.Calculate{Store: st}, &builtins.Convert{Store: st},
 		&builtins.Joke{CC: cc, Store: st})
 	if st != nil {
