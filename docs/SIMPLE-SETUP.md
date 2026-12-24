@@ -2,7 +2,8 @@
 
 Status: spec, decided 2026-12-24 (S1–S8). The screens are mocked up and waiting on feedback from non-technical
 users. Nothing is built. Items marked **(proposal)** are not decided yet. The new features were answered on
-2026-12-24 (Q2): N1–N13 and N15 are in, N14 is not now.
+2026-12-24 (Q2): N1–N13 and N15 are in, N14 is not now. Q3–Q5 were answered the same day
+([decision](decisions/2026-12-24-simple-setup-q3-q5.md)).
 
 Mockups: <https://claude.ai/artifact/TAaacPXn2Jxf79dWfAkz3S>. Each board's title is used below as the screen's
 name. These are the target for the build; when this doc and a mockup disagree, this doc wins.
@@ -46,7 +47,7 @@ What "intimidating" meant in the 2026-12-24 survey of today's screens:
   separate power-user app.
 - **S3 (the brain is five cards).** Claude, ChatGPT (OpenAI), Gemini, **On this computer** and **Another
   computer**. The three cloud cards take only an API key and fill in everything else (models for chat and
-  background work, address, dialect, context size). "On this computer" is marked Recommended only when the
+  background work, which can be changed (Q5), address, dialect, context size). "On this computer" is marked Recommended only when the
   hardware runs it well, and Jarvis picks the model. "Another computer" takes an address, detects Ollama or any
   OpenAI-compatible server, lists its models and reads the context size where the server reports it.
   **(proposal)** Speech stays on this computer by default with no question asked. Reuse the speech preset pattern
@@ -184,8 +185,9 @@ Decided (build them):
   test-only `livetest` table has them too, with cheap models picked for CI). Each card shows a model
   list with the provider's mid-tier model chosen; any listed model can be picked (Q5). Under it, an
   estimate of the monthly bill for a stated day ("10 questions, 1 errand, 3 skills or routines a day",
-  editable), computed from a price list shipped and updated with each release and from measured tokens
-  per kind of action. Once Jarvis has history, the screen shows what was actually spent instead. The
+  editable). **(proposal)** It is computed from a price list shipped and updated with each release and
+  from measured tokens per kind of action, and once Jarvis has history the screen shows what was actually
+  spent instead. The
   estimate assumes prompt caching, which jarvisd uses for Claude and the providers apply on their own.
   A first measurement (2026-12-24, 36 node tools) put a question at about 1.8 model calls of 5,800 input
   and 45 output tokens; an errand is not measured yet and probably dominates the bill.
@@ -249,7 +251,7 @@ Asked one at a time, in this order:
 
 - **Q1** Feedback from the non-technical testers on the mockups, before step 1 starts.
 
-Decided on 2026-12-24 (user): **Q3** the download page stays on jarvisautomation.io, with one button for the
-visitor's computer and "Other downloads" under it. **Q4** "Another computer" covers Ollama and
-OpenAI-compatible servers; another Jarvis server (the "App id" field, mostly for staging) is in Advanced.
-**Q5** as in N6 above.
+Answered: Q2 (the N list above) and Q3–Q5 ([decision](decisions/2026-12-24-simple-setup-q3-q5.md)): the
+download page stays on jarvisautomation.io with one button for the visitor's computer; "Another computer"
+covers Ollama and OpenAI-compatible servers, with another Jarvis server in Advanced; the cloud cards as in
+N6.
