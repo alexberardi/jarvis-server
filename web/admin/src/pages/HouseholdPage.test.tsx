@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
 import HouseholdPage from './HouseholdPage'
 
 const api = vi.hoisted(() => ({
@@ -9,11 +10,14 @@ const api = vi.hoisted(() => ({
   getHouseholdSettings: vi.fn(), putHouseholdSetting: vi.fn(), getPersonaPresets: vi.fn(), getHouseholdTimezone: vi.fn(), listSignalAutomations: vi.fn(), getCheckin: vi.fn(),
 }))
 vi.mock('@/api/household', async (orig) => ({ ...(await orig<typeof import('@/api/household')>()), ...api }))
+const settingsApi = vi.hoisted(() => ({ getAllSettings: vi.fn(), updateSetting: vi.fn() }))
+vi.mock('@/api/settings', async (orig) => ({ ...(await orig<typeof import('@/api/settings')>()), ...settingsApi }))
 const auth = vi.hoisted(() => ({
+  superuser: false,
   role: 'admin', households: [] as { id: string; name: string; role: string }[], reloadHouseholds: vi.fn(), switchHousehold: vi.fn(),
 }))
 vi.mock('@/hooks/useAuth', () => ({
-  useAuth: () => ({ activeHouseholdId: 'h1', households: auth.households, state: { user: { id: 7 } }, reloadHouseholds: auth.reloadHouseholds, switchHousehold: auth.switchHousehold }),
+  useAuth: () => ({ activeHouseholdId: 'h1', households: auth.households, state: { user: { id: 7, is_superuser: auth.superuser } }, reloadHouseholds: auth.reloadHouseholds, switchHousehold: auth.switchHousehold }),
 }))
 
 const members = [
@@ -22,10 +26,12 @@ const members = [
 ]
 const invite = { id: 3, code: 'ABCD-EFGH', default_role: 'member', max_uses: 1, use_count: 0, expires_at: '2099-01-01T00:00:00', revoked: false, created_at: '' }
 
-function renderPage() {
+function renderPage(at = '/household') {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <HouseholdPage />
+      <MemoryRouter initialEntries={[at]}>
+        <HouseholdPage />
+      </MemoryRouter>
     </QueryClientProvider>,
   )
 }
@@ -33,6 +39,7 @@ function renderPage() {
 describe('HouseholdPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    auth.superuser = false
     auth.households = [{ id: 'h1', name: 'Home', role: 'admin' }]
     api.listMembers.mockResolvedValue(members)
     api.getPersonaPresets.mockResolvedValue({ presets: [], default_preset_id: '', default_text: '', max_chars: 2000 })
@@ -145,5 +152,44 @@ describe('HouseholdPage', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Leave' }))
     await vi.waitFor(() => expect(auth.switchHousehold).toHaveBeenCalledWith('h2'))
     expect(api.leaveHousehold).toHaveBeenCalledWith('h1')
+  })
+
+  it('is Your home: house rules and notifications, each with its own Advanced; privacy switches live on Privacy', async () => {
+    renderPage()
+    expect(screen.getByRole('heading', { name: 'Your home', level: 1 })).toBeInTheDocument()
+    const rules = screen.getByRole('region', { name: 'House rules' })
+    expect(within(rules).getByRole('switch', { name: 'Goals' })).toBeInTheDocument()
+    expect(within(rules).getByRole('switch', { name: 'Suggested actions' })).toBeInTheDocument()
+    expect(within(rules).getByLabelText('Rules for acting on its own')).toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: 'Memory' })).toBeNull()
+    expect(screen.queryByRole('switch', { name: 'Web search' })).toBeNull()
+    expect(within(screen.getByRole('region', { name: 'Notifications' })).getByText(/Only the person who set up Jarvis/)).toBeInTheDocument()
+    // Settings are the superuser's, so a household admin has no Advanced here.
+    expect(screen.queryByTestId('advanced-home.rules')).toBeNull()
+  })
+
+  it('a superuser holds back less urgent alerts for this household and finds a setting under its Advanced', async () => {
+    auth.superuser = true
+    const row = (key: string, screen: string, value: unknown) => ({
+      key, screen, value, category: 'attention', value_type: 'bool', description: 'About it', from_db: false, is_secret: false, requires_reload: false,
+      household_scoped: true, household_values: [{ household_id: 'h1', household_name: 'Home', value: true }],
+    })
+    settingsApi.getAllSettings.mockResolvedValue({
+      services: [{ service_name: 'cc', display_name: 'Command center', success: true, error: null, latency_ms: 1,
+        settings: [row('attention.enabled', 'home.notifications', false), row('attention.quiet_hours', 'home.notifications', '22:00-07:00'), row('goals.max_active', 'home.rules', 5)] }],
+      total_services: 1, successful_services: 1, failed_services: 0,
+    })
+    settingsApi.updateSetting.mockResolvedValue({})
+    renderPage('/household?advanced=home.notifications&q=attention.quiet_hours#notifications')
+    const sw = await screen.findByRole('switch', { name: 'Hold back less urgent alerts' })
+    expect(sw).toBeChecked() // the household's own value, not the default
+    fireEvent.click(sw)
+    await vi.waitFor(() => expect(settingsApi.updateSetting).toHaveBeenCalledWith('cc', 'attention.enabled', false, 'h1'))
+
+    const notifications = screen.getByTestId('advanced-home.notifications')
+    expect(notifications).toHaveAttribute('open')
+    expect(within(notifications).getByText('attention.quiet_hours')).toBeInTheDocument()
+    expect(within(notifications).queryByText('attention.enabled')).toBeNull()
+    expect(screen.getByTestId('advanced-home.rules')).not.toHaveAttribute('open')
   })
 })

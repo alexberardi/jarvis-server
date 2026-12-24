@@ -12,6 +12,9 @@ import {
   switchConnectorTool,
   type Connector,
 } from '@/api/connectors'
+import AccessTokens, { McpAddress, SectionHeader } from '@/components/connectors/AccessTokens'
+import ScreenAdvanced from '@/components/settings/ScreenAdvanced'
+import { useScrollToHash } from '@/hooks/useScrollToHash'
 import { Alert, Badge, Button, Card, Dialog, EmptyState, ErrorState, Input, PageHeader, SkeletonList, Switch } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
 import { errorMessage } from '@/lib/errors'
@@ -20,12 +23,14 @@ import { cn } from '@/lib/utils'
 const needsSignIn = (c: Connector) => c.auth === 'oauth' && !c.signed_in
 
 /**
- * ConnectorsPage is the caller's MCP servers (ALWAYS-ON.md G7): add one by its address, sign in
- * when it asks, switch its tools on or off. Only the member who adds a connector can use it.
+ * ConnectorsPage is Use Jarvis in other apps (docs/SIMPLE-SETUP.md): the caller's MCP servers (ALWAYS-ON.md G7): add one by its address, sign in
+ * when it asks, switch its tools on or off. Only the member who adds a connector can use it. Below them, the access tokens that let another
+ * assistant use Jarvis; Jarvis's MCP address is under Advanced.
  */
 export default function ConnectorsPage() {
   const { activeHouseholdId: hh } = useAuth()
   const qc = useQueryClient()
+  useScrollToHash() // /access-tokens lands on #access-tokens
   const key = ['connectors', hh]
   const list = useQuery({ queryKey: key, queryFn: () => listConnectors(hh), retry: false })
   const [adding, setAdding] = useState(false)
@@ -88,44 +93,52 @@ export default function ConnectorsPage() {
 
   const items = list.data?.connectors ?? []
   return (
-    <div className="mx-auto max-w-3xl">
-      <PageHeader
-        title="Connectors"
-        description="Other apps' tools that Jarvis can use for you, from MCP servers you add. Only you can use the ones you add."
-        actions={
-          <Button size="sm" variant="primary" icon={<Plus size={16} aria-hidden />} onClick={() => setAdding(true)}>
-            Add connector
-          </Button>
-        }
-      />
-      {list.data?.model_warning && (
-        <Alert tone="warning" title="Many tools for a small model" className="mb-4">
-          {list.data.model_warning}
-        </Alert>
-      )}
-      {list.isError ? (
-        <Card flush>
-          <ErrorState title="Couldn't load connectors" message={errorMessage(list.error, 'Check your connection and try again.')} onRetry={() => list.refetch()} />
-        </Card>
-      ) : list.isLoading ? (
-        <Card flush>
-          <SkeletonList rows={2} label="Loading connectors" />
-        </Card>
-      ) : items.length === 0 ? (
-        <Card flush>
-          <EmptyState
-            icon={<Plug size={20} />}
-            title="No connectors yet"
-            description="Add an MCP server by its address, such as one for your notes, tasks or calendar. Jarvis can then use its tools in chat, voice and errands."
-          />
-        </Card>
-      ) : (
-        <ul className="space-y-3" aria-label="Your connectors">
-          {items.map((c) => (
-            <ConnectorCard key={c.id} hh={hh} connector={c} onSignIn={() => void signIn(c)} onRemove={() => setRemoving(c)} />
-          ))}
-        </ul>
-      )}
+    <div className="mx-auto max-w-3xl space-y-6">
+      <PageHeader title="Use Jarvis in other apps" description="Let Jarvis use your other apps for you, and let other assistants use Jarvis." />
+      <section aria-labelledby="connectors-title" className="space-y-3">
+        <SectionHeader
+          id="connectors-title"
+          title="Apps Jarvis uses"
+          description="Tools from apps you add, such as your notes, tasks or calendar. Only you can use the ones you add."
+          action={
+            <Button size="sm" variant="primary" icon={<Plus size={16} aria-hidden />} onClick={() => setAdding(true)}>
+              Add connector
+            </Button>
+          }
+        />
+        {list.data?.model_warning && (
+          <Alert tone="warning" title="Many tools for a small model">
+            {list.data.model_warning}
+          </Alert>
+        )}
+        {list.isError ? (
+          <Card flush>
+            <ErrorState title="Couldn't load connectors" message={errorMessage(list.error, 'Check your connection and try again.')} onRetry={() => list.refetch()} />
+          </Card>
+        ) : list.isLoading ? (
+          <Card flush>
+            <SkeletonList rows={2} label="Loading connectors" />
+          </Card>
+        ) : items.length === 0 ? (
+          <Card flush>
+            <EmptyState
+              icon={<Plug size={20} />}
+              title="No connectors yet"
+              description="Add an app's connector, such as one for your notes, tasks or calendar. Jarvis can then use its tools in chat, voice and errands."
+            />
+          </Card>
+        ) : (
+          <ul className="space-y-3" aria-label="Your connectors">
+            {items.map((c) => (
+              <ConnectorCard key={c.id} hh={hh} connector={c} onSignIn={() => void signIn(c)} onRemove={() => setRemoving(c)} />
+            ))}
+          </ul>
+        )}
+      </section>
+      <AccessTokens />
+      <ScreenAdvanced screens={[]}>
+        <McpAddress />
+      </ScreenAdvanced>
 
       {adding && <AddDialog hh={hh} onClose={() => setAdding(false)} />}
       {needsClient && (

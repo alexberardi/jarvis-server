@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { apiClient } from '@/api/client'
 import { updateStatus, type UpdateInfo } from '@/api/update'
 import { resetFeatures } from '@/lib/features'
 import UpdateBanner from '@/components/dashboard/UpdateBanner'
+import type { DoctorReport } from '@/api/doctor'
 import UpdatePage from './UpdatePage'
+
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ state: { user: { id: 1, is_superuser: true } } }) }))
 
 vi.mock('sonner', () => ({
   toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn(), loading: vi.fn() }),
@@ -41,11 +44,13 @@ const get = vi.spyOn(apiClient, 'get')
 const post = vi.spyOn(apiClient, 'post')
 const put = vi.spyOn(apiClient, 'put')
 
-function renderPage(withBanner = false) {
+let doctor: DoctorReport
+
+function renderPage(withBanner = false, at = '/admin/update') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[at]}>
         {withBanner && <UpdateBanner />}
         <UpdatePage />
       </MemoryRouter>
@@ -58,7 +63,10 @@ beforeEach(() => {
   localStorage.clear()
   resetFeatures()
   applyStatus = { job: null, pending: null, last: null, can_apply: true }
+  doctor = { status: 'ok', ran_at: '', checks: [{ name: 'listening', status: 'ok', detail: 'jarvisd answers on all 5 TCP ports' }] }
   get.mockImplementation(async (url: string) => {
+    if (url === '/api/doctor') return { data: doctor }
+    if (url === '/api/settings/') return { data: settingsData }
     if (url === '/api/update') return { data: current }
     if (url === '/api/update/apply') {
       if (applyStatus instanceof Error) throw applyStatus
@@ -227,5 +235,48 @@ describe('last upgrade (#109)', () => {
     expect(await screen.findByText('Jarvis Automation is up to date')).toBeInTheDocument()
     await waitFor(() => expect(get).toHaveBeenCalledWith('/api/update/apply'))
     expect(screen.queryByTestId('last-upgrade')).toBeNull()
+  })
+})
+
+const row = (key: string, screen: string) => ({
+  key, screen, category: 'x', value: true, value_type: 'bool', description: 'About it', from_db: false, is_secret: false, requires_reload: false,
+})
+const settingsData = {
+  services: [{ service_name: 'admin', display_name: 'Admin', success: true, error: null, latency_ms: 1,
+    settings: [row('updates.enabled', 'updates'), row('memory.enabled', 'privacy')] }],
+  total_services: 1, successful_services: 1, failed_services: 0,
+}
+
+describe('Updates and health (SIMPLE-SETUP)', () => {
+  it('says the health in a sentence and keeps the checks, settings, logs and traces folded under Advanced', async () => {
+    current = info({ up_to_date: true })
+    renderPage()
+    expect(screen.getByRole('heading', { name: 'Updates and health', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByText('Everything is working')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Show me how to fix it' })).toBeNull()
+    const advanced = screen.getByTestId('advanced-updates')
+    expect(advanced).not.toHaveAttribute('open')
+    expect(within(advanced).getByRole('link', { name: 'Logs' })).toHaveAttribute('href', '/admin/logs')
+    expect(within(advanced).getByRole('link', { name: 'Traces' })).toHaveAttribute('href', '/admin/traces')
+    expect(await within(advanced).findByText('Admin')).toBeInTheDocument() // the updates settings, closed
+  })
+
+  it('a problem is a sentence and a button that unfolds the fix', async () => {
+    current = info({ up_to_date: true })
+    doctor = { status: 'fail', ran_at: '', checks: [{ name: 'firewall', status: 'fail', detail: 'ufw blocks 17700', fix: 'sudo ufw allow 17700' }] }
+    renderPage()
+    expect(await screen.findByText('Other devices may not reach Jarvis')).toBeInTheDocument()
+    expect(screen.queryByText('sudo ufw allow 17700')).not.toBeVisible()
+    fireEvent.click(screen.getByRole('link', { name: 'Show me how to fix it' }))
+    await waitFor(() => expect(screen.getByTestId('advanced-updates')).toHaveAttribute('open'))
+  })
+
+  it('a settings search hit opens Advanced on just that setting', async () => {
+    current = info({ up_to_date: true })
+    renderPage(false, '/admin/update?advanced=updates&q=updates.enabled')
+    const advanced = screen.getByTestId('advanced-updates')
+    expect(advanced).toHaveAttribute('open')
+    expect(await within(advanced).findByText('updates.enabled')).toBeInTheDocument()
+    expect(within(advanced).queryByText('memory.enabled')).toBeNull()
   })
 })
