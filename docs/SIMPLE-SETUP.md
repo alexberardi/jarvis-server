@@ -1,8 +1,8 @@
 # Jarvis made simple
 
 Status: spec, decided 2026-12-24 (S1–S8). The screens are mocked up and a non-technical tester signed off on
-them (Q1), with tweaks possible later; a second tester is reviewing them, and the build waits for that
-feedback. Nothing is built. Items marked **(proposal)** are not decided yet. The new features were answered on
+them (Q1), and a second tester's first notes are in; later tweaks go in as edits. The build is in the loop
+(feature `simple-setup`). Items marked **(proposal)** are not decided yet. The new features were answered on
 2026-12-24 (Q2): N1–N13 and N15 are in, N14 is not now. Q3–Q5 were answered the same day
 ([decision](decisions/2026-12-24-simple-setup-q3-q5.md)).
 
@@ -47,12 +47,12 @@ What "intimidating" meant in the 2026-12-24 survey of today's screens:
   the default. There is no per-user "advanced mode" (it would unlock everything when only one feature needs it) and never a
   separate power-user app.
 - **S3 (the brain is five cards).** Claude, ChatGPT (OpenAI), Gemini, **On this computer** and **Another
-  computer**. The three cloud cards take only an API key and fill in everything else (models for chat and
-  background work, which can be changed (Q5), address, dialect, context size). "On this computer" is marked Recommended only when the
-  hardware runs it well, and Jarvis picks the model. "Another computer" takes an address, detects Ollama or any
-  OpenAI-compatible server, lists its models and reads the context size where the server reports it.
-  **(proposal)** Speech stays on this computer by default with no question asked. Reuse the speech preset pattern
-  (`SpeechPresetPicker.tsx`, `internal/voice/speechpresets/presets.go`).
+  computer**. The three cloud cards take only an API key and fill in everything else (models for chat and for
+  working on its own, which can be changed (Q5), address, dialect, context size). "On this computer" is marked
+  Recommended only when the hardware runs it well, and Jarvis picks the model. "Another computer" takes an
+  address, detects Ollama or any OpenAI-compatible server, lists its models and reads the context size where
+  the server reports it. **(proposal)** Speech stays on this computer by default with no question asked. Reuse
+  the speech preset pattern (`SpeechPresetPicker.tsx`, `internal/voice/speechpresets/presets.go`).
 - **S4 (first run is four steps).** You (name, email, password) → Jarvis's brain → Your home (name; town and
   time zone detected) → Say hi (a live chat box, a QR code for the phone, one line of privacy summary with
   Change). The checks and hardware detection run silently and appear only when something is wrong, in plain
@@ -60,11 +60,11 @@ What "intimidating" meant in the 2026-12-24 survey of today's screens:
   desktop agent move to a **Get more out of Jarvis** checklist on the home page. Condition (user): everything
   that leaves the wizard must stay easy to find and turn on afterwards.
 - **S5 (Models becomes Jarvis's brain).** One page in three parts: the brain card with Change (the same five
-  cards); **What Jarvis can do** (talking, background work, hearing you, speaking voice, knowing who is talking,
-  remembering and searching, seeing pictures, watching cameras), each with a status line and a switch or a
-  button; and a folded Advanced with every current control regrouped (models per job, model library, downloaded
-  models, hardware, engine settings, prompts). The simple view has no labels: one brain by default, and a
-  different model for background work is an Advanced choice.
+  cards); **What Jarvis can do** (talking, working on its own, hearing you, speaking voice, knowing who is
+  talking, remembering and searching, seeing pictures, watching cameras), each with a status line and a switch
+  or a button; and a folded Advanced with every current control regrouped (models per job, model library,
+  downloaded models, hardware, engine settings, prompts). The simple view has no labels: one brain by default,
+  and a different model for working on its own is an Advanced choice.
 - **S6 (sign-in with Google and Microsoft).** Jarvis Automation owns one verified sign-in app per provider, so
   "Continue with Google" works on every install. Bringing your own app (client ID and secret) is the Advanced
   option, built at the same time if it is cheap, otherwise later. The SDK grows shared sign-in providers (see
@@ -96,12 +96,12 @@ What each mockup replaces. "Web" is `web/admin/src/`, "Phone" is `jarvis-node-mo
 
 | Mockup | Replaces today |
 | --- | --- |
-| Download page | `jarvis-installer/site/index.template.html` |
+| Download page (home server and Jarvis for your computer, colour-coded) | `jarvis-installer/site/index.template.html` |
 | First run 1–4 | Web `pages/SetupWizard.tsx`, `components/wizard/*` (12 steps) |
 | Jarvis's brain | Web `pages/ModelsPage.tsx` (Jobs, Catalog, Installed, Prompts, Hardware tabs) |
 | Web home: Get more out of Jarvis | New; the home page's top card |
 | Phone 1–4 (open, join, voice, home) | Phone `screens/Auth/LandingScreen.tsx`, `RegisterScreen.tsx`, `Settings/VoiceProfileScreen.tsx`, `Household/HouseholdHomeScreen.tsx` |
-| Connect 1–4 (pick, Google, Apple, other) | Phone `Household/CredentialsScreen.tsx`, `CredentialDetailScreen.tsx` for email and calendar |
+| Connect 1–4 (pick, Google, Apple, other), titled "Connect your inbox and calendar" | Phone `Household/CredentialsScreen.tsx`, `CredentialDetailScreen.tsx` for email and calendar |
 | Desktop agent 1–2, its settings | Agent `index.html`, `settings.js` |
 | Add 1, Speaker 1–2 | Phone `screens/Provisioning/*`, `Nodes/AddComputerScreen.tsx` |
 | Smart home 1–2 | Phone `SmartHome/HADiscoveryScreen.tsx`, `HAAuthScreen.tsx`, `HADeviceImportScreen.tsx`, `DeviceRoomAssignmentScreen.tsx` |
@@ -183,15 +183,19 @@ Decided (build them):
 - **N5, test sound on a speaker's page.** Plays a short sound on that node. It starts at a low volume.
 - **N6, provider cards and key check.** The five brain cards with a live "Key works" check and per-provider
   defaults. The provider addresses and dialects are known (`internal/modules/llm/engine/config.go`; the
-  test-only `livetest` table has them too, with cheap models picked for CI). Each card shows a model
-  list with the provider's mid-tier model chosen; any listed model can be picked (Q5). Under it, an
-  estimate of the monthly bill for a stated day ("10 questions, 1 errand, 3 skills or routines a day",
-  editable). **(proposal)** It is computed from a price list shipped and updated with each release and
-  from measured tokens per kind of action, and once Jarvis has history the screen shows what was actually
-  spent instead. The
-  estimate assumes prompt caching, which jarvisd uses for Claude and the providers apply on their own.
-  A first measurement (2026-12-24, 36 node tools) put a question at about 1.8 model calls of 5,800 input
-  and 45 output tokens; an errand is not measured yet and probably dominates the bill.
+  test-only `livetest` table has them too, with cheap models picked for CI). Each card shows a model list with
+  the provider's mid-tier model chosen; any listed model can be picked (Q5). Under it, an estimate of the
+  monthly bill for a stated day ("10 questions, 1 errand, 3 skills or routines a day", editable).
+  **(proposal)** It is computed from a price list shipped and updated with each release and from measured
+  tokens per kind of action, and once Jarvis has history the screen shows what was actually spent instead. The
+  estimate assumes prompt caching, which jarvisd uses for Claude and the providers apply on their own. A first
+  measurement (2026-12-24, 36 node tools) put a question at about 1.8 model calls of 5,800 input and 45 output
+  tokens; an errand is not measured yet and probably dominates the bill. Each cloud card has **How to get a
+  key**, a popup with four plain steps (a picture each) and a button to the provider's key page:
+  platform.claude.com/settings/keys, platform.openai.com/api-keys and aistudio.google.com/apikey (check each
+  address when building). It says that paying for a key is separate from a Claude.ai or ChatGPT Plus
+  subscription, and that Gemini's free tier lets Google use what is sent to improve its products until billing
+  is on.
 
 Decided on 2026-12-24 (Q2, user):
 
@@ -248,9 +252,16 @@ step depends on a later one.
 
 ## Open questions
 
-- **Q1** A second non-technical tester is reviewing the mockups (2026-12-24); build waits for that feedback.
+None open. On 2026-12-24 the user sent the build to the loop; later tester notes go in as edits. Items marked
+**(proposal)** are built as written unless the user changes them (my call when handing over, not the user's).
 
-Answered: the first non-technical tester signed off on the overall effort and may send tweaks later (Q1,
-2026-12-24), Q2 (the N list above) and Q3–Q5 ([decision](decisions/2026-12-24-simple-setup-q3-q5.md)): the
-download page stays on jarvisautomation.io with one button for the visitor's computer; "Another computer"
-covers Ollama and OpenAI-compatible servers, with another Jarvis server in Advanced; the cloud cards as in N6.
+Answered: Q1, the non-technical testers. The first signed off on the overall effort. From the second's notes the
+user asked for (2026-12-24): a How to get a key popup with each provider's key page and steps; a new name for
+"Background work" (the user picked **Working on its own**); "Connect your email" becomes **Connect your inbox**;
+and a breakdown of the server and the desktop agent on the download page, colour-coded. The details are as drawn
+on the canvas, which the user approved ("that looks good to me"): the purple home server (start here, once per
+home), the teal Jarvis for your computer (optional, each computer used) and the connection picture. N6's notes
+on subscriptions and Gemini's free tier are additions, not the user's words. Q2 is the N list above. Q3–Q5
+([decision](decisions/2026-12-24-simple-setup-q3-q5.md)): the download page stays on jarvisautomation.io with
+one button for the visitor's computer; "Another computer" covers Ollama and OpenAI-compatible servers, with
+another Jarvis server in Advanced; the cloud cards as in N6.
