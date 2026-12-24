@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone: join from an invite</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 64px 24px 32px; background: #fff; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #16161b; display: flex; flex-direction: column; gap: 16px">
+<div aria-hidden="true" style="width: 64px; height: 64px; border-radius: 32px; background: #f2e6fa; color: #8A00C4; display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 700">S</div>
+<h1 style="margin: 0; font-size: 28px; line-height: 1.25">Sam invited you to The Maple Street house</h1>
+<p style="margin: 0; color: #5b5b68; font-size: 16px; line-height: 1.5">You'll get your own reminders, calendar and conversations. Sam can't read them.</p>
+
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; margin-top: 8px">What should Jarvis call you?<input value="Jordan" style="font-family: inherit; height: 48px; border: 1px solid #84848f; border-radius: 12px; padding: 0 14px; font-size: 17px"></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600">Email<input value="jordan@example.com" style="font-family: inherit; height: 48px; border: 1px solid #84848f; border-radius: 12px; padding: 0 14px; font-size: 17px"></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600">Make a password<input type="password" value="password1" style="font-family: inherit; height: 48px; border: 1px solid #84848f; border-radius: 12px; padding: 0 14px; font-size: 17px"></label>
+<label style="display: flex; gap: 12px; align-items: center; font-size: 15px; min-height: 44px"><input type="checkbox" checked style="width: 22px; height: 22px; accent-color: #8A00C4">Use Face ID to sign in</label>
+
+<button style="margin-top: auto; min-height: 52px; border: 0; border-radius: 14px; background: #8A00C4; color: #fff; font: inherit; font-size: 17px; font-weight: 600">Join</button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

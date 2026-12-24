@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="background: #f6f6f8; min-height: 900px; box-sizing: border-box; padding: 40px 24px; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #16161b; display: flex; justify-content: center">
+<div style="width: 100%; max-width: 860px; display: flex; flex-direction: column; gap: 20px">
+<h1 style="margin: 0; font-size: 28px">Settings</h1>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px">
+<a href="#" style="display: flex; flex-direction: column; gap: 6px; padding: 20px; background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; text-decoration: none; color: #16161b; min-height: 92px; box-sizing: border-box"><span style="font-size: 16px; font-weight: 600">People</span><span style="font-size: 14px; color: #5b5b68">Who lives here, invites, what each person can do</span></a>
+<a href="#" style="display: flex; flex-direction: column; gap: 6px; padding: 20px; background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; text-decoration: none; color: #16161b; min-height: 92px; box-sizing: border-box"><span style="font-size: 16px; font-weight: 600">Jarvis's brain</span><span style="font-size: 14px; color: #5b5b68">Claude, voice, what Jarvis can do</span></a>
+<a href="#" style="display: flex; flex-direction: column; gap: 6px; padding: 20px; background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; text-decoration: none; color: #16161b; min-height: 92px; box-sizing: border-box"><span style="font-size: 16px; font-weight: 600">Devices and rooms</span><span style="font-size: 14px; color: #5b5b68">Speakers, computers, lights, cameras</span></a>
+<a href="#" style="display: flex; flex-direction: column; gap: 6px; padding: 20px; background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; text-decoration: none; color: #16161b; min-height: 92px; box-sizing: border-box"><span style="font-size: 16px; font-weight: 600">Accounts</span><span style="font-size: 14px; color: #5b5b68">Email, calendar, music and other sign-ins</span></a>
+<a href="#" style="display: flex; flex-direction: column; gap: 6px; padding: 20px; background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; text-decoration: none; color: #16161b; min-height: 92px; box-sizing: border-box"><span style="font-size: 16px; font-weight: 600">Add-ons</span><span style="font-size: 14px; color: #5b5b68">More skills from the Jarvis store</span></a>
+<a href="#" style="display: flex; flex-direction: column; gap: 6px; padding: 20px; background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; text-decoration: none; color: #16161b; min-height: 92px; box-sizing: border-box"><span style="font-size: 16px; font-weight: 600">Privacy</span><span style="font-size: 14px; color: #5b5b68">What stays home and what leaves</span></a>
+<a href="#" style="display: flex; flex-direction: column; gap: 6px; padding: 20px; background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; text-decoration: none; color: #16161b; min-height: 92px; box-sizing: border-box"><span style="font-size: 16px; font-weight: 600">Your home</span><span style="font-size: 14px; color: #5b5b68">Name, town, time zone, how Jarvis talks</span></a>
+<a href="#" style="display: flex; flex-direction: column; gap: 6px; padding: 20px; background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; text-decoration: none; color: #16161b; min-height: 92px; box-sizing: border-box"><span style="font-size: 16px; font-weight: 600">Use Jarvis in other apps</span><span style="font-size: 14px; color: #5b5b68">Claude, ChatGPT and other assistants</span></a>
+<a href="#" style="display: flex; flex-direction: column; gap: 6px; padding: 20px; background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; text-decoration: none; color: #16161b; min-height: 92px; box-sizing: border-box"><span style="font-size: 16px; font-weight: 600">Updates and health</span><span style="font-size: 14px; color: #5b5b68">Is everything working? Get the latest version</span></a>
+</div>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600">Can't find something?<input placeholder="Search settings, e.g. wake word" style="font-family: inherit; height: 48px; border: 1px solid #84848f; border-radius: 12px; padding: 0 14px; font-size: 16px; background: #fff"></label>
+<p style="margin: 0; font-size: 14px; color: #5b5b68">Every technical setting lives in the Advanced section of the screen it belongs to. Search finds any of them, even by its technical name, and opens that screen with Advanced already unfolded.</p>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

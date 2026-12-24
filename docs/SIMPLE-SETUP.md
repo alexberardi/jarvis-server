@@ -6,7 +6,8 @@ them (Q1), and a second tester's first notes are in; later tweaks go in as edits
 2026-12-24 (Q2): N1–N13 and N15 are in, N14 is not now. Q3–Q5 were answered the same day
 ([decision](decisions/2026-12-24-simple-setup-q3-q5.md)).
 
-Mockups: <https://claude.ai/artifact/TAaacPXn2Jxf79dWfAkz3S>. Each board's title is used below as the screen's
+Mockups: <https://claude.ai/artifact/TAaacPXn2Jxf79dWfAkz3S>, with a copy of every board in
+[simple-setup/mockups/](simple-setup/mockups/). Each board's title is used below as the screen's
 name. These are the target for the build; when this doc and a mockup disagree, this doc wins.
 
 ## Goal

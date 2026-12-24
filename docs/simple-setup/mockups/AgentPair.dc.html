@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Desktop agent: connect</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1000px; height: 720px; box-sizing: border-box; padding: 48px 56px; background: #fff; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #16161b; display: flex; flex-direction: column; gap: 18px">
+<div style="font-size: 14px; color: #5b5b68">Jarvis for this computer · step 1 of 2</div>
+<h1 style="margin: 0; font-size: 30px">Found your Jarvis</h1>
+<div style="display: flex; gap: 16px; align-items: center; padding: 18px 20px; border: 2px solid #8A00C4; background: #f2e6fa; border-radius: 16px">
+<div style="flex: 1"><div style="font-size: 18px; font-weight: 700">The Maple Street house</div><div style="font-size: 14px; color: #5b5b68">On your Wi-Fi</div></div>
+</div>
+<p style="margin: 8px 0 0; font-size: 16px; color: #5b5b68">Who uses this computer?</p>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+<button style="min-height: 96px; border: 2px solid #8A00C4; border-radius: 14px; background: #fff; font: inherit; text-align: left; padding: 16px; display: flex; flex-direction: column; gap: 4px; color: #16161b"><span style="font-size: 17px; font-weight: 700">Just me</span><span style="font-size: 14px; color: #5b5b68">Jarvis answers as you. Sign in once.</span></button>
+<button style="min-height: 96px; border: 1px solid #e2e2e8; border-radius: 14px; background: #fff; font: inherit; text-align: left; padding: 16px; display: flex; flex-direction: column; gap: 4px; color: #16161b"><span style="font-size: 17px; font-weight: 700">The whole family</span><span style="font-size: 14px; color: #5b5b68">Jarvis knows who is talking by their voice and answers as them.</span></button>
+</div>
+<div style="display: flex; gap: 16px; align-items: center; margin-top: 8px; padding: 16px 20px; background: #f0f0f3; border-radius: 14px">
+<div aria-hidden="true" style="width: 88px; height: 88px; flex-shrink: 0; background: #fff; border-radius: 8px; border: 1px solid #e2e2e8"></div>
+<div style="font-size: 15px; line-height: 1.5"><b>Sign in with your phone:</b> scan this code with the Jarvis app. Or <a href="#" style="color: #8A00C4">use your email and password</a>.</div>
+</div>
+<div style="margin-top: auto; display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: #5b5b68">
+<a href="#" style="color: #5b5b68">Not your home? Type its address</a>
+<span>Next: let Jarvis hear you and help on this computer</span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1000,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

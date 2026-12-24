@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home screen</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="background: #f6f6f8; min-height: 900px; box-sizing: border-box; padding: 40px 24px; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #16161b; display: flex; justify-content: center">
+<div style="width: 100%; max-width: 1040px; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap"><h1 style="margin: 0; font-size: 28px; line-height: 1.25">Kitchen screen</h1><button style="min-height: 44px; padding: 0 14px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Edit</button></div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px">
+<div style="grid-column: span 2; background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; padding: 18px"><div style="font-size: 14px; color: #5b5b68; line-height: 1.4">Today</div><div style="font-size: 22px; font-weight: 700">Wednesday, Dec 24</div><div style="font-size: 15px; line-height: 1.6; margin-top: 6px">Dentist 3 pm · Trash tonight</div></div>
+<div style="background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; padding: 18px"><div style="font-size: 14px; color: #5b5b68; line-height: 1.4">Weather</div><div style="font-size: 28px; font-weight: 700">41°</div><div style="font-size: 14px; color: #5b5b68; line-height: 1.4">Rain after 4</div></div>
+<div style="background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; padding: 18px"><div style="font-size: 14px; color: #5b5b68; line-height: 1.4">Front door</div><div style="font-size: 16px; font-weight: 600">Package at 2:14</div></div>
+<div style="background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; padding: 18px"><div style="font-size: 14px; color: #5b5b68; line-height: 1.4">Kitchen lights</div><div style="margin-top: 8px"><span aria-hidden="true" style="width: 48px; height: 28px; border-radius: 14px; background: #8A00C4; display: flex; justify-content: flex-end; padding: 3px; box-sizing: border-box; flex-shrink: 0"><span style="width: 22px; height: 22px; border-radius: 11px; background: #fff"></span></span></div></div>
+<div style="grid-column: span 3; background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; padding: 18px"><div style="font-size: 14px; color: #5b5b68; line-height: 1.4">Shopping list</div><div style="font-size: 15px; line-height: 1.6">Milk · Eggs · Rain boots (Jarvis found 3)</div></div>
+</div>
+<div style="padding: 16px 20px; background: #fff; border: 2px solid #8A00C4; border-radius: 16px; font-size: 15px">Change it by asking: <b>"Add the laundry status to the kitchen screen"</b>, or press Edit to drag tiles around.</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

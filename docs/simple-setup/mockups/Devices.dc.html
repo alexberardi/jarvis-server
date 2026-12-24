@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Devices and rooms</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="background: #f6f6f8; min-height: 900px; box-sizing: border-box; padding: 40px 24px; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #16161b; display: flex; justify-content: center">
+<div style="width: 100%; max-width: 1040px; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap"><h1 style="margin: 0; font-size: 28px; line-height: 1.25">Devices and rooms</h1><button style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: #8A00C4; color: #fff; font: inherit; font-size: 15px; font-weight: 600; flex-shrink: 0">Add to your home</button></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px">
+<a href="#" style="padding: 20px; background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; text-decoration: none; color: #16161b; display: flex; flex-direction: column; gap: 8px"><span style="font-size: 18px; font-weight: 700">Kitchen</span><span style="font-size: 14px; color: #5b5b68; line-height: 1.4">Kitchen speaker · Ceiling light (on) · Under-cabinet lights · Coffee plug</span></a>
+<a href="#" style="padding: 20px; background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; text-decoration: none; color: #16161b; display: flex; flex-direction: column; gap: 8px"><span style="font-size: 18px; font-weight: 700">Living room</span><span style="font-size: 14px; color: #5b5b68; line-height: 1.4">Floor lamp · TV · Fan · Thermostat 68°F</span></a>
+<a href="#" style="padding: 20px; background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; text-decoration: none; color: #16161b; display: flex; flex-direction: column; gap: 8px"><span style="font-size: 18px; font-weight: 700">Bedroom</span><span style="font-size: 14px; color: #5b5b68; line-height: 1.4">Bedside lamps · Bedroom speaker (offline)</span></a>
+<a href="#" style="padding: 20px; background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; text-decoration: none; color: #16161b; display: flex; flex-direction: column; gap: 8px"><span style="font-size: 18px; font-weight: 700">Front door</span><span style="font-size: 14px; color: #5b5b68; line-height: 1.4">Doorbell camera · Porch light</span></a>
+<a href="#" style="padding: 20px; background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; text-decoration: none; color: #16161b; display: flex; flex-direction: column; gap: 8px"><span style="font-size: 18px; font-weight: 700">Office</span><span style="font-size: 14px; color: #5b5b68; line-height: 1.4">Office computer (Jarvis) · Desk lamp</span></a>
+<a href="#" style="padding: 20px; background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; text-decoration: none; color: #16161b; display: flex; flex-direction: column; gap: 8px"><span style="font-size: 18px; font-weight: 700">No room yet</span><span style="font-size: 14px; color: #5b5b68; line-height: 1.4">5 devices: give them a room so 'turn off the lights' knows which</span></a>
+</div>
+<p style="margin: 0; font-size: 14px; color: #5b5b68">Problems show up here in plain words: "Bedroom speaker is offline since 9:12 am · Help me fix it".</p>
+<button aria-expanded="false" style="min-height: 56px; border: 1px solid #e2e2e8; border-radius: 16px; background: #fff; font: inherit; padding: 0 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; color: #16161b"><span style="font-size: 16px; font-weight: 600">Advanced</span><span style="font-size: 14px; color: #5b5b68; text-align: right">All nodes with IDs, services, pairing codes, per-node settings</span></button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

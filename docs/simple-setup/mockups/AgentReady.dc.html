@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Desktop agent: permissions</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1000px; height: 720px; box-sizing: border-box; padding: 48px 56px; background: #fff; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #16161b; display: flex; flex-direction: column; gap: 16px">
+<div style="font-size: 14px; color: #5b5b68">Jarvis for this computer · step 2 of 2</div>
+<h1 style="margin: 0; font-size: 30px">What should Jarvis do here?</h1>
+<p style="margin: 0; font-size: 16px; color: #5b5b68">Turn on what you want. Your Mac will ask you to allow each one.</p>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="4">
+<div style="display: flex; gap: 16px; align-items: center; padding: 14px 18px; border: 1px solid #e2e2e8; border-radius: 14px">
+<div style="flex: 1"><div style="font-size: 16px; font-weight: 600">{{r.name}}</div><div style="font-size: 14px; color: #5b5b68">{{r.sub}}</div></div>
+<span style="font-size: 14px; font-weight: 600; color: {{r.color}}">{{r.state}}</span>
+<button style="min-height: 44px; padding: 0 16px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600">{{r.cta}}</button>
+</div>
+</sc-for>
+<div style="margin-top: auto; display: flex; justify-content: flex-end">
+<button style="min-height: 48px; padding: 0 24px; border: 0; border-radius: 12px; background: #8A00C4; color: #fff; font: inherit; font-size: 16px; font-weight: 600">Done</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1000,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const ok = '#1d7339', off = '#5b5b68';
+    return { rows: [
+      { name: 'Listen for “Hey Jarvis”', sub: 'Uses the microphone. Nothing is sent until you say the wake word.', state: 'On', color: ok, cta: 'Test mic' },
+      { name: 'Know who is talking', sub: 'Each person reads three sentences once. Works for the whole family.', state: '2 of 4 people', color: off, cta: 'Add a voice' },
+      { name: 'Help on this computer', sub: 'Open apps, type and click for you. Always asks before anything risky.', state: 'Off', color: off, cta: 'Allow' },
+      { name: 'Use your browser', sub: 'Look things up and fill in forms in a browser tab you can watch.', state: 'Off', color: off, cta: 'Add to Chrome' },
+    ] };
+  }
+}
+</script>
+</body>
+</html>
