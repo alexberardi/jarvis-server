@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, DoorOpen, Plus, Radio, RefreshCw } from 'lucide-react'
+import { ChevronRight, DoorOpen, Plus, Radio, RefreshCw, Wifi } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { defaultDeviceNode, deviceNodeName, getDeviceConfig, listDeviceRooms, listDevices, requestDeviceJob } from '@/api/devices'
-import { Alert, Button, Card, EmptyState, ErrorState, Input, List, PageHeader, SkeletonList } from '@/components/ui'
+import { Alert, Button, buttonStyles, Card, EmptyState, ErrorState, Input, List, PageHeader, SkeletonList } from '@/components/ui'
 import DeviceDiscovery from '@/components/devices/DeviceDiscovery'
 import DeviceDetails from '@/components/devices/DeviceDetails'
 import RoomsDialog from '@/components/devices/RoomsDialog'
@@ -45,7 +45,8 @@ function HouseholdDevices({ household, superuser }: { household: string; superus
           ? <Button icon={<RefreshCw size={16} aria-hidden />} disabled={!node} loading={manager.isFetching} onClick={() => void manager.refetch()}>Refresh devices</Button>
           : <>
               <Button icon={<DoorOpen size={16} aria-hidden />} disabled={!rooms.data} onClick={() => setRoomsOpen(true)}>Rooms</Button>
-              <Button variant="primary" icon={<Plus size={16} aria-hidden />} disabled={!config.data} onClick={() => setDiscover(true)}>Add devices</Button>
+              <Button icon={<Plus size={16} aria-hidden />} disabled={!config.data} onClick={() => setDiscover(true)}>Add devices</Button>
+              <Link className={buttonStyles({ variant: 'primary' })} to="/devices/add"><Wifi size={16} aria-hidden />Add to your home</Link>
             </>} />
       {external && <Alert title="Managed by your integrations">{node ? `Listed using ${deviceNodeName(node)}. ` : 'No household node is online. '}Manage these devices in their integration or the mobile app.</Alert>}
       <Input type="search" label="Search devices" placeholder="Name, room or type" value={search} onChange={(e) => setSearch(e.target.value)} />

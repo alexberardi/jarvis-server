@@ -584,6 +584,10 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 		append(bearer(m1), "X-API-Key", tierCCAdminKey)...); code != 403 {
 		t.Errorf("foreign smart-home config with the admin key alongside: %d %v", code, out)
 	}
+	// LAN discovery: another household's members are refused before anything is browsed.
+	if code, out := call(t, "GET", base+"/api/cc/api/v0/households/"+h2+"/lan-devices", nil, bearer(m1)...); code != 403 {
+		t.Errorf("foreign lan-devices: %d %v", code, out)
+	}
 	// Camera live view: cc keeps the household check behind the user tier.
 	if code, out := call(t, "GET", base+"/api/cc/api/v0/households/"+h1+"/cameras", nil, bearer(m1)...); code != 200 {
 		t.Errorf("own cameras: %d %v", code, out)
