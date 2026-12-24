@@ -215,7 +215,7 @@ func (m *Module) mcpAuthenticate(ctx context.Context, tok string) (mcpToken, err
 	if !authn.Equal(stored, hash) || t.ExpiresAt != nil && !now.Before(*t.ExpiresAt) {
 		return mcpToken{}, errMCPAuth
 	}
-	if _, member, err := m.Auth.HouseholdRole(ctx, t.UserID, t.HouseholdID); err != nil {
+	if _, member, err := m.memberRole(ctx, t.UserID, t.HouseholdID); err != nil {
 		return mcpToken{}, err
 	} else if !member {
 		return mcpToken{}, errMCPAuth

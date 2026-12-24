@@ -318,7 +318,7 @@ func (m *Module) deleteWorkflow(ctx context.Context, id string) error {
 // workflowAccess is the caller's standing towards one workflow: whether they see it and whether
 // they may change it. A non-member of its household sees nothing.
 func (m *Module) workflowAccess(ctx context.Context, u authn.User, w TaughtWorkflow) (see, edit bool, err error) {
-	role, member, err := m.Auth.HouseholdRole(ctx, u.ID, w.HouseholdID)
+	role, member, err := m.memberRole(ctx, u.ID, w.HouseholdID)
 	if err != nil || !member {
 		return false, false, err
 	}
@@ -373,7 +373,7 @@ func (m *Module) handleListWorkflows(w http.ResponseWriter, r *http.Request, u a
 	if !ok {
 		return
 	}
-	role, member, err := m.Auth.HouseholdRole(r.Context(), u.ID, hh)
+	role, member, err := m.memberRole(r.Context(), u.ID, hh)
 	if err != nil {
 		m.internalError(w, err)
 		return

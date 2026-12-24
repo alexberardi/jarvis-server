@@ -898,3 +898,108 @@ func TestAddonsDeviceRoutesEndToEnd(t *testing.T) {
 		t.Errorf("sign-out by the superuser (an admin of H1, its creator): %d", got)
 	}
 }
+
+// TestChildAndGuestTiersEndToEnd: N10's Child and Guest rank below member. Through the real
+// stack, each is refused on the household routes a member reaches (settings writes, purchase
+// approvals on inbox cards, invites, errands, automations); a child keeps their own voice and
+// name; neither reaches an install-wide route. A guest's end date is in TestChildAndGuestRoles.
+func TestChildAndGuestTiersEndToEnd(t *testing.T) {
+	base, authURL, ccURL, _, home := memberStack(t)
+	tok, err := os.ReadFile(authmod.SetupTokenPath(home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, out := call(t, "POST", base+"/api/auth/setup", map[string]any{"email": "root@example.com", "password": "password1"},
+		authmod.SetupTokenHeader, strings.TrimSpace(string(tok))); code != 201 {
+		t.Fatalf("setup: %d %v", code, out)
+	}
+	root, _ := login(t, base, "root@example.com")
+	code, out := call(t, "POST", authURL+"/households", map[string]any{"name": "H1"}, bearer(root)...)
+	if code != 201 {
+		t.Fatalf("household: %d %v", code, out)
+	}
+	h1 := obj(t, out)["id"].(string)
+	openRegistration(t, authURL, root)
+	users := map[string]string{}
+	for _, u := range []struct {
+		email string
+		body  map[string]any
+	}{
+		{"m1@example.com", map[string]any{"role": "member"}},
+		{"c1@example.com", map[string]any{"role": "child"}},
+		{"g1@example.com", map[string]any{"role": "guest", "expires_at": time.Now().Add(24 * time.Hour).UTC().Format(time.RFC3339),
+			"scopes": []any{"lights", "music"}}},
+	} {
+		code, out := call(t, "POST", authURL+"/auth/register", map[string]any{"email": u.email, "password": "password1"})
+		if code != 201 && code != 200 {
+			t.Fatalf("register %s: %d %v", u.email, code, out)
+		}
+		u.body["user_id"] = obj(t, obj(t, out)["user"])["id"]
+		if code, out := call(t, "POST", authURL+"/households/"+h1+"/members", u.body, bearer(root)...); code != 201 {
+			t.Fatalf("add %s: %d %v", u.email, code, out)
+		}
+		users[u.email], _ = login(t, base, u.email)
+	}
+	if code, out := call(t, "POST", ccURL+"/api/v0/admin/nodes", map[string]any{"node_id": "node-h1", "household_id": h1, "room": "kitchen"},
+		"X-API-Key", tierCCAdminKey); code != 201 && code != 200 {
+		t.Fatalf("node: %d %v", code, out)
+	}
+	m1, c1, g1 := users["m1@example.com"], users["c1@example.com"], users["g1@example.com"]
+
+	mob := "/api/cc/api/v0/mobile/household/" + h1
+	cases := []struct {
+		method, path string
+		body         any
+	}{
+		{"GET", mob + "/settings", nil},
+		{"PUT", mob + "/signal-automations/presence.left", map[string]any{"instruction": "Lock the front door", "enabled": true, "delivery": "notification"}},
+		{"PUT", mob + "/checkin", map[string]any{"sources": []any{"email"}}},
+		{"GET", mob + "/schedules", nil},
+		{"GET", "/api/cc/api/v0/households/" + h1 + "/routines", nil},
+		{"POST", "/api/cc/api/v0/callbacks", map[string]any{"command_name": "make_phone_call", "callback_name": "confirm_call",
+			"data": map[string]any{}, "target_node_id": "node-h1"}},
+		{"POST", "/api/households/" + h1 + "/invites", map[string]any{"default_role": "member"}},
+		{"PATCH", "/api/households/" + h1, map[string]any{"name": "Renamed"}},
+	}
+	for _, p := range []string{"/persona/presets", "/timezone", "/checkin", "/autonomy", "/thread", "/tasks", "/connectors", "/mcp-tokens", "/skills"} {
+		cases = append(cases, struct {
+			method, path string
+			body         any
+		}{"GET", mob + p, nil})
+	}
+	for i, c := range cases {
+		for who, tok := range map[string]string{"child": c1, "guest": g1} {
+			if code, out := call(t, c.method, base+c.path, c.body, bearer(tok)...); code != 403 {
+				t.Errorf("%s %s as a %s: %d %v", c.method, c.path, who, code, out)
+			}
+		}
+		// The refusal is the role's: a member gets past the same check (the last two need a
+		// power user and an admin, so a member is refused there too).
+		if code, out := call(t, c.method, base+c.path, c.body, bearer(m1)...); (code == 403) != (i == 6 || i == 7) || code == 401 {
+			t.Errorf("%s %s as a member: %d %v", c.method, c.path, code, out)
+		}
+	}
+	// A child keeps their own voice (the phone calls cc directly) and name; a guest has no voice
+	// profile here.
+	vp := ccURL + "/api/v0/mobile/voice-profile/status?household_id=" + h1
+	if code, out := call(t, "GET", vp, nil, bearer(c1)...); code == 403 || code == 401 {
+		t.Errorf("own voice profile as a child: %d %v", code, out)
+	}
+	if code, out := call(t, "GET", vp, nil, bearer(g1)...); code != 403 {
+		t.Errorf("voice profile as a guest: %d %v", code, out)
+	}
+	if code, out := call(t, "PATCH", base+"/api/auth/me", map[string]any{"display_name": "Sam"}, bearer(c1)...); code != 200 {
+		t.Errorf("own name as a child: %d %v", code, out)
+	}
+	// Neither reaches an install-wide route.
+	for _, c := range []struct{ method, path string }{
+		{"GET", "/api/settings"}, {"GET", "/api/traces"}, {"GET", "/api/logs"}, {"POST", "/api/update/apply"},
+		{"GET", "/api/admin/users"}, {"GET", "/api/llm/v1/hardware"},
+	} {
+		for who, tok := range map[string]string{"child": c1, "guest": g1} {
+			if code, out := call(t, c.method, base+c.path, map[string]any{"value": 1}, bearer(tok)...); code != 403 {
+				t.Errorf("%s %s as a %s: %d %v", c.method, c.path, who, code, out)
+			}
+		}
+	}
+}

@@ -108,7 +108,7 @@ func (m *Module) ownerOrAdmin(ctx context.Context, u authn.User, n *nodeRow, msg
 		}
 		return fail(http.StatusForbidden, msg)
 	}
-	role, member, err := m.Auth.HouseholdRole(ctx, u.ID, n.householdID.String)
+	role, member, err := m.memberRole(ctx, u.ID, n.householdID.String)
 	if err != nil {
 		return err
 	}

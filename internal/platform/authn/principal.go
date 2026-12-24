@@ -87,6 +87,10 @@ const (
 	RolePowerUser Role = "power_user" // jarvis-auth's middle role
 	RoleAdmin     Role = "admin"
 	RoleOwner     Role = "owner"
+	// N10: a child and a guest rank below member, so a member-tier check refuses them unless it
+	// asks for RoleChild (a guest is refused everywhere until its scopes are enforced).
+	RoleChild Role = "child"
+	RoleGuest Role = "guest"
 )
 
 // NodeValidation is the outcome of validating a node's credentials for one service, as

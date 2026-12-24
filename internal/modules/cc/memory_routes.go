@@ -86,7 +86,7 @@ func (c memCaller) canWrite(r memoryRow) bool {
 // non-member (an outsider, or a member of another household) is refused; a superuser is no
 // exception, as legacy.
 func (m *Module) memoryCaller(ctx context.Context, u authn.User, householdID string) (memCaller, error) {
-	role, member, err := m.Auth.HouseholdRole(ctx, u.ID, householdID)
+	role, member, err := m.memberRole(ctx, u.ID, householdID)
 	if err != nil {
 		return memCaller{}, err
 	}

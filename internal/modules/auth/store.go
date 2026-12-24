@@ -21,9 +21,14 @@ const (
 	roleMember    role = "member"
 	rolePowerUser role = "power_user"
 	roleAdmin     role = "admin"
+	// N10: both rank below member, so every member-tier check refuses them unless it names them.
+	roleChild role = "child"
+	roleGuest role = "guest"
 )
 
-func (r role) valid() bool { return r == roleMember || r == rolePowerUser || r == roleAdmin }
+func (r role) valid() bool {
+	return r == roleMember || r == rolePowerUser || r == roleAdmin || r == roleChild || r == roleGuest
+}
 
 func (r role) rank() int {
 	switch r {
@@ -31,8 +36,12 @@ func (r role) rank() int {
 		return 2
 	case rolePowerUser:
 		return 1
+	case roleMember:
+		return 0
+	case roleChild:
+		return -1
 	}
-	return 0
+	return -2 // guest, and anything unknown
 }
 
 // atLeast is HouseholdRole.has_permission.
@@ -141,11 +150,30 @@ func (m *Module) appByID(ctx context.Context, id string) (*appClient, error) {
 
 // --- memberships ---
 
-// membership returns the user's role in a household; ok=false when not a member.
+// liveMembership is the SQL condition (on alias m, one now() argument) for a membership that
+// grants access: anything but a guest whose end date has passed (or was never set).
+const liveMembership = `NOT (m.role = 'guest' AND (m.expires_at IS NULL OR m.expires_at <= ?))`
+
+// membershipRole returns the user's role in a household; ok=false when not a member, or a guest
+// whose access has ended. It is the access check.
 func membershipRole(ctx context.Context, q queryer, householdID string, userID int64) (role, bool, error) {
+	return membershipOf(ctx, q, householdID, userID, true)
+}
+
+// membershipRow is membershipRole counting an ended guest as a member: for managing the row
+// (an admin extends or removes it; it still holds the UNIQUE pair).
+func membershipRow(ctx context.Context, q queryer, householdID string, userID int64) (role, bool, error) {
+	return membershipOf(ctx, q, householdID, userID, false)
+}
+
+func membershipOf(ctx context.Context, q queryer, householdID string, userID int64, live bool) (role, bool, error) {
+	query, args := `SELECT m.role FROM auth_household_memberships m WHERE m.household_id = ? AND m.user_id = ?`,
+		[]any{householdID, userID}
+	if live {
+		query, args = query+` AND `+liveMembership, append(args, dbTime(now()))
+	}
 	var r string
-	err := q.QueryRowContext(ctx,
-		`SELECT role FROM auth_household_memberships WHERE household_id = ? AND user_id = ?`, householdID, userID).Scan(&r)
+	err := q.QueryRowContext(ctx, query, args...).Scan(&r)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
 	}
@@ -153,6 +181,16 @@ func membershipRole(ctx context.Context, q queryer, householdID string, userID i
 		return "", false, err
 	}
 	return role(strings.ToLower(r)), true, nil
+}
+
+// guestEnded reports a user whose every membership is a guest one that has ended: they are
+// refused at sign-in and on every token check, not only hidden in the UI. A user in no
+// household isn't (a fresh account joins one later).
+func guestEnded(ctx context.Context, q queryer, userID int64) (bool, error) {
+	var total, live int
+	err := q.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(CASE WHEN `+liveMembership+` THEN 1 ELSE 0 END), 0)
+		FROM auth_household_memberships m WHERE m.user_id = ?`, dbTime(now()), userID).Scan(&total, &live)
+	return total > 0 && live == 0, err
 }
 
 // householdExists reports whether a household row exists.

@@ -202,8 +202,12 @@ func roleRank(r authn.Role) int {
 		return 2
 	case authn.RolePowerUser:
 		return 1
+	case authn.RoleMember:
+		return 0
+	case authn.RoleChild:
+		return -1
 	}
-	return 0
+	return -2 // guest, and anything unknown
 }
 
 // statusErr is a legacy HTTPException: status + detail.
@@ -215,6 +219,13 @@ type statusErr struct {
 func (e *statusErr) Error() string { return fmt.Sprint(e.detail) }
 
 func fail(status int, d any) error { return &statusErr{status, d} }
+
+// memberRole is Auth.HouseholdRole for a route that asks only "is the caller a member": a child
+// or guest (below member, N10) counts as not one, so they are refused unless a route names them.
+func (m *Module) memberRole(ctx context.Context, userID int64, householdID string) (authn.Role, bool, error) {
+	role, member, err := m.Auth.HouseholdRole(ctx, userID, householdID)
+	return role, member && roleRank(role) >= roleRank(authn.RoleMember), err
+}
 
 // requireRole checks the user's role in the TARGET household, among all of their memberships
 // (D5), with jarvis-auth's validate-household-access reasons.
