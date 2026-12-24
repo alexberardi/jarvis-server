@@ -15,9 +15,12 @@ test('a routine is made, listed, edited and deleted', async ({ asUser }) => {
   await expect(page.getByRole('heading', { name: 'Routines' })).toBeVisible()
   const before = (await routines()).length // cc seeds a household's starter routines
 
+  // The step editor is under Advanced, on the list and on the routine's page (docs/SIMPLE-SETUP.md).
+  await page.getByText('Step editor and raw steps').click()
   await page.getByRole('link', { name: 'New routine' }).click()
-  await page.locator('label', { hasText: 'Advanced' }).click()
-  await expect(page.getByLabel('Advanced')).toBeChecked()
+  await page.getByText('Step editor and raw steps').click()
+  await page.getByRole('switch', { name: /Fixed steps/ }).click()
+  await expect(page.getByRole('switch', { name: /Fixed steps/ })).toBeChecked()
   await page.getByLabel('Name', { exact: true }).fill('E2E porch')
   await page.getByLabel('Trigger phrases').fill('e2e porch on')
   await page.getByRole('button', { name: 'Add', exact: true }).click()
@@ -32,7 +35,7 @@ test('a routine is made, listed, edited and deleted', async ({ asUser }) => {
 
   const row = page.getByRole('listitem').filter({ hasText: 'E2E porch' })
   await expect(row).toContainText('“e2e porch on”')
-  await expect(row).toContainText(/Weekdays · 7:30/)
+  await expect(row).toContainText(/Weekdays at 7:30/)
   let made = (await routines()).find((r) => r.name === 'E2E porch')
   expect(made.steps).toEqual([{ command: 'get_weather', label: 'get_weather', args: [] }])
   expect(made.schedule).toMatchObject({ type: 'cron', cron: '30 19 * * 1,2,3,4,5', target_node_id: node })

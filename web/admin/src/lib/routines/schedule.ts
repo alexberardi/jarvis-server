@@ -64,10 +64,16 @@ function timeLabel(time: string): string {
   return new Date(2000, 0, 1, h, m).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
 }
 
-/** scheduleLabel is a schedule in words for the list: "Weekdays · 7:00 AM", "Every 2 h". */
+/** scheduleLabel is a schedule in words for the list: "Weekdays at 7:00 AM", "Every 2 hours". */
 export function scheduleLabel(s: RoutineSchedule | null | undefined): string | null {
   if (!s) return null
-  if (s.type === 'interval') return `Every ${minutesLabel(Math.round((s.interval_seconds ?? 0) / 60))}`
+  if (s.type === 'interval') return everyLabel(Math.round((s.interval_seconds ?? 0) / 60))
   const { time, days } = parseCron(s.cron)
-  return `${daysLabel(days)} · ${timeLabel(time)}`
+  return `${daysLabel(days)} at ${timeLabel(time)}`
+}
+
+/** everyLabel is an interval in words: "Every hour", "Every 15 minutes", "Every 2 days". */
+function everyLabel(mins: number): string {
+  const [n, unit] = mins >= 1440 && mins % 1440 === 0 ? [mins / 1440, 'day'] : mins >= 60 && mins % 60 === 0 ? [mins / 60, 'hour'] : [mins, 'minute']
+  return n === 1 ? `Every ${unit}` : `Every ${n} ${unit}s`
 }

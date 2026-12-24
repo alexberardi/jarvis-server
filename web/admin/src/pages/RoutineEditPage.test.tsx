@@ -49,7 +49,11 @@ describe('RoutineEditPage', () => {
 
   it('builds an Advanced routine from the node’s commands, scheduled on weekdays', async () => {
     renderAt('/routines/new')
-    fireEvent.click(screen.getByLabelText('Advanced'))
+    // The step editor is under a closed Advanced fold; switching to fixed steps opens it.
+    const fold = screen.getByText('Step editor and raw steps', { exact: false }).closest('details')!
+    expect(fold).not.toHaveAttribute('open')
+    fireEvent.click(screen.getByRole('switch', { name: /Fixed steps/, hidden: true }))
+    expect(fold).toHaveAttribute('open')
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Porch at dusk' } })
     expect(status()).toHaveTextContent('Add at least one trigger phrase')
     fireEvent.change(screen.getByLabelText('Trigger phrases'), { target: { value: 'porch on' } })

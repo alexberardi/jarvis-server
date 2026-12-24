@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarClock, Mic, Pencil, Play, Plus, Timer, Trash2, Workflow } from 'lucide-react'
+import { CalendarClock, Mic, Pencil, Play, Plus, Settings2, Timer, Trash2, Workflow } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { deleteRoutine, listRoutines, runRoutineNow, type Routine } from '@/api/routines'
-import { Badge, Button, buttonStyles, Card, Dialog, EmptyState, ErrorState, List, PageHeader, Select, SkeletonList } from '@/components/ui'
+import { Advanced, Button, buttonStyles, Card, Dialog, EmptyState, ErrorState, List, PageHeader, SayItBox, Select, SkeletonList } from '@/components/ui'
 import { useRoutineNodes } from '@/components/routines/useRoutineNodes'
 import StarButton from '@/components/boards/StarButton'
 import { useAuth } from '@/hooks/useAuth'
@@ -14,10 +14,11 @@ import { scheduleLabel } from '@/lib/routines/schedule'
 /**
  * RoutinesPage lists the household's routines (mobile's Routines tab): a phrase that runs a
  * group of commands, or one instruction, by voice or on a schedule. Run fires one now on a node
- * (cc waits for its report, up to a minute); Scheduled errands sit beside it, as on mobile.
+ * (cc waits for its report, up to a minute). The box drafts a new one in chat; the step editor
+ * and the routines-screen settings sit under Advanced (docs/SIMPLE-SETUP.md).
  */
 export default function RoutinesPage() {
-  const { activeHouseholdId: hh } = useAuth()
+  const { activeHouseholdId: hh, state } = useAuth()
   const qc = useQueryClient()
   const key = ['routines', hh, 'list']
   const list = useQuery({ queryKey: key, queryFn: () => listRoutines(hh), retry: false })
@@ -75,19 +76,13 @@ export default function RoutinesPage() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader
-        title="Routines"
-        description="A phrase that runs several commands, or one instruction, by voice or on a schedule."
-        actions={
-          <>
-            <Link to="/routines/errands" className={buttonStyles({ size: 'sm', variant: 'ghost' })}>
-              <CalendarClock size={16} aria-hidden /> Scheduled errands
-            </Link>
-            <Link to="/routines/new" className={buttonStyles({ size: 'sm', variant: 'primary' })}>
-              <Plus size={16} aria-hidden /> New routine
-            </Link>
-          </>
-        }
+      <PageHeader title="Routines" description="Several things at once, from one phrase or at a set time." />
+      <SayItBox
+        label="Describe a routine"
+        action="Make it"
+        lead="Make a routine: "
+        hint="Jarvis turns this into steps you can check before saving."
+        example="When I say good night, turn off the lights and lock the doors"
       />
       <Card flush className="overflow-hidden">
         {list.isError ? (
@@ -112,12 +107,14 @@ export default function RoutinesPage() {
                     <Link to={`/routines/${encodeURIComponent(r.id)}`} className="block text-subheading text-pretty text-text hover:underline">
                       {r.name}
                     </Link>
-                    <span className="block text-small text-text-muted">
-                      {r.trigger_phrases.slice(0, 3).map((p) => `“${p}”`).join(', ')}
-                    </span>
-                    <span className="mt-1.5 flex flex-wrap gap-1.5">
-                      <Badge>{r.mode === 'simple' ? 'Simple' : `${r.steps.length} step${r.steps.length === 1 ? '' : 's'}`}</Badge>
-                      {when && <Badge tone="primary">{when}</Badge>}
+                    {/* "“good morning” or Weekdays at 7:00 AM · what it does", as on the board. */}
+                    <span className="block text-small text-pretty text-text-muted">
+                      {[
+                        [r.trigger_phrases.slice(0, 3).map((p) => `“${p}”`).join(' or '), when].filter(Boolean).join(' or '),
+                        r.mode === 'simple' ? r.utterance : `${r.steps.length} step${r.steps.length === 1 ? '' : 's'}`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </span>
                   </span>
                   {/* Below the text on a phone (the name and phrases get the width), beside it from sm. */}
@@ -139,6 +136,19 @@ export default function RoutinesPage() {
           </List>
         )}
       </Card>
+
+      <Advanced summary="Step editor and raw steps" className="mt-4">
+        <div className="flex flex-wrap gap-2">
+          <Link to="/routines/new" className={buttonStyles({ size: 'sm' })}>
+            <Plus size={16} aria-hidden /> New routine
+          </Link>
+          {state.user?.is_superuser && (
+            <Link to="/admin/settings/all?screen=routines" className={buttonStyles({ size: 'sm', variant: 'ghost' })}>
+              <Settings2 size={16} aria-hidden /> Routine settings
+            </Link>
+          )}
+        </div>
+      </Advanced>
 
       <Dialog
         open={picking !== null}

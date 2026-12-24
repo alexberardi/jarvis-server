@@ -6,7 +6,7 @@ import TasksPage from './TasksPage'
 import type { Task } from '@/api/tasks'
 
 const api = vi.hoisted(() => ({ listTasks: vi.fn(), stopTask: vi.fn() }))
-vi.mock('@/api/tasks', () => api)
+vi.mock('@/api/tasks', async (orig) => ({ ...(await orig<typeof import('@/api/tasks')>()), ...api }))
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ activeHouseholdId: 'h1' }) }))
 
 const task = (t: Partial<Task>): Task => ({
@@ -61,29 +61,40 @@ function renderPage() {
 describe('TasksPage', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it("opens an errand's live view and shows which admin is watching", async () => {
-    const shop = task({ id: 'wf_1', title: 'Find a kettle', live: true, watched_by: ['Carl'], hand_off: 'shop.example.com wants you to sign in' })
-    api.listTasks.mockResolvedValue({ tasks: [shop, old], can_see_household: false })
+  it('is the jobs Jarvis does on its own; its box drafts a job in chat', async () => {
+    api.listTasks.mockResolvedValue({ tasks: [], can_see_household: false })
+    renderPage()
+    expect(screen.getByRole('heading', { level: 1, name: 'Jobs Jarvis does on its own' })).toBeInTheDocument()
+    const start = screen.getByRole('button', { name: 'Start' })
+    expect(start).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Give Jarvis a job'), { target: { value: 'tell me when the kettle is on sale' } })
+    fireEvent.click(start)
+    expect((await screen.findByText(/^draft:/)).textContent).toBe('draft: Keep an eye on this for me: tell me when the kettle is on sale')
+  })
+
+  it("opens the live view of an errand a goal started, and shows which admin is watching", async () => {
+    const goal = task({ id: 'gl_1', kind: 'goal', title: 'New kettle' })
+    const shop = task({ id: 'wf_1', title: 'Find a kettle', goal_id: 'gl_1', live: true, watched_by: ['Carl'], hand_off: 'shop.example.com wants you to sign in' })
+    api.listTasks.mockResolvedValue({ tasks: [goal, shop], can_see_household: false })
     renderPage()
     expect(await screen.findByText('Carl watching')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Watch: Compare phone plans' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Watch: Find a kettle' }))
     expect(await screen.findByText('live: Find a kettle / shop.example.com wants you to sign in')).toBeInTheDocument()
   })
 
-  it('groups tasks into Now, Scheduled and Done, with no household switch for a member', async () => {
-    api.listTasks.mockResolvedValue({ tasks: [plan, kettle, coffee, old], can_see_household: false })
+  it('groups jobs into Now, Scheduled and Done, with no household switch for a member', async () => {
+    const finished = task({ id: 'sch_2', kind: 'schedule', title: 'Compare phone plans', status: 'done', detail: 'Done', can_stop: false })
+    api.listTasks.mockResolvedValue({ tasks: [plan, kettle, coffee, old, finished], can_see_household: false })
     renderPage()
     const now = await screen.findByRole('region', { name: 'Now' })
-    expect(within(now).getByText('Book a table')).toBeInTheDocument()
-    expect(within(now).getByText('Needs you')).toBeInTheDocument()
     expect(within(now).getByText('Kettle price')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Scheduled' })).getByText('Look up coffee bean deals')).toBeInTheDocument()
     const done = screen.getByRole('region', { name: 'Done this week' })
     expect(within(done).getByText('Compare phone plans')).toBeInTheDocument()
     expect(within(done).queryByRole('button', { name: /Stop/ })).not.toBeInTheDocument()
-    // A plan is revised on its card, not here: no Edit.
-    expect(screen.queryByRole('button', { name: 'Edit: Book a table' })).not.toBeInTheDocument()
+    // Errands and plans are the Errands page's.
+    expect(screen.queryByText('Book a table')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Compare phone plans')).toHaveLength(1)
     expect(screen.queryByRole('tab')).not.toBeInTheDocument()
     expect(api.listTasks).toHaveBeenCalledWith('h1', 'mine')
   })
