@@ -155,9 +155,11 @@ test.describe('superuser', () => {
     await page.route('**/nodes/n1/device-scan/scan-1', (r) => r.fulfill({ json: { status: 'completed', devices: [], error_message: null } }))
     await page.getByRole('link', { name: 'Set up' }).click()
     await page.getByRole('button', { name: 'Continue' }).click()
+    // The household's Pantry is off unless store.spec.ts ran first; the store's own calls are its spec's.
+    await page.route('**/pantry/commands?*', (r) => r.fulfill({ json: { commands: [] } }))
     await page.getByRole('link', { name: 'Find its add-on' }).click()
     await expect(page).toHaveURL(/\/admin\/store\?q=Hue$/)
-    await expect(page.getByRole('searchbox', { name: 'Search packages' })).toHaveValue('Hue')
+    await expect(page.getByRole('searchbox', { name: 'Search add-ons' })).toHaveValue('Hue')
   })
 })
 
