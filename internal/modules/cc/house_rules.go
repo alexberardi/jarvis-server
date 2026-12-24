@@ -169,16 +169,17 @@ var deviceActions = []string{"turn_on", "turn_off", "play", "pause", "volume_up"
 	"lock", "unlock", "set_temperature", "set_mode", "set_brightness", "set_color"}
 
 const houseRuleSystem = `You read one house rule for Jarvis, a home assistant, into a limit Jarvis checks before it uses a tool.
-A limit stops calls to the listed tools. For control_device you may narrow it to some of its actions (prefer this: "change the thermostat" is set_temperature and set_mode) and to a device word that appears in the device's name (only when the rule names one device, such as "front door").
-The limit only stops things. If the rule is about a time of day, how to talk, what to remember, or anything the tools below can't stop exactly, answer enforceable false and say why in why_not, in one short plain sentence. Never stretch a vague rule to block more than it says.
+A limit stops calls to the listed tools. For control_device narrow it to the actions the rule forbids ("change the thermostat" is set_temperature and set_mode; "never unlock the front door" is unlock only: a limit needn't cover what the rule allows). device is a word in one device's own name, only when the rule names one specific device ("front door", "garage"); a kind of device ("thermostat", "lights") is not a device word: leave it empty and use actions.
+Who the rule is for is already handled: Jarvis holds only that person to the limit, so a rule naming a person is fine.
+The limit only stops things. If the rule is about a time of day, how to talk, what to remember, or anything the tools below can't stop exactly, answer no tools and say why in why_not, in one plain sentence under 15 words with no tool names. Never stretch a vague rule to block more than it says.
 reading is how you read the rule, as a short plain sentence starting lowercase with no name, such as "can't change the thermostat's temperature or mode". No tool names, no jargon.`
 
 // houseRuleSchema is {"name", "schema"}, the json_schema shape (llm.ResponseSchema): bare, the
 // engine doesn't hold the answer to it (seen live: fields missing).
-var houseRuleSchema = json.RawMessage(`{"name":"house_rule","schema":{"type":"object","properties":{"enforceable":{"type":"boolean"},` +
+var houseRuleSchema = json.RawMessage(`{"name":"house_rule","schema":{"type":"object","properties":{` +
 	`"tools":{"type":"array","items":{"type":"string"}},"actions":{"type":"array","items":{"type":"string"}},` +
-	`"device":{"type":"string"},"reading":{"type":"string","maxLength":160},"why_not":{"type":"string","maxLength":160}},` +
-	`"required":["enforceable","tools","actions","device","reading","why_not"]}}`)
+	`"device":{"type":"string"},"reading":{"type":"string","maxLength":160},"why_not":{"type":"string","maxLength":240}},` +
+	`"required":["tools","actions","device","reading","why_not"]}}`)
 
 func houseRulePrompt(text, person string, catalog []houseTool) string {
 	var b strings.Builder
@@ -191,10 +192,9 @@ func houseRulePrompt(text, person string, catalog []houseTool) string {
 }
 
 // parseHouseRuleAnswer keeps only what Jarvis can check: tools in the catalog, control_device
-// actions it knows. Nothing left, or enforceable false, is guidance only (nil limit).
+// actions it knows. No tools left is guidance only (nil limit).
 func parseHouseRuleAnswer(content string, catalog []houseTool) (*houseLimit, string, error) {
 	var a struct {
-		Enforceable     bool
 		Tools, Actions  []string
 		Device, Reading string
 		WhyNot          string `json:"why_not"`
@@ -204,14 +204,11 @@ func parseHouseRuleAnswer(content string, catalog []houseTool) (*houseLimit, str
 	}
 	guidance := func() (*houseLimit, string, error) {
 		why := "it isn't something Jarvis can check before acting"
-		if w := strings.TrimRight(strings.TrimSpace(a.WhyNot), ". "); w != "" && !a.Enforceable {
-			why = w // beside enforceable true it explains a limit that isn't there
+		if w := strings.TrimRight(strings.TrimSpace(a.WhyNot), ". "); w != "" && len(a.Tools) == 0 {
+			why = w // beside tools it explains a limit that isn't there
 		}
 		r, n := utf8.DecodeRuneInString(why)
 		return nil, string(unicode.ToUpper(r)) + why[n:] + ". " + houseRuleGuidance, nil
-	}
-	if !a.Enforceable {
-		return guidance()
 	}
 	lim := &houseLimit{Device: strings.ToLower(strings.TrimSpace(a.Device))}
 	for _, t := range a.Tools {

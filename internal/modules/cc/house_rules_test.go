@@ -87,28 +87,28 @@ func TestHouseRuleForEveryoneHoldsUnknownSpeaker(t *testing.T) {
 
 func TestParseHouseRuleAnswer(t *testing.T) {
 	cat := []houseTool{{Name: "control_device"}, {Name: "quick_search"}}
-	lim, reading, err := parseHouseRuleAnswer(`{"enforceable": true, "tools": ["control_device", "made_up"], "actions": ["set_temperature", "explode"], "device": "", "reading": "can't change the thermostat.", "why_not": ""}`, cat)
+	lim, reading, err := parseHouseRuleAnswer(`{"tools": ["control_device", "made_up"], "actions": ["set_temperature", "explode"], "device": "", "reading": "can't change the thermostat.", "why_not": ""}`, cat)
 	if err != nil || lim == nil || len(lim.Tools) != 1 || len(lim.Actions) != 1 || reading != "can't change the thermostat" {
 		t.Fatalf("enforceable: %+v %q %v", lim, reading, err)
 	}
 	// Only tools Jarvis knows: none left is guidance, never a guess.
-	lim, reading, _ = parseHouseRuleAnswer(`{"enforceable": true, "tools": ["play_music"], "actions": [], "device": "", "reading": "no music", "why_not": ""}`, cat)
+	lim, reading, _ = parseHouseRuleAnswer(`{"tools": ["play_music"], "actions": [], "device": "", "reading": "no music", "why_not": ""}`, cat)
 	if lim != nil || !strings.Contains(reading, "guidance only") {
 		t.Fatalf("unknown tool: %+v %q", lim, reading)
 	}
-	lim, reading, _ = parseHouseRuleAnswer(`{"enforceable": false, "tools": [], "actions": [], "device": "", "reading": "", "why_not": "It's about a time of day"}`, cat)
+	lim, reading, _ = parseHouseRuleAnswer(`{"tools": [], "actions": [], "device": "", "reading": "", "why_not": "It's about a time of day"}`, cat)
 	if lim != nil || reading != "It's about a time of day. "+houseRuleGuidance {
 		t.Fatalf("not enforceable: %+v %q", lim, reading)
 	}
 	// Seen live (qwen3.5-9b): a why_not ending in a period, starting lowercase, or written beside
-	// enforceable true with no tools (it then contradicts itself, so it isn't shown).
-	_, reading, _ = parseHouseRuleAnswer(`{"enforceable": false, "tools": [], "actions": [], "device": "", "reading": "", "why_not": "it's about a time of day."}`, cat)
+	// tools (it then contradicts the limit, so it isn't shown).
+	_, reading, _ = parseHouseRuleAnswer(`{"tools": [], "actions": [], "device": "", "reading": "", "why_not": "it's about a time of day."}`, cat)
 	if reading != "It's about a time of day. "+houseRuleGuidance {
 		t.Fatalf("why_not tidied: %q", reading)
 	}
-	_, reading, _ = parseHouseRuleAnswer(`{"enforceable": true, "tools": [], "actions": [], "device": "", "reading": "can't unlock the door", "why_not": "unlocking is a control_device action."}`, cat)
+	_, reading, _ = parseHouseRuleAnswer(`{"tools": ["play_music"], "actions": [], "device": "", "reading": "can't play music", "why_not": "the rule names a person."}`, cat)
 	if reading != "It isn't something Jarvis can check before acting. "+houseRuleGuidance {
-		t.Fatalf("enforceable with no tools: %q", reading)
+		t.Fatalf("unknown tools with a why_not: %q", reading)
 	}
 	if _, _, err := parseHouseRuleAnswer("not json", cat); err == nil {
 		t.Fatal("unreadable answer accepted")
@@ -124,7 +124,7 @@ func TestHouseRuleRoutes(t *testing.T) {
 	tool := ve.m.houseRuleCatalog()[0].Name
 	path := "/api/v0/mobile/household/" + voiceHH + "/house-rules"
 
-	ve.eng.say(`{"enforceable": true, "tools": ["` + tool + `"], "actions": [], "device": "", "reading": "can't use it", "why_not": ""}`)
+	ve.eng.say(`{"tools": ["` + tool + `"], "actions": [], "device": "", "reading": "can't use it", "why_not": ""}`)
 	got := ve.do("POST", path, map[string]any{"text": "Sam can't use it.", "person_id": 8}, bearer(admin)).want(201).json()
 	if got["enforced"] != true || got["reading"] != "sam: can't use it." || got["person_name"] != "sam" {
 		t.Fatalf("added: %v", got)
@@ -136,7 +136,7 @@ func TestHouseRuleRoutes(t *testing.T) {
 		t.Fatal("the saved rule isn't enforced")
 	}
 
-	ve.eng.say(`{"enforceable": false, "tools": [], "actions": [], "device": "", "reading": "", "why_not": "It's about how Jarvis talks"}`)
+	ve.eng.say(`{"tools": [], "actions": [], "device": "", "reading": "", "why_not": "It's about how Jarvis talks"}`)
 	g := ve.do("POST", path, map[string]any{"text": "Be polite."}, bearer(admin)).want(201).json()
 	if g["enforced"] != false || g["person_id"] != nil || !strings.Contains(g["reading"].(string), "guidance only") {
 		t.Fatalf("guidance: %v", g)
