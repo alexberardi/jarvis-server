@@ -60,6 +60,7 @@ func TestParseScriptRejectsBadRules(t *testing.T) {
 		"bad regexp":      `{"rules":[{"match":"(", "reply":"x"}]}`,
 		"no condition":    `{"rules":[{"reply":"x"}]}`,
 		"says nothing":    `{"rules":[{"match":"x"}]}`,
+		"status 200":      `{"rules":[{"match":"x","status":200}]}`,
 		"nameless call":   `{"rules":[{"match":"x","tool_calls":[{"arguments":{}}]}]}`,
 		"unknown field":   `{"rules":[{"match":"x","reply":"y","replly":"z"}]}`,
 		"not json at all": `rules:`,
@@ -71,6 +72,26 @@ func TestParseScriptRejectsBadRules(t *testing.T) {
 	sc, err := ParseScript("ok", []byte(`{"rules":[{"match":"x","reply":"y"}]}`))
 	if err != nil || sc.Fallback != DefaultFallback {
 		t.Fatalf("got %+v, %v", sc, err)
+	}
+}
+
+// A status rule refuses the turn: jarvisd's client sees a cloud brain out of credit (N7), and
+// the next answer ends the outage.
+func TestStatusRuleRefusesLikeACloudBrain(t *testing.T) {
+	_, hs, _ := newServer(t, `{"rules":[{"match":"credit","status":402},{"match":"hello","reply":"Hi."}]}`)
+	svc := client(hs)
+	ctx := context.Background()
+	if _, err := svc.Chat(ctx, llm.ChatRequest{Label: llm.LabelLive, Messages: []llm.Message{user("out of credit?")}}); err == nil {
+		t.Fatal("a status rule answered")
+	}
+	if p, ok := svc.BrainProblem(); !ok || p.Kind != llm.BrainCredit {
+		t.Fatalf("problem %+v %v, want credit", p, ok)
+	}
+	if res, err := svc.Chat(ctx, llm.ChatRequest{Label: llm.LabelLive, Messages: []llm.Message{user("hello")}}); err != nil || res.Content != "Hi." {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if _, ok := svc.BrainProblem(); ok {
+		t.Fatal("the answer left the problem")
 	}
 }
 

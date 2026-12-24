@@ -9,6 +9,7 @@ import AppShell from './AppShell'
 vi.mock('@/hooks/useSystem', () => ({ useSystemInfo: () => ({ data: undefined }) }))
 vi.mock('@/hooks/useInbox', () => ({ useInboxAlerts: () => ({ data: 0 }) }))
 vi.mock('@/hooks/useBoards', () => ({ useBoards: () => ({ data: undefined }) }))
+vi.mock('./BrainBanner', () => ({ default: () => null }))
 
 function renderShell() {
   localStorage.setItem('jarvis-admin-theme', 'light')

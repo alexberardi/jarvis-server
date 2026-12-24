@@ -61,6 +61,14 @@ func (f fakeHouseholds) HouseholdNames(context.Context) (map[string]string, erro
 type fakeModels struct {
 	states   map[string]string
 	installs []llmmod.SetupInstall
+	problem  *llmmod.BrainProblem
+}
+
+func (f fakeModels) BrainProblem(context.Context) (llmmod.BrainProblem, bool) {
+	if f.problem == nil {
+		return llmmod.BrainProblem{}, false
+	}
+	return *f.problem, true
 }
 
 func (f fakeModels) LabelStates(context.Context) map[string]string { return f.states }
@@ -476,6 +484,18 @@ func TestSetupState(t *testing.T) {
 	doc := out["doctor"].(map[string]any)
 	if doc["status"] != "fail" || len(doc["failing"].([]any)) != 1 {
 		t.Fatalf("doctor summary: %v", doc)
+	}
+
+	if _, ok := out["brain_problem"]; ok {
+		t.Fatalf("brain problem while it answers: %v", out["brain_problem"])
+	}
+	// N7: a refusing cloud brain rides along for the banner on every page.
+	e.m.Models = fakeModels{states: map[string]string{"live": "remote"}, problem: &llmmod.BrainProblem{Kind: llmmod.BrainCredit,
+		Provider: "Claude", Company: "Anthropic", BillingURL: "https://b", Reason: "Claude says so."}}
+	out = decode(t, send(e.mux, "GET", "/api/setup/state", "", root...))
+	if bp, _ := out["brain_problem"].(map[string]any); bp["kind"] != "credit" || bp["company"] != "Anthropic" ||
+		bp["reason"] != "Claude says so." || out["live_ready"] != true {
+		t.Fatalf("brain problem: %v", out)
 	}
 
 	// No live model yet: not ready and not configured.

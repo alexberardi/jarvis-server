@@ -698,3 +698,17 @@ func TestStatusShowsSpeechFallback(t *testing.T) {
 		}
 	}
 }
+
+// A refusing remote live brain (N7) stays "remote" (it may answer the next turn) with the
+// llm layer's plain-words reason, which the Brain page shows.
+func TestStatusShowsRemoteProblem(t *testing.T) {
+	g := newRig(t)
+	g.src.set(LabelConfig{Label: LabelLive, Kind: KindLlama, ModelKind: ModelLLM, Engine: ModeRemote,
+		RemoteURL: "https://api.anthropic.com", RemoteModel: "claude-sonnet-5-5"})
+	g.r.RemoteProblem = func(label string) (string, bool) { return "Claude stopped accepting Jarvis's key.", label == LabelLive }
+	for _, s := range g.r.Status(context.Background()) {
+		if s.Label == LabelLive && (s.State != "remote" || s.Reason != "Claude stopped accepting Jarvis's key.") {
+			t.Fatalf("status %s %q", s.State, s.Reason)
+		}
+	}
+}

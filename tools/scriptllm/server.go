@@ -131,6 +131,7 @@ type answer struct {
 	Content   string
 	ToolCalls []wireToolCall
 	Finish    string
+	Status    int // the rule's refusal (Rule.Status); 0 answers
 }
 
 type wireToolCall struct {
@@ -161,7 +162,7 @@ func (s *Server) respond(msgs []wireMessage) answer {
 		}
 		return answer{Content: s.script.Fallback, Finish: "stop"}
 	}
-	a := answer{Content: rule.Reply, Finish: "stop"}
+	a := answer{Content: rule.Reply, Finish: "stop", Status: rule.Status}
 	for _, c := range rule.ToolCalls {
 		s.seq++
 		var tc wireToolCall
@@ -191,6 +192,10 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a := s.respond(req.Messages)
+	if a.Status != 0 {
+		writeError(w, a.Status, "scripted refusal")
+		return
+	}
 	prompt := 0
 	for _, m := range req.Messages {
 		prompt += len(m.text())/4 + 1

@@ -208,6 +208,9 @@ func modules(env config.Env) []module.Module {
 	// A local engine that (re)starts gets cc's recent prompt warm-ups again (decision
 	// 2026-10-20-prompt-diet), after the llm module loaded it with a one-token call.
 	llm.OnEngineReady = cc.EngineReady
+	llm.OnBrainDown = cc.BrainDown // N7: the household admins are told
+	cc.BrainProblem = llm.Service().BrainProblem
+	cc.HouseholdAdmins = auth.HouseholdAdmins
 	llm.NodeAdapters = cc.NodeAdapters
 	cc.AdaptersChanged = llm.AdaptersChanged
 	cc.LiveModel = llm.LiveModel

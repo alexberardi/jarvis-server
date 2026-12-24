@@ -28,6 +28,8 @@ const (
 // the server root; "/v1" on the end is accepted. It speaks the OpenAI-compatible API unless
 // API says otherwise.
 type Endpoint struct {
+	// Label is the label a chat call resolved (set per call, for BrainProblem).
+	Label   string
 	BaseURL string
 	APIKey  string
 	// AppID: the remote is another jarvisd; APIKey is that app's key (X-Jarvis-App-Id/Key).

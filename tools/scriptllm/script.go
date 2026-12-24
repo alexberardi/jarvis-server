@@ -26,6 +26,9 @@ type Rule struct {
 	AfterTool string     `json:"after_tool,omitempty"`
 	Reply     string     `json:"reply,omitempty"`
 	ToolCalls []ToolCall `json:"tool_calls,omitempty"`
+	// Status, when set, refuses the turn with this HTTP status instead (402: a cloud brain out of
+	// credit), for the brain-down fallback's tests (docs/SIMPLE-SETUP.md N7).
+	Status int `json:"status,omitempty"`
 
 	re *regexp.Regexp
 }
@@ -56,8 +59,11 @@ func ParseScript(name string, b []byte) (*Script, error) {
 		if r.Match == "" && r.AfterTool == "" {
 			return nil, fmt.Errorf("%s: rule %d: needs match or after_tool", name, i)
 		}
-		if r.Reply == "" && len(r.ToolCalls) == 0 {
-			return nil, fmt.Errorf("%s: rule %d: needs reply or tool_calls", name, i)
+		if r.Reply == "" && len(r.ToolCalls) == 0 && r.Status == 0 {
+			return nil, fmt.Errorf("%s: rule %d: needs reply, tool_calls or status", name, i)
+		}
+		if r.Status != 0 && (r.Status < 400 || r.Status > 599) {
+			return nil, fmt.Errorf("%s: rule %d: status %d is not an error", name, i, r.Status)
 		}
 		for j, c := range r.ToolCalls {
 			if c.Name == "" {

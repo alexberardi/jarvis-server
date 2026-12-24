@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -691,6 +692,12 @@ func TestMultiHouseholdMembership(t *testing.T) {
 	names, err := e.m.HouseholdNames(context.Background())
 	if err != nil || names[u.household] == "" || names[owner.household] == "" || len(names) < 3 {
 		t.Fatal(names, err)
+	}
+
+	// HouseholdAdmins (who hears that the brain is down, N7): admins only, by household.
+	admins, err := e.m.HouseholdAdmins(context.Background())
+	if err != nil || !slices.Equal(admins[owner.household], []int64{owner.id}) || !slices.Equal(admins[u.household], []int64{u.id}) {
+		t.Fatal(admins, err)
 	}
 }
 
