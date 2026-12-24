@@ -584,6 +584,17 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 		append(bearer(m1), "X-API-Key", tierCCAdminKey)...); code != 403 {
 		t.Errorf("foreign smart-home config with the admin key alongside: %d %v", code, out)
 	}
+	// Changing it is a household admin's: a member is refused, an admin of another household too.
+	shc := map[string]any{"device_manager": "home_assistant"}
+	if code, out := call(t, "PUT", base+"/api/cc/api/v0/households/"+h1+"/smart-home/config", shc, bearer(m1)...); code != 403 {
+		t.Errorf("member PUT smart-home config: %d %v", code, out)
+	}
+	if code, out := call(t, "PUT", base+"/api/cc/api/v0/households/"+h2+"/smart-home/config", shc, bearer(a1)...); code != 403 {
+		t.Errorf("foreign PUT smart-home config: %d %v", code, out)
+	}
+	if code, out := call(t, "PUT", base+"/api/cc/api/v0/households/"+h1+"/smart-home/config", shc, bearer(a1)...); code != 200 || obj(t, out)["device_manager"] != "home_assistant" {
+		t.Errorf("admin PUT smart-home config: %d %v", code, out)
+	}
 	// LAN discovery: another household's members are refused before anything is browsed.
 	if code, out := call(t, "GET", base+"/api/cc/api/v0/households/"+h2+"/lan-devices", nil, bearer(m1)...); code != 403 {
 		t.Errorf("foreign lan-devices: %d %v", code, out)
