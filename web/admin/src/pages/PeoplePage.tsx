@@ -73,6 +73,7 @@ export default function PeoplePage() {
   const role = households.find((h) => h.id === hh)?.role ?? 'member'
   const isAdmin = role === 'admin' || role === 'owner'
   const canInvite = isAdmin || role === 'power_user'
+  const belowMember = role === 'child' || role === 'guest' // cc refuses them access tokens (N10)
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
@@ -81,7 +82,7 @@ export default function PeoplePage() {
       {canInvite && <InvitesCard id={hh} />}
       <ScreenAdvanced screens={['people']}>
         <RolesCard />
-        <AccessTokens />
+        {!belowMember && <AccessTokens />}
         {state.user?.is_superuser && (
           <Link to="/admin/users" className="flex min-h-11 items-center justify-between gap-2 rounded-control border border-border px-4 py-2 text-body text-text hover:bg-surface-alt">
             <span>

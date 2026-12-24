@@ -116,6 +116,7 @@ describe('PeoplePage', () => {
     expect(within(screen.getByRole('list', { name: 'Members' })).queryByRole('button')).toBeNull()
     expect(screen.queryByRole('region', { name: 'Invite someone' })).toBeNull()
     expect(api.listInvites).not.toHaveBeenCalled()
+    expect(tokens.listMCPTokens).not.toHaveBeenCalled() // cc refuses a child tokens
   })
 
   it('Advanced holds each role’s permissions and access tokens; a superuser also gets every account', async () => {
