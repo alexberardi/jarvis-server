@@ -21,7 +21,6 @@ export default function AccountStep({ onCreated }: AccountStepProps) {
   const { setup, state } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [creating, setCreating] = useState(false)
   const [created, setCreated] = useState(false)
@@ -45,11 +44,10 @@ export default function AccountStep({ onCreated }: AccountStepProps) {
     }
   }, [])
 
-  const passwordsMatch = password === confirmPassword
   const longEnough = password.length >= 8
   const tokenReady = !needToken || pastedToken.trim().length > 0
   const canSubmit =
-    email && password && confirmPassword && displayName && passwordsMatch && longEnough && tokenReady && !creating
+    email && password && displayName && longEnough && tokenReady && !creating
 
   async function handleCreate() {
     if (!canSubmit) return
@@ -98,8 +96,8 @@ export default function AccountStep({ onCreated }: AccountStepProps) {
         void handleCreate()
       }}
     >
-      <StepHeader icon={<UserRound size={22} />} title="Create account">
-        The first account is the superuser: it runs this install and adds everyone else.
+      <StepHeader title="Welcome. Let's set up Jarvis.">
+        First, you. This is the account you'll sign in with on every device.
       </StepHeader>
 
       <div className="space-y-4">
@@ -130,8 +128,8 @@ export default function AccountStep({ onCreated }: AccountStepProps) {
         )}
         <Input
           id="display-name"
-          label="Display name"
-          hint="What Jarvis calls you."
+          label="Your name"
+          autoComplete="name"
           type="text"
           value={displayName}
           onChange={(e) => setDisplayName(e.target.value)}
@@ -150,20 +148,10 @@ export default function AccountStep({ onCreated }: AccountStepProps) {
           id="password"
           label="Password"
           hint="At least 8 characters."
-          error={password && !longEnough && confirmPassword ? 'Use at least 8 characters.' : undefined}
           type="password"
           autoComplete="new-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-        />
-        <Input
-          id="confirm-password"
-          label="Confirm password"
-          error={confirmPassword && !passwordsMatch ? "The passwords don't match." : undefined}
-          type="password"
-          autoComplete="new-password"
-          value={confirmPassword}
-          onChange={(e) => setConfirmPassword(e.target.value)}
         />
       </div>
 
@@ -175,7 +163,7 @@ export default function AccountStep({ onCreated }: AccountStepProps) {
 
       <StepActions>
         <Button type="submit" variant="primary" loading={creating} disabled={!canSubmit}>
-          Create superuser account
+          Next
         </Button>
       </StepActions>
     </form>

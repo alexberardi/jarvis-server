@@ -54,9 +54,10 @@ export interface BrainEstimate {
   monthly_usd: number | null
 }
 
-export async function getBrainEstimate(model: string, backgroundModel: string): Promise<BrainEstimate> {
+/** getBrainEstimate prices a day of use (the server's default day when none is given). */
+export async function getBrainEstimate(model: string, backgroundModel: string, day?: BrainDay): Promise<BrainEstimate> {
   const { data } = await apiClient.get<BrainEstimate>('/api/brain/estimate', {
-    params: { model, background_model: backgroundModel },
+    params: { model, background_model: backgroundModel, ...day },
   })
   return data
 }

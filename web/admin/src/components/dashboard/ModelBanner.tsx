@@ -30,7 +30,7 @@ export default function ModelBanner() {
           </Link>
         }
       >
-        <p className="text-body">Setup isn't finished: models, privacy choices and next steps.</p>
+        <p className="text-body">Setup isn't finished: Jarvis's brain, your home and saying hi.</p>
       </Banner>
     )
   }

@@ -4,6 +4,7 @@ import type { CatalogEntry, CatalogResponse } from '@/api/llm'
 import {
   JOBS,
   defaultChoice,
+  BACKGROUND_JOBS,
   everythingRecommended,
   jobDef,
   jobFor,
@@ -106,6 +107,11 @@ describe('model jobs (AD3b)', () => {
       { catalog_id: 'eres2net', assign: ['speaker'] },
       { catalog_id: 'minilm', assign: ['embeddings'] },
     ])
+  })
+
+  it('the first run downloads only voice and memory in the background (S4)', () => {
+    const jobs = [job('llm', 'missing'), job('stt', 'missing'), job('voice', 'ready'), job('speaker', 'missing'), job('memory', 'missing')]
+    expect(everythingRecommended(catalog, jobs, {}, BACKGROUND_JOBS).map((a) => a.req.assign)).toEqual([['stt'], ['embeddings']])
   })
 
   it('"install everything" never installs the camera downloads, which are opt-in (porch-feed D5)', () => {

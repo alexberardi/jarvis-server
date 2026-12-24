@@ -124,13 +124,14 @@ func jobInstall(i *llmmod.SetupInstall) *JobInstall {
 // chosen says the operator has dealt with a job: it runs, loads, downloads or failed trying.
 func chosen(s JobSummary) bool { return s.State != JobMissing }
 
-// wizardSteps are the steps a signed-in superuser can resume at, in order (AD3, AD3a, AD3b).
-var wizardSteps = []string{"hardware", "llm", "stt", "voice", "speaker", "memory", "privacy", "computer", "cameras", "done"}
+// wizardSteps are the first-run steps a signed-in superuser can resume at, in order
+// (docs/SIMPLE-SETUP.md S4: You, then these three).
+var wizardSteps = []string{"brain", "home", "hi"}
 
 // setupStep is where a signed-in superuser resumes the wizard, from the install itself rather
 // than one tab's storage (A10 F9): "" once it was finished; else the step the wizard last
-// recorded (admin setting setup.step), and without one, the first required job nobody has
-// started (Hardware while the language model is missing), then Privacy.
+// recorded (admin setting setup.step), and without one, Jarvis's brain until a language model
+// is chosen, then Your home. Voice and memory download in the background: no step waits on them.
 func setupStep(completed bool, saved string, jobs []JobSummary) string {
 	if completed {
 		return ""
@@ -139,13 +140,9 @@ func setupStep(completed bool, saved string, jobs []JobSummary) string {
 		return saved
 	}
 	for _, j := range jobs {
-		if !j.Required || chosen(j) {
-			continue
+		if j.Job == "llm" && !chosen(j) {
+			return "brain"
 		}
-		if j.Job == "llm" {
-			return "hardware"
-		}
-		return j.Job
 	}
-	return "privacy"
+	return "home"
 }

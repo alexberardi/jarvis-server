@@ -76,30 +76,32 @@ func TestSummarizeJobs(t *testing.T) {
 
 func TestSetupStepFromJobs(t *testing.T) {
 	missing := summarizeJobs(nil, nil)
-	if s := setupStep(false, "", missing); s != "hardware" {
+	if s := setupStep(false, "", missing); s != "brain" {
 		t.Errorf("fresh: %q", s)
 	}
-	if s := setupStep(true, "llm", missing); s != "" {
+	if s := setupStep(true, "brain", missing); s != "" {
 		t.Errorf("completed: %q", s)
 	}
-	if s := setupStep(false, "memory", missing); s != "memory" {
+	if s := setupStep(false, "home", missing); s != "home" {
 		t.Errorf("saved: %q", s)
 	}
-	// The optional "this computer" step (install plan 3.3) resumes there too.
-	if s := setupStep(false, "computer", missing); s != "computer" {
-		t.Errorf("saved computer step: %q", s)
+	if s := setupStep(false, "hi", missing); s != "hi" {
+		t.Errorf("saved hi: %q", s)
 	}
-	if s := setupStep(false, "models", missing); s != "hardware" { // pre-AD3b value: ignored
-		t.Errorf("stale saved: %q", s)
+	// The twelve-step wizard's ids (S4 replaced them): ignored, derived again.
+	for _, old := range []string{"hardware", "llm", "memory", "privacy", "computer", "models"} {
+		if s := setupStep(false, old, missing); s != "brain" {
+			t.Errorf("stale saved %q: %q", old, s)
+		}
 	}
-	jobs := summarizeJobs(map[string]string{"live": "ready"},
-		[]llmmod.SetupInstall{{Assign: []string{"stt"}, State: "running"}})
-	if s := setupStep(false, "", jobs); s != "voice" {
-		t.Errorf("stt under way: %q", s)
+	// A brain is chosen (running, loading or downloading): Your home is next.
+	jobs := summarizeJobs(map[string]string{"live": "remote"}, nil)
+	if s := setupStep(false, "", jobs); s != "home" {
+		t.Errorf("brain chosen: %q", s)
 	}
-	jobs = summarizeJobs(map[string]string{"live": "ready", "stt": "ready", "tts": "ready"}, nil)
-	if s := setupStep(false, "", jobs); s != "privacy" {
-		t.Errorf("required done: %q", s)
+	jobs = summarizeJobs(nil, []llmmod.SetupInstall{{Assign: []string{"live"}, State: "running"}})
+	if s := setupStep(false, "", jobs); s != "home" {
+		t.Errorf("brain downloading: %q", s)
 	}
 }
 
