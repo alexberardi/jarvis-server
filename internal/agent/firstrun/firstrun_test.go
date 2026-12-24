@@ -975,3 +975,73 @@ func TestStateSaysTheAgentIsRunning(t *testing.T) {
 		t.Fatal("not running")
 	}
 }
+
+// "Who uses this computer?" (N3): stored through Deps.WhoUses, shown in the state, and only
+// "me" or "family" is taken.
+func TestWhoUsesThisComputer(t *testing.T) {
+	who := ""
+	s := testServer(t, Deps{WhoUses: &Choice{Get: func() string { return who }, Set: func(v string) error { who = v; return nil }}})
+	if st := decode[stateView](t, send(s, req(s, "GET", "api/state", nil))); st.WhoUses == nil || st.WhoUses.Value != "" {
+		t.Fatalf("before choosing: %+v", st.WhoUses)
+	}
+	w := send(s, req(s, "POST", "api/who", map[string]string{"who": WhoFamily}))
+	if st := decode[stateView](t, w); w.Code != 200 || who != WhoFamily || st.WhoUses.Value != WhoFamily {
+		t.Fatalf("family: %d %s stored=%q", w.Code, w.Body, who)
+	}
+	if w := send(s, req(s, "POST", "api/who", map[string]string{"who": "everyone"})); w.Code != http.StatusBadRequest || who != WhoFamily {
+		t.Fatalf("a made-up answer: %d stored=%q", w.Code, who)
+	}
+	s2 := testServer(t, Deps{})
+	if w := send(s2, req(s2, "POST", "api/who", map[string]string{"who": WhoMe})); w.Code != http.StatusNotFound {
+		t.Fatalf("no store here: %d", w.Code)
+	}
+	if st := decode[stateView](t, send(s2, req(s2, "GET", "api/state", nil))); st.WhoUses != nil || st.ComputerControl != nil {
+		t.Fatalf("shown where it isn't: %+v", st)
+	}
+}
+
+// "Help on this computer" turns computer control on or off (the menu's switch).
+func TestComputerControlSwitch(t *testing.T) {
+	on := false
+	s := testServer(t, Deps{ComputerControl: &Voice{On: func() bool { return on }, Set: func(v bool) error { on = v; return nil }}})
+	st := decode[stateView](t, send(s, req(s, "POST", "api/computer", map[string]bool{"on": true})))
+	if !on || st.ComputerControl == nil || !st.ComputerControl.On {
+		t.Fatalf("%+v on=%v", st.ComputerControl, on)
+	}
+	s2 := testServer(t, Deps{})
+	if w := send(s2, req(s2, "POST", "api/computer", map[string]bool{"on": true})); w.Code != http.StatusNotFound {
+		t.Fatalf("no switch here: %d", w.Code)
+	}
+}
+
+// The code on screen is also a QR for the phone, carrying the server and the code; there is
+// none without a code.
+func TestPairingCodeAsQR(t *testing.T) {
+	f := newFakeJarvisd(t)
+	d := (&joinDeps{}).deps(f)
+	block := make(chan struct{})
+	d.WaitPairing = func(ctx context.Context, _ time.Duration) error {
+		close(block)
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	s := testServer(t, d)
+	if w := send(s, req(s, "GET", "api/pair/qr.svg", nil)); w.Code != http.StatusNotFound {
+		t.Fatalf("QR without a code: %d", w.Code)
+	}
+	pickServer(t, s, f.URL)
+	send(s, req(s, "POST", "api/pair", map[string]any{}))
+	<-block
+	w := send(s, req(s, "GET", "api/pair/qr.svg", nil))
+	if w.Code != 200 || w.Header().Get("Content-Type") != "image/svg+xml" || !strings.HasPrefix(w.Body.String(), "<svg") {
+		t.Fatalf("QR: %d %q %.40s", w.Code, w.Header().Get("Content-Type"), w.Body)
+	}
+	if got, want := pairLink(f.URL, "ABCD-EFGH"), "jarvis://pair?code=ABCD-EFGH&server="+url.QueryEscape(f.URL); got != want {
+		t.Fatalf("link %q, want %q", got, want)
+	}
+	send(s, req(s, "POST", "api/pair/cancel", map[string]any{}))
+	s.app.wg.Wait()
+	if w := send(s, req(s, "GET", "api/pair/qr.svg", nil)); w.Code != http.StatusNotFound {
+		t.Fatalf("QR after cancel: %d", w.Code)
+	}
+}

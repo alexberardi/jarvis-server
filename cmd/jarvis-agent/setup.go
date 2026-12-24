@@ -20,6 +20,7 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/agent/appid"
 	"github.com/alexberardi/jarvis-server/internal/agent/browser"
 	"github.com/alexberardi/jarvis-server/internal/agent/control"
+	"github.com/alexberardi/jarvis-server/internal/agent/deploy"
 	"github.com/alexberardi/jarvis-server/internal/agent/deviceid"
 	"github.com/alexberardi/jarvis-server/internal/agent/dictate"
 	"github.com/alexberardi/jarvis-server/internal/agent/evdev"
@@ -190,6 +191,12 @@ func setupDeps(log *slog.Logger, o setupOptions) firstrun.Deps {
 		Remove:     removeAgent,
 		RemoveNote: removeNote(),
 		Running:    func() bool { return control.Send(controlDial, control.Ping) == nil },
+		WhoUses:    &firstrun.Choice{Get: whoUsesSetting, Set: saveWhoUses},
+		ComputerControl: &firstrun.Voice{
+			On:  func() bool { s := agentSettings(); return s.ComputerControl != nil && *s.ComputerControl },
+			Set: setComputerControl,
+		},
+		Logs: logsWhere(runtime.GOOS),
 	}
 	if voice.Supported {
 		d.Voice = &firstrun.Voice{On: voiceSetting, Set: setVoice}
@@ -238,6 +245,61 @@ func afterJoin(ctx context.Context, log *slog.Logger, noStart bool) error {
 	st := newStarter(e, s)
 	st.window = nil // the page asking is already open
 	return st.start(ctx, false)
+}
+
+// agentSettings is agent.json as it is now (empty when unreadable: the page shows defaults).
+func agentSettings() settings.Settings {
+	p, err := settings.DefaultPath()
+	if err != nil {
+		return settings.Settings{}
+	}
+	s, _, _ := settings.Load(p)
+	return s
+}
+
+// whoUsesSetting is agent.json's who_uses, "" before anyone chose.
+func whoUsesSetting() string {
+	if s := agentSettings(); s.WhoUses != nil {
+		return *s.WhoUses
+	}
+	return ""
+}
+
+func saveWhoUses(who string) error {
+	p, err := settings.DefaultPath()
+	if err != nil {
+		return err
+	}
+	return settings.Update(p, func(s *settings.Settings) error { s.WhoUses = &who; return nil })
+}
+
+// setComputerControl saves computer control's switch and tells the running agent (the status
+// icon's "Computer control").
+func setComputerControl(on bool) error {
+	if err := saveComputer("", on); err != nil {
+		return err
+	}
+	cmd := control.ComputerOff
+	if on {
+		cmd = control.ComputerOn
+	}
+	if err := control.Send(controlDial, cmd); err != nil && !errors.Is(err, control.ErrNotRunning) {
+		logger().Info("setup page: the running agent didn't take the computer control change", "err", err)
+	}
+	return nil
+}
+
+// logsWhere says where the agent's log is, for the page's Advanced section.
+func logsWhere(goos string) string {
+	switch goos {
+	case "darwin":
+		if home, err := os.UserHomeDir(); err == nil {
+			return macLogFile(home)
+		}
+	case "linux":
+		return "journalctl --user -u " + deploy.SystemdUnitName
+	}
+	return ""
 }
 
 // setVoice saves the wake-word choice and tells the running agent (the status icon's toggle).
