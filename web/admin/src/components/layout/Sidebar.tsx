@@ -70,6 +70,7 @@ const memberNav: NavItem[] = [
   { label: 'Memories', icon: Brain, path: '/memories' },
   { label: 'Phonebook', icon: BookUser, path: '/phonebook' },
   { label: 'Your home', icon: House, path: '/household' },
+  { label: 'People', icon: Users, path: '/people' },
   { label: 'Privacy', icon: Lock, path: '/privacy' },
   { label: 'Autonomy', icon: ShieldCheck, path: '/autonomy' },
   // Workflows and Recordings are shelved (docs/decisions/2026-11-15-taught-workflows-shelved.md):

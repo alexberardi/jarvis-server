@@ -1,6 +1,6 @@
 // A household's people on the web (mobile's Household settings): an admin renames the household
-// and makes an invite code; someone else joins with it from their own Household page; the admin
-// makes them a power user and removes them. Each change checked on the server.
+// on Your home and makes an invite code on People; someone else joins with it from their own Your
+// home; the admin makes them a power user and removes them on People. Each change checked on the server.
 import { must, newUser } from '../helpers/api'
 import { env } from '../helpers/env'
 import { expect, sidebar, test } from '../helpers/fixtures'
@@ -18,7 +18,8 @@ test('rename, invite, join, change a role and remove', async ({ asUser }) => {
   await page.getByRole('region', { name: 'Name' }).getByRole('button', { name: 'Save' }).click()
   await expect.poll(async () => (await must('GET', `${auth}/households/${owner.householdId}`, { token: owner.token })).name).toBe('The E2E House')
 
-  const invites = page.getByRole('region', { name: 'Invites' })
+  await sidebar(page).getByRole('link', { name: 'People' }).click()
+  const invites = page.getByRole('region', { name: 'Invite someone' })
   await invites.getByRole('button', { name: 'New invite code' }).click()
   const code = (await invites.getByRole('status').locator('code').textContent())?.trim() ?? ''
   expect(code).not.toBe('')
@@ -34,11 +35,14 @@ test('rename, invite, join, change a role and remove', async ({ asUser }) => {
   await page.reload()
   const list = page.getByRole('list', { name: 'Members' })
   const guestName = guest.email.split('@')[0].replace(/[^a-z0-9]/g, '')
-  await list.getByLabel(`Role of ${guestName}`).selectOption('power_user')
+  await list.getByRole('button', { name: `Edit ${guestName}` }).click()
+  await page.getByRole('dialog').getByLabel('Role').selectOption('power_user')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
   await expect.poll(async () => (await members()).find((m) => m.user_id === guest.id)?.role).toBe('power_user')
 
-  await list.getByRole('button', { name: `Remove ${guestName}` }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
+  await list.getByRole('button', { name: `Edit ${guestName}` }).click()
+  await page.getByRole('dialog').getByRole('button', { name: `Remove ${guestName}` }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(list.getByText(guestName)).toHaveCount(0)
   expect((await members()).some((m) => m.user_id === guest.id)).toBe(false)
 })

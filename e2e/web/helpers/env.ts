@@ -14,7 +14,7 @@ export function outDir(): string {
 }
 
 /** The seeded logins, one per role (scripts/sandbox: SBX_EMAIL and SBX_EMAIL_<ROLE>). */
-export const ROLES = ['superuser', 'admin', 'power', 'member'] as const
+export const ROLES = ['superuser', 'admin', 'power', 'member', 'child', 'guest'] as const
 export type Role = (typeof ROLES)[number]
 
 export function roleEmail(role: Role): string {
