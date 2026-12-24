@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ClipboardList, Globe, MonitorPlay, Settings2, Workflow } from 'lucide-react'
 import { ERRAND_KINDS, listTasks, stopTask, type Task } from '@/api/tasks'
-import { Advanced, Alert, Button, buttonStyles, Card, CardHeader, Dialog, EmptyState, ErrorState, List, PageHeader, SayItBox, SkeletonList, toast } from '@/components/ui'
+import { Advanced, Alert, Badge, Button, buttonStyles, Card, CardHeader, Dialog, EmptyState, ErrorState, List, PageHeader, SayItBox, SkeletonList, Tabs, toast } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
 import { errorMessage } from '@/lib/errors'
 import { formatServerTime } from '@/lib/time'
@@ -18,14 +18,17 @@ const STOP = {
  * board): errands in Jarvis's own browser and plans waiting for approval, from the tasks list.
  * Take over opens the live view; Review opens Chat, where the plan's card is approved; Stop asks
  * first. The box drafts a new errand in chat. Repeating errands are on Jobs (TasksPage).
+ * Admins also get the Household tab ("Yours; admins all"): every member's errands, named, with Watch.
  */
 export default function ErrandsPage() {
   const { activeHouseholdId: hh, state } = useAuth()
   const qc = useQueryClient()
   const navigate = useNavigate()
+  const [scope, setScope] = useState<'mine' | 'household'>('mine')
+  const household = scope === 'household'
   const q = useQuery({
-    queryKey: ['tasks', hh, 'mine'],
-    queryFn: () => listTasks(hh, 'mine'),
+    queryKey: ['tasks', hh, scope],
+    queryFn: () => listTasks(hh, scope),
     enabled: !!hh,
     // A running errand moves on, and who is watching it can change.
     refetchInterval: (query) => (query.state.data?.tasks.some((t) => t.live || t.status === 'active') ? 10_000 : false),
@@ -46,23 +49,28 @@ export default function ErrandsPage() {
   const going = errands.filter((t) => t.status !== 'waiting' && t.status !== 'done')
   const done = errands.filter((t) => t.status === 'done')
   const takeOver = (t: Task) => navigate(`/tasks/errand/${encodeURIComponent(t.id)}/live`, { state: { title: t.title, handOff: t.hand_off } })
+  const liveAction = household ? 'Watch' : 'Take over'
   const stopKind = (t: Task) => STOP[t.kind === 'plan' ? 'plan' : 'errand']
 
   const row = (t: Task) => {
     const Icon = t.kind === 'plan' ? ClipboardList : Workflow
-    const detail = [t.detail, t.status === 'done' && formatServerTime(t.updated_at, { dateStyle: 'medium', timeStyle: 'short' })].filter(Boolean).join(' · ')
+    const detail = [household && t.owner && `for ${t.owner}`, t.detail, t.status === 'done' && formatServerTime(t.updated_at, { dateStyle: 'medium', timeStyle: 'short' })].filter(Boolean).join(' · ')
     return (
       <li key={`${t.kind}:${t.id}`} className="grid grid-cols-[auto_1fr] items-start gap-x-3 gap-y-2 px-4 py-3 sm:grid-cols-[auto_1fr_auto] md:px-5">
         <Icon size={18} aria-hidden className="mt-0.5 text-text-muted" />
         <span className="min-w-0">
-          <span className="block break-words text-pretty text-subheading text-text">{t.title}</span>
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="break-words text-pretty text-subheading text-text">{t.title}</span>
+            {/* G5 decision 3: the member sees which household admin is watching. */}
+            {t.watched_by && t.watched_by.length > 0 && <Badge tone="warning">{t.watched_by.join(' and ')} watching</Badge>}
+          </span>
           {detail && <span className="block break-words text-small text-text-muted">{detail}</span>}
         </span>
         {(t.live || t.can_stop) && (
           <span className="col-start-2 flex items-center gap-2 sm:col-start-3 sm:row-start-1">
             {t.live && (
-              <Button size="sm" icon={<MonitorPlay size={14} aria-hidden />} aria-label={`Take over: ${t.title}`} onClick={() => takeOver(t)}>
-                Take over
+              <Button size="sm" icon={<MonitorPlay size={14} aria-hidden />} aria-label={`${liveAction}: ${t.title}`} onClick={() => takeOver(t)}>
+                {liveAction}
               </Button>
             )}
             {t.can_stop && (
@@ -99,15 +107,16 @@ export default function ErrandsPage() {
     body = (
       <div className="space-y-4">
         {waiting.map((t) => (
-          <Alert key={`${t.kind}:${t.id}`} tone="warning" title={`Waiting on you: ${t.title}`}>
+          <Alert key={`${t.kind}:${t.id}`} tone="warning" title={`Waiting on ${household && t.owner ? t.owner : 'you'}: ${t.title}`}>
             {t.hand_off || t.detail}
             <span className="mt-2 flex flex-wrap gap-2">
               {/* Sign-ins and the like are done in the live view; a plan is approved on its card in chat. */}
+              {/* Someone else's plan is approved in their own chat, not here. */}
               {t.live ? (
-                <Button size="sm" variant="primary" aria-label={`Take over: ${t.title}`} onClick={() => takeOver(t)}>
-                  Take over
+                <Button size="sm" variant="primary" aria-label={`${liveAction}: ${t.title}`} onClick={() => takeOver(t)}>
+                  {liveAction}
                 </Button>
-              ) : (
+              ) : household ? null : (
                 <Link to="/chat" className={buttonStyles({ size: 'sm', variant: 'primary' })} aria-label={`Review: ${t.title}`}>
                   Review
                 </Link>
@@ -148,7 +157,19 @@ export default function ErrandsPage() {
         hint="Jarvis works in its own browser. It stops and asks before it signs in, buys or sends anything."
         example="Find rain boots in size 11 with good reviews"
       />
-      {body}
+      {q.data?.can_see_household ? (
+        <Tabs
+          label="Whose errands"
+          value={scope}
+          onValueChange={(id) => setScope(id as 'mine' | 'household')}
+          tabs={[
+            { id: 'mine', label: 'Mine', content: body },
+            { id: 'household', label: 'Household', content: body },
+          ]}
+        />
+      ) : (
+        body
+      )}
       {state.user?.is_superuser && (
         <Advanced summary="Browser, computer and errand settings" className="mt-4">
           <Link to="/admin/settings/all?screen=errands" className={buttonStyles({ size: 'sm', variant: 'ghost' })}>

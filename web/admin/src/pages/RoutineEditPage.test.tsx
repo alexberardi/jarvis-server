@@ -50,7 +50,7 @@ describe('RoutineEditPage', () => {
   it('builds an Advanced routine from the node’s commands, scheduled on weekdays', async () => {
     renderAt('/routines/new')
     // The step editor is under a closed Advanced fold; switching to fixed steps opens it.
-    const fold = screen.getByText('Step editor, conditions, raw steps', { exact: false }).closest('details')!
+    const fold = screen.getByText('Step editor and raw steps', { exact: false }).closest('details')!
     expect(fold).not.toHaveAttribute('open')
     fireEvent.click(screen.getByRole('switch', { name: /Fixed steps/, hidden: true }))
     expect(fold).toHaveAttribute('open')

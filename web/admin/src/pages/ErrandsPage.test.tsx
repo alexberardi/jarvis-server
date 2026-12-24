@@ -100,6 +100,27 @@ describe('ErrandsPage', () => {
     expect(await screen.findByText('chat: Errand: find rain boots in size 11')).toBeInTheDocument()
   })
 
+  it("an admin's Household tab lists another member's errands with their name, and Watch opens the live view", async () => {
+    const mine = { tasks: [], can_see_household: true }
+    const theirs = task({ id: 'wf_9', title: 'Renew the library books', owner: 'Sam', live: true, watched_by: ['Alex'] })
+    const theirPlan = task({ id: 'p9', kind: 'plan', title: 'Order printer ink', status: 'waiting', owner: 'Sam', detail: 'Found it for $24. Order it?' })
+    api.listTasks.mockImplementation((_hh: string, scope: string) =>
+      Promise.resolve(scope === 'household' ? { tasks: [theirs, theirPlan], can_see_household: true } : mine),
+    )
+    renderPage()
+    fireEvent.click(await screen.findByRole('tab', { name: 'Household' }))
+    expect(api.listTasks).toHaveBeenCalledWith('h1', 'household')
+    const now = await screen.findByRole('region', { name: 'Now' })
+    expect(within(now).getByText('Renew the library books')).toBeInTheDocument()
+    expect(within(now).getByText('for Sam')).toBeInTheDocument()
+    expect(within(now).getByText('Alex watching')).toBeInTheDocument()
+    // Someone else's plan waits on them, and is approved in their chat, not this admin's.
+    expect(screen.getByText('Waiting on Sam: Order printer ink')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Review: Order printer ink' })).not.toBeInTheDocument()
+    fireEvent.click(within(now).getByRole('button', { name: 'Watch: Renew the library books' }))
+    expect(await screen.findByText('live: Renew the library books')).toBeInTheDocument()
+  })
+
   it('a member gets no Advanced fold', async () => {
     api.listTasks.mockResolvedValue({ tasks: [], can_see_household: false })
     renderPage()

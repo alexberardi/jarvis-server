@@ -245,7 +245,7 @@ function RoutineForm({ initial }: { initial: Routine | null }) {
           </Card>
         )}
         {/* The step editor is the technical way to build one: under Advanced, open when it is in use. */}
-        <Advanced summary="Step editor, conditions, raw steps" open={mode === 'advanced'}>
+        <Advanced summary="Step editor and raw steps" open={mode === 'advanced'}>
           <Switch
             checked={mode === 'advanced'}
             onCheckedChange={(v) => setMode(v ? 'advanced' : 'simple')}

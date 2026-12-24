@@ -137,7 +137,7 @@ export default function RoutinesPage() {
         )}
       </Card>
 
-      <Advanced summary="Step editor, conditions, raw steps" className="mt-4">
+      <Advanced summary="Step editor and raw steps" className="mt-4">
         <div className="flex flex-wrap gap-2">
           <Link to="/routines/new" className={buttonStyles({ size: 'sm' })}>
             <Plus size={16} aria-hidden /> New routine

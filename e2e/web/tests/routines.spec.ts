@@ -16,9 +16,9 @@ test('a routine is made, listed, edited and deleted', async ({ asUser }) => {
   const before = (await routines()).length // cc seeds a household's starter routines
 
   // The step editor is under Advanced, on the list and on the routine's page (docs/SIMPLE-SETUP.md).
-  await page.getByText('Step editor, conditions, raw steps').click()
+  await page.getByText('Step editor and raw steps').click()
   await page.getByRole('link', { name: 'New routine' }).click()
-  await page.getByText('Step editor, conditions, raw steps').click()
+  await page.getByText('Step editor and raw steps').click()
   await page.getByRole('switch', { name: /Fixed steps/ }).click()
   await expect(page.getByRole('switch', { name: /Fixed steps/ })).toBeChecked()
   await page.getByLabel('Name', { exact: true }).fill('E2E porch')

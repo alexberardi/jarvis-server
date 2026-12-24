@@ -84,7 +84,7 @@ describe('RoutinesPage', () => {
 
   it('Advanced holds the step editor, and the settings for an admin', async () => {
     renderPage()
-    const fold = (await screen.findByText('Step editor, conditions, raw steps', { exact: false })).closest('details')!
+    const fold = (await screen.findByText('Step editor and raw steps', { exact: false })).closest('details')!
     expect(fold).not.toHaveAttribute('open')
     expect(within(fold).getByRole('link', { name: 'New routine', hidden: true })).toHaveAttribute('href', '/routines/new')
     expect(within(fold).queryByRole('link', { name: 'Routine settings', hidden: true })).toBeNull()
