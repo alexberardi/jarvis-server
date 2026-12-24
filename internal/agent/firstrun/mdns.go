@@ -63,7 +63,7 @@ func entryURLs(port int, v4, v6 []net.IP) []string {
 // ServerName is how the page names an advertised server: "Jarvis (kitchen-pc)" reads
 // "kitchen-pc".
 func ServerName(instance string) string {
-	instance = strings.ReplaceAll(instance, `\`, "") // DNS-SD escapes
+	instance = mdns.Unescape(instance)
 	if in, ok := strings.CutPrefix(instance, "Jarvis ("); ok && strings.HasSuffix(in, ")") {
 		return strings.TrimSuffix(in, ")")
 	}

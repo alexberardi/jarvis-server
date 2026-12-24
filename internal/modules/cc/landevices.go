@@ -13,9 +13,8 @@ import (
 // LAN discovery (docs/SIMPLE-SETUP.md N12): "Add to your home" lists what jarvisd hears on its
 // own network over mDNS, to tick. jarvisd only listens; it connects to nothing it finds.
 
-// lanKinds maps the DNS-SD types browsed to the kind the page shows.
-// shortcut: _googlecast and _airplay also announce speakers and Macs as "tv"; read their TXT
-// model fields if people tick the wrong thing.
+// lanKinds maps the DNS-SD types browsed to the kind the page shows. _googlecast and _airplay
+// also announce Macs and speakers; lanKind drops those by their TXT model.
 var lanKinds = map[string]string{
 	"_home-assistant._tcp": "home_assistant",
 	"_hue._tcp":            "hue",
@@ -50,8 +49,8 @@ func lanDevices(found []mdns.Found) []lanDevice {
 	out := []lanDevice{}
 	seen := map[string]bool{}
 	for _, f := range found {
-		kind, ok := lanKinds[f.Service]
-		if !ok || len(f.Addrs) == 0 {
+		kind := lanKind(f)
+		if kind == "" || len(f.Addrs) == 0 {
 			continue
 		}
 		if seen[kind+" "+f.Addrs[0]] {
@@ -67,6 +66,35 @@ func lanDevices(found []mdns.Found) []lanDevice {
 		out = append(out, lanDevice{Kind: kind, Name: name, Address: f.Addrs[0], Port: f.Port, Service: f.Service})
 	}
 	return out
+}
+
+// lanKind is the page's kind for an announcement, or "" to leave it out. AirPlay's model= and
+// Cast's md= tell a TV from a Mac, a HomePod, a speaker or a speaker group; with no model the
+// type's kind stands.
+func lanKind(f mdns.Found) string {
+	kind := lanKinds[f.Service]
+	if kind != "tv" {
+		return kind
+	}
+	for _, t := range f.TXT {
+		if m, ok := strings.CutPrefix(t, "model="); ok && f.Service == "_airplay._tcp" {
+			// Apple's own models: only an Apple TV is a TV (Macs, HomePods, AirPort, iPhones, iPads aren't).
+			for _, p := range []string{"Mac", "iMac", "AudioAccessory", "AirPort", "iPhone", "iPad", "iPod"} {
+				if strings.HasPrefix(m, p) {
+					return ""
+				}
+			}
+		}
+		if md, ok := strings.CutPrefix(t, "md="); ok && f.Service == "_googlecast._tcp" {
+			md = strings.ToLower(md)
+			for _, w := range []string{"group", "google home", "nest", "audio", "speaker"} {
+				if strings.Contains(md, w) {
+					return ""
+				}
+			}
+		}
+	}
+	return kind
 }
 
 // handleLANDevices is GET /api/v0/households/{household_id}/lan-devices: members of the
