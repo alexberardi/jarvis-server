@@ -19,7 +19,8 @@ const data = {
       error: null,
       latency_ms: 3,
       settings: [
-        { key: 'cc.wake_word', value: 'jarvis', value_type: 'string', category: 'voice', description: 'The word that wakes a node', from_db: false, is_secret: false, requires_reload: true },
+        { key: 'cc.wake_word', value: 'jarvis', value_type: 'string', category: 'voice', screen: 'brain', description: 'The word that wakes a node', from_db: false, is_secret: false, requires_reload: true },
+        { key: 'relay.url', value: '', value_type: 'string', category: 'relay', screen: 'privacy', description: 'Push relay', from_db: false, is_secret: false, requires_reload: false },
       ],
     },
   ],
@@ -45,6 +46,21 @@ describe('SettingsPage', () => {
     expect(screen.getByText('No settings match')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
     expect(screen.getByText('cc.wake_word')).toBeInTheDocument()
+  })
+
+  it('opens on a search from the settings home', async () => {
+    vi.mocked(getAllSettings).mockResolvedValue(data)
+    renderPage(<SettingsPage />, { path: '/admin/settings/all?q=relay.url' })
+    expect(await screen.findByLabelText('Search settings')).toHaveValue('relay.url')
+    expect(await screen.findByText('relay.url')).toBeInTheDocument()
+    expect(screen.queryByText('cc.wake_word')).toBeNull()
+  })
+
+  it("keeps only one screen's settings", async () => {
+    vi.mocked(getAllSettings).mockResolvedValue(data)
+    renderPage(<SettingsPage />, { path: '/admin/settings/all?screen=brain' })
+    expect(await screen.findByText('cc.wake_word')).toBeInTheDocument()
+    expect(screen.queryByText('relay.url')).toBeNull()
   })
 
   it('shows the error with a retry', async () => {

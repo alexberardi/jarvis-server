@@ -153,8 +153,10 @@ type serviceSettings struct {
 // adminSetting is one setting as the settings page gets it: the system-scope SettingResponse
 // (its value is the default for every household), plus, for a key supporting household overrides
 // (Definition.Household), each household's own value and how many households use the default.
+// Screen is the simple-settings screen the setting lives on (settings.Screen*), for search.
 type adminSetting struct {
 	settings.SettingResponse
+	Screen                 string            `json:"screen"`
 	HouseholdScoped        bool              `json:"household_scoped"`
 	HouseholdValues        *[]householdValue `json:"household_values,omitempty"`
 	HouseholdsUsingDefault *int              `json:"households_using_default,omitempty"`
@@ -258,8 +260,8 @@ func (m *Module) adminSettings(ctx context.Context, svc *settings.Service, house
 	}
 	out := make([]adminSetting, len(list))
 	for i, s := range list {
-		out[i] = adminSetting{SettingResponse: s}
 		def, _ := svc.Definition(s.Key)
+		out[i] = adminSetting{SettingResponse: s, Screen: def.Screen}
 		if !def.Household {
 			continue
 		}

@@ -1,7 +1,7 @@
 import DisplaySettings from '@/components/display/DisplaySettings'
 import { useState, useMemo } from 'react'
 import { Power, RefreshCw, Search, SearchX, SlidersHorizontal } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAllSettings } from '@/hooks/useSettings'
 import { Button, Card, EmptyState, ErrorState, Input, PageHeader, SkeletonList } from '@/components/ui'
 import ServiceCard from '@/components/settings/ServiceCard'
@@ -13,7 +13,10 @@ import { cn } from '@/lib/utils'
 
 export default function SettingsPage() {
   const { data, isLoading, isError, error, refetch, isFetching } = useAllSettings()
-  const [search, setSearch] = useState('')
+  // ?q= (a search hit on the settings home) and ?screen= (a home row whose screen isn't built yet).
+  const [params] = useSearchParams()
+  const [search, setSearch] = useState(params.get('q') ?? '')
+  const screen = params.get('screen')
   // AD8: hidden once POST /api/system/restart answers 404 (an older jarvisd).
   const canRestart = useFeatureAvailable('restart')
   const [restarting, setRestarting] = useState(false)
@@ -22,6 +25,8 @@ export default function SettingsPage() {
     if (!data) return []
     // Model-label keys are edited on the Models page only (I4).
     const services = withoutLabelSettings(data.services)
+      .map((svc) => (screen ? { ...svc, settings: svc.settings.filter((s) => s.screen === screen) } : svc))
+      .filter((svc) => !screen || svc.settings.length > 0)
     if (!search.trim()) return services
 
     const q = search.toLowerCase()
@@ -41,7 +46,7 @@ export default function SettingsPage() {
           svc.service_name.toLowerCase().includes(q) ||
           (svc.display_name?.toLowerCase().includes(q) ?? false),
       )
-  }, [data, search])
+  }, [data, search, screen])
 
   const restart = () => {
     if (!window.confirm('Restart the server now? Voice and the admin are unavailable for a few seconds.')) return
@@ -90,10 +95,14 @@ export default function SettingsPage() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
-        title="Settings"
+        title="All settings"
         description={
           <>
-            How each part of Jarvis Automation behaves. Model choices are on{' '}
+            Every setting by its technical name; most also live on a page under{' '}
+            <Link to="/admin/settings" className="text-primary underline-offset-2 hover:underline">
+              Settings
+            </Link>
+            . Model choices are on{' '}
             <Link to="/admin/models" className="text-primary underline-offset-2 hover:underline">
               Models
             </Link>

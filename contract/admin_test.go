@@ -39,6 +39,7 @@ func adminLogin(t *testing.T, tg *Target, u *User) string {
 var adminSettingShape = func() Obj {
 	shape := maps.Clone(settingShape)
 	shape["household_scoped"] = Bool
+	shape["screen"] = NonEmptyString // the simple-settings screen (docs/SIMPLE-SETUP.md S8)
 	shape["household_values"] = Optional(ArrayOf(Obj{
 		"household_id": NonEmptyString, "household_name": NonEmptyString, "value": Any,
 		"updated_at": Optional(TimestampUTC),

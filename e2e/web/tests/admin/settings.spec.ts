@@ -1,4 +1,5 @@
-// /admin/settings: a household's own value of a household-scoped setting, edited here, is saved
+// /admin/settings: the settings home's search finds a setting by its key and opens it on the raw
+// page. /admin/settings/all: a household's own value of a household-scoped setting, edited here, is saved
 // on the server and survives a reload; "Use default" removes it. A throwaway household, so the
 // seeded one's settings never change.
 import type { Page } from '@playwright/test'
@@ -36,6 +37,19 @@ async function setting(key = KEY): Promise<Setting> {
 const ownValue = (s: Setting, hh: string) => s.household_values?.find((v) => v.household_id === hh)?.value
 
 test.describe('admin settings', () => {
+  test('the settings home finds a setting by its key, names its screen and opens it', async ({ page }) => {
+    await page.goto('/admin/settings')
+    await expect(page.getByRole('link', { name: /Privacy/ })).toBeVisible()
+    await page.getByLabel('Search settings').fill('web_search.enabled')
+    const hit = page.getByRole('list', { name: 'Matching settings' }).getByRole('link')
+    await expect(hit).toHaveCount(1)
+    await expect(hit).toContainText('Privacy')
+    await hit.click()
+    await expect(page).toHaveURL(/\/admin\/settings\/all\?q=web_search\.enabled$/)
+    await expect(page.getByLabel('Search settings')).toHaveValue('web_search.enabled')
+    await expect(page.getByText('web_search.enabled', { exact: true })).toBeVisible()
+  })
+
   test('inbound household setup: create the first override, reload, disable and use default', async ({ page }) => {
     const key = 'phone.inbound.enabled'
     const name = `Phone home ${Date.now().toString(36)}`
@@ -43,7 +57,7 @@ test.describe('admin settings', () => {
     const before = await setting(key)
     expect(ownValue(before, u.householdId)).toBeUndefined()
 
-    await page.goto('/admin/settings')
+    await page.goto('/admin/settings/all')
     await openSetting(page, key)
     await page.getByRole('button', { name: 'Set for a household', exact: true }).click()
     await page.getByRole('combobox', { name: 'Household', exact: true }).selectOption(u.householdId)
@@ -79,7 +93,7 @@ test.describe('admin settings', () => {
     // The household sets its own value (as the mobile app would); the admin then edits it.
     await must('PUT', settingURL(u.householdId), { token: tokenOf('superuser'), body: { value: 'Springfield' } })
 
-    await page.goto('/admin/settings')
+    await page.goto('/admin/settings/all')
     await openSetting(page)
     const row = page.getByTestId(`household-value-${u.householdId}`)
     await expect(row).toContainText(name)

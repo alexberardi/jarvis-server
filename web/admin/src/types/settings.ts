@@ -9,6 +9,8 @@ export interface SettingResponse {
   env_fallback: string | null
   from_db: boolean
   options: string[] | null
+  /** The simple-settings screen it lives on (settings.Screen*, "none" = never shown). Absent from older backends. */
+  screen?: string
   /**
    * Admins can manage household overrides; `value` is the default for every household
    * without one. Household-user permissions are separate. Absent from older backends.
