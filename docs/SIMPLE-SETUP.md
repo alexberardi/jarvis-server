@@ -108,7 +108,7 @@ What each mockup replaces. "Web" is `web/admin/src/`, "Phone" is `jarvis-node-mo
 | People and invites | Web `UsersPage.tsx`, `HouseholdPage.tsx`; phone `Settings/HouseholdEditScreen.tsx` members part |
 | Privacy | Wizard `PrivacyStep.tsx`; scattered toggles |
 | Add-ons, Add-on setup | Web `StorePage.tsx`, `StorePackagePage.tsx`, `AddonsPage.tsx`; phone `Store/*` |
-| Use Jarvis in other apps | Web `ConnectorsPage.tsx`, `AccessTokensPage.tsx`; phone `ConnectorsScreen.tsx`, `AccessTokensScreen.tsx` |
+| Use Jarvis in other apps | Web `ConnectorsPage.tsx`, `AccessTokensPage.tsx`; phone `Household/ConnectorsScreen.tsx`, `Household/AccessTokensScreen.tsx` |
 | Updates and health | Web `UpdatePage.tsx`, `LogsPage.tsx` and `TracesPage.tsx` (both move into its Advanced), `CheckStep.tsx` |
 | Devices and rooms (web, phone), a speaker's page | Web `NodesPage.tsx`, `HouseholdNodesPage.tsx`, `DevicesPage.tsx`; phone `Nodes/*`, `Devices/*` |
 | Phone: settings | Phone `Settings/SettingsScreen.tsx` |
@@ -127,7 +127,7 @@ package workshop, autonomy internals.
 ## Where each setting lives (S8)
 
 Settings are the `settings.Definition` values, including the model-choice ones made by `llm.SlotSetting`
-(about 200 on 2026-12-24). Their `Category` and the screen they move to are below. The build adds a `Screen`
+(a few hundred on 2026-12-24, counting the per-label engine fields). Their `Category` and the screen they move to are below. The build adds a `Screen`
 field to `settings.Definition` and a test that fails when a definition has none, so the redesign orphans
 nothing. Where a category splits across screens, the field is set per key.
 
