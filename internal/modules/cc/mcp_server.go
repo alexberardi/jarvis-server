@@ -248,6 +248,8 @@ func (m *Module) mcpCall(ctx context.Context, s *mcpSession, base, name string, 
 	if !m.mcpMayUseNode(ctx, s) {
 		// Re-checked per call (server tools act on the node too): the cached toolset may predate a demotion.
 		out = servertools.Obj("success", false, "error", "you can no longer use this computer", "error_code", "forbidden")
+	} else if msg := m.houseRuleBlock(ctx, s.tok.HouseholdID, s.tok.UserID, name, argsObject(raw)); msg != "" {
+		out = servertools.Obj("success", false, "error", msg) // N15: the token's member is held to their house rules
 	} else if conv.serverNames[name] {
 		out = m.tools.Execute(ctx, servertools.Call{ID: id, Name: name, Args: argsObject(raw)}, m.toolTurn(conv, ""))
 	} else if row, err := m.nodeByID(ctx, conv.nodeID); err != nil || !m.nodeReachable(row) {

@@ -154,3 +154,17 @@ func TestHouseRuleRoutes(t *testing.T) {
 		t.Fatal("a removed rule still stops calls")
 	}
 }
+
+// An MCP token acts as its member: a rule for that member stops the call there too.
+func TestHouseRuleHoldsMCPCall(t *testing.T) {
+	ce := newChatEnv(t, prompts.Gemma4)
+	ce.do("POST", "/api/v0/households/"+voiceHH+"/devices/import", map[string]any{"devices": []any{
+		map[string]any{"entity_id": "climate.hall", "name": "Thermostat", "domain": "climate"}}}, bearer("tok-7")).want(201)
+	addHouseRule(t, ce.env, "hr_m", 7, "Alex can't change the thermostat.", `{"tools":["control_device"],"actions":["set_temperature"]}`)
+	s := ce.mcpSession(ce.newMCPToken("tok-7", voiceHH, 0)["token"].(string))
+	ce.pub.actionReply = `{"success": true}`
+	text, _ := mcpCallText(t, s, "control_device", map[string]any{"device_name": "thermostat", "action": "set_temperature", "value": "75"})
+	if !strings.Contains(text, "house rule") || len(ce.pub.commands("action")) != 0 {
+		t.Fatalf("the rule didn't stop the MCP call: %s, node got %v", text, ce.pub.commands("action"))
+	}
+}

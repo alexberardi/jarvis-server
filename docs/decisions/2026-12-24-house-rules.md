@@ -10,7 +10,7 @@ the model. The build's calls:
   a model guess on an access rule, and auth has no member list cc can read.
 - **The model reads a rule once, when it's saved** (`cc_house_rules.limit_json`): which tools, and
   for `control_device`, which actions and which device word. Enforcement doesn't use the model:
-  before a tool runs, live voice and chat turns (engine step 2e), errand steps and signal
+  before a tool runs, live voice and chat turns (engine step 2e), MCP token calls, errand steps and signal
   automations check the limits. A failed lookup refuses.
 - **Only what Jarvis can check exactly is enforced.** The tools are the server's tool registry;
   a rule about a time of day, a node-only tool (music on a node) or anything vague stays
