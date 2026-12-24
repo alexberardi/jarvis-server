@@ -45,7 +45,7 @@ const (
 var Cloud = []Preset{
 	{ID: Claude, Name: "Claude", URL: "https://api.anthropic.com", API: engine.APIAnthropic,
 		Model: "claude-sonnet-5-5", BackgroundModel: "claude-haiku-5-5", Context: 1_000_000,
-		KeyURL: "https://console.anthropic.com/settings/keys", midTier: regexp.MustCompile(`^claude-sonnet-\d`)},
+		KeyURL: "https://platform.claude.com/settings/keys", midTier: regexp.MustCompile(`^claude-sonnet-\d`)},
 	{ID: ChatGPT, Name: "ChatGPT", URL: "https://api.openai.com/v1", API: engine.APIOpenAI,
 		Model: "gpt-6.2-sol", BackgroundModel: "gpt-6-luna", Context: 922_000,
 		KeyURL: "https://platform.openai.com/api-keys", midTier: regexp.MustCompile(`^gpt-[\d.]+-sol$`)},
