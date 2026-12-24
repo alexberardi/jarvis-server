@@ -1,0 +1,132 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AxiosError, type AxiosResponse } from 'axios'
+import { MemoryRouter } from 'react-router-dom'
+import type { AggregatedSettingsResponse } from '@/types/settings'
+import { plainScopes } from '@/lib/scopes'
+import AccountsPage from './AccountsPage'
+
+const api = vi.hoisted(() => ({ listAccounts: vi.fn(), accountSignIn: vi.fn(), accountSignOut: vi.fn() }))
+vi.mock('@/api/accounts', async (orig) => ({ ...(await orig<typeof import('@/api/accounts')>()), ...api }))
+const settings = vi.hoisted(() => ({ getAllSettings: vi.fn() }))
+vi.mock('@/api/settings', async (orig) => ({ ...(await orig<typeof import('@/api/settings')>()), ...settings }))
+const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }))
+vi.mock('@/components/ui', async (orig) => ({ ...(await orig<typeof import('@/components/ui')>()), toast }))
+const auth = vi.hoisted(() => ({ superuser: false }))
+vi.mock('@/hooks/useAuth', () => ({
+  useAuth: () => ({ activeHouseholdId: 'h1', households: [{ id: 'h1', name: 'Home', role: 'member' }], state: { user: { id: 7, is_superuser: auth.superuser } } }),
+}))
+
+const acct = (over: Record<string, unknown>) => ({
+  provider: 'google', label: 'Google', ready: true, signed_in: false, email: '', scopes: [], needs_more: false,
+  callback_url: 'https://jarvis.example/cc/api/v0/accounts/oauth/callback', ...over,
+})
+
+const row = (key: string) => ({ key, screen: 'accounts', value: '', category: 'oauth', value_type: 'string', description: 'An OAuth address', from_db: false, is_secret: false, requires_reload: false })
+const allSettings = {
+  services: [{ service_name: 'cc', display_name: 'Command center', success: true, error: null, latency_ms: 1, settings: [row('oauth.relay_url'), row('oauth.external_url')] }],
+  total_services: 1, successful_services: 1, failed_services: 0,
+} as unknown as AggregatedSettingsResponse
+
+function renderPage(at = '/accounts') {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={[at]}>
+        <AccountsPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+const rowOf = async (name: string) => (await screen.findByText(name)).closest('li') as HTMLElement
+
+describe('plainScopes', () => {
+  it('names what a sign-in grants in plain words, leaving out who signed in', () => {
+    expect(plainScopes(['openid', 'email', 'https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/calendar'])).toBe('email, calendar')
+    expect(plainScopes(['openid', 'offline_access', 'Mail.Read', 'Files.Read', 'https://example.com/odd'])).toBe('email, files, more')
+    expect(plainScopes(['openid', 'email'])).toBe('')
+  })
+})
+
+describe('AccountsPage', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    auth.superuser = false
+    settings.getAllSettings.mockResolvedValue(allSettings)
+    api.listAccounts.mockResolvedValue([
+      acct({ signed_in: true, email: 'sam@gmail.com', scopes: ['openid', 'email', 'https://www.googleapis.com/auth/calendar'] }),
+      acct({ provider: 'microsoft', label: 'Microsoft' }),
+    ])
+  })
+
+  it('shows a signed-in account with what it grants, and signs out after asking', async () => {
+    api.accountSignOut.mockResolvedValue(undefined)
+    renderPage()
+    expect(screen.getByText('Services Jarvis signs in to for you. Each person connects their own.')).toBeInTheDocument()
+    const google = await rowOf('Google')
+    expect(within(google).getByText('sam@gmail.com · calendar')).toBeInTheDocument()
+    fireEvent.click(within(google).getByRole('button', { name: 'Sign out of Google' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+    await waitFor(() => expect(api.accountSignOut).toHaveBeenCalledWith('h1', 'google'))
+    expect(toast).toHaveBeenCalledWith('Signed out of Google')
+  })
+
+  it('signs in from a window opened in the click', async () => {
+    const win = { opener: {}, location: { href: '' }, close: vi.fn(), closed: false }
+    vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window)
+    api.accountSignIn.mockResolvedValue('https://accounts.google.com/o/oauth2/v2/auth?x=1')
+    renderPage()
+    const ms = await rowOf('Microsoft')
+    expect(within(ms).getByText('Not signed in')).toBeInTheDocument()
+    fireEvent.click(within(ms).getByRole('button', { name: 'Sign in to Microsoft' }))
+    await waitFor(() => expect(win.location.href).toBe('https://accounts.google.com/o/oauth2/v2/auth?x=1'))
+    expect(api.accountSignIn).toHaveBeenCalledWith('h1', 'microsoft')
+    expect(win.opener).toBeNull()
+  })
+
+  it('asks to sign in again when an add-on needs more access', async () => {
+    api.listAccounts.mockResolvedValue([acct({ signed_in: true, email: 'sam@gmail.com', needs_more: true })])
+    renderPage()
+    const google = await rowOf('Google')
+    expect(within(google).getByText('sam@gmail.com · an add-on needs more access')).toBeInTheDocument()
+    expect(within(google).getByRole('button', { name: 'Sign in to Google again' })).toBeInTheDocument()
+  })
+
+  it('says a provider is not set up, with no sign-in button, and points a superuser at Advanced', async () => {
+    api.listAccounts.mockResolvedValue([acct({ ready: false })])
+    renderPage()
+    const google = await rowOf('Google')
+    expect(within(google).getByText('Not set up yet')).toBeInTheDocument()
+    expect(within(google).queryByRole('button')).toBeNull()
+    expect(screen.getByText(/needs an admin/)).toBeInTheDocument()
+    expect(screen.queryByTestId('advanced-accounts')).toBeNull() // a member has nothing under Advanced
+  })
+
+  it('shows the 409 not-set-up answer and reloads the list', async () => {
+    const win = { opener: {}, location: { href: '' }, close: vi.fn(), closed: false }
+    vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window)
+    const detail = "Microsoft sign-in isn't set up yet. An admin can enter your own Microsoft app's client ID and secret under Accounts, Advanced."
+    api.accountSignIn.mockRejectedValue(
+      new AxiosError('conflict', '409', undefined, undefined, { status: 409, data: { detail, code: 'account_provider_not_set_up' } } as AxiosResponse),
+    )
+    renderPage()
+    fireEvent.click(within(await rowOf('Microsoft')).getByRole('button', { name: 'Sign in to Microsoft' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(detail))
+    expect(win.close).toHaveBeenCalled()
+    await waitFor(() => expect(api.listAccounts).toHaveBeenCalledTimes(2))
+  })
+
+  it('folds the client IDs, relay URLs and redirect URL under Advanced for a superuser', async () => {
+    auth.superuser = true
+    api.listAccounts.mockResolvedValue([acct({ ready: false })])
+    renderPage('/accounts?advanced=accounts')
+    expect(await screen.findByText(/under Advanced/)).toBeInTheDocument()
+    const adv = screen.getByTestId('advanced-accounts')
+    expect(adv).toHaveAttribute('open')
+    expect(within(adv).getByText('https://jarvis.example/cc/api/v0/accounts/oauth/callback')).toBeInTheDocument()
+    fireEvent.click(await within(adv).findByRole('button', { name: /Command center/ }))
+    expect(within(adv).getByText('oauth.relay_url')).toBeInTheDocument()
+    expect(within(adv).getByText('oauth.external_url')).toBeInTheDocument()
+  })
+})

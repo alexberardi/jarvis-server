@@ -31,6 +31,7 @@ vi.mock('@/pages/TasksPage', () => ({ default: () => <p>jobs page</p> }))
 vi.mock('@/pages/ErrandsPage', () => ({ default: () => <p>errands page</p> }))
 vi.mock('@/pages/ConnectorsPage', () => ({ default: () => <p>other apps page</p> }))
 vi.mock('@/pages/PrivacyPage', () => ({ default: () => <p>privacy page</p> }))
+vi.mock('@/pages/AccountsPage', () => ({ default: () => <p>accounts page</p> }))
 
 /** A fake JWT whose payload carries the household claim, as auth mints them. */
 function jwt(household: string): string {
@@ -157,6 +158,7 @@ describe('member shell (webapp 01 P2)', () => {
   it.each([
     ['/access-tokens', '/connectors', 'other apps page'], // access tokens are part of Use Jarvis in other apps
     ['/privacy', '/privacy', 'privacy page'],
+    ['/accounts', '/accounts', 'accounts page'],
   ])('takes a member from %s to %s', async (from, to, page) => {
     signIn({ is_superuser: false })
     renderAt(from)
