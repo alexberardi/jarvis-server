@@ -47,12 +47,12 @@ What "intimidating" meant in the 2026-12-24 survey of today's screens:
   the default. There is no per-user "advanced mode" (it would unlock everything when only one feature needs it) and never a
   separate power-user app.
 - **S3 (the brain is five cards).** Claude, ChatGPT (OpenAI), Gemini, **On this computer** and **Another
-  computer**. The three cloud cards take only an API key and fill in everything else (models for chat and
-  background work, which can be changed (Q5), address, dialect, context size). "On this computer" is marked Recommended only when the
-  hardware runs it well, and Jarvis picks the model. "Another computer" takes an address, detects Ollama or any
-  OpenAI-compatible server, lists its models and reads the context size where the server reports it.
-  **(proposal)** Speech stays on this computer by default with no question asked. Reuse the speech preset pattern
-  (`SpeechPresetPicker.tsx`, `internal/voice/speechpresets/presets.go`).
+  computer**. The three cloud cards take only an API key and fill in everything else (models for chat and for
+  working on its own, which can be changed (Q5), address, dialect, context size). "On this computer" is marked
+  Recommended only when the hardware runs it well, and Jarvis picks the model. "Another computer" takes an
+  address, detects Ollama or any OpenAI-compatible server, lists its models and reads the context size where
+  the server reports it. **(proposal)** Speech stays on this computer by default with no question asked. Reuse
+  the speech preset pattern (`SpeechPresetPicker.tsx`, `internal/voice/speechpresets/presets.go`).
 - **S4 (first run is four steps).** You (name, email, password) → Jarvis's brain → Your home (name; town and
   time zone detected) → Say hi (a live chat box, a QR code for the phone, one line of privacy summary with
   Change). The checks and hardware detection run silently and appear only when something is wrong, in plain
@@ -60,11 +60,11 @@ What "intimidating" meant in the 2026-12-24 survey of today's screens:
   desktop agent move to a **Get more out of Jarvis** checklist on the home page. Condition (user): everything
   that leaves the wizard must stay easy to find and turn on afterwards.
 - **S5 (Models becomes Jarvis's brain).** One page in three parts: the brain card with Change (the same five
-  cards); **What Jarvis can do** (talking, background work, hearing you, speaking voice, knowing who is talking,
-  remembering and searching, seeing pictures, watching cameras), each with a status line and a switch or a
-  button; and a folded Advanced with every current control regrouped (models per job, model library, downloaded
-  models, hardware, engine settings, prompts). The simple view has no labels: one brain by default, and a
-  different model for background work is an Advanced choice.
+  cards); **What Jarvis can do** (talking, working on its own, hearing you, speaking voice, knowing who is
+  talking, remembering and searching, seeing pictures, watching cameras), each with a status line and a switch
+  or a button; and a folded Advanced with every current control regrouped (models per job, model library,
+  downloaded models, hardware, engine settings, prompts). The simple view has no labels: one brain by default,
+  and a different model for working on its own is an Advanced choice.
 - **S6 (sign-in with Google and Microsoft).** Jarvis Automation owns one verified sign-in app per provider, so
   "Continue with Google" works on every install. Bringing your own app (client ID and secret) is the Advanced
   option, built at the same time if it is cheap, otherwise later. The SDK grows shared sign-in providers (see
@@ -183,15 +183,19 @@ Decided (build them):
 - **N5, test sound on a speaker's page.** Plays a short sound on that node. It starts at a low volume.
 - **N6, provider cards and key check.** The five brain cards with a live "Key works" check and per-provider
   defaults. The provider addresses and dialects are known (`internal/modules/llm/engine/config.go`; the
-  test-only `livetest` table has them too, with cheap models picked for CI). Each card shows a model
-  list with the provider's mid-tier model chosen; any listed model can be picked (Q5). Under it, an
-  estimate of the monthly bill for a stated day ("10 questions, 1 errand, 3 skills or routines a day",
-  editable). **(proposal)** It is computed from a price list shipped and updated with each release and
-  from measured tokens per kind of action, and once Jarvis has history the screen shows what was actually
-  spent instead. The
-  estimate assumes prompt caching, which jarvisd uses for Claude and the providers apply on their own.
-  A first measurement (2026-12-24, 36 node tools) put a question at about 1.8 model calls of 5,800 input
-  and 45 output tokens; an errand is not measured yet and probably dominates the bill.
+  test-only `livetest` table has them too, with cheap models picked for CI). Each card shows a model list with
+  the provider's mid-tier model chosen; any listed model can be picked (Q5). Under it, an estimate of the
+  monthly bill for a stated day ("10 questions, 1 errand, 3 skills or routines a day", editable).
+  **(proposal)** It is computed from a price list shipped and updated with each release and from measured
+  tokens per kind of action, and once Jarvis has history the screen shows what was actually spent instead. The
+  estimate assumes prompt caching, which jarvisd uses for Claude and the providers apply on their own. A first
+  measurement (2026-12-24, 36 node tools) put a question at about 1.8 model calls of 5,800 input and 45 output
+  tokens; an errand is not measured yet and probably dominates the bill. Each cloud card has **How to get a
+  key**, a popup with four plain steps (a picture each) and a button to the provider's key page:
+  platform.claude.com/settings/keys, platform.openai.com/api-keys and aistudio.google.com/apikey (check each
+  address when building). It says that paying for a key is separate from a Claude.ai or ChatGPT Plus
+  subscription, and that Gemini's free tier lets Google use what is sent to improve its products until billing
+  is on.
 
 Decided on 2026-12-24 (Q2, user):
 
@@ -249,6 +253,11 @@ step depends on a later one.
 ## Open questions
 
 - **Q1** A second non-technical tester is reviewing the mockups (2026-12-24); build waits for that feedback.
+  Taken in so far (user, 2026-12-24): the How to get a key popup (N6); "Background work" is called **Working on
+  its own**; "Connect your email" becomes **Connect your inbox**; the download page shows the two pieces,
+  colour-coded: the **Jarvis home server** (purple, once per home, start here) and **Jarvis for your
+  computer** (teal, optional, on each computer used), with a picture of how they connect to computers, phones
+  and speakers.
 
 Answered: the first non-technical tester signed off on the overall effort and may send tweaks later (Q1,
 2026-12-24), Q2 (the N list above) and Q3–Q5 ([decision](decisions/2026-12-24-simple-setup-q3-q5.md)): the
