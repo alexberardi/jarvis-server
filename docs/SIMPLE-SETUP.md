@@ -1,8 +1,8 @@
 # Jarvis made simple
 
 Status: spec, decided 2026-12-24 (S1–S8). The screens are mocked up and a non-technical tester signed off on
-them (Q1), with tweaks possible later; a second tester is reviewing them, and the build waits for that
-feedback. Nothing is built. Items marked **(proposal)** are not decided yet. The new features were answered on
+them (Q1), and a second tester's first notes are in; later tweaks go in as edits. The build is in the loop
+(feature `simple-setup`). Items marked **(proposal)** are not decided yet. The new features were answered on
 2026-12-24 (Q2): N1–N13 and N15 are in, N14 is not now. Q3–Q5 were answered the same day
 ([decision](decisions/2026-12-24-simple-setup-q3-q5.md)).
 
@@ -252,14 +252,13 @@ step depends on a later one.
 
 ## Open questions
 
-- **Q1** A second non-technical tester is reviewing the mockups (2026-12-24); build waits for that feedback.
-  Taken in so far (user, 2026-12-24): the How to get a key popup (N6); "Background work" is called **Working on
-  its own**; "Connect your email" becomes **Connect your inbox**; the download page shows the two pieces,
-  colour-coded: the **Jarvis home server** (purple, once per home, start here) and **Jarvis for your
-  computer** (teal, optional, on each computer used), with a picture of how they connect to computers, phones
-  and speakers.
+None open. On 2026-12-24 the user sent the build to the loop; later tester notes go in as edits.
 
-Answered: the first non-technical tester signed off on the overall effort and may send tweaks later (Q1,
-2026-12-24), Q2 (the N list above) and Q3–Q5 ([decision](decisions/2026-12-24-simple-setup-q3-q5.md)): the
-download page stays on jarvisautomation.io with one button for the visitor's computer; "Another computer"
-covers Ollama and OpenAI-compatible servers, with another Jarvis server in Advanced; the cloud cards as in N6.
+Answered: Q1, the non-technical testers. The first signed off on the overall effort. The second's notes (user,
+2026-12-24): the How to get a key popup (N6); "Background work" is called **Working on its own**; "Connect your
+email" becomes **Connect your inbox**; the download page shows the two pieces, colour-coded: the **Jarvis home
+server** (purple, once per home, start here) and **Jarvis for your computer** (teal, optional, on each computer
+used), with a picture of how they connect to computers, phones and speakers. Q2 is the N list above. Q3–Q5
+([decision](decisions/2026-12-24-simple-setup-q3-q5.md)): the download page stays on jarvisautomation.io with
+one button for the visitor's computer; "Another computer" covers Ollama and OpenAI-compatible servers, with
+another Jarvis server in Advanced; the cloud cards as in N6.
