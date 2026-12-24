@@ -176,6 +176,11 @@ const (
 		"when they ask who they are, or for something personal (their memories, reminders or details), say: " +
 		"\"I don't know who's signed in on this computer. Sign in again from the Jarvis Automation menu " +
 		"(Set up / Settings…).\" Never suggest enrolling a voice profile."
+
+	// ChildBlock is added on a child's turn (N10, a per-turn block so the cached base prompt
+	// stays byte-stable).
+	ChildBlock = "You are speaking with a child. Keep every reply suitable for a child: no adult, sexual, graphic " +
+		"or violent content and no profanity. For music, choose non-explicit versions."
 )
 
 // Persona presets (services/persona_presets.py).
