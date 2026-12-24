@@ -7,25 +7,16 @@ import { listLANDevices, type LANDevice, type LANKind } from '@/api/devices'
 import { Button, buttonStyles, Card, EmptyState, ErrorState, Input, List, PageHeader, Select, SkeletonList } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
 import { parseLANAddress } from '@/lib/lan'
-
-const kindNames: Record<LANKind, string> = {
-  home_assistant: 'Home Assistant', hue: 'Hue bridge', tv: 'TV', camera: 'Camera', speaker: 'Jarvis speaker',
-}
-// What to search the store for to find the add-on that controls a kind (by name: no package ids here).
-const addonSearch: Record<Exclude<LANKind, 'speaker'>, string> = {
-  home_assistant: 'Home Assistant', hue: 'Hue', tv: 'TV', camera: 'Camera',
-}
-
-const rowKey = (d: LANDevice) => `${d.kind} ${d.address}`
+import { kindNames, rowKey, smartHomeKinds } from '@/lib/deviceSetup'
 
 /** AddDevicePage is "Add to your home" (docs/SIMPLE-SETUP.md, Add 1 and N12). */
 export default function AddDevicePage() {
   const { activeHouseholdId: household, state } = useAuth()
   if (!household) return <EmptyState title="Select a household" description="Choose a household to add devices to it." />
-  return <AddToHome key={`${state.user?.id}:${household}`} household={household} superuser={!!state.user?.is_superuser} />
+  return <AddToHome key={`${state.user?.id}:${household}`} household={household} />
 }
 
-function AddToHome({ household, superuser }: { household: string; superuser: boolean }) {
+function AddToHome({ household }: { household: string }) {
   const scan = useQuery({ queryKey: ['devices', household, 'lan'], queryFn: ({ signal }) => listLANDevices(household, signal), retry: false, refetchOnWindowFocus: false, staleTime: Infinity })
   const [manual, setManual] = useState<LANDevice[]>([])
   const [ticked, setTicked] = useState<Set<string>>(new Set())
@@ -47,7 +38,7 @@ function AddToHome({ household, superuser }: { household: string; superuser: boo
     setAddressError(undefined)
   }
 
-  if (next) return <NextSteps chosen={chosen} superuser={superuser} onBack={() => setNext(false)} />
+  if (next) return <NextSteps chosen={chosen} onBack={() => setNext(false)} />
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
@@ -102,37 +93,44 @@ function AddToHome({ household, superuser }: { household: string; superuser: boo
   )
 }
 
-/** NextSteps: each kind needs an add-on that controls it (N12); a speaker Jarvis heard is set up next (Speaker 1-2). */
-function NextSteps({ chosen, superuser, onBack }: { chosen: LANDevice[]; superuser: boolean; onBack: () => void }) {
-  const kinds = [...new Set(chosen.filter((d) => d.kind !== 'speaker').map((d) => d.kind))] as Exclude<LANKind, 'speaker'>[]
-  const speakers = chosen.filter((d) => d.kind === 'speaker')
+/**
+ * NextSteps: smart-home finds go to the SmartHome board, each camera to CameraAdd (simple setup
+ * 5a); a speaker Jarvis heard is set up next (Speaker 1-2).
+ */
+function NextSteps({ chosen, onBack }: { chosen: LANDevice[]; onBack: () => void }) {
+  const smart = chosen.filter((d) => smartHomeKinds.includes(d.kind))
+  const smartNames = [...new Set(smart.map((d) => kindNames[d.kind]))].join(', ')
+  const go = buttonStyles({ variant: 'primary', size: 'sm' })
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <PageHeader title={kinds.length ? 'Get their add-ons' : 'Set up your speaker'}
-        description={kinds.length ? 'Each kind of device needs an add-on that controls it.' : 'It needs your Wi-Fi and a room.'}
+      <PageHeader title="Set them up" description="Jarvis walks you through each one."
         actions={<Button variant="ghost" icon={<ArrowLeft size={16} aria-hidden />} onClick={onBack}>Back</Button>} />
       <Card flush>
-        <List label="What to add">
-          {speakers.map((d) => (
-            <li key={rowKey(d)} className="flex flex-wrap items-center gap-3 px-4 py-4">
-              <span className="min-w-0 flex-1">
-                <span className="block break-words text-subheading">{d.name}</span>
-                <span className="block text-small text-text-muted">{d.service === 'by hand' ? 'Finish setting it up in the Jarvis phone app.' : 'Put it on your Wi-Fi and choose its room.'}</span>
-              </span>
-              {d.service !== 'by hand' && <Link className={buttonStyles({ variant: 'primary', size: 'sm' })}
-                to={`/devices/add/speaker?${new URLSearchParams({ address: d.address, port: String(d.port), name: d.name })}`}>Set it up</Link>}
-            </li>))}
-          {kinds.map((k) => (
-            <li key={k} className="flex flex-wrap items-center gap-3 px-4 py-4">
-              <span className="min-w-0 flex-1">
-                <span className="block text-subheading">{kindNames[k]}</span>
-                <span className="block text-small text-text-muted">{superuser ? 'Install its add-on from the store.' : 'Ask your household admin to install its add-on.'}</span>
-              </span>
-              {superuser && <Link className={buttonStyles({ variant: 'primary', size: 'sm' })} to={`/admin/store?q=${encodeURIComponent(addonSearch[k])}`}>Find its add-on</Link>}
-            </li>))}
+        <List label="What to set up">
+          {smart.length > 0 && <li className="flex flex-wrap items-center gap-3 px-4 py-4">
+            <span className="min-w-0 flex-1">
+              <span className="block text-subheading">{smartNames}</span>
+              <span className="block text-small text-text-muted">Jarvis brings in what they control and sorts it into rooms.</span>
+            </span>
+            <Link className={go} to="/devices/add/smart-home" state={{ found: smart }}>Set up</Link>
+          </li>}
+          {chosen.filter((d) => d.kind === 'camera').map((d) => <li key={rowKey(d)} className="flex flex-wrap items-center gap-3 px-4 py-4">
+            <span className="min-w-0 flex-1">
+              <span className="block break-words text-subheading">{d.name}</span>
+              <span className="block text-small text-text-muted">Jarvis adds it so you can watch it and hear when something happens.</span>
+            </span>
+            <Link className={go} to="/devices/add/camera" state={{ camera: d }} aria-label={`Set up ${d.name}`}>Set up</Link>
+          </li>)}
+          {chosen.filter((d) => d.kind === 'speaker').map((d) => <li key={rowKey(d)} className="flex flex-wrap items-center gap-3 px-4 py-4">
+            <span className="min-w-0 flex-1">
+              <span className="block break-words text-subheading">{d.name}</span>
+              <span className="block text-small text-text-muted">{d.service === 'by hand' ? 'Finish setting it up in the Jarvis phone app.' : 'Put it on your Wi-Fi and choose its room.'}</span>
+            </span>
+            {d.service !== 'by hand' && <Link className={go}
+              to={`/devices/add/speaker?${new URLSearchParams({ address: d.address, port: String(d.port), name: d.name })}`}>Set it up</Link>}
+          </li>)}
         </List>
       </Card>
-      {kinds.length > 0 && <p className="text-small text-text-muted">Once an add-on is in, use Add devices on the <Link className="text-primary underline underline-offset-4" to="/devices">Devices page</Link> to bring in what it controls.</p>}
     </div>
   )
 }

@@ -1,8 +1,9 @@
-// /devices/add, "Add to your home" (docs/SIMPLE-SETUP.md N12): the real lan-devices route answers
-// a member, then, with the browse stubbed (no real LAN in screenshots), a member ticks a find and
-// a camera added by hand and gets each kind's next step; a superuser's "Find its add-on" opens the
-// store searched for it. A found speaker is set up from there (Speaker 1-2): with the speaker's own
-// answers stubbed (no real speaker in the sandbox), jarvisd's status route and the room are real.
+// /devices/add, "Add to your home" (docs/SIMPLE-SETUP.md N12, simple setup 5a): the real lan-devices
+// route answers a member and the real PUT smart-home/config refuses one; then, with the browse and the
+// node's device scan stubbed (no real LAN or node in screenshots), a member ticks a find and a camera
+// added by hand, gets each one's board and adds the camera; an admin brings in Home Assistant, sees
+// the rooms board and moves a device. A found speaker is set up from there (Speaker 1-2): with the
+// speaker's own answers stubbed (no real speaker in the sandbox), jarvisd's status route and the room are real.
 import type { Page } from '@playwright/test'
 import { householdOf, must, newUser, provisionNode, tokenOf, unique } from '../helpers/api'
 import { env, stateFile } from '../helpers/env'
@@ -18,6 +19,36 @@ const found = {
 
 async function stubBrowse(page: Page) {
   await page.route('**/lan-devices', (r) => r.fulfill({ json: found }))
+}
+
+const scanned = [
+  { entity_id: 'light.ceiling', name: 'Ceiling light', domain: 'light', protocol: null, area: 'Kitchen', already_registered: false, existing_device_id: null },
+  { entity_id: 'switch.coffee', name: 'Coffee plug', domain: 'switch', protocol: null, area: 'Kitchen', already_registered: false, existing_device_id: null },
+  { entity_id: 'fan.study', name: 'Desk fan', domain: 'fan', protocol: null, already_registered: false, existing_device_id: null },
+  { entity_id: 'camera.front', name: 'Front door camera', domain: 'camera', protocol: null, local_ip: '192.168.1.40', already_registered: false, existing_device_id: null },
+]
+const device = (d: (typeof scanned)[number], i: number, room: string | null) => ({ ...d, id: `dev-${i}`, household_id: 'h', room_id: room, room_name: room && 'Kitchen', source: 'direct', is_controllable: true, supported_actions: null })
+
+/** stubNode stands in for an online node and its device scan, and for the registry the import fills. */
+async function stubNode(page: Page) {
+  const rooms = [{ id: 'room-k', name: 'Kitchen' }]
+  let devices: ReturnType<typeof device>[] = []
+  await page.route('**/smart-home/config', (r) => r.fulfill({ json: r.request().method() === 'PUT' ? { device_manager: 'home_assistant', primary_node_id: 'n1', use_external_devices: false }
+    : { device_manager: 'jarvis_direct', primary_node_id: 'n1', use_external_devices: false, nodes: [{ node_id: 'n1', name: 'Kitchen speaker', room: null, online: true }] } }))
+  await page.route('**/nodes/n1/device-scan/request', (r) => r.fulfill({ json: { id: 'scan-1' } }))
+  await page.route('**/nodes/n1/device-scan/scan-1', (r) => r.fulfill({ json: { status: 'completed', devices: scanned, error_message: null } }))
+  await page.route(/\/households\/[^/]+\/rooms$/, (r) => r.fulfill({ json: rooms }))
+  await page.route('**/devices/import', (r) => {
+    const sent = (r.request().postDataJSON() as { devices: { entity_id: string; room_id: string | null }[] }).devices
+    devices = [...devices, ...sent.map((s) => device(scanned.find((d) => d.entity_id === s.entity_id)!, scanned.findIndex((d) => d.entity_id === s.entity_id), s.room_id))]
+    return r.fulfill({ json: { created: sent.length, updated: 0 } })
+  })
+  await page.route(/\/households\/[^/]+\/devices$/, (r) => r.fulfill({ json: devices }))
+  await page.route(/\/households\/[^/]+\/devices\/dev-\d+$/, (r) => {
+    const body = r.request().postDataJSON() as { room_id: string | null }
+    devices = devices.map((d) => (r.request().url().endsWith(d.id) ? { ...d, room_id: body.room_id, room_name: body.room_id && 'Kitchen' } : d))
+    return r.fulfill({ json: devices.find((d) => r.request().url().endsWith(d.id)) })
+  })
 }
 
 async function capture(page: Page, state: string) {
@@ -44,8 +75,18 @@ test.describe('member', () => {
     expect(Array.isArray(body.devices)).toBe(true)
   })
 
-  test('ticks a find and a camera added by hand, then sees what each needs', async ({ page }) => {
+  test('PUT smart-home/config refuses a member: what controls the home is an admin\'s', async () => {
+    const token = tokenOf('member')
+    const hh = await householdOf(token)
+    const res = await fetch(`${env('SBX_CC')}/api/v0/households/${hh}/smart-home/config`, {
+      method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ device_manager: 'home_assistant' }),
+    })
+    expect(res.status).toBe(403)
+  })
+
+  test('ticks a find and a camera added by hand, gets their boards and adds the camera', async ({ page }) => {
     await stubBrowse(page)
+    await stubNode(page)
     await page.goto('/devices')
     await page.getByRole('link', { name: 'Add to your home' }).click()
     await expect(page.getByRole('heading', { name: 'Add to your home' })).toBeVisible()
@@ -56,20 +97,64 @@ test.describe('member', () => {
     await expect(page.getByRole('checkbox', { name: 'Add Camera you added' })).toBeChecked()
     await capture(page, 'add-to-your-home')
     await page.getByRole('button', { name: 'Continue (2)' }).click()
-    await expect(page.getByRole('heading', { name: 'Get their add-ons' })).toBeVisible()
-    await expect(page.getByText('Ask your household admin to install its add-on.')).toHaveCount(2)
-    await capture(page, 'next-steps-member')
+    await expect(page.getByRole('heading', { name: 'Set them up' })).toBeVisible()
+    await capture(page, 'next-steps')
+    await page.getByRole('link', { name: 'Set up Camera you added' }).click()
+    await expect(page).toHaveURL(/\/devices\/add\/camera$/)
+    await expect(page.getByRole('heading', { name: 'Found a camera' })).toBeVisible()
+    await capture(page, 'camera-add')
+    await page.getByRole('button', { name: 'Add camera' }).click()
+    await expect(page.getByText('Front door camera is in Jarvis')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Watch it live' })).toHaveAttribute('href', '/devices/dev-3/live')
+    await expect(page.getByRole('link', { name: 'Tell me when…' })).toHaveAttribute('href', '/devices/dev-3/areas')
+    await capture(page, 'camera-added')
+  })
+})
+
+test.describe('admin', () => {
+  test.use({ storageState: stateFile('admin') })
+
+  test('brings in Home Assistant, sees the rooms and moves a device', async ({ page }) => {
+    await stubBrowse(page)
+    await stubNode(page)
+    await page.goto('/devices/add')
+    await page.getByRole('checkbox', { name: 'Add Home' }).check()
+    await page.getByRole('checkbox', { name: 'Add Philips Hue - 1A2B3C' }).check()
+    await page.getByRole('button', { name: 'Continue (2)' }).click()
+    await page.getByRole('link', { name: 'Set up', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Found on your Wi-Fi' })).toBeVisible()
+    await expect(page.getByRole('checkbox', { name: 'Control Home' })).toBeChecked()
+    await capture(page, 'smart-home')
+    const put = page.waitForRequest((r) => r.url().endsWith('/smart-home/config') && r.method() === 'PUT')
+    await page.getByRole('button', { name: 'Continue' }).click()
+    expect((await put).postDataJSON()).toEqual({ device_manager: 'home_assistant' })
+    await expect(page.getByRole('heading', { name: 'We sorted them into rooms' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Kitchen' }).getByRole('button', { name: 'Move Coffee plug' })).toBeVisible()
+    await expect(page.getByText('1 without a room')).toBeVisible()
+    await capture(page, 'smart-home-rooms')
+    await page.getByRole('button', { name: 'Move Desk fan' }).click()
+    await page.getByLabel('Room').selectOption('room-k')
+    await page.getByRole('button', { name: 'Move', exact: true }).click()
+    await expect(page.getByRole('region', { name: 'Kitchen' }).getByRole('button', { name: 'Move Desk fan' })).toBeVisible()
+    await expect(page.getByText('without a room')).toHaveCount(0)
+    await page.getByRole('link', { name: 'Looks good' }).click()
+    await expect(page).toHaveURL(/\/devices$/)
   })
 })
 
 test.describe('superuser', () => {
   test.use({ storageState: stateFile('superuser') })
 
-  test('Find its add-on opens the store searched for it', async ({ page }) => {
+  test('when the scan finds nothing, Find its add-on opens the store searched for it', async ({ page }) => {
     await stubBrowse(page)
     await page.goto('/devices/add')
     await page.getByRole('checkbox', { name: 'Add Philips Hue - 1A2B3C' }).check()
     await page.getByRole('button', { name: 'Continue (1)' }).click()
+    await page.route('**/smart-home/config', (r) => r.fulfill({ json: { device_manager: 'jarvis_direct', primary_node_id: 'n1', use_external_devices: false, nodes: [{ node_id: 'n1', name: 'Kitchen speaker', room: null, online: true }] } }))
+    await page.route('**/nodes/n1/device-scan/request', (r) => r.fulfill({ json: { id: 'scan-1' } }))
+    await page.route('**/nodes/n1/device-scan/scan-1', (r) => r.fulfill({ json: { status: 'completed', devices: [], error_message: null } }))
+    await page.getByRole('link', { name: 'Set up' }).click()
+    await page.getByRole('button', { name: 'Continue' }).click()
     await page.getByRole('link', { name: 'Find its add-on' }).click()
     await expect(page).toHaveURL(/\/admin\/store\?q=Hue$/)
     await expect(page.getByRole('searchbox', { name: 'Search packages' })).toHaveValue('Hue')

@@ -41,7 +41,7 @@ export interface DiscoveredDevice extends DeviceIdentity {
 export interface DeviceImport extends DeviceIdentity { source: 'direct'; room_id: string | null }
 export interface DeviceRoom { id: string; name: string; parent_room_id?: string | null; device_count?: number }
 export interface DeviceNode { node_id: string; name: string | null; room: string | null; online: boolean; node_kind?: string | null }
-export interface DeviceConfig { primary_node_id: string; use_external_devices: boolean; nodes: DeviceNode[] }
+export interface DeviceConfig { device_manager?: string; primary_node_id: string; use_external_devices: boolean; nodes: DeviceNode[] }
 export interface DeviceInput { type: string; prompt: string; session_id: string; follow_up_action: string }
 export interface DeviceResult { success: boolean; error: string | null; input_required?: DeviceInput | null }
 export interface DeviceState { state: Record<string, unknown> | null; ui_hints: { control_type?: string } | null; error: string | null }
@@ -54,6 +54,10 @@ export const defaultDeviceNode = (config: DeviceConfig) =>
 
 export async function getDeviceConfig(hh: string, signal?: AbortSignal): Promise<DeviceConfig> {
   return (await apiClient.get(`${household(hh)}/smart-home/config`, { signal })).data
+}
+/** updateDeviceConfig changes what controls the home (household admins only); cc answers the new config, without nodes. */
+export async function updateDeviceConfig(hh: string, config: { device_manager?: 'jarvis_direct' | 'home_assistant'; primary_node_id?: string; use_external_devices?: boolean }, signal?: AbortSignal): Promise<Omit<DeviceConfig, 'nodes'>> {
+  return (await apiClient.put(`${household(hh)}/smart-home/config`, config, { signal })).data
 }
 export async function listDevices(hh: string, signal?: AbortSignal): Promise<Device[]> {
   return (await apiClient.get(`${household(hh)}/devices`, { signal })).data
