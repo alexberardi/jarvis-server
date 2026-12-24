@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { QrCode, SendHorizontal } from 'lucide-react'
+import { SendHorizontal } from 'lucide-react'
 import MessageBubble from '@/components/chat/MessageBubble'
 import { brainOf } from '@/components/brain/brain'
+import PhoneSignInQR from '@/components/setup/PhoneSignInQR'
 import { Button, Input } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
 import { useChat } from '@/hooks/useChat'
@@ -97,16 +98,13 @@ export default function SayHiStep({ onFinish, onBack }: { onFinish: () => void; 
     <div className="space-y-5">
       <StepHeader title="Say hi to Jarvis">Jarvis is ready. Try asking something.</StepHeader>
       <SayHi />
-      <div className="flex items-center gap-4 rounded-card border border-border p-4">
-        {/* Placeholder until simple setup 1d puts the phone's sign-in QR here. */}
-        <span aria-hidden className="flex size-20 shrink-0 items-center justify-center rounded-control bg-surface-alt text-text-muted">
-          <QrCode size={40} />
-        </span>
+      <div className="flex flex-col items-center gap-4 rounded-card border border-border p-4 sm:flex-row">
+        <PhoneSignInQR />
         <div>
           <p className="text-body font-semibold text-text">Get Jarvis on your phone</p>
           <p className="text-small text-text-muted">
-            Soon you'll scan a code here with your phone's camera to sign in, no typing. For now, install the Jarvis app and
-            sign in with the email and password you just made.
+            Scan this with your phone's camera. It opens the Jarvis app already signed in, no typing. The code works once
+            and renews itself every few minutes.
           </p>
         </div>
       </div>

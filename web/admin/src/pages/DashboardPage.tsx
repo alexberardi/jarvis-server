@@ -5,6 +5,7 @@ import { Activity, AlertTriangle, Box, Cpu, RefreshCw, Server, Stethoscope, XCir
 import { fetchTraces } from '@/api/traces'
 import { LABEL_TITLE, type Label } from '@/api/llm'
 import UpdateBanner from '@/components/dashboard/UpdateBanner'
+import ChecklistCard from '@/components/dashboard/ChecklistCard'
 import DoctorChecks from '@/components/doctor/DoctorChecks'
 import ModelBanner from '@/components/dashboard/ModelBanner'
 import GpuFaultBanner from '@/components/models/GpuFaultBanner'
@@ -367,6 +368,7 @@ export default function DashboardPage() {
         <GpuFaultBanner fault={labels.data?.gpu_fault} />
         <ModelBanner />
         <UpdateBanner />
+        <ChecklistCard />
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-4">
             <HealthCard />

@@ -19,6 +19,12 @@ vi.mock('@/api/chat', async (orig) => ({ ...(await orig<typeof import('@/api/cha
 vi.mock('@/api/auth', async (orig) => ({
   ...(await orig<typeof import('@/api/auth')>()),
   listHouseholds: vi.fn().mockResolvedValue([]),
+  createSigninCode: vi.fn().mockResolvedValue({
+    code: 'c',
+    expires_at: new Date(Date.now() + 300_000).toISOString(),
+    url: 'jarvis://signin?code=c',
+    qr_svg: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+  }),
 }))
 vi.mock('@/api/settings', () => ({ getAllSettings: vi.fn().mockResolvedValue({ services: [] }), updateSetting: vi.fn() }))
 vi.mock('@/api/llm', async (orig) => ({
@@ -97,5 +103,13 @@ describe('SayHiStep', () => {
     answer()
     expect(await screen.findByText('Sunny and 18 degrees.')).toBeInTheDocument()
     await waitFor(() => expect(sendBtn).not.toBeDisabled())
+  })
+
+  it("shows the phone's sign-in QR in place of the placeholder", async () => {
+    renderStep()
+    const qr = await screen.findByRole('img', { name: 'Sign-in code for the Jarvis app' })
+    expect(qr.getAttribute('src')).toContain('data:image/svg+xml')
+    expect(screen.getByText(/Scan this with your phone's camera/)).toBeInTheDocument()
+    expect(screen.queryByText(/Soon you'll scan/)).not.toBeInTheDocument()
   })
 })
