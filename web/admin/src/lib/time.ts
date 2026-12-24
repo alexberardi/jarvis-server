@@ -38,3 +38,11 @@ export function formatServerTime(iso: string | null | undefined, opts?: Intl.Dat
   const t = parseServerTime(iso)
   return t ? t.toLocaleString(undefined, opts) : iso
 }
+
+/** offlineSince is when a node last answered: the time today, else the day and time. */
+export function offlineSince(iso: string | null | undefined, now: Date = new Date()): string {
+  const t = iso ? parseServerTime(iso) : null
+  if (!t) return ''
+  const today = t.toDateString() === now.toDateString()
+  return t.toLocaleString(undefined, today ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+}

@@ -11,9 +11,9 @@ import { Badge, Banner, Button, Card, EmptyState, ErrorState, PageHeader, Select
 import { useNodeLiveness, useNodesView } from '@/hooks/useNodes'
 import { errorMessage } from '@/lib/errors'
 import { formatVersion } from '@/lib/format'
-import { timeAgo } from '@/lib/time'
+import { offlineSince, timeAgo } from '@/lib/time'
 import type { AdminNode } from '@/api/admin'
-import { computerControlState, extensionState, keyConfirmName, ledModeState, setLedMode, signOutDevice, websiteAccessState } from '@/api/nodes'
+import { capital, computerControlState, deviceName, extensionState, keyConfirmName, ledModeState, setLedMode, signOutDevice, websiteAccessState } from '@/api/nodes'
 import type { LedMode, NodeLiveness } from '@/api/nodes'
 
 const extensionText = { connected: 'connected', disconnected: 'not connected', disabled: 'off' } as const
@@ -125,7 +125,8 @@ function RemoveNode({ nodeId, name, desktop }: { nodeId: string; name: string; d
  * NodeCard is one node: its state, settings and removal. forge adds the Forge test link (an admin
  * page); data the Stored data link (the household's own nodes only: cc checks membership);
  * tuning the Tuned model link (a household admin's: cc checks the role); resetKey the Reset
- * encryption key button (a household admin's, or the superuser's for a node with no household: cc checks).
+ * encryption key button (a household admin's, or the superuser's for a node with no household: cc checks);
+ * fix the "is offline since … · Help me fix it" line on an offline node (N8: a member of its household's).
  */
 export function NodeCard({
   node,
@@ -134,6 +135,7 @@ export function NodeCard({
   data = false,
   tuning = false,
   resetKey = false,
+  fix = false,
 }: {
   node: AdminNode
   live?: NodeLiveness
@@ -141,6 +143,7 @@ export function NodeCard({
   data?: boolean
   tuning?: boolean
   resetKey?: boolean
+  fix?: boolean
 }) {
   const desktop = live?.node_kind === 'desktop'
   const ext = extensionState(live)
@@ -169,6 +172,15 @@ export function NodeCard({
         </div>
       </div>
 
+      {fix && live && !live.online && (
+        <p className="mt-2 text-small text-text">
+          {capital(deviceName(live))} is offline{live.last_seen && ` since ${offlineSince(live.last_seen)}`}{' '}
+          &middot;{' '}
+          <Link to={`/nodes/${encodeURIComponent(node.node_id)}/fix`} className="font-medium text-primary underline-offset-2 hover:underline">
+            Help me fix it
+          </Link>
+        </p>
+      )}
       <div className="mt-3 space-y-1 text-small text-text">
         {live?.room && <Detail label="Room">{live.room}</Detail>}
         {live && (

@@ -911,6 +911,10 @@ def seed_rich(cx: sqlite3.Connection, household_id: str, node_id: str, primary: 
                     ts(now - timedelta(days=made)), ts(expires) if expires else None, ts(now - used)))
     counts["cc_mcp_tokens"] = 2
 
+    # Help me fix it (SIMPLE-SETUP.md N8): the living-room speaker went quiet this morning, so the
+    # Nodes page shows its "is offline since … · Help me fix it" line. An update, so reruns redo it.
+    cx.execute("UPDATE cc_nodes SET last_seen = ? WHERE node_id = ?", (ts(now - timedelta(hours=3)), LIVING_NODE_ID))
+
     # User memories ---------------------------------------------------------
     # embedding stays NULL: jarvisd's embedding sweep fills it once an embedder is configured.
     memories = [

@@ -53,7 +53,7 @@ export function HouseholdNodes() {
       ) : (
         <div className="grid grid-cols-1 gap-3">
           {nodes.map((n) => (
-            <NodeCard key={n.node_id} node={asNode(n, hh)} live={n} forge={false} data tuning={admin} resetKey={admin} />
+            <NodeCard key={n.node_id} node={asNode(n, hh)} live={n} forge={false} data tuning={admin} resetKey={admin} fix />
           ))}
         </div>
       )}
