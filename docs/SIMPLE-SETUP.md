@@ -1,0 +1,223 @@
+# Jarvis made simple
+
+Status: spec, decided 2026-12-24 (S1–S8). The screens are mocked up and waiting on feedback from non-technical
+users. Nothing is built. The new features at the end still need a yes or no.
+
+Mockups: <https://claude.ai/artifact/TAaacPXn2Jxf79dWfAkz3S>. Each board's title is used below as the screen's
+name. These are the target for the build; when this doc and a mockup disagree, this doc wins.
+
+## Goal
+
+A non-technical person (the user's examples: family members and a friend) installs Jarvis, invites the family and uses it
+without ever being intimidated. Power users keep every option they have today. This applies to everything: the
+installer, first run, the web app, the phone app and the desktop agent.
+
+What "intimidating" meant in the 2026-12-24 survey of today's screens:
+
+1. Remote models have no provider choice: the person types a base URL, picks an API dialect, types a model name
+   and a context size in tokens (`web/admin/src/components/models/LabelsEditor.tsx`). The wizard has no remote
+   option at all.
+2. The wizard's first model step asks for "Prompt provider", "Tool calling" and "Thinking switch" and shows a red
+   "voice turns will fail" banner (`PromptProviderCard.tsx`).
+3. The setup token fallback ("copy it from the setup-token file in jarvisd's home directory", `sudo jarvisd
+   setup-link`).
+4. The labels idea: `live`, `background`, `cloud`, `embeddings`, "Share live's engine", "ctx × parallel".
+5. The hardware step: "Which llama.cpp build", CUDA/ROCm/Vulkan/Metal, GPU per label.
+6. The phone's "Config Service URL" dialog when discovery fails (`jarvis-node-mobile/src/screens/Auth/LandingScreen.tsx`).
+7. Package secrets as raw fields: IMAP/SMTP host and port, "app-specific password", "Calendar Type" typed as
+   text, "Access Token" and "Refresh Token" shown as fields.
+8. Home Assistant: an IP address, then "Paste your HA long-lived access token".
+9. Hugging Face: "owner/name", GGUF, mmproj, an `hf_` token.
+10. The settings page lists raw keys (`web_search.enabled`, `relay.url`).
+11. MCP connectors: "Create an app (an OAuth client)", "Client ID", "Callback address".
+12. Pi provisioning: a hotspot, a manual IP and port, about six screens.
+13. The first wizard screen can show port and firewall failures with shell commands.
+14. Remote speech: "Base URL", "Timeout (ms)", even though presets exist.
+15. Twelve wizard steps, five of them multi-GB model downloads, before anything works.
+
+## Decisions
+
+- **S1 (both audiences, installer first).** Design for the person who installs Jarvis and for invited members.
+  Start with the installer's path: if a non-technical person can install it, members' screens follow.
+- **S2 (Advanced per screen).** Each screen has a simple default and a folded **Advanced** section underneath
+  with that screen's technical settings. It opens by default when something in it differs from the default.
+  There is no per-user "advanced mode" (it would unlock everything when only one feature needs it) and never a
+  separate power-user app.
+- **S3 (the brain is five cards).** Claude, ChatGPT (OpenAI), Gemini, **On this computer** and **Another
+  computer**. The three cloud cards take only an API key and fill in everything else (models for chat and
+  background work, address, dialect, context size). "On this computer" is marked Recommended only when the
+  hardware runs it well, and Jarvis picks the model. "Another computer" takes an address, detects Ollama or any
+  OpenAI-compatible server, lists its models and reads the context size where the server reports it. Speech
+  stays on this computer by default with no question asked. Reuse the speech preset pattern
+  (`SpeechPresetPicker.tsx`, `internal/voice/speechpresets/presets.go`).
+- **S4 (first run is four steps).** You (name, email, password) → Jarvis's brain → Your home (name; town and
+  time zone detected) → Say hi (a live chat box, a QR code for the phone, one line of privacy summary with
+  Change). The checks and hardware detection run silently and appear only when something is wrong, in plain
+  words with a fix. Voice and memory models download in the background. Voice recognition, cameras and the
+  desktop agent move to a **Get more out of Jarvis** checklist on the home page. Condition (user): everything
+  that leaves the wizard must stay easy to find and turn on afterwards.
+- **S5 (Models becomes Jarvis's brain).** One page in three parts: the brain card with Change (the same five
+  cards); **What Jarvis can do** (talking, background work, hearing you, speaking voice, knowing who is talking,
+  remembering and searching, seeing pictures, watching cameras), each with a status line and a switch or a
+  button; and a folded Advanced with every current control regrouped (models per job, model library, downloaded
+  models, hardware, engine settings, prompts). The simple view has no labels: one brain by default, and a
+  different model for background work is an Advanced choice.
+- **S6 (sign-in with Google and Microsoft).** Jarvis Automation owns one verified sign-in app per provider, so
+  "Continue with Google" works on every install. Bringing your own app (client ID and secret) is the Advanced
+  option, built at the same time if it is cheap, otherwise later. The SDK grows shared sign-in providers (see
+  N1).
+- **S7 (voice recognition needs a listener).** "Teach Jarvis your voice" appears only once the home has a
+  shared listener, a desktop agent or a voice node; a phone is already one person. Samples are recorded on the
+  agent or node, never on the phone. The phone only starts a recording on a node. The desktop agent gets voice
+  recognition built in (today it signs in and runs as one user).
+- **S8 (no all-settings page).** Every technical setting lives in the Advanced section of exactly one screen.
+  The raw settings list goes away as a page; settings search, also by key, opens the owning screen with Advanced
+  unfolded.
+
+## Writing rules for every screen
+
+- One sentence at the top says what the screen is for, in the household's words ("Jobs Jarvis does on its own",
+  not "Standing tasks").
+- Nothing technical outside Advanced: no keys, ports, URLs, model file names, units like tokens or ms.
+- Defaults are detected or chosen for the person; a value they must type is a last resort.
+- A problem is a sentence and a button that fixes it ("Bedroom speaker is offline since 9:12 am · Help me fix
+  it"), never a code or a log line.
+- Where saying it is easier than the form, the screen says so ("Or just say it: 'Wake me up at 6:30'").
+- Every screen exists on the web and on the phone at the same time (2026-12-23 rule), except where the device
+  decides (recording a voice happens on the node or agent).
+
+## Screen map
+
+What each mockup replaces. "Web" is `web/admin/src/`, "Phone" is `jarvis-node-mobile/src/`, "Agent" is
+`internal/agent/firstrun/assets/`.
+
+| Mockup | Replaces today |
+| --- | --- |
+| Download page | `jarvis-installer/site/index.template.html` |
+| First run 1–4 | Web `pages/SetupWizard.tsx`, `components/wizard/*` (12 steps) |
+| Jarvis's brain | Web `pages/ModelsPage.tsx` (Jobs, Catalog, Installed, Prompts, Hardware tabs) |
+| Web home: Get more out of Jarvis | New; the home page's top card |
+| Phone 1–4 (open, join, voice, home) | Phone `screens/Auth/LandingScreen.tsx`, `RegisterScreen.tsx`, `Settings/VoiceProfileScreen.tsx`, `Household/HouseholdHomeScreen.tsx` |
+| Connect 1–4 (pick, Google, Apple, other) | Phone `Household/CredentialsScreen.tsx`, `CredentialDetailScreen.tsx` for email and calendar |
+| Desktop agent 1–2, its settings | Agent `index.html`, `settings.js` |
+| Add 1, Speaker 1–2 | Phone `screens/Provisioning/*`, `Nodes/AddComputerScreen.tsx` |
+| Smart home 1–2 | Phone `SmartHome/HADiscoveryScreen.tsx`, `HAAuthScreen.tsx`, `HADeviceImportScreen.tsx`, `DeviceRoomAssignmentScreen.tsx` |
+| Camera: found a doorbell; Cameras | Phone `Devices/*` cameras; web `CameraAreasPage.tsx`, `CameraLivePage.tsx` |
+| Settings home | Web `pages/SettingsPage.tsx` (raw keys) |
+| People and invites | Web `UsersPage.tsx`, `HouseholdPage.tsx`; phone `Settings/HouseholdEditScreen.tsx` members part |
+| Privacy | Wizard `PrivacyStep.tsx`; scattered toggles |
+| Add-ons, Add-on setup | Web `StorePage.tsx`, `StorePackagePage.tsx`, `AddonsPage.tsx`; phone `Store/*` |
+| Use Jarvis in other apps | Web `ConnectorsPage.tsx`, `AccessTokensPage.tsx`; phone `ConnectorsScreen.tsx`, `AccessTokensScreen.tsx` |
+| Updates and health | Web `UpdatePage.tsx`, `LogsPage.tsx` and `TracesPage.tsx` (both move into its Advanced), `CheckStep.tsx` |
+| Devices and rooms (web, phone), a speaker's page | Web `NodesPage.tsx`, `HouseholdNodesPage.tsx`, `DevicesPage.tsx`; phone `Nodes/*`, `Devices/*` |
+| Phone: settings | Phone `Settings/SettingsScreen.tsx` |
+| Routines, Jobs, Skills, Errands | Web `RoutinesPage.tsx`, `TasksPage.tsx`, `SkillsPage.tsx`, errands; phone equivalents |
+| Home screen (boards) | Web `BoardPage.tsx`; phone `Home/BoardsScreen.tsx` |
+| Phone line | Web `PhonePage.tsx` and the SIP settings keys |
+| Recognise faces | Phone `Household/FacialRecognitionScreen.tsx` |
+| Alarms, check-in, inbox, recipes, phonebook, chat | Their current screens, restyled to the writing rules |
+| Accounts | New: one list of sign-ins per person, shared across add-ons (N1) |
+| Your home + house rules | Web `components/account/HouseholdSettings.tsx`, `HouseholdVoiceAndPlace.tsx` |
+| When the brain stops working; Help me fix it | New |
+
+Pages that stay as they are and are reached from an Advanced section: logs, traces, workflows, the Forge
+package workshop, autonomy internals.
+
+## Where each setting lives (S8)
+
+Today's settings `Category` values (about 180 definitions) and their screen. The build adds a `Screen` field to
+`settings.Definition` and a test that fails when a definition has none, so no setting is orphaned by the
+redesign. Where a category splits across screens, the field is set per key.
+
+| Category | Screen (Advanced unless noted) |
+| --- | --- |
+| `llm`, `model`, `image`, `whisper`, `tts` | Jarvis's brain |
+| `voice` | Jarvis's brain (hearing, wake word); per-node values on a speaker's page |
+| `memory` | Privacy (what Jarvis remembers) |
+| `web_search`, `relay`, `pantry` (store access) | Privacy (simple switches) |
+| `phone_calls` | Phone line |
+| `attention`, `inbox` | Phone settings → Notifications ("Choose what reaches your phone") |
+| `cameras`, `watch_alert` | Cameras |
+| `computer`, `browser`, `errands` | Errands; the agent's own settings for per-computer values |
+| `smart_home` | Devices and rooms |
+| `watches`, `signals`, `signal` | Routines |
+| `goals`, `proposals`, `autonomy`, `confirmation` | Your home → house rules |
+| `household`, `persona`, `conversation`, `chat`, `general` | Your home |
+| `oauth` | Accounts |
+| `auth` | People |
+| `updates`, `health_check`, `logs`, `queue`, `server`, `parse_job`, `scraper` | Updates and health |
+| `link` | Use Jarvis in other apps |
+| `setup` | None: internal state, never shown |
+
+Per-node settings (the node settings schema) live on that device's page; package settings live on that add-on's
+setup page.
+
+## New features the mockups need
+
+Decided (build them):
+
+- **N1, shared sign-in providers in the SDK.** Google and Microsoft become built-in providers in Jarvis. A
+  package declares only `provider="google"` and its scopes; it no longer carries a client ID, URLs or token
+  fields. Jarvis signs each person in once per provider, merges the scopes every installed package asks for
+  (asking once more when a new package needs more), stores and refreshes the tokens, and hands a fresh token to
+  the command when it runs. The Jarvis-owned app is the default; your own client ID and secret go in Advanced.
+  Today's `AuthenticationConfig` (`jarvis_command_sdk/authentication.py`) keeps working for Spotify, Home
+  Assistant and the rest. Registering and verifying the Google and Microsoft apps is a process for the user to
+  start early; it takes weeks.
+- **N2, QR sign-in on the phone.** The Say hi step, the web app and invites show a QR code. Scanning it with the
+  phone's camera opens the Jarvis app already pointed at this server and signed in (or, for an invite, joined).
+  One use, a few minutes' life. This also removes the "Config Service URL" dialog. Today the app's only QR scan
+  imports node keys (`services/qrImportService.ts`). Auth change: held for the user's review.
+- **N3, voice recognition on the desktop agent (S7).** "Just me" or "The whole family" at pairing; with the
+  family, the agent records each person's samples on its own screen and answers as whoever spoke. The agent's
+  voice client already reads `speaker.user_id` from the transcript (`internal/agent/voice/client.go`); check
+  whether desktop turns use it or always act as the paired user.
+- **N4, start a voice recording on a node from the phone.** The phone picks the speaker, shows the sentence,
+  and the node records.
+- **N5, test sound on a speaker's page.** Plays a short sound on that node. It starts at a low volume.
+- **N6, provider cards and key check.** The five brain cards with a live "Key works" check and per-provider
+  defaults (the live-test table in `internal/modules/llm/livetest/livetest.go` already knows default models).
+- **N7, the brain-down fallback.** When the cloud key fails (no credit, revoked), the web shows the problem at the
+  top of every page, the person who set Jarvis up is told, and speakers say it once. Device control, timers and
+  music keep working. Offer "Use a different brain" and "Switch to this computer for now".
+- **N8, Help me fix it.** A step-by-step check for an offline device, ending in "send a report to whoever set
+  up Jarvis".
+- **N9, email settings by address.** Typing an address fills the IMAP and SMTP servers and ports and says
+  when the provider needs an app password, with steps.
+
+Waiting for a yes or no (drawn, not decided):
+
+- **N10** Child and Guest (until a date) roles. Today: Admin, Power User, Member.
+- **N11** Each person signs in to their own Spotify.
+- **N12** Finding TVs and Hue bridges on the Wi-Fi from "Add to your home".
+- **N13** Microsoft sign-in for Outlook email and calendar (rides on N1).
+- **N14** "Get a new number" for the phone line, through a provider.
+- **N15** House rules that limit one person ("Riley can't change the thermostat").
+
+## Build order
+
+Each step is one or more loop items; web and phone screens of a step ship together (mobile merges batch).
+
+1. **The brain and first run.** N6, Jarvis's brain page, the four-step first run, the Get more out of Jarvis
+   card, the silent checks. This is the largest drop in intimidation.
+2. **Phone first launch and members.** N2, the phone's open and join screens, the member home with its
+   checklist.
+3. **Accounts.** N1 in the SDK, jarvisd and the phone; Connect 1–4; N9. The Google and Microsoft verification
+   starts before this step.
+4. **Settings.** The `Screen` field and its test, Settings home with search, People, Privacy, Your home, Updates
+   and health, Use Jarvis in other apps, Accounts; the raw settings page goes.
+5. **Devices.** Add to your home, speaker, smart home, camera, Devices and rooms, a speaker's page, N5, N8.
+6. **The desktop agent.** Its two pairing screens, its settings page, N3, N4.
+7. **Everything else** restyled to the writing rules: routines, jobs, skills, errands, boards, cameras, phone
+   line, alarms, check-in, inbox, recipes, phonebook, chat, add-ons. N7.
+
+## Open questions
+
+Asked one at a time, in this order:
+
+- **Q1** Feedback from the non-technical testers on the mockups, before step 1 starts.
+- **Q2** N10–N15, each a yes or no.
+- **Q3** Does the installer page stay on jarvisautomation.io, with the download picked for the visitor's
+  computer?
+- **Q4** Where does "Another computer" end: Ollama and OpenAI-compatible only, or also another Jarvis server
+  (today's "App id" field)?
