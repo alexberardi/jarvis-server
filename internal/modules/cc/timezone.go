@@ -54,7 +54,7 @@ type HouseholdTimezone interface {
 }
 
 func timezoneDefinition() settings.Definition {
-	return settings.Definition{Key: settingHouseholdTimezone, Category: "household", Type: settings.String, Default: "",
+	return settings.Definition{Key: settingHouseholdTimezone, Category: "household", Screen: settings.ScreenHome, Type: settings.String, Default: "",
 		Description: "The household's IANA time zone (e.g. America/New_York) for local times: quiet hours, the " +
 			"journal, errands, recipes' today and every turn's date context. Empty means automatic: the zone the " +
 			"household's most recently seen node reports.",

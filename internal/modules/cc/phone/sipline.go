@@ -56,26 +56,26 @@ func sipDefinitions() []settings.Definition {
 		return nil
 	}
 	return []settings.Definition{
-		{Key: SettingSIPServer, Category: "phone_calls", Type: settings.String, Default: "",
+		{Key: SettingSIPServer, Category: "phone_calls", Screen: settings.ScreenPhoneLine, Type: settings.String, Default: "",
 			Description: "SIP: the PBX's address (host name or IP) jarvisd registers to as an extension. " +
 				"Set together with the extension and its password (phone.provider = sip)."},
-		{Key: SettingSIPPort, Category: "phone_calls", Type: settings.Int, Default: int64(sip.DefaultPort), Validate: port,
+		{Key: SettingSIPPort, Category: "phone_calls", Screen: settings.ScreenPhoneLine, Type: settings.Int, Default: int64(sip.DefaultPort), Validate: port,
 			Description: "SIP: the PBX's SIP port."},
-		{Key: SettingSIPTransport, Category: "phone_calls", Type: settings.String, Default: "udp",
+		{Key: SettingSIPTransport, Category: "phone_calls", Screen: settings.ScreenPhoneLine, Type: settings.String, Default: "udp",
 			Options: []any{"udp", "tcp"}, Validate: oneOf("udp", "tcp"), Description: "SIP: transport to the PBX (udp or tcp)."},
-		{Key: SettingSIPExtension, Category: "phone_calls", Type: settings.String, Default: "",
+		{Key: SettingSIPExtension, Category: "phone_calls", Screen: settings.ScreenPhoneLine, Type: settings.String, Default: "",
 			Description: "SIP: the extension jarvisd registers as (also its authentication user)."},
-		{Key: SettingSIPPassword, Category: "phone_calls", Type: settings.String, Default: "", IsSecret: true,
+		{Key: SettingSIPPassword, Category: "phone_calls", Screen: settings.ScreenPhoneLine, Type: settings.String, Default: "", IsSecret: true,
 			Description: "SIP: the extension's password (its secret on the PBX). Write-only. After 3 refusals " +
 				"jarvisd stops trying, so the PBX's firewall does not ban this host."},
-		{Key: SettingSIPLocalPort, Category: "phone_calls", Type: settings.Int, Default: int64(sip.DefaultLocalPort), Validate: port,
+		{Key: SettingSIPLocalPort, Category: "phone_calls", Screen: settings.ScreenPhoneLine, Type: settings.Int, Default: int64(sip.DefaultLocalPort), Validate: port,
 			Description: "SIP: jarvisd's own SIP port for this account. It stays the same across restarts so the " +
 				"PBX keeps one contact for the extension; each account needs its own."},
-		{Key: SettingSIPDialFormat, Category: "phone_calls", Type: settings.String, Default: DialFormat10,
+		{Key: SettingSIPDialFormat, Category: "phone_calls", Screen: settings.ScreenPhoneLine, Type: settings.String, Default: DialFormat10,
 			Options: []any{DialFormat10, DialFormat11, DialFormatE164}, Validate: oneOf(DialFormat10, DialFormat11, DialFormatE164),
 			Description: "SIP: how numbers are dialed through the PBX's outbound routes: 10-digit (2125550100), " +
 				"11-digit (12125550100) or e164 (+12125550100). US/Canada numbers only."},
-		{Key: SettingSIPDialPrefix, Category: "phone_calls", Type: settings.String, Default: "", Validate: validDialPrefix,
+		{Key: SettingSIPDialPrefix, Category: "phone_calls", Screen: settings.ScreenPhoneLine, Type: settings.String, Default: "", Validate: validDialPrefix,
 			Description: "SIP: digits dialed before every number, for PBXs whose outbound route needs one (e.g. 9)."},
 	}
 }

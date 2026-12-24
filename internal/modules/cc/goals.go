@@ -40,9 +40,9 @@ const (
 
 func goalDefinitions() []settings.Definition {
 	return []settings.Definition{
-		{Key: settingGoalsEnabled, Category: "goals", Type: settings.Bool, Default: false,
+		{Key: settingGoalsEnabled, Category: "goals", Screen: settings.ScreenHouseRules, Type: settings.Bool, Default: false,
 			Description: "Let household members give Jarvis goals it works on over days or weeks, telling them when there's news."},
-		{Key: settingGoalsMaxActive, Category: "goals", Type: settings.Int, Default: int64(5),
+		{Key: settingGoalsMaxActive, Category: "goals", Screen: settings.ScreenHouseRules, Type: settings.Int, Default: int64(5),
 			Description: "Most active or paused goals per member."},
 	}
 }

@@ -114,23 +114,23 @@ func (f ModelPathFunc) ModelPath(ctx context.Context, kind string) (string, bool
 // preprocessing knobs (ECAPA only), voice.emotion_* (D38), server.* and
 // auth.cache_ttl_seconds. No env fallbacks (M3).
 var Definitions = []settings.Definition{
-	{Key: "whisper.default_temperature", Category: "whisper", Type: settings.Float, Default: 0.0,
+	{Key: "whisper.default_temperature", Category: "whisper", Screen: settings.ScreenBrain, Type: settings.Float, Default: 0.0,
 		Description: "Default initial temperature for sampling (0.0-1.0), used when the caller doesn't pass temperature"},
-	{Key: "whisper.default_temperature_inc", Category: "whisper", Type: settings.Float, Default: 0.2,
+	{Key: "whisper.default_temperature_inc", Category: "whisper", Screen: settings.ScreenBrain, Type: settings.Float, Default: 0.2,
 		Description: "Default temperature increment on decode failure (0.0-1.0)"},
-	{Key: "whisper.default_beam_size", Category: "whisper", Type: settings.Int, Default: int64(2),
+	{Key: "whisper.default_beam_size", Category: "whisper", Screen: settings.ScreenBrain, Type: settings.Int, Default: int64(2),
 		Description: "Default beam size for beam search (1-16), used when the caller doesn't pass beam_size. Decode time scales with beam size and STT sits on the voice hot path, so this defaults low."},
-	{Key: "whisper.language", Category: "whisper", Type: settings.String, Default: "en",
+	{Key: "whisper.language", Category: "whisper", Screen: settings.ScreenBrain, Type: settings.String, Default: "en",
 		Description: "Language for transcription. The request's language field is accepted and ignored (M13)."},
-	{Key: "voice.recognition_enabled", Category: "voice", Type: settings.Bool, Default: false,
+	{Key: "voice.recognition_enabled", Category: "voice", Screen: settings.ScreenBrain, Type: settings.Bool, Default: false,
 		Description: "Enable speaker identification. Per household; off by default, and enrolling does not turn it on (D35)."},
-	{Key: "voice.similarity_threshold", Category: "voice", Type: settings.Float, Default: 0.43,
+	{Key: "voice.similarity_threshold", Category: "voice", Screen: settings.ScreenBrain, Type: settings.Float, Default: 0.43,
 		Description: "Cosine similarity a speaker must exceed to be identified, for every clip length and for verify (D33). 0.43 is the ERes2Net calibration on real node-mic recordings."},
-	{Key: "voice.min_speaker_margin", Category: "voice", Type: settings.Float, Default: 0.05,
+	{Key: "voice.min_speaker_margin", Category: "voice", Screen: settings.ScreenBrain, Type: settings.Float, Default: 0.05,
 		Description: "Open-set/ambiguity gate. With 2+ enrolled voices, a recognition is rejected (unknown speaker) when the winner beats the runner-up by less than this margin. 0 disables the gate."},
-	{Key: "voice.enroll_min_speech_seconds", Category: "voice", Type: settings.Float, Default: 3.0,
+	{Key: "voice.enroll_min_speech_seconds", Category: "voice", Screen: settings.ScreenBrain, Type: settings.Float, Default: 3.0,
 		Description: "Enrollment quality gate (D37): a take with less speech than this (energy VAD) is rejected as low_quality and not stored. Only voiced 20 ms frames count, not the pauses between words, so 3.0 s is about 4 s of talking."},
-	{Key: "voice.enroll_min_consistency", Category: "voice", Type: settings.Float, Default: 0.3,
+	{Key: "voice.enroll_min_consistency", Category: "voice", Screen: settings.ScreenBrain, Type: settings.Float, Default: 0.3,
 		Description: "Enrollment quality gate (D37): a take whose cosine to the user's other takes is below this is rejected as low_quality (someone else, or noise). 0 disables it."},
 }
 

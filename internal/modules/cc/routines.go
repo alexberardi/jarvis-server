@@ -77,7 +77,7 @@ func routineDefinitions(defs []settings.Definition) []settings.Definition {
 	if slices.ContainsFunc(defs, func(d settings.Definition) bool { return d.Key == settingPrimaryNode }) {
 		return defs
 	}
-	return append(defs, settings.Definition{Key: settingPrimaryNode, Category: "smart_home", Type: settings.String,
+	return append(defs, settings.Definition{Key: settingPrimaryNode, Category: "smart_home", Screen: settings.ScreenDevices, Type: settings.String,
 		Default: "", Description: "The household's primary node: the default target for routine run-now and " +
 			"scheduled runs (and doc 07's node preference)."})
 }

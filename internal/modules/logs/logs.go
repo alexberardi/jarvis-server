@@ -49,7 +49,7 @@ const ServiceID = "jarvis-logs"
 // auth.cache_ttl_seconds) had no reader and are dropped (docs/cc D11). Retention was enforced
 // by Loki's config (168h), so the default is 7 days, what users actually had.
 var Definitions = []settings.Definition{
-	{Key: "logs.retention_days", Category: "logs", Type: settings.Int, Default: int64(7),
+	{Key: "logs.retention_days", Category: "logs", Screen: settings.ScreenUpdates, Type: settings.Int, Default: int64(7),
 		Description: "Number of days to retain logs"},
 }
 

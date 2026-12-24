@@ -70,7 +70,7 @@ func Definitions() []settings.Definition {
 
 func nodeDefinitions() []settings.Definition {
 	return []settings.Definition{
-		{Key: settingUpdatesAllowCheck, Category: "updates", Type: settings.Bool, Default: false,
+		{Key: settingUpdatesAllowCheck, Category: "updates", Screen: settings.ScreenUpdates, Type: settings.Bool, Default: false,
 			Description: "Allow outbound update-version lookups to api.github.com (node release checks). " +
 				"Default OFF so local-only households never egress to GitHub; an explicit version can " +
 				"still be installed without it."},

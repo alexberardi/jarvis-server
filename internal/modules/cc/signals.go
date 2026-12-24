@@ -63,44 +63,44 @@ const (
 // D17/D18; attention.enabled is declared by 5b's voiceDefinitions).
 func signalDefinitions() []settings.Definition {
 	return []settings.Definition{
-		{Key: settingSignalsEnabled, Category: "signals", Type: settings.Bool, Default: true,
+		{Key: settingSignalsEnabled, Category: "signals", Screen: settings.ScreenRoutines, Type: settings.Bool, Default: true,
 			Description: "Enable the Signal Bus ingress + reactive rendering for this household"},
-		{Key: settingSignalAutomations, Category: "signals", Type: settings.String, Default: "{}",
+		{Key: settingSignalAutomations, Category: "signals", Screen: settings.ScreenRoutines, Type: settings.String, Default: "{}",
 			Description: "Per-household signal automations as a JSON object mapping a signal kind to " +
 				"{\"instruction\": str, \"enabled\": bool, \"delivery\": \"automatic\"|\"notification\"} — the " +
 				"user's free-text instruction for what should happen when that signal fires (interpreted at " +
 				"fire time). Edited from mobile via the signal-automations endpoint; the authorable kinds " +
 				"come from the static signal catalog. Personal kinds (\"I leave home\") are each member's own: " +
 				"at user scope, {household id: {kind: rule}}."},
-		{Key: settingAmbientContext, Category: "memory", Type: settings.Bool, Default: false,
+		{Key: settingAmbientContext, Category: "memory", Screen: settings.ScreenPrivacy, Type: settings.Bool, Default: false,
 			Description: "Inject an always-on ambient situational block (current time, weather, today's " +
 				"calendar, live household Signals) into the voice prompt, and record voice presence from an " +
 				"identified speaker. Opt-in."},
-		{Key: settingProposalsEnabled, Category: "proposals", Type: settings.Bool, Default: false,
+		{Key: settingProposalsEnabled, Category: "proposals", Screen: settings.ScreenHouseRules, Type: settings.Bool, Default: false,
 			Description: "Master toggle for agent-proposed action cards. Gates the proposable-action " +
 				"dispatcher and the leave-by reaction: when off (default), a tapped 'agent proposes a " +
 				"command' card (e.g. an email agent's 'Add to calendar?') is refused server-side. " +
 				"Fail-closed — any settings error disables it — because it lets background agents " +
 				"originate real writes."},
-		{Key: settingAttnPushBudget, Category: "attention", Type: settings.Int, Default: int64(8),
+		{Key: settingAttnPushBudget, Category: "attention", Screen: settings.ScreenNotifications, Type: settings.Int, Default: int64(8),
 			Description: "Max broker-routed push notifications per household per local day (exhausted budget demotes to inbox)"},
-		{Key: settingAttnInboxBudget, Category: "attention", Type: settings.Int, Default: int64(30),
+		{Key: settingAttnInboxBudget, Category: "attention", Screen: settings.ScreenNotifications, Type: settings.Int, Default: int64(30),
 			Description: "Max broker-routed inbox cards per household per local day (exhausted budget demotes to journal)"},
-		{Key: settingAttnSourceCap, Category: "attention", Type: settings.Int, Default: int64(4),
+		{Key: settingAttnSourceCap, Category: "attention", Screen: settings.ScreenNotifications, Type: settings.Int, Default: int64(4),
 			Description: "Max delivered items per source per household per local day"},
-		{Key: settingAttnDedupeHours, Category: "attention", Type: settings.Int, Default: int64(24),
+		{Key: settingAttnDedupeHours, Category: "attention", Screen: settings.ScreenNotifications, Type: settings.Int, Default: int64(24),
 			Description: "Window in which a repeated (source, dedupe_key) is journaled as a duplicate instead of re-delivered"},
-		{Key: settingAttnQuietHours, Category: "attention", Type: settings.String, Default: "22:00-07:00",
+		{Key: settingAttnQuietHours, Category: "attention", Screen: settings.ScreenNotifications, Type: settings.String, Default: "22:00-07:00",
 			Description: "Household-local window (HH:MM-HH:MM, household timezone) during which push demotes to " +
 				"inbox; safety categories exempt"},
-		{Key: settingAttnSafety, Category: "attention", Type: settings.String, Default: "medication,reminder,security,safety",
+		{Key: settingAttnSafety, Category: "attention", Screen: settings.ScreenNotifications, Type: settings.String, Default: "medication,reminder,security,safety",
 			Description: "Comma-separated categories that bypass budgets and quiet hours (dedup still applies " +
 				"only with an explicit dedupe key)"},
-		{Key: settingAttnJournalTTL, Category: "attention", Type: settings.Int, Default: int64(30),
+		{Key: settingAttnJournalTTL, Category: "attention", Screen: settings.ScreenNotifications, Type: settings.Int, Default: int64(30),
 			Description: "Days to retain attention events/deliveries before cleanup (per household)"},
-		{Key: settingAttnJournalEnabled, Category: "attention", Type: settings.Bool, Default: true,
+		{Key: settingAttnJournalEnabled, Category: "attention", Screen: settings.ScreenNotifications, Type: settings.Bool, Default: true,
 			Description: "Post the daily attention-journal inbox card (delivered + withheld summary)"},
-		{Key: settingAttnJournalCron, Category: "attention", Type: settings.String, Default: "0 21 * * *",
+		{Key: settingAttnJournalCron, Category: "attention", Screen: settings.ScreenNotifications, Type: settings.String, Default: "0 21 * * *",
 			Description: "Cron (household timezone) for the daily attention-journal card"},
 	}
 }

@@ -33,15 +33,15 @@ const (
 
 func smartHomeDefinitions() []settings.Definition {
 	return []settings.Definition{
-		{Key: settingDeviceManager, Category: "smart_home", Type: settings.String, Default: "jarvis_direct",
+		{Key: settingDeviceManager, Category: "smart_home", Screen: settings.ScreenDevices, Type: settings.String, Default: "jarvis_direct",
 			Description: "Active device manager for device listing", Options: []any{"jarvis_direct", "home_assistant"}},
-		{Key: settingPrimaryNode, Category: "smart_home", Type: settings.String, Default: "",
+		{Key: settingPrimaryNode, Category: "smart_home", Screen: settings.ScreenDevices, Type: settings.String, Default: "",
 			Description: "Node that handles device management (discovery, listing) for the household"},
-		{Key: settingUseExternalDevices, Category: "smart_home", Type: settings.Bool, Default: false,
+		{Key: settingUseExternalDevices, Category: "smart_home", Screen: settings.ScreenDevices, Type: settings.Bool, Default: false,
 			Description: "Show devices from the node's device manager instead of the CC database"},
-		{Key: settingOAuthRelayURL, Category: "oauth", Type: settings.String, Default: "",
+		{Key: settingOAuthRelayURL, Category: "oauth", Screen: settings.ScreenAccounts, Type: settings.String, Default: "",
 			Description: "Relay URL for OAuth bounce (external providers like Google)", EnvFallback: "JARVIS_RELAY_URL"},
-		{Key: settingOAuthExternalURL, Category: "oauth", Type: settings.String, Default: "",
+		{Key: settingOAuthExternalURL, Category: "oauth", Screen: settings.ScreenAccounts, Type: settings.String, Default: "",
 			Description: "Public base URL for this service (used as OAuth redirect URI base); include /cc when jarvisd serves a single port", EnvFallback: "JARVIS_EXTERNAL_URL"},
 	}
 }

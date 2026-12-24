@@ -38,29 +38,29 @@ func Definitions() []settings.Definition {
 			"Which model plans a call, classifies it and picks follow-ups afterwards: auto (background), live, "+
 				"background or cloud (the optional cloud slot: the call's goal and transcript go to its "+
 				"provider). Nobody waits on these, so a slower, larger slot is fine."),
-		{Key: SettingEnabled, Category: "phone_calls", Type: settings.Bool, Default: false,
+		{Key: SettingEnabled, Category: "phone_calls", Screen: settings.ScreenPhoneLine, Type: settings.Bool, Default: false,
 			Description: "Master toggle for AI phone calls (default OFF, fail-closed)"},
-		{Key: SettingCallContext, Category: "phone_calls", Type: settings.String, Default: "", IsSecret: true,
+		{Key: SettingCallContext, Category: "phone_calls", Screen: settings.ScreenPhoneLine, Type: settings.String, Default: "", IsSecret: true,
 			Description: "Per-user details the call agent may use (JSON). Scoped by " +
 				"user_id, not household: insurance and callback numbers are " +
 				"personal. See app/services/call_context.py for the shape, the " +
 				"category (is it loaded at all) and tier (may it be volunteered) " +
 				"controls. Contains PII — anything reaching a call can be spoken " +
 				"aloud and lands in the transcript and recording."},
-		{Key: SettingPlanTTL, Category: "phone_calls", Type: settings.Int, Default: int64(20),
+		{Key: SettingPlanTTL, Category: "phone_calls", Screen: settings.ScreenPhoneLine, Type: settings.Int, Default: int64(20),
 			Description: "Minutes a call plan (confirm card) stays valid before expiring"},
-		{Key: SettingRetentionDays, Category: "phone_calls", Type: settings.Int, Default: int64(defaultRetentionDays),
+		{Key: SettingRetentionDays, Category: "phone_calls", Screen: settings.ScreenPhoneLine, Type: settings.Int, Default: int64(defaultRetentionDays),
 			Description: "Days to keep a call's recording, transcript and the personal details it carried " +
 				"(the call plan's details and call context) after the call ends; an hourly sweep then " +
 				"deletes them. 0 or less keeps nothing once the call has ended. The call itself (goal, " +
 				"duration, outcome summary, inbox card, a message taken on an inbound call) is kept."},
-		{Key: SettingMaxCallSeconds, Category: "phone_calls", Type: settings.Int, Default: int64(600),
+		{Key: SettingMaxCallSeconds, Category: "phone_calls", Screen: settings.ScreenPhoneLine, Type: settings.Int, Default: int64(600),
 			Description: "Hard cap on a single call's duration (reaper enforces)"},
-		{Key: SettingCallsPerDay, Category: "phone_calls", Type: settings.Int, Default: int64(10),
+		{Key: SettingCallsPerDay, Category: "phone_calls", Screen: settings.ScreenPhoneLine, Type: settings.Int, Default: int64(10),
 			Description: "Per-household daily call/plan cap (also caps pending plans)"},
-		{Key: SettingMonthlyMinutes, Category: "phone_calls", Type: settings.Int, Default: int64(60),
+		{Key: SettingMonthlyMinutes, Category: "phone_calls", Screen: settings.ScreenPhoneLine, Type: settings.Int, Default: int64(60),
 			Description: "Per-household monthly call minutes cap (fail-closed when exceeded)"},
-		{Key: SettingMaxConcurrent, Category: "phone_calls", Type: settings.Int, Default: int64(1),
+		{Key: SettingMaxConcurrent, Category: "phone_calls", Screen: settings.ScreenPhoneLine, Type: settings.Int, Default: int64(1),
 			Description: "Max simultaneous active calls per household"},
 	}, slices.Concat(credentialDefinitions(), sipDefinitions(), inboundDefinitions())...)
 }

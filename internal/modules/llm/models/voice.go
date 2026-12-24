@@ -45,7 +45,7 @@ func SettingDefinitions() []settings.Definition {
 	defs := engine.SettingDefinitions()
 	for _, v := range VoiceLabels {
 		defs = append(defs, settings.Definition{
-			Key: v.Key, Category: "engine." + v.Name, Type: settings.String, Default: "", RequiresReload: true,
+			Key: v.Key, Category: "engine." + v.Name, Screen: settings.ScreenBrain, Type: settings.String, Default: "", RequiresReload: true,
 			Description: "Installed " + v.ModelKind + " model id, or an absolute path; empty = " + v.DefaultModel + " when installed",
 		})
 	}

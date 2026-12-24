@@ -132,7 +132,7 @@ const SettingRelayURL = "relay.url"
 
 // Definitions are the module's settings.
 var Definitions = append([]settings.Definition{
-	{Key: SettingRelayURL, Category: "relay", Type: settings.String, Default: "", EnvFallback: "RELAY_URL",
+	{Key: SettingRelayURL, Category: "relay", Screen: settings.ScreenPrivacy, Type: settings.String, Default: "", EnvFallback: "RELAY_URL",
 		Description: "Push relay URL (e.g. https://relay.jarvisautomation.io). Push titles and bodies are sent through it to Expo. Empty disables push delivery; the inbox still works."},
 }, attachmentDefinitions...)
 

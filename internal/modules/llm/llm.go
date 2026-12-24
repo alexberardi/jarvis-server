@@ -62,17 +62,17 @@ const ServiceName = "jarvis-llm-proxy-api"
 // context, GPUs, remote URLs, …) belong to the engine manager and join through
 // Module.ExtraDefinitions, so the module keeps one settings table.
 var Definitions = []settings.Definition{
-	{Key: "llm.live.reasoning_budget", Category: "llm.live", Type: settings.String, Default: "0",
+	{Key: "llm.live.reasoning_budget", Category: "llm.live", Screen: settings.ScreenBrain, Type: settings.String, Default: "0",
 		Description: "Default thinking budget for the live label: 0 off, -1 unrestricted, N on; \"server\" leaves the engine's launch flags in charge"},
-	{Key: "llm.background.reasoning_budget", Category: "llm.background", Type: settings.String, Default: "-1",
+	{Key: "llm.background.reasoning_budget", Category: "llm.background", Screen: settings.ScreenBrain, Type: settings.String, Default: "-1",
 		Description: "Default thinking budget for the background label (LD8: the user's choice): 0 off, -1 unrestricted, N on; \"server\" leaves the engine's launch flags in charge"},
-	{Key: "llm.request_timeout_seconds", Category: "llm", Type: settings.Int, Default: int64(240),
+	{Key: "llm.request_timeout_seconds", Category: "llm", Screen: settings.ScreenBrain, Type: settings.Int, Default: int64(240),
 		Description: "Upper bound for one model call (thinking background jobs need minutes)"},
-	{Key: "llm.stream_idle_timeout_seconds", Category: "llm", Type: settings.Int, Default: int64(60),
+	{Key: "llm.stream_idle_timeout_seconds", Category: "llm", Screen: settings.ScreenBrain, Type: settings.Int, Default: int64(60),
 		Description: "A streamed call is cancelled (and its slot freed) when the engine sends nothing for this long; before the first byte the allowance is request_timeout_seconds. 0 turns it off"},
-	{Key: "llm.background.live_grace_ms", Category: "llm.background", Type: settings.Int, Default: int64(4000),
+	{Key: "llm.background.live_grace_ms", Category: "llm.background", Screen: settings.ScreenBrain, Type: settings.Int, Default: int64(4000),
 		Description: "How long (ms) a background call waits after the last live call on its engine ends, so a conversation's next turn keeps the engine"},
-	{Key: "llm.background.max_tokens", Category: "llm.background", Type: settings.Int, Default: int64(12000),
+	{Key: "llm.background.max_tokens", Category: "llm.background", Screen: settings.ScreenBrain, Type: settings.Int, Default: int64(12000),
 		Description: "max_tokens cap for background calls (a smaller request is kept); 0 means no cap"},
 }
 

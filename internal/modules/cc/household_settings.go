@@ -109,14 +109,14 @@ func markHouseholdControllable(defs []settings.Definition) []settings.Definition
 // householdSettingDefinitions declares the allowlisted keys nothing else declares yet.
 func householdSettingDefinitions() []settings.Definition {
 	return []settings.Definition{
-		{Key: settingWebScrapingExternal, Category: "web_search", Type: settings.Bool, Default: false,
+		{Key: settingWebScrapingExternal, Category: "web_search", Screen: settings.ScreenPrivacy, Type: settings.Bool, Default: false,
 			Description: "Permit the deep_research scraper to fall back to the third-party r.jina.ai reader proxy when " +
 				"a page can't be fetched directly. This leaks which pages the household reads to a third party. " +
 				"Default OFF; shares the web_search mobile screen."},
 		timezoneDefinition(),
 		autonomyInstructionsDefinition(),
 		threadRetentionDefinition(),
-		{Key: settingRunPodToken, Category: "llm", Type: settings.String, Default: "", IsSecret: true,
+		{Key: settingRunPodToken, Category: "llm", Screen: settings.ScreenBrain, Type: settings.String, Default: "", IsSecret: true,
 			Description: "This household's RunPod API token. Node adapter training jobs rent their GPU pod with " +
 				"it and are billed to that account. Write-only."},
 	}

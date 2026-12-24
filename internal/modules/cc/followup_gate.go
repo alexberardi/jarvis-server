@@ -41,21 +41,21 @@ const (
 // go-pi-node.md §3.10 (ERes2Net, 48 kHz node uploads).
 func followUpGateDefinitions() []settings.Definition {
 	return []settings.Definition{
-		{Key: settingFollowUpGate, Category: "voice", Type: settings.Bool, Default: true,
+		{Key: settingFollowUpGate, Category: "voice", Screen: settings.ScreenBrain, Type: settings.Bool, Default: true,
 			Description: "Follow-up gate: in a node's follow-up window, compare the voice and loudness of what was " +
 				"heard with the wake request, and let speech that isn't for Jarvis (another person, a TV) pass " +
 				"silently without ending the window or entering the conversation's history. Off: every follow-up " +
 				"goes to the model as before, and a not-for-me follow-up ends the window."},
-		{Key: settingFollowUpVoiceMismatch, Category: "voice", Type: settings.Float, Default: 0.25,
+		{Key: settingFollowUpVoiceMismatch, Category: "voice", Screen: settings.ScreenBrain, Type: settings.Float, Default: 0.25,
 			Description: "Follow-up gate: a voice similarity to the wake request below this counts as a different " +
 				"voice (ERes2Net cosine; same-speaker follow-ups measured 0.26-0.88, other voices -0.14-0.47)."},
-		{Key: settingFollowUpVoiceMatch, Category: "voice", Type: settings.Float, Default: 0.40,
+		{Key: settingFollowUpVoiceMatch, Category: "voice", Screen: settings.ScreenBrain, Type: settings.Float, Default: 0.40,
 			Description: "Follow-up gate: a voice similarity at or above this counts as the voice that woke the node."},
-		{Key: settingFollowUpQuietDB, Category: "voice", Type: settings.Float, Default: -10.0,
+		{Key: settingFollowUpQuietDB, Category: "voice", Screen: settings.ScreenBrain, Type: settings.Float, Default: -10.0,
 			Description: "Follow-up gate: a follow-up whose speech level is this many dB below the wake request's " +
 				"(or more) counts as far away. Only a different voice that is also this quiet is dropped before " +
 				"the model."},
-		{Key: settingFollowUpMaxIgnored, Category: "voice", Type: settings.Int, Default: int64(3),
+		{Key: settingFollowUpMaxIgnored, Category: "voice", Screen: settings.ScreenBrain, Type: settings.Int, Default: int64(3),
 			Description: "Follow-up gate: rejected follow-ups in a row before the node's follow-up window closes."},
 	}
 }

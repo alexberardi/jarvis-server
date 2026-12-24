@@ -50,25 +50,25 @@ var noScope = settings.Scope{}
 // Definitions are the module's runtime settings.
 func Definitions() []settings.Definition {
 	return []settings.Definition{
-		{Key: settingAccessMinutes, Category: "auth.token", Type: settings.Int, Default: int64(30),
+		{Key: settingAccessMinutes, Category: "auth.token", Screen: settings.ScreenPeople, Type: settings.Int, Default: int64(30),
 			Description: "Access token expiration time in minutes", EnvFallback: "ACCESS_TOKEN_EXPIRE_MINUTES"},
-		{Key: settingRefreshDays, Category: "auth.token", Type: settings.Int, Default: int64(30),
+		{Key: settingRefreshDays, Category: "auth.token", Screen: settings.ScreenPeople, Type: settings.Int, Default: int64(30),
 			Description: "Refresh token expiration time in days", EnvFallback: "REFRESH_TOKEN_EXPIRE_DAYS"},
-		{Key: settingGraceSeconds, Category: "auth.token", Type: settings.Int, Default: int64(10),
+		{Key: settingGraceSeconds, Category: "auth.token", Screen: settings.ScreenPeople, Type: settings.Int, Default: int64(10),
 			Description: "Grace window (s) in which a benign double-submit of a just-rotated refresh token re-gets the cached successor instead of being rejected.",
 			EnvFallback: "REFRESH_TOKEN_GRACE_SECONDS"},
 		// Off until the mobile app's foreground stops replaying a refresh token the
 		// background task already rotated: on, that replay would sign the phone out.
-		{Key: settingRevokeFamilyOnReuse, Category: "auth.token", Type: settings.Bool, Default: false,
+		{Key: settingRevokeFamilyOnReuse, Category: "auth.token", Screen: settings.ScreenPeople, Type: settings.Bool, Default: false,
 			Description: "Revoke the whole refresh family (sign that device out) when a rotated refresh token is replayed after the grace window. A replay inside the window that the server forgot (restart) never revokes. Leave off until every mobile client re-reads its stored token before refreshing: older apps replay stale tokens on resume and would be signed out.",
 			EnvFallback: "REFRESH_TOKEN_REVOKE_FAMILY_ON_REUSE"},
 		// Deviation: the legacy default was HS256. Fresh installs mint RS256; an imported
 		// settings row keeps whatever the old install used.
-		{Key: settingAlgorithm, Category: "auth", Type: settings.String, Default: authn.RS256,
+		{Key: settingAlgorithm, Category: "auth", Screen: settings.ScreenPeople, Type: settings.String, Default: authn.RS256,
 			Description: "JWT signing algorithm", EnvFallback: "AUTH_ALGORITHM"},
 		// Deviation (security): legacy registration was always open. Before the first
 		// superuser exists it still is; after that, sign-ups need an invite unless this is on.
-		{Key: settingOpenRegistration, Category: "auth", Type: settings.Bool, Default: false,
+		{Key: settingOpenRegistration, Category: "auth", Screen: settings.ScreenPeople, Type: settings.Bool, Default: false,
 			Description: "Allow sign-ups without an invite code once a superuser exists (each gets its own household)",
 			EnvFallback: "AUTH_OPEN_REGISTRATION"},
 	}

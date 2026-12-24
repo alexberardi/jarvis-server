@@ -30,7 +30,7 @@ const (
 )
 
 func standingDefinition() settings.Definition {
-	return settings.Definition{Key: SettingStanding, Category: "errands", Type: settings.Bool, Default: true,
+	return settings.Definition{Key: SettingStanding, Category: "errands", Screen: settings.ScreenErrands, Type: settings.Bool, Default: true,
 		Description: "Let a member approve a repeating scheduled errand once so it runs on its own after that " +
 			"(steps they approved only; calls, payments, risky steps and messages to other people still ask). " +
 			"Works whether or not errands.autonomous_enabled is on."}

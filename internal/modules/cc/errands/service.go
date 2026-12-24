@@ -276,26 +276,26 @@ func Definitions() []settings.Definition {
 		llm.SlotSetting(SettingModel, "errands",
 			"Which model plans and runs errands: auto (background), live, background or cloud (the optional "+
 				"cloud slot: the errand's goal and what it reads on the way go to its provider)."),
-		{Key: SettingEnabled, Category: "errands", Type: settings.Bool, Default: true,
+		{Key: SettingEnabled, Category: "errands", Screen: settings.ScreenErrands, Type: settings.Bool, Default: true,
 			Description: "Offer errands: the run_errand, schedule_errand and list_scheduled_errands voice tools, " +
 				"and scheduled errand fires. Off removes the tools from the voice prompt."},
-		{Key: SettingAutonomous, Category: "errands", Type: settings.Bool, Default: false,
+		{Key: SettingAutonomous, Category: "errands", Screen: settings.ScreenErrands, Type: settings.Bool, Default: false,
 			Description: "Let household rules run background errands without a tap (A1)."},
 		standingDefinition(),
-		{Key: SettingPlannerMaxTokens, Category: "errands", Type: settings.Int, Default: int64(defaultPlannerMaxTokens),
+		{Key: SettingPlannerMaxTokens, Category: "errands", Screen: settings.ScreenErrands, Type: settings.Int, Default: int64(defaultPlannerMaxTokens),
 			Description: "Most tokens one errand planning call may produce, thinking included. Planning needs " +
 				"thinking to split multi-step and conditional goals; if the model thinks past this it retries " +
 				"once without thinking (a rougher plan). Must fit the background model's context with the " +
 				"prompt. Higher = better plans on chatty models, slower to arrive."},
-		{Key: SettingDocumentsFolder, Category: "errands", Type: settings.String, Default: DefaultDocumentsFolder,
+		{Key: SettingDocumentsFolder, Category: "errands", Screen: settings.ScreenErrands, Type: settings.String, Default: DefaultDocumentsFolder,
 			Validate: validDocumentsFolder,
 			Description: "Where errands save a document or spreadsheet when the request names no folder, on the computer " +
 				"the errand uses: ~/Documents or a folder inside it (~/Documents/Jarvis)."},
-		{Key: SettingPlannerThinkSeconds, Category: "errands", Type: settings.Int, Default: int64(defaultPlannerThinkSeconds),
+		{Key: SettingPlannerThinkSeconds, Category: "errands", Screen: settings.ScreenErrands, Type: settings.Int, Default: int64(defaultPlannerThinkSeconds),
 			Description: "Most seconds one errand planning call may spend thinking before it is stopped and retried " +
 				"without thinking (a rougher plan). When the background model shares the live model's engine, " +
 				"voice and chat replies wait while a plan is thinking, so keep this short. -1 = no limit."},
-		{Key: SettingPlannerThinkTokens, Category: "errands", Type: settings.Int, Default: int64(defaultPlannerThinkTokens),
+		{Key: SettingPlannerThinkTokens, Category: "errands", Screen: settings.ScreenErrands, Type: settings.Int, Default: int64(defaultPlannerThinkTokens),
 			Description: "Most tokens one errand planning call may think before it writes the plan. The model stops " +
 				"thinking there and answers, so a plan always comes; without a limit a small model can think until " +
 				"its time runs out and plan nothing. -1 = no limit."},
