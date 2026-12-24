@@ -1,7 +1,7 @@
 # Jarvis made simple
 
-Status: spec, decided 2026-12-24 (S1–S8). The screens are mocked up and waiting on feedback from non-technical
-users. Nothing is built. Items marked **(proposal)** are not decided yet. The new features were answered on
+Status: spec, decided 2026-12-24 (S1–S8). The screens are mocked up and a non-technical tester signed off on
+them (Q1); later tweaks may still come. Nothing is built. Items marked **(proposal)** are not decided yet. The new features were answered on
 2026-12-24 (Q2): N1–N13 and N15 are in, N14 is not now. Q3–Q5 were answered the same day
 ([decision](decisions/2026-12-24-simple-setup-q3-q5.md)).
 
@@ -247,11 +247,8 @@ step depends on a later one.
 
 ## Open questions
 
-Asked one at a time, in this order:
-
-- **Q1** Feedback from the non-technical testers on the mockups, before step 1 starts.
-
-Answered: Q2 (the N list above) and Q3–Q5 ([decision](decisions/2026-12-24-simple-setup-q3-q5.md)): the
+None. Answered: Q1 (2026-12-24, user: the non-technical tester signed off on the overall effort and may
+send tweaks later), Q2 (the N list above) and Q3–Q5 ([decision](decisions/2026-12-24-simple-setup-q3-q5.md)): the
 download page stays on jarvisautomation.io with one button for the visitor's computer; "Another computer"
 covers Ollama and OpenAI-compatible servers, with another Jarvis server in Advanced; the cloud cards as in
 N6.
