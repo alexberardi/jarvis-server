@@ -19,16 +19,23 @@ import {
   type Member,
 } from '@/api/household'
 import HouseholdSettings from '@/components/account/HouseholdSettings'
+import ScreenAdvanced from '@/components/settings/ScreenAdvanced'
+import { updateSetting } from '@/api/settings'
 import SignalAutomations from '@/components/account/SignalAutomations'
 import CheckinCard from '@/components/account/CheckinCard'
 import CameraTurnCard from '@/components/account/CameraTurnCard'
 import FacialRecognitionCard from '@/components/faces/FacialRecognitionCard'
 import { PlaceCard, VoiceCard } from '@/components/account/HouseholdVoiceAndPlace'
-import { Badge, Button, Card, CardHeader, Dialog, ErrorState, Input, PageHeader, Select, SkeletonList } from '@/components/ui'
+import { Badge, Button, Card, CardHeader, Dialog, ErrorState, Input, PageHeader, Select, SkeletonList, Switch } from '@/components/ui'
+import { useAllSettings } from '@/hooks/useSettings'
+import { useScrollToHash } from '@/hooks/useScrollToHash'
 import { useAuth } from '@/hooks/useAuth'
 import { errorMessage } from '@/lib/errors'
 import { nameOf } from '@/lib/session'
 import { formatServerTime, parseServerTime } from '@/lib/time'
+
+/** The household switches on house rules; memory, web search and the Pantry are on Privacy. */
+const HOUSE_RULES = ['goals.enabled', 'proposals.enabled', 'errands.autonomous_enabled', 'errands.standing_tasks', 'watches.enabled', 'browser.enabled']
 
 const ROLE_OPTIONS = (['member', 'power_user', 'admin'] as const).map((r) => ({
   value: r,
@@ -42,9 +49,10 @@ const refusal = (err: unknown, fallback: string) => {
 }
 
 /**
- * HouseholdPage is the active household's people and settings (mobile's Household settings):
+ * HouseholdPage is the Your home screen (docs/SIMPLE-SETUP.md) and mobile's Household settings:
  * its name, members and their roles, invite codes, how Jarvis talks, where the household is,
- * the feature switches, joining another household and leaving this one. Location and presence
+ * the house rules, the household's notification limits, joining another household and leaving
+ * this one, each technical part under its own Advanced. Location and presence
  * detection stay on the phone (they come from its GPS). Auth and cc enforce who may do what;
  * the page only hides controls the caller's role can't use.
  */
@@ -54,24 +62,87 @@ export default function HouseholdPage() {
   const role = me?.role ?? 'member'
   const isAdmin = role === 'admin' || role === 'owner'
   const canInvite = isAdmin || role === 'power_user'
+  const superuser = Boolean(state.user?.is_superuser)
+  useScrollToHash() // the Notifications row and settings search link a part (#notifications)
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <PageHeader title="Household" description={me ? `${me.name} · you’re ${ROLE_LABEL[role]?.toLowerCase() ?? role}` : undefined} />
+      <PageHeader
+        title="Your home"
+        description={`Its name, where it is, how Jarvis talks here and the rules it follows.${me ? ` You’re ${ROLE_LABEL[role]?.toLowerCase() ?? role} of ${me.name}.` : ''}`}
+      />
       {isAdmin && me && <NameCard id={hh} name={me.name} />}
       <MembersCard id={hh} isAdmin={isAdmin} myId={state.user?.id} />
       {/* As on mobile: codes let people in, so only those who may invite see them. */}
       {canInvite && <InvitesCard id={hh} isAdmin={isAdmin} />}
       <VoiceCard hh={hh} canEdit={isAdmin} />
       <PlaceCard hh={hh} canEdit={isAdmin} />
-      <HouseholdSettings />
+      <div id="house-rules" className="scroll-mt-4 space-y-4">
+        <HouseholdSettings id="household-rules" title="House rules" description="What Jarvis may do here on its own." keys={HOUSE_RULES} rules />
+        <ScreenAdvanced screens={['home.rules']} />
+      </div>
+      <div id="notifications" className="scroll-mt-4 space-y-4">
+        <NotificationsCard hh={hh} superuser={superuser} />
+        <ScreenAdvanced screens={['home.notifications']} />
+      </div>
       <SignalAutomations hh={hh} />
       <CheckinCard hh={hh} />
       {isAdmin && <CameraTurnCard hh={hh} />}
       <FacialRecognitionCard hh={hh} isAdmin={isAdmin} />
+      <ScreenAdvanced screens={['home']} />
       <JoinCard />
       {households.length > 1 && me && <LeaveCard id={hh} name={me.name} />}
     </div>
+  )
+}
+
+/**
+ * The household's notification limits (attention, docs/SIMPLE-SETUP.md). The switch is a
+ * household value in the server settings, which only a superuser can write.
+ */
+function NotificationsCard({ hh, superuser }: { hh: string; superuser: boolean }) {
+  const { data } = useAllSettings(superuser)
+  const qc = useQueryClient()
+  const [saving, setSaving] = useState(false)
+  const row = data?.services.find((s) => s.service_name === 'cc')?.settings.find((s) => s.key === 'attention.enabled')
+  const own = row?.household_values?.find((v) => v.household_id === hh)
+  const on = (own ? own.value : row?.value) === true
+
+  async function flip(value: boolean) {
+    setSaving(true)
+    try {
+      await updateSetting('cc', 'attention.enabled', value, hh)
+      await qc.invalidateQueries({ queryKey: ['settings'] })
+      toast.success('Saved')
+    } catch (err) {
+      toast.error(errorMessage(err, 'Could not save the setting'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Card as="section" aria-labelledby="household-notifications">
+      <CardHeader
+        id="household-notifications"
+        title="Notifications"
+        description="How often Jarvis may get the household's attention. Each person picks their own alerts in the phone app."
+      />
+      {superuser ? (
+        row && (
+          <Switch
+            id="hh-attention"
+            label="Hold back less urgent alerts"
+            description="Jarvis keeps to a daily limit, waits out the night and sums up what it held back each evening. Reminders, medication and safety alerts always come through."
+            checked={on}
+            disabled={saving}
+            onCheckedChange={(v) => void flip(v)}
+          />
+        )
+      ) : (
+        <p className="text-small text-text-muted">Only the person who set up Jarvis can change these.</p>
+      )}
+    </Card>
   )
 }
 

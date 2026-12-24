@@ -235,7 +235,7 @@ func voiceDefinitions(defaultPersona string) []settings.Definition {
 		{Key: settingHouseholdLocation, Category: "household", Screen: settings.ScreenHome, Type: settings.String, Default: "",
 			Description: "Household locality used to disambiguate business searches (e.g. 'Springfield, IL'). Sent to " +
 				"nodes as home_context.location. Empty means unset."},
-		{Key: settingAttention, Category: "attention", Screen: settings.ScreenNotifications, Type: settings.Bool, Default: false,
+		{Key: settingAttention, Category: "attention", Screen: settings.ScreenNotifications, Type: settings.Bool, Default: false, Household: true,
 			Description: "Route node notifications through the attention broker (journal, dedup, budgets, quiet hours)."},
 	}
 }

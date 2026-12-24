@@ -55,6 +55,15 @@ type Deps struct {
 
 	// Voice is the "Listen for Hey Jarvis" switch; nil hides it (voice not built for this OS).
 	Voice *Voice
+	// WhoUses is "Who uses this computer?" (N3, docs/SIMPLE-SETUP.md): WhoMe or WhoFamily, ""
+	// before anyone chose. Nil hides it.
+	WhoUses *Choice
+	// ComputerControl is "Help on this computer": computer control's switch, the same setting as
+	// the status icon's "Computer control". Nil hides it.
+	ComputerControl *Voice
+	// Logs says where this computer's agent writes its log (a path or a command), shown under
+	// Advanced. Empty hides it.
+	Logs string
 	// Mic opens the microphone for the level meter; nil hides the meter.
 	Mic MicOpener
 	// Permissions are the macOS privacy grants, in the order shown; on Hyprland and sway the
@@ -75,13 +84,27 @@ type Deps struct {
 	Stores Stores
 }
 
-// Voice is the wake-word switch: the same setting as the status icon's menu.
+// Voice is an on/off switch: the wake word's (the same setting as the status icon's menu), and
+// computer control's.
 type Voice struct {
 	// On reports the saved choice.
 	On func() bool
 	// Set saves the choice and tells the running agent.
 	Set func(on bool) error
 }
+
+// Choice is one stored answer.
+type Choice struct {
+	Get func() string
+	Set func(string) error
+}
+
+// Who uses this computer: Jarvis answers as the signed-in person, or (#83) knows each member
+// of the household by voice. Until then "family" is only stored.
+const (
+	WhoMe     = "me"
+	WhoFamily = "family"
+)
 
 // Permission is one macOS privacy grant the agent needs, or a step the user takes on Linux
 // (the input group).

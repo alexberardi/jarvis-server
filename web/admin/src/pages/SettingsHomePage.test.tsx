@@ -23,6 +23,8 @@ const data = {
         setting('relay.url', 'relay', 'privacy', 'Where push notifications are relayed'),
         setting('web_search.enabled', 'web_search', 'privacy', 'Let Jarvis search the web'),
         setting('setup.step', 'setup', 'none', 'The wizard step reached'),
+        setting('attention.quiet_hours', 'attention', 'home.notifications', 'Quiet hours for push'),
+        setting('phone.inbound.enabled', 'phone_calls', 'phone_line', 'Answer calls'),
       ],
     },
     {
@@ -57,11 +59,30 @@ describe('SettingsHomePage', () => {
   it('shows the groups, each a link to its screen, and no keys', () => {
     renderHome()
     expect(screen.getByRole('heading', { name: 'Settings', level: 1 })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Jarvis's brain/ })).toHaveAttribute('href', '/admin/models')
+    expect(screen.getByRole('link', { name: /Jarvis's brain/ })).toHaveAttribute('href', '/admin/brain')
     expect(screen.getByRole('link', { name: /People/ })).toHaveAttribute('href', '/admin/users')
-    expect(screen.getByRole('link', { name: /Privacy/ })).toHaveAttribute('href', '/admin/settings/all?screen=privacy')
+    expect(screen.getByRole('link', { name: /Privacy/ })).toHaveAttribute('href', '/privacy')
+    expect(screen.getByRole('link', { name: /Your home/ })).toHaveAttribute('href', '/household')
+    expect(screen.getByRole('link', { name: /Notifications/ })).toHaveAttribute('href', '/household#notifications')
+    expect(screen.getByRole('link', { name: /Use Jarvis in other apps/ })).toHaveAttribute('href', '/connectors')
+    expect(screen.getByRole('link', { name: /Accounts/ })).toHaveAttribute('href', '/admin/settings/all?screen=accounts')
     expect(screen.getByRole('link', { name: /Updates and health/ })).toHaveAttribute('href', '/admin/update')
     expect(screen.queryByText(/relay\.url/)).toBeNull()
+  })
+
+  it('opens a hit on its screen with Advanced unfolded, or the raw page for a screen not built yet', async () => {
+    renderHome()
+    fireEvent.change(screen.getByLabelText('Search settings'), { target: { value: 'llm.live.ctx' } })
+    expect(await screen.findByText('No settings match')).toBeInTheDocument() // a model-label key
+    fireEvent.change(screen.getByLabelText('Search settings'), { target: { value: 'quiet' } })
+    const results = await screen.findByRole('list', { name: 'Matching settings' })
+    expect(within(results).getByRole('link', { name: /Quiet hours/ })).toHaveAttribute(
+      'href',
+      '/household?advanced=home.notifications&q=attention.quiet_hours#notifications',
+    )
+    fireEvent.change(screen.getByLabelText('Search settings'), { target: { value: 'phone.inbound' } })
+    const raw = await screen.findByRole('list', { name: 'Matching settings' })
+    expect(within(raw).getByRole('link')).toHaveAttribute('href', '/admin/settings/all?q=phone.inbound.enabled')
   })
 
   it('finds a setting by its key and names its screen', async () => {
@@ -72,7 +93,7 @@ describe('SettingsHomePage', () => {
     expect(hit).toHaveTextContent('Privacy')
     expect(within(results).getAllByRole('link')).toHaveLength(1)
     fireEvent.click(hit)
-    expect(screen.getByTestId('where')).toHaveTextContent('/admin/settings/all?q=relay.url')
+    expect(screen.getByTestId('where')).toHaveTextContent('/privacy?advanced=privacy&q=relay.url')
   })
 
   it('finds by a word from the description, leaving out internal and model-label settings', async () => {

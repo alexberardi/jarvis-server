@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
-<title>Set up Jarvis Automation</title>
+<title>Jarvis for this computer</title>
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="app.css">
 <script src="app.js" defer></script>
@@ -15,75 +15,61 @@
 <body>
 <main id="app" aria-live="polite">
   <header class="top">
-    <img id="icon" src="icon.png" alt="" width="40" height="40">
-    <div>
-      <h1 id="title">Set up Jarvis Automation</h1>
-      <p class="sub" id="computer">on this computer</p>
-    </div>
+    <img id="icon" src="icon.png" alt="" width="32" height="32">
+    <p class="kicker" id="kicker">Jarvis for this computer</p>
   </header>
-
-  <nav class="card running" id="running" hidden aria-label="Jarvis is running">
-    <p class="ok-line"><span class="tick" aria-hidden="true">✓</span> Jarvis is running on this computer. Its settings are below.</p>
-    <p class="inline">
-      <a href="#perm-step" id="running-perms">Permissions</a>
-      <a href="#browser-step">Browser</a>
-      <a href="#voice-step" id="running-voice">Voice and microphone</a>
-      <a href="#settings-step">Settings</a>
-      <a href="#secrets-step">Secrets</a>
-      <a href="#server-step">Server and sign-in</a>
-    </p>
-  </nav>
 
   <noscript><p class="card">This page needs JavaScript turned on.</p></noscript>
 
-  <div id="steps" hidden>
-    <section class="card" id="server-step">
-      <h2><span class="num">1</span> Find your Jarvis Automation server</h2>
-      <div id="server-chosen" hidden>
-        <p class="ok-line"><span class="tick" aria-hidden="true">✓</span> <span id="server-name"></span></p>
-        <button class="link" id="server-change" type="button">Use a different server</button>
-      </div>
-      <div id="server-pick">
-        <p id="server-searching" class="muted"><span class="spinner" aria-hidden="true"></span> Looking for your server…</p>
-        <ul id="server-list" class="choices"></ul>
-        <p id="server-none" class="muted" hidden>No server found yet. Make sure it's on and on the same network, or type its address below.</p>
-        <button class="link" id="server-search" type="button">Search again</button>
-        <form id="server-form" class="row">
-          <label for="server-address">Or type its address</label>
-          <div class="inline">
-            <input id="server-address" name="address" placeholder="192.168.1.10" autocomplete="off" spellcheck="false">
-            <button type="submit">Connect</button>
-          </div>
-        </form>
-        <p class="error" id="server-error" hidden></p>
-      </div>
-    </section>
+  <!-- AgentPair: step 1 of 2 -->
+  <section id="pair-view" class="view" hidden aria-labelledby="pair-title">
+    <h1 id="pair-title">Find your Jarvis</h1>
 
-    <section class="card" id="join-step" hidden>
-      <h2><span class="num">2</span> Add this computer</h2>
-      <div id="join-joined" hidden>
-        <p class="ok-line"><span class="tick" aria-hidden="true">✓</span> This computer is part of Jarvis Automation.</p>
-        <p class="warn" id="join-warning" hidden></p>
+    <div id="server-chosen" class="found" hidden>
+      <div><strong id="server-name"></strong><span class="muted" id="server-where"></span></div>
+    </div>
+
+    <div id="server-pick">
+      <p id="server-searching" class="muted" role="status"><span class="spinner" aria-hidden="true"></span> Looking for your Jarvis…</p>
+      <ul id="server-list" class="choices" aria-label="Jarvis servers found"></ul>
+      <p id="server-none" class="muted" hidden>Jarvis isn't showing up yet. Make sure the computer it runs on is on and on the same Wi-Fi, or type its address.</p>
+      <form id="server-form" class="row" hidden>
+        <label for="server-address">Its address</label>
+        <div class="inline">
+          <input id="server-address" name="address" placeholder="192.168.1.10" autocomplete="off" spellcheck="false">
+          <button type="submit">Connect</button>
+        </div>
+      </form>
+      <button class="link" id="server-search" type="button" hidden>Look again</button>
+      <p class="error" id="server-error" role="alert" hidden></p>
+    </div>
+
+    <fieldset class="who" id="who-pair" hidden>
+      <legend>Who uses this computer?</legend>
+      <div class="two">
+        <label class="choice"><input type="radio" name="who-pair" value="me" data-who>
+          <strong>Just me</strong><span>Jarvis answers as you. Sign in once.</span></label>
+        <label class="choice"><input type="radio" name="who-pair" value="family" data-who>
+          <strong>The whole family</strong><span>Jarvis knows who is talking by their voice and answers as them.</span></label>
       </div>
-      <div id="join-choose">
-        <p>Choose how to add it:</p>
-        <div class="two">
-          <button class="big" id="join-pair" type="button"><strong>Show a pairing code</strong><span>Someone in your household approves it in Jarvis Automation.</span></button>
-          <button class="big" id="join-signin" type="button"><strong>Sign in</strong><span>Use your Jarvis Automation email and password.</span></button>
+    </fieldset>
+
+    <div id="join" class="join" hidden>
+      <p id="join-getting" class="muted" role="status" hidden><span class="spinner" aria-hidden="true"></span> Getting a code…</p>
+      <div id="join-code" class="qr-row" hidden>
+        <img id="qr" alt="" width="132" height="132">
+        <div>
+          <p><strong>Sign in with your phone:</strong> scan this code with the Jarvis app.
+            Or <button class="link" id="join-signin" type="button">use your email and password</button>.</p>
+          <p class="muted">No phone at hand? On the Jarvis website, open Nodes and type <strong class="code-inline" id="code"></strong>.
+            This computer shows up as <strong id="code-name"></strong>. <span id="code-left"></span></p>
         </div>
       </div>
-      <div id="join-code" hidden>
-        <p>Ask someone in your household to type this code into Jarvis Automation, on its <strong>Nodes</strong> page:</p>
-        <p class="code" id="code"></p>
-        <p class="muted">This computer shows up as <strong id="code-name"></strong>.</p>
-        <p class="muted"><span class="spinner" aria-hidden="true"></span> Waiting for approval… <span id="code-left"></span></p>
-        <button class="link" id="code-cancel" type="button">Cancel</button>
-      </div>
       <div id="join-confirm" hidden>
-        <p>The code was approved. Add this computer to this household?</p>
+        <p>Someone approved this computer. Add it to this home?</p>
         <p class="household" id="confirm-household"></p>
         <p class="muted" id="confirm-by"></p>
-        <p class="muted">Only say yes if this is your household. Whoever is in it can use this computer through Jarvis.</p>
+        <p class="muted">Only say yes if this is your home. Whoever is in it can use this computer through Jarvis.</p>
         <div class="inline">
           <button type="button" id="confirm-yes">Yes, add it</button>
           <button class="link" type="button" id="confirm-no">No, cancel</button>
@@ -94,111 +80,168 @@
         <div class="row"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required></div>
         <div class="inline">
           <button type="submit" id="signin-go">Sign in</button>
-          <button class="link" type="button" id="signin-back">Back</button>
+          <button class="link" type="button" id="signin-back">Use the phone instead</button>
         </div>
       </form>
       <form id="household-form" hidden>
-        <p>You're in more than one household. Which one is this computer for?</p>
+        <p>You're in more than one home. Which one is this computer for?</p>
         <ul class="choices" id="household-list"></ul>
         <button type="submit">Add this computer</button>
       </form>
-      <p class="error" id="join-error" hidden></p>
-    </section>
-
-    <section class="card" id="browser-step" hidden>
-      <h2><span class="num">3</span> Let Jarvis use your browser</h2>
-      <p>Add the Jarvis Browser Control extension, so Jarvis can open tabs, read pages for you and pause videos.</p>
-      <div id="browser-buttons" class="inline"></div>
-      <p class="muted" id="browser-note" hidden></p>
-      <details><summary>Other browsers</summary><div id="browser-others" class="inline"></div></details>
-    </section>
-
-    <section class="card" id="perm-step" hidden>
-      <h2><span class="num">4</span> <span id="perm-title">Let Jarvis Automation Agent work on this Mac</span></h2>
-      <p class="muted" id="perm-intro">macOS asks you to allow each of these once. The ticks turn green as you do.</p>
-      <ul id="perm-list" class="perms"></ul>
-    </section>
-
-    <section class="card" id="portal-step" hidden>
-      <h2><span class="num">4</span> Allow typing</h2>
-      <p>So Jarvis can type what you dictate, your desktop needs to allow it once.</p>
-      <p class="ok-line" id="portal-ok" hidden><span class="tick" aria-hidden="true">✓</span> Typing is allowed.</p>
-      <div id="portal-ask">
-        <button type="button" id="portal-allow">Allow typing</button>
-        <p class="muted" id="portal-wait" hidden><span class="spinner" aria-hidden="true"></span> Your desktop is asking now. Choose Allow (it may say Share), and keep "remember" on.</p>
-      </div>
-      <p class="muted" id="portal-why" hidden></p>
-    </section>
-
-    <section class="card" id="voice-step" hidden>
-      <h2><span class="num">5</span> Voice</h2>
-      <label class="switch-row"><input type="checkbox" id="voice-on" role="switch"> <span>Listen for "Hey Jarvis"</span></label>
-      <div id="mic-block" hidden>
-        <p class="muted">Check your microphone: press the button and say something.</p>
-        <div class="inline">
-          <button type="button" id="mic-test">Test my microphone</button>
-          <div class="meter" aria-label="Microphone level"><div id="mic-bar"></div></div>
-        </div>
-        <p class="error" id="mic-error" hidden></p>
-      </div>
-    </section>
-
-    <div class="actions" id="done-row" hidden>
-      <button type="button" class="primary" id="done">Done</button>
+      <p class="error" id="join-error" role="alert" hidden></p>
+      <button type="button" id="join-retry" hidden>Show a new code</button>
     </div>
 
-    <section class="remove">
-      <button class="link danger" id="remove-open" type="button" hidden>Remove Jarvis Automation Agent from this computer</button>
-      <div id="remove-confirm" class="card" hidden>
-        <p><strong>Remove Jarvis Automation Agent?</strong> It stops, and its sign-in and settings are deleted from this computer. You can install it again any time.</p>
-        <div class="inline">
-          <button type="button" class="danger-btn" id="remove-yes">Remove</button>
-          <button type="button" class="link" id="remove-no">Keep it</button>
-        </div>
-        <p class="error" id="remove-error" hidden></p>
-      </div>
-    </section>
-  </div>
-
-  <section class="card" id="settings-step" aria-labelledby="settings-title">
-    <h2 id="settings-title">Settings</h2>
-    <p class="muted">Personalize voice and this computer. Voice changes take effect between turns or the next time listening starts.</p>
-    <p id="settings-loading" role="status">Loading settings…</p>
-    <form id="settings-form" hidden>
-      <div id="settings-fields"></div>
-      <div class="inline">
-        <button type="submit" id="settings-save" disabled>Save changes</button>
-        <button type="button" class="link" id="settings-reload">Reload saved settings</button>
-      </div>
-    </form>
-    <p class="error" id="settings-error" role="alert" hidden></p>
-    <p id="settings-result" role="status"></p>
-    <button type="button" id="settings-restart" hidden>Restart Jarvis to apply desktop changes</button>
+    <div class="foot">
+      <button class="link quiet" id="server-change" type="button" hidden>Not your home? Type its address</button>
+      <span class="muted">Next: let Jarvis hear you and help on this computer</span>
+    </div>
   </section>
 
-  <section class="card" id="secrets-step" aria-labelledby="secrets-title">
-    <h2 id="secrets-title">Secrets</h2>
-    <p class="muted">Accounts, keys and options for the packages on this computer. They are kept on this computer, never on the server, and the Jarvis app shows the same values. A saved password or key is never shown again.</p>
-    <p id="secrets-loading" role="status">Loading…</p>
-    <p id="secrets-stopped" class="muted" hidden>Start Jarvis to see and change its packages' settings.</p>
-    <p id="secrets-none" class="muted" hidden>No package on this computer has settings.</p>
-    <p id="secrets-no-k2" class="muted" hidden>The Jarvis app shows these once it has set up encryption for this computer.</p>
-    <form id="secrets-form" autocomplete="off" hidden>
-      <div id="secrets-fields"></div>
-      <div class="inline">
-        <button type="submit" id="secrets-save" disabled>Save changes</button>
-        <button type="button" class="link" id="secrets-reload">Reload</button>
+  <!-- AgentReady: step 2 of 2 -->
+  <section id="ready-view" class="view" hidden aria-labelledby="ready-title">
+    <h1 id="ready-title">What should Jarvis do here?</h1>
+    <p class="muted" id="ready-intro">Turn on what you want. Your computer will ask you to allow each one.</p>
+    <p class="warn" id="join-warning" role="alert" hidden></p>
+    <ul class="rows">
+      <li class="row-item" data-row="listen" hidden>
+        <div class="row-text"><strong>Listen for "Hey Jarvis"</strong><span>Uses the microphone. Nothing is sent until you say the wake word.</span></div>
+        <label class="switch"><input type="checkbox" role="switch" data-voice aria-label='Listen for "Hey Jarvis"'><span class="state" data-voice-state></span></label>
+        <button type="button" class="secondary mic-test" hidden>Test mic</button>
+        <div class="meter" hidden aria-label="Microphone level"><div class="mic-bar"></div></div>
+      </li>
+      <li class="row-item" data-row="voices" hidden>
+        <div class="row-text"><strong>Know who is talking</strong><span>Each person reads three sentences once. This arrives in a coming update.</span></div>
+        <span class="state">Coming soon</span>
+        <button type="button" class="secondary" disabled>Add a voice</button>
+      </li>
+      <li class="row-item" data-row="help" hidden>
+        <div class="row-text"><strong>Help on this computer</strong><span>Open apps, type and click for you. Always asks before anything risky.</span></div>
+        <span class="state" data-help-state></span>
+        <button type="button" class="secondary" data-help-allow>Allow</button>
+        <div class="perm-box" data-perm-box hidden></div>
+      </li>
+      <li class="row-item" data-row="browser">
+        <div class="row-text"><strong>Use your browser</strong><span>Look things up and fill in forms in a browser tab you can watch.</span></div>
+        <div class="inline browser-buttons" data-browser></div>
+      </li>
+    </ul>
+    <p class="muted" data-browser-note hidden></p>
+    <p class="error" id="ready-error" role="alert" hidden></p>
+    <div class="actions"><button type="button" class="primary" id="done">Done</button></div>
+  </section>
+
+  <!-- AgentSettings -->
+  <section id="settings-view" class="view" hidden aria-labelledby="settings-view-title">
+    <h1 id="settings-view-title">Jarvis on this computer</h1>
+    <p class="status-line" id="status-line" role="status"></p>
+    <p id="not-running" class="warn" hidden>Jarvis isn't running on this computer right now.
+      <button type="button" class="secondary" id="start-now">Start it</button></p>
+    <ul class="rows card-rows">
+      <li class="row-item" data-row="who" hidden>
+        <div class="row-text"><strong>Who uses this computer</strong><span id="who-now"></span></div>
+        <button type="button" class="secondary" id="who-change" aria-expanded="false" aria-controls="who-settings">Change</button>
+        <fieldset class="who sub-box" id="who-settings" hidden>
+          <legend class="visually-hidden">Who uses this computer?</legend>
+          <div class="two">
+            <label class="choice"><input type="radio" name="who-settings" value="me" data-who>
+              <strong>Just me</strong><span>Jarvis answers as you.</span></label>
+            <label class="choice"><input type="radio" name="who-settings" value="family" data-who>
+              <strong>The whole family</strong><span>Jarvis will know who is talking by their voice. Adding voices arrives in a coming update.</span></label>
+          </div>
+        </fieldset>
+      </li>
+      <li class="row-item" data-row="listen" hidden>
+        <div class="row-text"><strong>Listen for "Hey Jarvis"</strong><span>Uses the microphone. Nothing is sent until you say the wake word.</span></div>
+        <label class="switch"><input type="checkbox" role="switch" data-voice aria-label='Listen for "Hey Jarvis"'><span class="state" data-voice-state></span></label>
+      </li>
+      <li class="row-item" data-row="mic" hidden>
+        <div class="row-text"><strong>Microphone</strong><span>Check that Jarvis hears you: press Test and say something.</span></div>
+        <button type="button" class="secondary mic-test">Test</button>
+        <div class="meter" hidden aria-label="Microphone level"><div class="mic-bar"></div></div>
+      </li>
+      <li class="row-item" data-row="help" hidden>
+        <div class="row-text"><strong>Help on this computer</strong><span data-help-sub></span></div>
+        <label class="switch"><input type="checkbox" role="switch" data-help-switch aria-label="Help on this computer"><span class="state" data-help-state></span></label>
+        <div class="perm-box" data-perm-box hidden></div>
+      </li>
+      <li class="row-item" data-row="secrets">
+        <div class="row-text"><strong>Saved passwords and keys for add-ons</strong><span>Kept on this computer only.</span></div>
+        <button type="button" class="secondary" id="secrets-open" aria-expanded="false" aria-controls="secrets-step">Manage</button>
+      </li>
+    </ul>
+    <p class="error mic-error" id="mic-error" role="alert" hidden></p>
+    <p class="error" id="settings-view-error" role="alert" hidden></p>
+
+    <section class="card" id="secrets-step" aria-labelledby="secrets-title" hidden>
+      <h2 id="secrets-title">Saved passwords and keys for add-ons</h2>
+      <p class="muted">Accounts, keys and options for the add-ons on this computer. They stay on this computer, never on your Jarvis server, and the Jarvis app shows the same values. A saved password or key is never shown again.</p>
+      <p id="secrets-loading" role="status">Loading…</p>
+      <p id="secrets-stopped" class="muted" hidden>Start Jarvis to see and change its add-ons' settings.</p>
+      <p id="secrets-none" class="muted" hidden>No add-on on this computer has settings.</p>
+      <p id="secrets-no-k2" class="muted" hidden>The Jarvis app shows these once it has set up encryption for this computer.</p>
+      <form id="secrets-form" autocomplete="off" hidden>
+        <div id="secrets-fields"></div>
+        <div class="inline">
+          <button type="submit" id="secrets-save" disabled>Save changes</button>
+          <button type="button" class="link" id="secrets-reload">Reload</button>
+        </div>
+      </form>
+      <p class="error" id="secrets-error" role="alert" hidden></p>
+      <p id="secrets-result" role="status"></p>
+    </section>
+
+    <details class="advanced" id="advanced">
+      <summary><strong>Advanced</strong><span class="muted">Server address, desktop settings, restart, logs</span></summary>
+      <div class="adv-body">
+        <h2>Server</h2>
+        <p>Connected to <code id="adv-server"></code></p>
+        <p class="muted">To use a different server, remove Jarvis from this computer below and set it up again.</p>
+
+        <h2>Browser extension</h2>
+        <div class="inline" data-browser-others></div>
+
+        <h2 id="settings-title">Desktop settings</h2>
+        <p class="muted">Voice changes take effect between turns or the next time listening starts.</p>
+        <p id="settings-loading" role="status">Loading settings…</p>
+        <form id="settings-form" hidden aria-labelledby="settings-title">
+          <div id="settings-fields"></div>
+          <div class="inline">
+            <button type="submit" id="settings-save" disabled>Save changes</button>
+            <button type="button" class="link" id="settings-reload">Reload saved settings</button>
+          </div>
+        </form>
+        <p class="error" id="settings-error" role="alert" hidden></p>
+        <p id="settings-result" role="status"></p>
+        <button type="button" id="settings-restart" hidden>Restart Jarvis to apply desktop changes</button>
+
+        <h2>Restart</h2>
+        <div class="inline"><button type="button" class="secondary" id="restart">Restart Jarvis</button><span id="restart-result" role="status"></span></div>
+
+        <div id="logs-block" hidden>
+          <h2>Logs</h2>
+          <p><code id="logs"></code></p>
+        </div>
+
+        <h2>Remove</h2>
+        <button class="link danger" id="remove-open" type="button" hidden>Remove Jarvis from this computer</button>
+        <div id="remove-confirm" class="card" hidden>
+          <p><strong>Remove Jarvis from this computer?</strong> It stops, and its sign-in and settings are deleted from this computer. You can install it again any time.</p>
+          <div class="inline">
+            <button type="button" class="danger-btn" id="remove-yes">Remove</button>
+            <button type="button" class="link" id="remove-no">Keep it</button>
+          </div>
+          <p class="error" id="remove-error" role="alert" hidden></p>
+        </div>
       </div>
-    </form>
-    <p class="error" id="secrets-error" role="alert" hidden></p>
-    <p id="secrets-result" role="status"></p>
+    </details>
   </section>
 
   <section class="card finish" id="finished" hidden>
-    <h2 id="finished-title"></h2>
+    <h1 id="finished-title"></h1>
     <p id="finished-text"></p>
   </section>
-  <p class="error" id="fatal" hidden></p>
+  <p class="error" id="fatal" role="alert" hidden></p>
 </main>
 </body>
 </html>

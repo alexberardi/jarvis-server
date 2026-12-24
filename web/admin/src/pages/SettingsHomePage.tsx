@@ -9,7 +9,7 @@ import { Button, Card, EmptyState, ErrorState, Input, List, ListItem, PageHeader
 import { errorMessage } from '@/lib/errors'
 import { isLabelSetting } from '@/lib/settings'
 
-/** The raw settings page, reachable from search until every screen is built (docs/SIMPLE-SETUP.md, step 7). */
+/** The raw settings page, where search sends a setting whose screen isn't built yet (docs/SIMPLE-SETUP.md, step 7). */
 const ALL = '/admin/settings/all'
 
 /** Each settings.Screen* value in plain words (internal/platform/settings/screens.go). */
@@ -30,6 +30,23 @@ const SCREEN_LABELS: Record<string, string> = {
   updates: 'Updates and health',
 }
 
+/** The built screens (path, then the part of the page); search opens a setting's screen with Advanced unfolded (S8). */
+const SCREEN_PAGES: Record<string, [string, string?]> = {
+  privacy: ['/privacy'],
+  home: ['/household'],
+  'home.rules': ['/household', 'house-rules'],
+  'home.notifications': ['/household', 'notifications'],
+  updates: ['/admin/update'],
+}
+
+/** Where a search hit opens: its screen with Advanced unfolded on it, else the raw page. */
+function hitHref(key: string, screen = ''): string {
+  const q = encodeURIComponent(key)
+  const page = SCREEN_PAGES[screen]
+  if (!page) return `${ALL}?q=${q}`
+  return `${page[0]}?advanced=${encodeURIComponent(screen)}&q=${q}${page[1] ? '#' + page[1] : ''}`
+}
+
 interface Entry {
   title: string
   description: string
@@ -42,7 +59,7 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
   {
     title: 'Jarvis',
     entries: [
-      { title: "Jarvis's brain", description: 'The AI that answers, and what it can do', icon: Box, to: '/admin/models' },
+      { title: "Jarvis's brain", description: 'The AI that answers, and what it can do', icon: Box, to: '/admin/brain' },
       { title: 'Routines', description: 'What Jarvis does when something happens', icon: Workflow, to: '/routines' },
       { title: 'Errands', description: 'Things Jarvis does on the web for you', icon: Globe, to: '/errands' },
       { title: 'Add-ons', description: 'Extra skills from the store', icon: Puzzle, to: '/addons' },
@@ -55,8 +72,8 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
     entries: [
       { title: 'Your home', description: 'Its name, where it is and the house rules', icon: House, to: '/household' },
       { title: 'People', description: "Who lives here and who's invited", icon: Users, to: '/admin/users' },
-      { title: 'Notifications', description: 'When Jarvis gets your attention', icon: Bell, to: `${ALL}?screen=home.notifications` },
-      { title: 'Privacy', description: 'What Jarvis remembers and shares', icon: Lock, to: `${ALL}?screen=privacy` },
+      { title: 'Notifications', description: 'When Jarvis gets your attention', icon: Bell, to: '/household#notifications' },
+      { title: 'Privacy', description: 'What Jarvis remembers and shares', icon: Lock, to: '/privacy' },
       { title: 'Accounts', description: 'The sign-ins Jarvis uses for you', icon: KeyRound, to: `${ALL}?screen=accounts` },
     ],
   },
@@ -112,7 +129,7 @@ export default function SettingsHomePage() {
             key={s.key}
             title={s.description || s.key}
             description={SCREEN_LABELS[s.screen ?? '']}
-            to={`${ALL}?q=${encodeURIComponent(s.key)}`}
+            to={hitHref(s.key, s.screen)}
           />
         ))}
       </List>

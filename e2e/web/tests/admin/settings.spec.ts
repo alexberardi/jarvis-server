@@ -1,9 +1,9 @@
-// /admin/settings: the settings home's search finds a setting by its key and opens it on the raw
-// page. /admin/settings/all: a household's own value of a household-scoped setting, edited here, is saved
+// /admin/settings: a row opens its screen, and search finds a setting by its key and opens its screen
+// with Advanced unfolded (/privacy). /admin/settings/all: a household's own value of a household-scoped setting, edited here, is saved
 // on the server and survives a reload; "Use default" removes it. A throwaway household, so the
 // seeded one's settings never change.
 import type { Page } from '@playwright/test'
-import { must, newUser, tokenOf } from '../../helpers/api'
+import { householdOf, must, newUser, tokenOf } from '../../helpers/api'
 import { env, stateFile } from '../../helpers/env'
 import { expect, test } from '../../helpers/fixtures'
 
@@ -39,15 +39,19 @@ const ownValue = (s: Setting, hh: string) => s.household_values?.find((v) => v.h
 test.describe('admin settings', () => {
   test('the settings home finds a setting by its key, names its screen and opens it', async ({ page }) => {
     await page.goto('/admin/settings')
-    await expect(page.getByRole('link', { name: /Privacy/ })).toBeVisible()
+    await page.getByRole('link', { name: 'Privacy What Jarvis remembers and shares' }).click()
+    await expect(page).toHaveURL(/\/privacy$/)
+    await expect(page.getByRole('heading', { name: 'Privacy', level: 1 })).toBeVisible()
+    await page.goBack()
     await page.getByLabel('Search settings').fill('web_search.enabled')
     const hit = page.getByRole('list', { name: 'Matching settings' }).getByRole('link')
     await expect(hit).toHaveCount(1)
     await expect(hit).toContainText('Privacy')
     await hit.click()
-    await expect(page).toHaveURL(/\/admin\/settings\/all\?q=web_search\.enabled$/)
-    await expect(page.getByLabel('Search settings')).toHaveValue('web_search.enabled')
-    await expect(page.getByText('web_search.enabled', { exact: true })).toBeVisible()
+    await expect(page).toHaveURL(/\/privacy\?advanced=privacy&q=web_search\.enabled$/)
+    const advanced = page.getByTestId('advanced-privacy')
+    await expect(advanced).toHaveAttribute('open', '')
+    await expect(advanced.getByText('web_search.enabled', { exact: true })).toBeVisible()
   })
 
   test('inbound household setup: create the first override, reload, disable and use default', async ({ page }) => {
@@ -116,5 +120,26 @@ test.describe('admin settings', () => {
     expect(ownValue(after, u.householdId)).toBeUndefined()
     // The default itself never changed.
     expect(after.value).toEqual(defaultBefore)
+  })
+
+  test("Your home's Notifications switch saves the household's own value and survives a reload", async ({ page }) => {
+    const key = 'attention.enabled'
+    const hh = await householdOf(tokenOf('superuser'))
+    const before = ownValue(await setting(key), hh)
+    const url = `${env('SBX_ADMIN')}/api/settings/cc/${key}?household_id=${hh}`
+    try {
+      await page.goto('/household')
+      const sw = page.getByRole('switch', { name: 'Hold back less urgent alerts' })
+      const was = (await sw.getAttribute('aria-checked')) === 'true'
+      await sw.click()
+      await expect(page.getByText('Saved')).toBeVisible()
+      await page.reload()
+      await expect(sw).toHaveAttribute('aria-checked', String(!was))
+      expect(ownValue(await setting(key), hh)).toBe(!was)
+    } finally {
+      if (before === undefined) await must('DELETE', url, { token: tokenOf('superuser') })
+      else await must('PUT', url, { token: tokenOf('superuser'), body: { value: before } })
+    }
+    expect(ownValue(await setting(key), hh)).toEqual(before)
   })
 })

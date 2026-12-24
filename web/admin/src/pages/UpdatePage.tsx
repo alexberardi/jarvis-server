@@ -1,10 +1,14 @@
 import { useState, type ReactNode } from 'react'
-import { AlertTriangle, ArrowUpCircle, CheckCircle2, CircleSlash, Copy, ExternalLink, HelpCircle, RefreshCw } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { AlertTriangle, ArrowUpCircle, CheckCircle2, CircleSlash, Copy, ExternalLink, HelpCircle, RefreshCw, Stethoscope } from 'lucide-react'
 import { toast } from 'sonner'
 import { useQueryClient } from '@tanstack/react-query'
 import { applyUpdate, updateStatus, type LastUpgrade, type UpdateInfo } from '@/api/update'
 import { getSystemInfo, waitForRestart } from '@/api/system'
-import { Button, Card, ErrorState, PageHeader, Skeleton, Switch } from '@/components/ui'
+import DoctorChecks from '@/components/doctor/DoctorChecks'
+import ScreenAdvanced from '@/components/settings/ScreenAdvanced'
+import { Button, buttonStyles, Card, ErrorState, PageHeader, Skeleton, Switch } from '@/components/ui'
+import { useDoctor, useRerunDoctor } from '@/hooks/useSetup'
 import { useFeatureAvailable } from '@/hooks/useFeature'
 import { updateKey, useCheckNow, useLastUpgrade, useSetUpdatesEnabled, useUpdateCheck } from '@/hooks/useUpdateCheck'
 import { errorMessage } from '@/lib/errors'
@@ -18,9 +22,9 @@ const toneIcon: Record<Tone, string> = {
   warning: 'bg-warning-soft text-warning',
 }
 
-function VerdictLine({ icon, tone, title, children }: { icon: ReactNode; tone: Tone; title: ReactNode; children: ReactNode }) {
+function VerdictLine({ icon, tone, title, children, testId = 'verdict' }: { icon: ReactNode; tone: Tone; title: ReactNode; children: ReactNode; testId?: string }) {
   return (
-    <div className="flex min-w-0 items-start gap-3" data-testid="verdict">
+    <div className="flex min-w-0 items-start gap-3" data-testid={testId}>
       <span aria-hidden className={cn('flex size-10 shrink-0 items-center justify-center rounded-pill', toneIcon[tone])}>
         {icon}
       </span>
@@ -141,7 +145,9 @@ function CopyLine({ text }: { text: string }) {
 }
 
 /**
- * UpdatePage (AD5): the opt-in, the verdict, and how to update. Every claim comes from
+ * UpdatePage is Updates and health (docs/SIMPLE-SETUP.md; AD5): the opt-in, the verdict, how to
+ * update and the health check in a sentence; the checks, the `updates` settings, logs and traces
+ * are under Advanced. Every claim comes from
  * `updateStatus` (I1): with checks off or a failed check it never says "up to date". The
  * in-place update button appears when jarvisd has the apply route and hides on a 404.
  */
@@ -195,7 +201,7 @@ export default function UpdatePage() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader title="Updates" description="New Jarvis Automation releases come from GitHub. Nothing installs by itself." />
+      <PageHeader title="Updates and health" description="Get new versions of Jarvis, and see that it's working. Nothing installs by itself." />
 
       {isLoading && (
         <Card role="status" aria-label="Loading the update status" className="space-y-3">
@@ -317,6 +323,75 @@ export default function UpdatePage() {
           </Card>
         </div>
       )}
+
+      <div className="mt-4 space-y-4">
+        <HealthCard />
+        <ScreenAdvanced screens={['updates']}>
+          <HealthDetails />
+          <p className="flex flex-wrap gap-x-4 gap-y-1 text-small">
+            <Link to="/admin/logs" className={linkClass}>
+              Logs
+            </Link>
+            <Link to="/admin/traces" className={linkClass}>
+              Traces
+            </Link>
+          </p>
+        </ScreenAdvanced>
+      </div>
     </div>
+  )
+}
+
+/** HealthCard is the health check (`jarvisd doctor`) in one sentence; the checks are under Advanced. */
+function HealthCard() {
+  const { data, isLoading, isError } = useDoctor()
+  const rerun = useRerunDoctor()
+  let tone: Tone = 'neutral'
+  let title = 'Checking that Jarvis is working…'
+  let line = 'This takes a few seconds.'
+  if (isError) {
+    tone = 'warning'
+    title = "Couldn't run the health check"
+    line = 'Try again in a moment.'
+  } else if (data?.status === 'ok') {
+    tone = 'success'
+    title = 'Everything is working'
+    line = 'Phones, speakers and computers on your network can reach Jarvis.'
+  } else if (data) {
+    tone = 'warning'
+    title = data.status === 'fail' ? 'Other devices may not reach Jarvis' : 'Jarvis is working, with something worth a look'
+    line = 'Jarvis still works on this computer.'
+  }
+  const problem = data !== undefined && data.status !== 'ok'
+  return (
+    <Card className="space-y-4" aria-busy={isLoading || undefined}>
+      <VerdictLine testId="health" icon={tone === 'success' ? <CheckCircle2 size={20} /> : <Stethoscope size={20} />} tone={tone} title={title}>
+        {line}
+      </VerdictLine>
+      <div className="flex flex-wrap gap-2">
+        {problem && (
+          <Link to="?advanced=updates" className={buttonStyles({ variant: 'primary', size: 'sm' })}>
+            Show me how to fix it
+          </Link>
+        )}
+        <Button size="sm" icon={<RefreshCw size={14} aria-hidden />} loading={rerun.isPending} onClick={() => rerun.mutate()}>
+          Check again
+        </Button>
+      </div>
+    </Card>
+  )
+}
+
+/** Each health check with its detail and the command that fixes it (Advanced). */
+function HealthDetails() {
+  const { data } = useDoctor()
+  if (!data) return null
+  return (
+    <section aria-labelledby="health-checks" className="space-y-2">
+      <h3 id="health-checks" className="text-subheading text-text">
+        Health checks
+      </h3>
+      <DoctorChecks checks={data.checks} />
+    </section>
   )
 }

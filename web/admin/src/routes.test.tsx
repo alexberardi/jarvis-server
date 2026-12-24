@@ -28,6 +28,8 @@ vi.mock('@/pages/ChatPage', () => ({ default: () => <h1>Chat</h1> }))
 vi.mock('@/pages/UsersPage', () => ({ default: () => <p>users page</p> }))
 vi.mock('@/pages/TasksPage', () => ({ default: () => <p>jobs page</p> }))
 vi.mock('@/pages/ErrandsPage', () => ({ default: () => <p>errands page</p> }))
+vi.mock('@/pages/ConnectorsPage', () => ({ default: () => <p>other apps page</p> }))
+vi.mock('@/pages/PrivacyPage', () => ({ default: () => <p>privacy page</p> }))
 
 /** A fake JWT whose payload carries the household claim, as auth mints them. */
 function jwt(household: string): string {
@@ -142,6 +144,16 @@ describe('member shell (webapp 01 P2)', () => {
     expect(where()).toBe(to)
     expect(within(nav()).getByRole('link', { name: 'Jobs' })).toHaveAttribute('href', '/tasks')
     expect(within(nav()).getByRole('link', { name: 'Errands' })).toHaveAttribute('href', '/errands')
+  })
+
+  it.each([
+    ['/access-tokens', '/connectors', 'other apps page'], // access tokens are part of Use Jarvis in other apps
+    ['/privacy', '/privacy', 'privacy page'],
+  ])('takes a member from %s to %s', async (from, to, page) => {
+    signIn({ is_superuser: false })
+    renderAt(from)
+    expect(await screen.findByText(page)).toBeInTheDocument()
+    expect(where()).toBe(to)
   })
 
   it('sends a member home to Chat', async () => {

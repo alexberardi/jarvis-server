@@ -61,7 +61,7 @@ export default function VoicePicker({
     return (
       <Alert tone="danger" title="Couldn't list the voices">
         {errorMessage(voices.error, 'The server did not answer')}. Jarvis keeps its default voice; you can change it
-        later on the Models page.
+        later on the Jarvis's brain page.
       </Alert>
     )
   const groups = groupVoices(voices.data?.voices ?? [])

@@ -14,7 +14,6 @@ import CameraLivePage from '@/pages/CameraLivePage'
 import DevicesPage from '@/pages/DevicesPage'
 import ConnectionsPage from '@/pages/ConnectionsPage'
 import ConnectorsPage from '@/pages/ConnectorsPage'
-import AccessTokensPage from '@/pages/AccessTokensPage'
 import SkillsPage from '@/pages/SkillsPage'
 import ErrandsPage from '@/pages/ErrandsPage'
 import MemoriesPage from '@/pages/MemoriesPage'
@@ -33,12 +32,13 @@ import InboxItemPage from '@/pages/InboxItemPage'
 import InboxPage from '@/pages/InboxPage'
 import LoginPage from '@/pages/LoginPage'
 import LogsPage from '@/pages/LogsPage'
-import ModelsPage from '@/pages/ModelsPage'
+import BrainPage from '@/pages/BrainPage'
 import NodesPage from '@/pages/NodesPage'
 import NodeTuningPage from '@/pages/NodeTuningPage'
 import NodeTestPage from '@/pages/NodeTestPage'
 import NotFoundPage from '@/pages/NotFoundPage'
 import PhonePage from '@/pages/PhonePage'
+import PrivacyPage from '@/pages/PrivacyPage'
 import RecordingsPage from '@/pages/RecordingsPage'
 import AutonomyPage from '@/pages/AutonomyPage'
 import TasksPage from '@/pages/TasksPage'
@@ -72,7 +72,9 @@ const adminPages: { path: string; element: ReactNode }[] = [
   { path: 'dashboard', element: <DashboardPage /> },
   { path: 'store', element: <StorePage /> },
   { path: 'store/:name', element: <StorePackagePage /> },
-  { path: 'models', element: <ModelsPage /> },
+  { path: 'brain', element: <BrainPage /> },
+  // The Models page became Jarvis's brain (simple setup S5); ?tab= and ?job= still land.
+  { path: 'models', element: <ToAdmin to="/admin/brain" /> },
   { path: 'settings', element: <SettingsHomePage /> },
   // The raw list, reached from the home's search until every screen is built (SIMPLE-SETUP step 7).
   { path: 'settings/all', element: <SettingsPage /> },
@@ -117,7 +119,9 @@ export function shellRoutes() {
       <Route path="/routines" element={<RoutinesPage />} />
       <Route path="/memories" element={<MemoriesPage />} />
       <Route path="/connectors" element={<ConnectorsPage />} />
-      <Route path="/access-tokens" element={<AccessTokensPage />} />
+      {/* Access tokens are part of Use Jarvis in other apps (SIMPLE-SETUP). */}
+      <Route path="/access-tokens" element={<Navigate to="/connectors#access-tokens" replace />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
       <Route path="/skills" element={<SkillsPage />} />
       <Route path="/phonebook" element={<PhonebookPage />} />
       <Route path="/recent" element={<RecentCommandsPage />} />

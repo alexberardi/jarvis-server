@@ -33,7 +33,7 @@ export default function DoneStep({ onFinish }: { onFinish: () => void }) {
             <p>
               Voice requests won't work until {joinTitles(missing.map((m) => m.title))}{' '}
               {missing.length === 1 ? 'is' : 'are'} installed. You can finish now and add{' '}
-              {missing.length === 1 ? 'it' : 'them'} from the Models page; the dashboard will remind you.
+              {missing.length === 1 ? 'it' : 'them'} from the Jarvis's brain page; the dashboard will remind you.
             </p>
           </Alert>
         )}
@@ -56,7 +56,7 @@ export default function DoneStep({ onFinish }: { onFinish: () => void }) {
             {s.prompt_provider.source === 'model' && ' (from the live model)'}
             {s.prompt_provider.source === 'setting' && ' (set by you)'}
             {!s.prompt_provider.valid && s.models_configured && (
-              <span className="text-warning">. Pick one on the Models page, or voice requests will fail.</span>
+              <span className="text-warning">. Pick one on the Jarvis's brain page, or voice requests will fail.</span>
             )}
           </p>
         )}

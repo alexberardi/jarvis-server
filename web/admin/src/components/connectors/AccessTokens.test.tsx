@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import AccessTokensPage from './AccessTokensPage'
+import AccessTokens from './AccessTokens'
 
 const api = vi.hoisted(() => ({
   listMCPTokens: vi.fn(),
@@ -23,23 +23,23 @@ const tok = (over: Record<string, unknown>) => ({
 function renderPage() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <AccessTokensPage />
+      <AccessTokens />
     </QueryClientProvider>,
   )
 }
 
-describe('AccessTokensPage', () => {
+describe('AccessTokens', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     api.listMCPTokens.mockResolvedValue([tok({}), tok({ id: 'mt_2', name: 'Cursor', expires_at: '2027-03-01T00:00:00Z', last_used_at: '2026-12-20T10:00:00Z' })])
   })
 
-  it('shows the address and lists tokens with their use and expiry', async () => {
+  it('lists tokens with their use and expiry, leaving the address to Advanced', async () => {
     renderPage()
     const list = await screen.findByRole('list', { name: 'Your tokens' })
     expect(within(list).getByText(/Never used · Never expires/)).toBeInTheDocument()
     expect(within(list).getByText(/Last used .* · Expires/)).toBeInTheDocument()
-    expect(screen.getByText(`${window.location.origin}/api/cc/api/v0/mcp`)).toBeInTheDocument()
+    expect(screen.queryByText(`${window.location.origin}/api/cc/api/v0/mcp`)).toBeNull()
   })
 
   it('makes a token with an expiry and shows it once', async () => {

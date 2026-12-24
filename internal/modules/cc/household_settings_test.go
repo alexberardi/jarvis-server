@@ -25,6 +25,7 @@ func TestHouseholdSettingsAllowlistDeclared(t *testing.T) {
 		phone.SettingInboundMaxConcurrent: true,
 		phone.SettingInboundTransfers:     true,
 		settingDoorMode:                   true, // door screener D29, D30: beta, set per household in the admin
+		settingAttention:                  true, // simple setup 4d: Your home → Notifications, set per household in the admin
 	}
 	defs := map[string]settings.Type{}
 	for _, d := range Definitions() {
