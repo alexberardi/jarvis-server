@@ -108,3 +108,21 @@ func TestSignInCodeLink(t *testing.T) {
 		t.Fatalf("url %q", m.URL)
 	}
 }
+
+// Revoking every session (password change, log out everywhere) also kills an unused code, so
+// a QR minted just before cannot mint a fresh session after.
+func TestSignInCodeDiesWithSessions(t *testing.T) {
+	e := newEnv(t)
+	u := e.register()
+	mint := func(access string) string {
+		return e.expect(201, "", "POST", "/auth/signin-codes", nil, bearerH(access))["code"].(string)
+	}
+	code := mint(u.access)
+	e.expect(200, "", "POST", "/auth/change-password", map[string]any{"current_password": u.password, "new_password": "newpassword1"}, bearerH(u.access))
+	e.expect(401, "Invalid or expired sign-in code", "POST", "/auth/signin-codes/redeem", map[string]any{"code": code}, nil)
+
+	r := e.expect(200, "", "POST", "/auth/login", map[string]any{"email": u.email, "password": "newpassword1"}, nil)
+	code = mint(r["access_token"].(string))
+	e.expect(204, "", "POST", "/auth/logout", map[string]any{"refresh_token": r["refresh_token"], "all_devices": true}, nil)
+	e.expect(401, "Invalid or expired sign-in code", "POST", "/auth/signin-codes/redeem", map[string]any{"code": code}, nil)
+}

@@ -436,7 +436,7 @@ func (m *Module) handleTempPassword(w http.ResponseWriter, r *http.Request, acti
 			return err
 		}
 		var err error
-		ids, revoked, err = revokeRows(ctx, tx, "user_id = ?", id)
+		ids, revoked, err = revokeUser(ctx, tx, id)
 		return err
 	})
 	if err != nil {
