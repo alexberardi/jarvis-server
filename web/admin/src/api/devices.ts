@@ -133,3 +133,11 @@ export async function requestDeviceJob(node: string, kind: DeviceJobKind, signal
     signal.removeEventListener('abort', abort)
   }
 }
+
+/** LANDevice is one thing jarvisd heard on its Wi-Fi (N12, docs/SIMPLE-SETUP.md). */
+export type LANKind = 'home_assistant' | 'hue' | 'tv' | 'camera' | 'speaker'
+export interface LANDevice { kind: LANKind; name: string; address: string; port: number; service: string }
+// Takes about 4 s: jarvisd listens for mDNS announcements. error is set when it couldn't listen.
+export async function listLANDevices(hh: string, signal?: AbortSignal): Promise<{ devices: LANDevice[]; error?: string }> {
+  return (await apiClient.get(`${household(hh)}/lan-devices`, { signal })).data
+}
