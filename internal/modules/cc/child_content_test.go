@@ -50,6 +50,13 @@ func TestChildSpeakerGetsSuitableContent(t *testing.T) {
 		t.Fatalf("a child's continue lacks content_filter: %v", r)
 	}
 
+	ve.start("p3", musicTools)
+	ve.eng.push(nativeCall("call_c3", "play_music", `{"query": "pop"}`))
+	r = ve.turn("/api/v0/voice/command/stream", "p3", "play some pop", map[string]any{"speaker_user_id": 9}).want(202).json()
+	if filter(r) != "no_explicit" {
+		t.Fatalf("a child's streamed music call lacks content_filter: %v", r)
+	}
+
 	ve.start("p2", musicTools)
 	ve.eng.push(nativeCall("call_c2", "play_music", `{"query": "pop"}`))
 	r = ve.turn("/api/v0/voice/command", "p2", "play some pop", map[string]any{"speaker_user_id": 7}).want(200).json()
