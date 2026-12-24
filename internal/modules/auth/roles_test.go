@@ -105,11 +105,33 @@ func TestChildAndGuestRoles(t *testing.T) {
 	if m["role"] != "guest" || fmt.Sprint(m["scopes"]) != "[]" {
 		t.Fatal(m)
 	}
+	// The kid, a guest here, also joins other's household (a later membership).
+	e.expect(200, "", "PATCH", fmt.Sprintf("%s/members/%d", hh, kid), map[string]any{"role": "guest", "expires_at": clock.Add(time.Hour).Format(time.RFC3339)}, oh)
+	e.expect(201, "", "POST", "/households/"+other.household+"/members", map[string]any{"user_id": kid}, bearerH(other.access))
+	node, key := createNode(e, owner.household, "jarvis-logs")
+	nodeMembers := func() string {
+		v, err := e.m.ValidateNode(ctx, node, key, "jarvis-logs")
+		if err != nil || !v.Valid {
+			t.Fatal(v, err)
+		}
+		return fmt.Sprint(v.HouseholdMemberIDs)
+	}
+	if got := nodeMembers(); got != fmt.Sprint([]int64{owner.id, kid, guest, other.id}) {
+		t.Fatal("a live guest is one of the node's members:", got)
+	}
 	// A guest who is also a member elsewhere keeps signing in when the guest access ends.
 	*clock = clock.Add(2 * time.Hour)
 	e.relogin(other)
 	if _, ok, _ := e.m.HouseholdRole(ctx, other.id, owner.household); ok {
 		t.Fatal("ended guest access still counts")
+	}
+	// An ended guest isn't a member at the node (speaker ID, presence, memory inject), and a
+	// new token names the household that still lets them in.
+	if got := nodeMembers(); got != fmt.Sprint([]int64{owner.id, guest}) {
+		t.Fatal("an ended guest is still one of the node's members:", got)
+	}
+	if hh, err := firstHouseholdID(ctx, e.m.deps.DB.Read, kid); err != nil || hh != other.household {
+		t.Fatalf("token household %q (%v), want %q", hh, err, other.household)
 	}
 }
 

@@ -855,6 +855,7 @@ func (m *Module) isHouseholdMember(ctx context.Context, node *nodeCtx, hh string
 	if node != nil && node.HouseholdID == hh {
 		return containsID(node.HouseholdMemberIDs, userID)
 	}
+	// Raw on purpose (N10): a child has personal memories too; an ended guest is already not a member.
 	_, member, err := m.Auth.HouseholdRole(ctx, userID, hh)
 	return err == nil && member
 }

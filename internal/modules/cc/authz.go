@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/errands"
 	"github.com/alexberardi/jarvis-server/internal/platform/authn"
 	"github.com/alexberardi/jarvis-server/internal/platform/mqtt"
 )
@@ -225,6 +226,21 @@ func fail(status int, d any) error { return &statusErr{status, d} }
 func (m *Module) memberRole(ctx context.Context, userID int64, householdID string) (authn.Role, bool, error) {
 	role, member, err := m.Auth.HouseholdRole(ctx, userID, householdID)
 	return role, member && roleRank(role) >= roleRank(authn.RoleMember), err
+}
+
+// childPurchaseRefusal is what a purchase from a child's turn gets instead of running (N10).
+const childPurchaseRefusal = errands.ChildPurchaseRefusal
+
+// speakerIsChild reports a turn whose identified speaker is a child of the household (N10). A
+// failed lookup counts as a child: refusing a purchase is the safe side.
+func (m *Module) speakerIsChild(ctx context.Context, conv *conversation) bool {
+	return conv.speakerID != 0 && m.isChild(ctx, conv.speakerID, conv.householdID)
+}
+
+// isChild reports a child member of the household; a failed lookup counts as one.
+func (m *Module) isChild(ctx context.Context, userID int64, householdID string) bool {
+	role, member, err := m.Auth.HouseholdRole(ctx, userID, householdID)
+	return err != nil || member && role == authn.RoleChild
 }
 
 // requireRole checks the user's role in the TARGET household, among all of their memberships

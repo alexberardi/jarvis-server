@@ -112,11 +112,13 @@ func (m *Module) userByEmail(ctx context.Context, email string) (*user, error) {
 	return scanUser(m.deps.DB.Read.QueryRowContext(ctx, `SELECT `+userCols+` FROM auth_users WHERE email = ?`, email))
 }
 
-// firstHouseholdID is _get_user_household_id: the user's first membership, or "".
+// firstHouseholdID is _get_user_household_id: the user's first live membership (an ended guest's
+// household would refuse the token), or "".
 func firstHouseholdID(ctx context.Context, q queryer, userID int64) (string, error) {
 	var hh string
 	err := q.QueryRowContext(ctx,
-		`SELECT household_id FROM auth_household_memberships WHERE user_id = ? ORDER BY id LIMIT 1`, userID).Scan(&hh)
+		`SELECT m.household_id FROM auth_household_memberships m WHERE m.user_id = ? AND `+liveMembership+` ORDER BY m.id LIMIT 1`,
+		userID, dbTime(now())).Scan(&hh)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}

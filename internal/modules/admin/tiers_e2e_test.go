@@ -901,7 +901,7 @@ func TestAddonsDeviceRoutesEndToEnd(t *testing.T) {
 
 // TestChildAndGuestTiersEndToEnd: N10's Child and Guest rank below member. Through the real
 // stack, each is refused on the household routes a member reaches (settings writes, purchase
-// approvals on inbox cards, invites, errands, automations); a child keeps their own voice and
+// approvals on inbox cards, the household inbox, invites, errands, automations); a child keeps their own voice and
 // name; neither reaches an install-wide route. A guest's end date is in TestChildAndGuestRoles.
 func TestChildAndGuestTiersEndToEnd(t *testing.T) {
 	base, authURL, ccURL, _, home := memberStack(t)
@@ -938,7 +938,13 @@ func TestChildAndGuestTiersEndToEnd(t *testing.T) {
 		if code, out := call(t, "POST", authURL+"/households/"+h1+"/members", u.body, bearer(root)...); code != 201 {
 			t.Fatalf("add %s: %d %v", u.email, code, out)
 		}
-		users[u.email], _ = login(t, base, u.email)
+		tok, _ := login(t, base, u.email)
+		// Sign-up made them their own "My Home"; the token names H1, as the phone's switcher does.
+		code, out = call(t, "POST", authURL+"/auth/switch-household", map[string]any{"household_id": h1}, bearer(tok)...)
+		if code != 200 {
+			t.Fatalf("switch %s: %d %v", u.email, code, out)
+		}
+		users[u.email] = obj(t, out)["access_token"].(string)
 	}
 	if code, out := call(t, "POST", ccURL+"/api/v0/admin/nodes", map[string]any{"node_id": "node-h1", "household_id": h1, "room": "kitchen"},
 		"X-API-Key", tierCCAdminKey); code != 201 && code != 200 {
@@ -967,6 +973,14 @@ func TestChildAndGuestTiersEndToEnd(t *testing.T) {
 			body         any
 		}{"GET", mob + p, nil})
 	}
+	// The inbox holds household-wide cards (purchase approvals among them).
+	cases = append(cases, struct {
+		method, path string
+		body         any
+	}{"GET", "/api/notifications/api/v0/inbox", nil}, struct {
+		method, path string
+		body         any
+	}{"POST", "/api/notifications/api/v0/inbox/bulk/delete", map[string]any{"ids": []any{"x"}}})
 	for i, c := range cases {
 		for who, tok := range map[string]string{"child": c1, "guest": g1} {
 			if code, out := call(t, c.method, base+c.path, c.body, bearer(tok)...); code != 403 {

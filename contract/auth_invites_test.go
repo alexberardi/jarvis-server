@@ -28,6 +28,10 @@ func TestAuthInvites(t *testing.T) {
 	t.Run("create errors", func(t *testing.T) {
 		tg.Post(t, Auth, base, map[string]any{"default_role": "admin"}, owner.H()).
 			ExpectError(http.StatusBadRequest, "Invite codes cannot assign admin role")
+		if Jarvisd() { // N10: a guest needs an end date, which an invite can't carry
+			tg.Post(t, Auth, base, map[string]any{"default_role": "guest"}, owner.H()).
+				ExpectError(http.StatusBadRequest, "Invite codes cannot assign guest role")
+		}
 		tg.Post(t, Auth, base, map[string]any{"expires_in_days": 0}, owner.H()).
 			ExpectStatus(http.StatusUnprocessableEntity).ExpectShape(ValidationError("body", "expires_in_days"))
 		tg.Post(t, Auth, base, map[string]any{"expires_in_days": 91}, owner.H()).

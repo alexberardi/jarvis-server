@@ -351,12 +351,13 @@ func (m *Module) needHousehold(w http.ResponseWriter, r *http.Request, u authn.U
 		httpx.Error(w, http.StatusBadRequest, "No household_id in token")
 		return false
 	}
-	_, member, err := m.Auth.HouseholdRole(r.Context(), u.ID, u.HouseholdID)
+	role, member, err := m.Auth.HouseholdRole(r.Context(), u.ID, u.HouseholdID)
 	if err != nil {
 		m.internalError(w, err)
 		return false
 	}
-	if !member {
+	// N10: a child or guest ranks below member; the inbox holds household-wide cards.
+	if !member || role == authn.RoleChild || role == authn.RoleGuest {
 		httpx.Error(w, http.StatusForbidden, "User is not a member of this household")
 		return false
 	}

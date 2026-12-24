@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -20,7 +21,7 @@ import (
 
 // --- shapes (pydantic response models in jarvis_auth/app/schemas) ---
 
-var householdRole = OneOf("member", "power_user", "admin")
+var householdRole = OneOf("member", "power_user", "admin", "child", "guest") // child, guest: jarvisd (N10)
 
 // householdCreated is HouseholdCreateResponse.
 var householdCreated = Obj{"id": UUID, "name": String, "created_at": TimestampUTC}
@@ -40,6 +41,13 @@ var memberShape = Obj{
 	"role":         householdRole,
 	"created_at":   TimestampUTC,
 }
+
+// guestMemberShape is memberShape for a guest (jarvisd, N10): its end date and capability tags.
+var guestMemberShape = func() Obj {
+	o := Obj{"expires_at": TimestampUTC, "scopes": ArrayOf(String)}
+	maps.Copy(o, memberShape)
+	return o
+}()
 
 // nodeCreated is NodeCreateResponse (admin and household node registration).
 var nodeCreated = Obj{

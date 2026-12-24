@@ -404,7 +404,8 @@ func (m *Module) ValidateNode(ctx context.Context, nodeID, key, serviceID string
 	if granted == 0 {
 		return authn.NodeValidation{Reason: fmt.Sprintf("Node is not authorized to access service '%s'", serviceID)}, nil
 	}
-	rows, err := q.QueryContext(ctx, `SELECT user_id FROM auth_household_memberships WHERE household_id = ? ORDER BY id`, n.householdID)
+	rows, err := q.QueryContext(ctx, `SELECT m.user_id FROM auth_household_memberships m WHERE m.household_id = ? AND `+liveMembership+` ORDER BY m.id`,
+		n.householdID, dbTime(now()))
 	if err != nil {
 		return authn.NodeValidation{}, err
 	}
