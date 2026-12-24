@@ -56,14 +56,14 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
       { title: 'Your home', description: 'Its name, where it is and the house rules', icon: House, to: '/household' },
       { title: 'People', description: "Who lives here and who's invited", icon: Users, to: '/admin/users' },
       { title: 'Notifications', description: 'When Jarvis gets your attention', icon: Bell, to: `${ALL}?screen=home.notifications` },
-      { title: 'Privacy', description: 'What Jarvis remembers and what leaves your home', icon: Lock, to: `${ALL}?screen=privacy` },
+      { title: 'Privacy', description: 'What Jarvis remembers and shares', icon: Lock, to: `${ALL}?screen=privacy` },
       { title: 'Accounts', description: 'The sign-ins Jarvis uses for you', icon: KeyRound, to: `${ALL}?screen=accounts` },
     ],
   },
   {
     title: 'Devices',
     entries: [
-      { title: 'Devices and rooms', description: 'Speakers, lights and the rest, room by room', icon: Radio, to: '/devices' },
+      { title: 'Devices and rooms', description: 'Speakers, lights and more, by room', icon: Radio, to: '/devices' },
       { title: 'Cameras', description: 'Doorbells and cameras Jarvis watches', icon: Camera, to: '/devices' },
       { title: 'Phone line', description: 'Let Jarvis make and take calls', icon: Phone, to: '/admin/phone' },
     ],
