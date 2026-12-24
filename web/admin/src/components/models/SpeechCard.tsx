@@ -234,7 +234,7 @@ export default function SpeechCard() {
               {fb?.warning && (
                 <Banner tone="warning" icon={<AlertTriangle size={16} />}>
                   {fb.warning}.{' '}
-                  <Link to="/admin/models?job=tts&tab=catalog" className="font-medium underline underline-offset-2">
+                  <Link to="/admin/brain?job=tts&tab=catalog" className="font-medium underline underline-offset-2">
                     Install one from the catalog
                   </Link>
                 </Banner>

@@ -95,7 +95,7 @@ export default function FacialRecognitionCard({ hh, isAdmin }: { hh: string; isA
         <>
           {isAdmin && !state.data.models_installed && (
             <Alert tone="warning" title="The face models aren't installed">
-              Install Face finding and Face recognition on the <Link to="/models" className="underline">Models page</Link> first.
+              Install Face finding and Face recognition on the <Link to="/admin/brain" className="underline">Jarvis's brain page</Link> first.
             </Alert>
           )}
           {isAdmin ? (

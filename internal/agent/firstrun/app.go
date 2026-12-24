@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/alexberardi/jarvis-server/internal/agent/node"
+	"github.com/alexberardi/jarvis-server/internal/platform/qrterm"
 )
 
 // Join modes and states, as the page sees them.
@@ -117,25 +118,33 @@ type voiceView struct {
 	On bool `json:"on"`
 }
 
+type choiceView struct {
+	Value string `json:"value"`
+}
+
 type stateView struct {
-	Product     string           `json:"product"`
-	Computer    string           `json:"computer"`
-	OS          string           `json:"os"`
-	Joined      bool             `json:"joined"`
-	Running     bool             `json:"running"`
-	Server      *Found           `json:"server,omitempty"`
-	Join        joinState        `json:"join"`
-	Voice       *voiceView       `json:"voice,omitempty"`
-	Mic         bool             `json:"mic"`
-	Permissions []permissionView `json:"permissions,omitempty"`
-	Portal      *portalView      `json:"portal,omitempty"`
-	Stores      Stores           `json:"stores"`
-	CanRemove   bool             `json:"can_remove"`
+	Product  string      `json:"product"`
+	Computer string      `json:"computer"`
+	OS       string      `json:"os"`
+	Joined   bool        `json:"joined"`
+	Running  bool        `json:"running"`
+	Server   *Found      `json:"server,omitempty"`
+	Join     joinState   `json:"join"`
+	Voice    *voiceView  `json:"voice,omitempty"`
+	WhoUses  *choiceView `json:"who_uses,omitempty"`
+	// ComputerControl: Jarvis may help on this computer (open apps, type and click).
+	ComputerControl *voiceView       `json:"computer_control,omitempty"`
+	Logs            string           `json:"logs,omitempty"`
+	Mic             bool             `json:"mic"`
+	Permissions     []permissionView `json:"permissions,omitempty"`
+	Portal          *portalView      `json:"portal,omitempty"`
+	Stores          Stores           `json:"stores"`
+	CanRemove       bool             `json:"can_remove"`
 }
 
 func (a *app) state(ctx context.Context) stateView {
 	v := stateView{Product: "Jarvis Automation", Computer: a.d.ComputerName, OS: a.d.GOOS,
-		Stores: a.d.Stores, Mic: a.meter != nil, CanRemove: a.d.Remove != nil}
+		Stores: a.d.Stores, Mic: a.meter != nil, CanRemove: a.d.Remove != nil, Logs: a.d.Logs}
 	if c, ok := a.d.Creds(); ok {
 		v.Joined = true
 		name := c.Name
@@ -163,6 +172,12 @@ func (a *app) state(ctx context.Context) stateView {
 	}
 	if a.d.Voice != nil {
 		v.Voice = &voiceView{On: a.d.Voice.On()}
+	}
+	if a.d.WhoUses != nil {
+		v.WhoUses = &choiceView{Value: a.d.WhoUses.Get()}
+	}
+	if a.d.ComputerControl != nil {
+		v.ComputerControl = &voiceView{On: a.d.ComputerControl.On()}
 	}
 	for _, p := range a.d.Permissions {
 		st := Unknown
@@ -345,6 +360,32 @@ func (a *app) postPair(w http.ResponseWriter, r *http.Request) {
 		a.mu.Unlock()
 	}()
 	writeJSON(w, http.StatusOK, v)
+}
+
+// pairLink is what the pairing QR carries, for the Jarvis app to scan (the web app's sign-in QR
+// is jarvis://signin?...).
+func pairLink(server, code string) string {
+	return "jarvis://pair?" + url.Values{"server": {server}, "code": {code}}.Encode()
+}
+
+// getPairQR draws the code on screen as a QR (an image, so the page never inserts markup).
+func (a *app) getPairQR(w http.ResponseWriter, _ *http.Request) {
+	a.mu.Lock()
+	code, srv := a.join.Code, a.server
+	waiting := a.join.State == JoinWaiting
+	a.mu.Unlock()
+	if !waiting || code == "" || srv == nil {
+		fail(w, http.StatusNotFound, "No code to show.")
+		return
+	}
+	qr, err := qrterm.Encode(pairLink(srv.URL, code), qrterm.M)
+	if err != nil {
+		fail(w, http.StatusInternalServerError, "Couldn't draw the code.")
+		return
+	}
+	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = io.WriteString(w, qrterm.SVG(qr))
 }
 
 // postPairConfirm joins the household the approver named, once this computer's user says yes.
@@ -594,6 +635,46 @@ func (a *app) postVoice(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := a.d.Voice.Set(req.On); err != nil {
 		fail(w, http.StatusInternalServerError, "Couldn't change that: "+err.Error())
+		return
+	}
+	a.getState(w, r)
+}
+
+func (a *app) postComputer(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		On bool `json:"on"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if a.d.ComputerControl == nil {
+		fail(w, http.StatusNotFound, "Jarvis can't help on this computer yet.")
+		return
+	}
+	if err := a.d.ComputerControl.Set(req.On); err != nil {
+		fail(w, http.StatusInternalServerError, "Couldn't change that: "+err.Error())
+		return
+	}
+	a.getState(w, r)
+}
+
+func (a *app) postWho(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Who string `json:"who"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if a.d.WhoUses == nil {
+		fail(w, http.StatusNotFound, "This computer can't keep that choice yet.")
+		return
+	}
+	if req.Who != WhoMe && req.Who != WhoFamily {
+		fail(w, http.StatusBadRequest, "Choose Just me or The whole family.")
+		return
+	}
+	if err := a.d.WhoUses.Set(req.Who); err != nil {
+		fail(w, http.StatusInternalServerError, "Couldn't save that: "+err.Error())
 		return
 	}
 	a.getState(w, r)

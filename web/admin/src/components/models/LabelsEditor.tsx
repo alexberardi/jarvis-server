@@ -452,7 +452,7 @@ function EngineLabelCard({
           {isSTT && status.fallback?.warning && (
             <Banner tone="warning" icon={<AlertTriangle size={16} />}>
               {status.fallback.warning}.{' '}
-              <Link to="/admin/models?job=stt&tab=catalog" className="font-medium underline underline-offset-2">
+              <Link to="/admin/brain?job=stt&tab=catalog" className="font-medium underline underline-offset-2">
                 Install one from the catalog
               </Link>
             </Banner>

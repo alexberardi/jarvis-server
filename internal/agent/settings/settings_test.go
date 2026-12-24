@@ -33,6 +33,7 @@ func runFlags() (*flag.FlagSet, map[string]any) {
 		"no-led-idle":                fs.Bool("no-led-idle", false, ""),
 		"led-brightness":             fs.Int("led-brightness", 100, ""),
 		"computer-control":           fs.Bool("computer-control", false, ""),
+		"who-uses":                   fs.String("who-uses", "me", ""),
 		"silence-threshold":          fs.Float64("silence-threshold", 300, ""),
 		"listen-silence":             fs.Float64("listen-silence", 0.8, ""),
 		"follow-up-min-after-onset":  fs.Float64("follow-up-min-after-onset", 0.7, ""),
@@ -259,5 +260,16 @@ func TestUpdateIsSerialized(t *testing.T) {
 	bad := "never"
 	if err := Update(p, func(s *Settings) error { s.ConfirmDictation = &bad; return nil }); err == nil {
 		t.Fatal("saved an invalid file")
+	}
+}
+
+func TestWhoUsesIsMeOrFamily(t *testing.T) {
+	for _, v := range WhoUsesModes {
+		if _, _, err := Load(write(t, `{"who_uses": "`+v+`"}`)); err != nil {
+			t.Errorf("%s: %v", v, err)
+		}
+	}
+	if _, _, err := Load(write(t, `{"who_uses": "everyone"}`)); err == nil {
+		t.Fatal("who_uses everyone was taken")
 	}
 }

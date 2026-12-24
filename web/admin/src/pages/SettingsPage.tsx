@@ -103,7 +103,7 @@ export default function SettingsPage() {
               Settings
             </Link>
             . Model choices are on{' '}
-            <Link to="/admin/models" className="text-primary underline-offset-2 hover:underline">
+            <Link to="/admin/brain" className="text-primary underline-offset-2 hover:underline">
               Models
             </Link>
             .

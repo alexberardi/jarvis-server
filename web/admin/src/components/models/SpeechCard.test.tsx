@@ -211,7 +211,7 @@ describe('SpeechCard (docs/llm/07-remote-speech.md §4)', () => {
     expect(await within(card).findByText(/no Kokoro model for the local fallback/)).toBeInTheDocument()
     expect(within(card).getByRole('link', { name: 'Install one from the catalog' })).toHaveAttribute(
       'href',
-      '/admin/models?job=tts&tab=catalog',
+      '/admin/brain?job=tts&tab=catalog',
     )
     expect(within(card).getByText(/Kokoro answered 2 requests/)).toBeInTheDocument()
   })

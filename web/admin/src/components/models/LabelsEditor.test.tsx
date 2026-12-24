@@ -535,7 +535,7 @@ describe('LabelsEditor Speech section (STT, docs/llm/07-remote-speech.md §4)', 
     expect(await within(card).findByText(/no whisper model is installed/)).toBeInTheDocument()
     expect(within(card).getByRole('link', { name: 'Install one from the catalog' })).toHaveAttribute(
       'href',
-      '/admin/models?job=stt&tab=catalog',
+      '/admin/brain?job=stt&tab=catalog',
     )
     expect(within(card).getByText(/The CPU fallback answered 3 requests/)).toBeInTheDocument()
     expect(within(card).getByText(/remote stt: 429/)).toBeInTheDocument()

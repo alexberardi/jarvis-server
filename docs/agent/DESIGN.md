@@ -1152,6 +1152,21 @@ step 3, as a page in the user's own browser (open question 1). Code: `internal/a
   stays on the server (sign it out from Add-ons, or with the status icon's "Sign out" before Remove)
   until this computer is set up again by the same member in the same household, which replaces it
   ("Enrolling again" below).
+- **Simple setup screens (SIMPLE-SETUP.md step 6a, 2026-12-24).** The steps above now show as
+  three screens (`docs/simple-setup/mockups/Agent*.dc.html`). *AgentPair* (step 1 of 2): the
+  server found is used without asking when it is the only one ("Not your home? Type its
+  address" for the rest); "Who uses this computer?" (Just me / The whole family, agent.json
+  `who_uses`, `POST /api/who`; "family" is only stored until N3/#83 acts on it); the pairing
+  code is asked for by itself and shown as a QR (`GET /api/pair/qr.svg`,
+  `jarvis://pair?server=<config URL>&code=<code>`, for the phone app once it scans it) with the
+  typed code under it, and "use your email and password" opens Sign in. *AgentReady* (step 2
+  of 2, after joining on this page): Listen for "Hey Jarvis" with Test mic, Know who is talking
+  (the family only, coming), Help on this computer (Allow turns on agent.json
+  `computer_control` as the menu's switch does, `POST /api/computer`, then lists what the OS
+  must still allow: the permissions and the portal of 4.), Use your browser, Done. *AgentSettings*
+  (opened again once set up): the same rows as switches, Saved passwords and keys for add-ons,
+  and an Advanced fold with the server address, the browser extension, the desktop settings
+  form, Restart, where the log is, and Remove (`#advanced` opens it unfolded).
 - **Verified (2026-10-14).** Handler tests for every route and check. Headless Chromium against a
   throwaway jarvisd (own home, ports 461xx, no mDNS) in scratch HOMEs with fake `systemctl` and
   `xdg-open`: sign-in (wrong password, then right), pairing approved through the API by a seeded

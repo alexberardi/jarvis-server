@@ -57,7 +57,7 @@ describe('SettingsHomePage', () => {
   it('shows the groups, each a link to its screen, and no keys', () => {
     renderHome()
     expect(screen.getByRole('heading', { name: 'Settings', level: 1 })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Jarvis's brain/ })).toHaveAttribute('href', '/admin/models')
+    expect(screen.getByRole('link', { name: /Jarvis's brain/ })).toHaveAttribute('href', '/admin/brain')
     expect(screen.getByRole('link', { name: /People/ })).toHaveAttribute('href', '/admin/users')
     expect(screen.getByRole('link', { name: /Privacy/ })).toHaveAttribute('href', '/admin/settings/all?screen=privacy')
     expect(screen.getByRole('link', { name: /Updates and health/ })).toHaveAttribute('href', '/admin/update')
