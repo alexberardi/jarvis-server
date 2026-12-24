@@ -96,12 +96,12 @@ What each mockup replaces. "Web" is `web/admin/src/`, "Phone" is `jarvis-node-mo
 
 | Mockup | Replaces today |
 | --- | --- |
-| Download page | `jarvis-installer/site/index.template.html` |
+| Download page (home server and Jarvis for your computer, colour-coded) | `jarvis-installer/site/index.template.html` |
 | First run 1–4 | Web `pages/SetupWizard.tsx`, `components/wizard/*` (12 steps) |
 | Jarvis's brain | Web `pages/ModelsPage.tsx` (Jobs, Catalog, Installed, Prompts, Hardware tabs) |
 | Web home: Get more out of Jarvis | New; the home page's top card |
 | Phone 1–4 (open, join, voice, home) | Phone `screens/Auth/LandingScreen.tsx`, `RegisterScreen.tsx`, `Settings/VoiceProfileScreen.tsx`, `Household/HouseholdHomeScreen.tsx` |
-| Connect 1–4 (pick, Google, Apple, other) | Phone `Household/CredentialsScreen.tsx`, `CredentialDetailScreen.tsx` for email and calendar |
+| Connect 1–4 (pick, Google, Apple, other), titled "Connect your inbox and calendar" | Phone `Household/CredentialsScreen.tsx`, `CredentialDetailScreen.tsx` for email and calendar |
 | Desktop agent 1–2, its settings | Agent `index.html`, `settings.js` |
 | Add 1, Speaker 1–2 | Phone `screens/Provisioning/*`, `Nodes/AddComputerScreen.tsx` |
 | Smart home 1–2 | Phone `SmartHome/HADiscoveryScreen.tsx`, `HAAuthScreen.tsx`, `HADeviceImportScreen.tsx`, `DeviceRoomAssignmentScreen.tsx` |
@@ -252,13 +252,16 @@ step depends on a later one.
 
 ## Open questions
 
-None open. On 2026-12-24 the user sent the build to the loop; later tester notes go in as edits.
+None open. On 2026-12-24 the user sent the build to the loop; later tester notes go in as edits. Items marked
+**(proposal)** are built as written unless the user changes them (my call when handing over, not the user's).
 
-Answered: Q1, the non-technical testers. The first signed off on the overall effort. The second's notes (user,
-2026-12-24): the How to get a key popup (N6); "Background work" is called **Working on its own**; "Connect your
-email" becomes **Connect your inbox**; the download page shows the two pieces, colour-coded: the **Jarvis home
-server** (purple, once per home, start here) and **Jarvis for your computer** (teal, optional, on each computer
-used), with a picture of how they connect to computers, phones and speakers. Q2 is the N list above. Q3–Q5
+Answered: Q1, the non-technical testers. The first signed off on the overall effort. From the second's notes the
+user asked for (2026-12-24): a How to get a key popup with each provider's key page and steps; a new name for
+"Background work" (the user picked **Working on its own**); "Connect your email" becomes **Connect your inbox**;
+and a breakdown of the server and the desktop agent on the download page, colour-coded. The details are as drawn
+on the canvas, which the user approved ("that looks good to me"): the purple home server (start here, once per
+home), the teal Jarvis for your computer (optional, each computer used) and the connection picture. N6's notes
+on subscriptions and Gemini's free tier are additions, not the user's words. Q2 is the N list above. Q3–Q5
 ([decision](decisions/2026-12-24-simple-setup-q3-q5.md)): the download page stays on jarvisautomation.io with
 one button for the visitor's computer; "Another computer" covers Ollama and OpenAI-compatible servers, with
 another Jarvis server in Advanced; the cloud cards as in N6.
