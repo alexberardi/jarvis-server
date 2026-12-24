@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Use Jarvis in other apps</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="background: #f6f6f8; min-height: 900px; box-sizing: border-box; padding: 40px 24px; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #16161b; display: flex; justify-content: center">
+<div style="width: 100%; max-width: 860px; display: flex; flex-direction: column; gap: 20px">
+<a href="#" style="font-size: 14px; color: #8A00C4">Settings</a>
+<h1 style="margin: 0; font-size: 28px">Use Jarvis in other apps</h1>
+<section style="background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; padding: 6px 24px">
+<h2 style="margin: 16px 0 4px; font-size: 17px">Let other assistants use Jarvis</h2>
+<p style="margin: 0 0 6px; font-size: 14px; color: #5b5b68">Ask Claude or ChatGPT to turn on your lights or check your reminders.</p>
+<div style="display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 16px 0; border-bottom: 1px solid #e2e2e8"><div><div style="font-size: 16px; font-weight: 600">Claude</div><div style="font-size: 14px; color: #5b5b68">Connected · last used today</div></div><button style="min-height: 44px; padding: 0 16px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Disconnect</button></div>
+<div style="display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 16px 0"><div><div style="font-size: 16px; font-weight: 600">Add another app</div><div style="font-size: 14px; color: #5b5b68">ChatGPT, Claude Code, Cursor and others: we give you the exact steps</div></div><button style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: #8A00C4; color: #fff; font: inherit; font-size: 15px; font-weight: 600; flex-shrink: 0">Connect</button></div>
+</section>
+<section style="background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; padding: 6px 24px">
+<h2 style="margin: 16px 0 4px; font-size: 17px">Give Jarvis more tools</h2>
+<p style="margin: 0 0 6px; font-size: 14px; color: #5b5b68">Let Jarvis use other services, like your notes app or GitHub.</p>
+<div style="display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 16px 0; border-bottom: 1px solid #e2e2e8"><div><div style="font-size: 16px; font-weight: 600">Notion</div><div style="font-size: 14px; color: #5b5b68">Read and add pages · 12 tools</div></div><button style="min-height: 44px; padding: 0 16px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Choose tools</button></div>
+<div style="display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 16px 0"><div><div style="font-size: 16px; font-weight: 600">Add a service</div><div style="font-size: 14px; color: #5b5b68">Pick from the list, or paste its address</div></div><button style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: #8A00C4; color: #fff; font: inherit; font-size: 15px; font-weight: 600; flex-shrink: 0">Add</button></div>
+</section>
+<button aria-expanded="false" style="min-height: 56px; border: 1px solid #e2e2e8; border-radius: 16px; background: #fff; font: inherit; padding: 0 24px; display: flex; justify-content: space-between; align-items: center; color: #16161b"><span style="font-size: 16px; font-weight: 600">Advanced</span><span style="font-size: 14px; color: #5b5b68">MCP addresses, access keys, client IDs</span></button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

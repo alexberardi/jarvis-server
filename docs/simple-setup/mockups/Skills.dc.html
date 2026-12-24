@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Skills</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="background: #f6f6f8; min-height: 900px; box-sizing: border-box; padding: 40px 24px; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #16161b; display: flex; justify-content: center">
+<div style="width: 100%; max-width: 860px; display: flex; flex-direction: column; gap: 20px">
+<h1 style="margin: 0; font-size: 28px; line-height: 1.25">Things you've taught Jarvis</h1>
+<p style="margin: 0; color: #5b5b68; font-size: 16px; line-height: 1.5">Your own way of doing things. Jarvis uses them when they fit.</p>
+<section style="background: #fff; border: 2px solid #8A00C4; border-radius: 16px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px"><div style="font-size: 16px; font-weight: 700">Teach Jarvis something</div><div style="display: flex; gap: 10px; flex-wrap: wrap"><input aria-label="Teach Jarvis something" value="When I ask for a grocery list, sort it by the aisles at our Wegmans" style="flex: 1 1 360px; font-family: inherit; height: 48px; border: 1px solid #84848f; border-radius: 12px; padding: 0 14px; font-size: 16px"><button style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: #8A00C4; color: #fff; font: inherit; font-size: 15px; font-weight: 600; flex-shrink: 0">Teach</button></div><div style="font-size: 14px; color: #5b5b68; line-height: 1.4">Jarvis writes it up and shows you before it starts using it. You can also say 'remember how to do that' after any chat.</div></section>
+<section style="background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; padding: 4px 20px">
+<div style="display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 14px 0; border-bottom: 1px solid #e2e2e8"><div><div style="font-size: 16px; font-weight: 600">Grocery list by aisle</div><div style="font-size: 14px; color: #5b5b68; line-height: 1.4">Yours · used 6 times</div></div><button style="min-height: 44px; padding: 0 14px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Edit</button></div>
+<div style="display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 14px 0; border-bottom: 1px solid #e2e2e8"><div><div style="font-size: 16px; font-weight: 600">Kids' bedtime story</div><div style="font-size: 14px; color: #5b5b68; line-height: 1.4">Shared with the family by Jordan</div></div><button style="min-height: 44px; padding: 0 14px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Edit</button></div>
+<div style="display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 14px 0"><div><div style="font-size: 16px; font-weight: 600">Suggested: "Weekly meal plan"</div><div style="font-size: 14px; color: #5b5b68; line-height: 1.4">Jarvis noticed you ask this every Sunday</div></div><button style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: #8A00C4; color: #fff; font: inherit; font-size: 15px; font-weight: 600; flex-shrink: 0">Keep it</button></div>
+</section>
+<button aria-expanded="false" style="min-height: 56px; border: 1px solid #e2e2e8; border-radius: 16px; background: #fff; font: inherit; padding: 0 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; color: #16161b"><span style="font-size: 16px; font-weight: 600">Advanced</span><span style="font-size: 14px; color: #5b5b68; text-align: right">Instructions text, trigger phrases, sharing, what it may send</span></button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

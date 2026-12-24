@@ -127,7 +127,7 @@ func newBFF(t *testing.T) *bffEnv {
 	}
 	e.llm = newSettings(t, d, "llm", []settings.Definition{
 		{Key: "llm.request_timeout_seconds", Category: "llm", Type: settings.Int, Default: int64(240)},
-		{Key: "llm.hf_token", Category: "llm", Type: settings.String, Default: "", IsSecret: true},
+		{Key: "llm.hf_token", Category: "llm", Screen: settings.ScreenBrain, Type: settings.String, Default: "", IsSecret: true},
 		{Key: "llm.restart_me", Category: "llm", Type: settings.Bool, Default: false, RequiresReload: true},
 	})
 	e.cc = newSettings(t, d, "cc", []settings.Definition{
@@ -237,8 +237,9 @@ func TestSettingsAggregator(t *testing.T) {
 				token = s.(map[string]any)
 			}
 		}
-		if token == nil || token["value"] != "********" || token["is_secret"] != true || token["from_db"] != true {
-			t.Fatalf("secret not masked: %v", token)
+		if token == nil || token["value"] != "********" || token["is_secret"] != true || token["from_db"] != true ||
+			token["screen"] != settings.ScreenBrain {
+			t.Fatalf("secret not masked, or no screen: %v", token)
 		}
 	}
 	out := decode(t, send(e.mux, "GET", "/api/settings/?service=llm", "", root...))

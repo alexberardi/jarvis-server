@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Download Jarvis</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="background: #fff; min-height: 1300px; box-sizing: border-box; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #16161b">
+<div style="max-width: 1040px; margin: 0 auto; padding: 32px 24px 56px; display: flex; flex-direction: column; gap: 40px">
+<div style="font-size: 22px; font-weight: 700; color: #8A00C4">Jarvis</div>
+<div style="display: flex; flex-direction: column; gap: 14px; max-width: 680px">
+<h1 style="margin: 0; font-size: 44px; line-height: 1.1">A helpful assistant that lives in your home, not in someone else's cloud.</h1>
+<p style="margin: 0; font-size: 18px; color: #5b5b68; line-height: 1.5">Install it on a computer that stays on. Everyone in your home talks to it from their phone, a speaker, or that computer.</p>
+</div>
+<section aria-labelledby="parts" style="display: flex; flex-direction: column; gap: 16px">
+<h2 id="parts" style="margin: 0; font-size: 24px">Two pieces, one home</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px">
+<div style="border: 2px solid #8A00C4; border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 10px; background: #fbf7fd">
+<span style="align-self: flex-start; font-size: 13px; font-weight: 700; color: #fff; background: #8A00C4; padding: 4px 10px; border-radius: 999px">Start here · once per home</span>
+<span style="font-size: 22px; font-weight: 700">Jarvis home server</span>
+<span style="font-size: 16px; color: #3d3d47; line-height: 1.5">The brain. It answers questions, runs your routines and keeps your home's information. Put it on one computer that stays on, like a desktop or a spare laptop.</span>
+<a href="#" style="margin-top: 6px; align-self: flex-start; min-height: 52px; padding: 0 24px; border-radius: 12px; background: #8A00C4; color: #fff; text-decoration: none; font-size: 17px; font-weight: 600; display: flex; align-items: center">Download the server for Mac</a>
+</div>
+<div style="border: 2px solid #0b6e69; border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 10px; background: #f3faf9">
+<span style="align-self: flex-start; font-size: 13px; font-weight: 700; color: #fff; background: #0b6e69; padding: 4px 10px; border-radius: 999px">Optional · on each computer you use</span>
+<span style="font-size: 22px; font-weight: 700">Jarvis for your computer</span>
+<span style="font-size: 16px; color: #3d3d47; line-height: 1.5">Talk to Jarvis at your desk, and let it open apps and type for you when you ask. It connects to your home server. Install it after the server is set up.</span>
+<a href="#" style="margin-top: 6px; align-self: flex-start; min-height: 52px; padding: 0 24px; border-radius: 12px; border: 2px solid #0b6e69; color: #0b6e69; text-decoration: none; font-size: 17px; font-weight: 600; display: flex; align-items: center">Download for this computer</a>
+</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; font-size: 15px; color: #5b5b68">
+<span>Detected macOS. <a href="#" style="color: #8A00C4">Windows</a> · <a href="#" style="color: #8A00C4">Linux</a></span>
+<span>The server computer gets both at once, so you can talk to Jarvis there too.</span>
+<span>Phones use the Jarvis app: <a href="#" style="color: #8A00C4">App Store</a> · <a href="#" style="color: #8A00C4">Google Play</a></span>
+</div>
+<div aria-label="How the pieces connect" style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 20px; border: 1px solid #e2e2e8; border-radius: 16px; font-size: 15px">
+<span style="padding: 10px 14px; border-radius: 12px; background: #8A00C4; color: #fff; font-weight: 600">Home server</span>
+<span aria-hidden="true" style="color: #84848f">connects to</span>
+<span style="padding: 10px 14px; border-radius: 12px; background: #e3f4f3; color: #0b6e69; font-weight: 600; border: 1px solid #0b6e69">Your computers</span>
+<span style="padding: 10px 14px; border-radius: 12px; background: #f0f0f3; color: #16161b; font-weight: 600; border: 1px solid #c9c9d2">Phones</span>
+<span style="padding: 10px 14px; border-radius: 12px; background: #f0f0f3; color: #16161b; font-weight: 600; border: 1px solid #c9c9d2">Speakers</span>
+<span style="color: #5b5b68">All inside your home network.</span>
+</div>
+</section>
+<ol style="margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px">
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="3">
+<li style="padding: 22px; border: 1px solid #e2e2e8; border-top: 4px solid {{s.fg}}; border-radius: 16px; display: flex; flex-direction: column; gap: 8px">
+<span style="display: flex; align-items: center; gap: 10px"><span style="width: 32px; height: 32px; border-radius: 16px; background: {{s.bg}}; color: {{s.fg}}; font-weight: 700; display: flex; align-items: center; justify-content: center">{{s.n}}</span><span style="font-size: 13px; font-weight: 600; color: {{s.fg}}">{{s.who}}</span></span>
+<span style="font-size: 18px; font-weight: 600">{{s.t}}</span>
+<span style="font-size: 15px; color: #5b5b68; line-height: 1.5">{{s.d}}</span>
+</li>
+</sc-for>
+</ol>
+<div style="display: flex; flex-wrap: wrap; gap: 24px; font-size: 15px; color: #5b5b68">
+<span>Works on most computers from the last 5 years.</span>
+<a href="#" style="color: #8A00C4">Which computer should I use?</a>
+<a href="#" style="color: #8A00C4">Install from a terminal (advanced)</a>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1300}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const S = { bg: '#f2e6fa', fg: '#8A00C4', who: 'Home server' }, A = { bg: '#e3f4f3', fg: '#0b6e69', who: 'Your computer' };
+    return { steps: [
+      { n: '1', ...S, t: 'Download and open it', d: 'Like any other app. It asks for your password once to install.' },
+      { n: '2', ...S, t: 'Setup opens by itself', d: 'Your browser opens Jarvis’s setup page. Four short steps.' },
+      { n: '3', ...S, t: 'Scan the code with your phone', d: 'The Jarvis app opens already signed in. Invite your family from there.' },
+      { n: '4', ...A, t: 'Optional: add other computers', d: 'Install Jarvis for your computer on each one and sign in. It finds your server.' },
+    ] };
+  }
+}
+</script>
+</body>
+</html>

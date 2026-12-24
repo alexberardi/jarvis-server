@@ -1,0 +1,605 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-24T15:00:00Z"
+ },
+ "title": "Jarvis simple setup mockups",
+ "launch": {
+  "view": "canvas"
+ },
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 860,
+   "title": "First run: 4 steps (click through)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Brain.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 1180,
+   "title": "Jarvis's brain (was Models)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Step1-You.dc.html": {
+   "x": 0,
+   "y": 1700,
+   "w": 1280,
+   "h": 860,
+   "title": "Step 1: You",
+   "expand": "fill"
+  },
+  "Step2-Claude.dc.html": {
+   "x": 1360,
+   "y": 1700,
+   "w": 1280,
+   "h": 900,
+   "title": "Step 2: Jarvis's brain, Claude picked",
+   "expand": "fill"
+  },
+  "Step2-Advanced.dc.html": {
+   "x": 2720,
+   "y": 1700,
+   "w": 1280,
+   "h": 960,
+   "title": "Step 2: Claude, Advanced opened",
+   "expand": "fill"
+  },
+  "Step2-Local.dc.html": {
+   "x": 0,
+   "y": 2780,
+   "w": 1280,
+   "h": 900,
+   "title": "Step 2: On this computer",
+   "expand": "fill"
+  },
+  "Step2-Another.dc.html": {
+   "x": 1360,
+   "y": 2780,
+   "w": 1280,
+   "h": 1000,
+   "title": "Step 2: Another computer (Ollama)",
+   "expand": "fill"
+  },
+  "Step3-Home.dc.html": {
+   "x": 2720,
+   "y": 2780,
+   "w": 1280,
+   "h": 860,
+   "title": "Step 3: Your home",
+   "expand": "fill"
+  },
+  "Step4-SayHi.dc.html": {
+   "x": 0,
+   "y": 3900,
+   "w": 1280,
+   "h": 900,
+   "title": "Step 4: Say hi",
+   "expand": "fill"
+  },
+  "Checklist.dc.html": {
+   "x": 0,
+   "y": 5400,
+   "w": 1280,
+   "h": 900,
+   "title": "Web home: Get more out of Jarvis",
+   "expand": "fill"
+  },
+  "PhoneWelcome.dc.html": {
+   "x": 0,
+   "y": 6640,
+   "w": 390,
+   "h": 844,
+   "title": "Phone 1: open the app"
+  },
+  "PhoneJoin.dc.html": {
+   "x": 470,
+   "y": 6640,
+   "w": 390,
+   "h": 844,
+   "title": "Phone 2: join from an invite"
+  },
+  "PhoneVoice.dc.html": {
+   "x": 940,
+   "y": 6640,
+   "w": 390,
+   "h": 844,
+   "title": "Phone 3: teach Jarvis your voice"
+  },
+  "PhoneHome.dc.html": {
+   "x": 1410,
+   "y": 6640,
+   "w": 390,
+   "h": 844,
+   "title": "Phone 4: member's home + checklist"
+  },
+  "ConnectPick.dc.html": {
+   "x": 0,
+   "y": 7810,
+   "w": 390,
+   "h": 844,
+   "title": "Connect 1: pick an account"
+  },
+  "ConnectGoogle.dc.html": {
+   "x": 470,
+   "y": 7810,
+   "w": 390,
+   "h": 844,
+   "title": "Connect 2: Google (email + calendar)"
+  },
+  "ConnectApple.dc.html": {
+   "x": 940,
+   "y": 7810,
+   "w": 390,
+   "h": 844,
+   "title": "Connect 3: Apple iCloud"
+  },
+  "ConnectOther.dc.html": {
+   "x": 1410,
+   "y": 7810,
+   "w": 390,
+   "h": 844,
+   "title": "Connect 4: other email, Advanced open"
+  },
+  "Installer.dc.html": {
+   "x": 0,
+   "y": 9260,
+   "w": 1280,
+   "h": 1300,
+   "title": "Download page: server and computer pieces, colour-coded",
+   "expand": "fill"
+  },
+  "AgentPair.dc.html": {
+   "x": 1360,
+   "y": 9260,
+   "w": 1000,
+   "h": 720,
+   "title": "Desktop agent 1: find Jarvis, who uses it, sign in"
+  },
+  "AgentReady.dc.html": {
+   "x": 2440,
+   "y": 9260,
+   "w": 1000,
+   "h": 720,
+   "title": "Desktop agent 2: what Jarvis may do here"
+  },
+  "AddDevice.dc.html": {
+   "x": 0,
+   "y": 10580,
+   "w": 390,
+   "h": 844,
+   "title": "Add 1: what are you adding?"
+  },
+  "SpeakerFound.dc.html": {
+   "x": 470,
+   "y": 10580,
+   "w": 390,
+   "h": 844,
+   "title": "Speaker 1: found, join Wi-Fi"
+  },
+  "SpeakerRoom.dc.html": {
+   "x": 940,
+   "y": 10580,
+   "w": 390,
+   "h": 844,
+   "title": "Speaker 2: room + say hello"
+  },
+  "SmartHome.dc.html": {
+   "x": 1410,
+   "y": 10580,
+   "w": 390,
+   "h": 844,
+   "title": "Smart home 1: found on Wi-Fi"
+  },
+  "SmartHomeRooms.dc.html": {
+   "x": 1880,
+   "y": 10580,
+   "w": 390,
+   "h": 844,
+   "title": "Smart home 2: sorted into rooms"
+  },
+  "CameraAdd.dc.html": {
+   "x": 2350,
+   "y": 10580,
+   "w": 390,
+   "h": 844,
+   "title": "Camera: found a doorbell"
+  },
+  "SettingsHome.dc.html": {
+   "x": 0,
+   "y": 12044,
+   "w": 1280,
+   "h": 900,
+   "title": "Settings home",
+   "expand": "fill"
+  },
+  "People.dc.html": {
+   "x": 1360,
+   "y": 12044,
+   "w": 1280,
+   "h": 900,
+   "title": "People and invites",
+   "expand": "fill"
+  },
+  "Privacy.dc.html": {
+   "x": 2720,
+   "y": 12044,
+   "w": 1280,
+   "h": 900,
+   "title": "Privacy",
+   "expand": "fill"
+  },
+  "AddOns.dc.html": {
+   "x": 0,
+   "y": 13064,
+   "w": 1280,
+   "h": 900,
+   "title": "Add-ons",
+   "expand": "fill"
+  },
+  "AddOnSetup.dc.html": {
+   "x": 1360,
+   "y": 13064,
+   "w": 1280,
+   "h": 900,
+   "title": "Add-on setup (Spotify)",
+   "expand": "fill"
+  },
+  "OtherApps.dc.html": {
+   "x": 2720,
+   "y": 13064,
+   "w": 1280,
+   "h": 900,
+   "title": "Use Jarvis in other apps (MCP both ways)",
+   "expand": "fill"
+  },
+  "Health.dc.html": {
+   "x": 0,
+   "y": 14084,
+   "w": 1280,
+   "h": 900,
+   "title": "Updates and health",
+   "expand": "fill"
+  },
+  "Devices.dc.html": {
+   "x": 0,
+   "y": 15584,
+   "w": 1280,
+   "h": 900,
+   "title": "Web: devices and rooms",
+   "expand": "fill"
+  },
+  "PhoneDevices.dc.html": {
+   "x": 1360,
+   "y": 15584,
+   "w": 390,
+   "h": 844,
+   "title": "Phone: devices by room"
+  },
+  "PhoneSpeaker.dc.html": {
+   "x": 1830,
+   "y": 15584,
+   "w": 390,
+   "h": 844,
+   "title": "Phone: a speaker's page"
+  },
+  "PhoneSettings.dc.html": {
+   "x": 2300,
+   "y": 15584,
+   "w": 390,
+   "h": 844,
+   "title": "Phone: settings"
+  },
+  "Routines.dc.html": {
+   "x": 0,
+   "y": 16904,
+   "w": 1280,
+   "h": 900,
+   "title": "Routines",
+   "expand": "fill"
+  },
+  "Tasks.dc.html": {
+   "x": 1360,
+   "y": 16904,
+   "w": 1280,
+   "h": 900,
+   "title": "Jobs Jarvis does on its own (standing tasks)",
+   "expand": "fill"
+  },
+  "Skills.dc.html": {
+   "x": 2720,
+   "y": 16904,
+   "w": 1280,
+   "h": 900,
+   "title": "Skills you've taught Jarvis",
+   "expand": "fill"
+  },
+  "Errands.dc.html": {
+   "x": 0,
+   "y": 17924,
+   "w": 1280,
+   "h": 900,
+   "title": "Errands (computer use)",
+   "expand": "fill"
+  },
+  "Boards.dc.html": {
+   "x": 0,
+   "y": 19244,
+   "w": 1280,
+   "h": 900,
+   "title": "Home screen (boards)",
+   "expand": "fill"
+  },
+  "Cameras.dc.html": {
+   "x": 1360,
+   "y": 19244,
+   "w": 1280,
+   "h": 900,
+   "title": "Cameras",
+   "expand": "fill"
+  },
+  "PhoneLine.dc.html": {
+   "x": 2720,
+   "y": 19244,
+   "w": 1280,
+   "h": 900,
+   "title": "Phone line",
+   "expand": "fill"
+  },
+  "PhoneFaces.dc.html": {
+   "x": 0,
+   "y": 20264,
+   "w": 390,
+   "h": 844,
+   "title": "Phone: recognise faces"
+  },
+  "PhoneAlarm.dc.html": {
+   "x": 470,
+   "y": 20264,
+   "w": 390,
+   "h": 844,
+   "title": "Phone: alarms"
+  },
+  "PhoneCheckin.dc.html": {
+   "x": 940,
+   "y": 20264,
+   "w": 390,
+   "h": 844,
+   "title": "Phone: morning check-in"
+  },
+  "Accounts.dc.html": {
+   "x": 0,
+   "y": 21528,
+   "w": 1280,
+   "h": 900,
+   "title": "Accounts (sign-ins)",
+   "expand": "fill"
+  },
+  "YourHome.dc.html": {
+   "x": 1360,
+   "y": 21528,
+   "w": 1280,
+   "h": 900,
+   "title": "Your home + house rules",
+   "expand": "fill"
+  },
+  "BrainProblem.dc.html": {
+   "x": 2720,
+   "y": 21528,
+   "w": 1280,
+   "h": 760,
+   "title": "When the brain stops working",
+   "expand": "fill"
+  },
+  "PhoneChat.dc.html": {
+   "x": 0,
+   "y": 22548,
+   "w": 390,
+   "h": 844,
+   "title": "Phone: chat with a confirm"
+  },
+  "PhoneFix.dc.html": {
+   "x": 470,
+   "y": 22548,
+   "w": 390,
+   "h": 844,
+   "title": "Phone: help me fix it"
+  },
+  "AgentSettings.dc.html": {
+   "x": 0,
+   "y": 23812,
+   "w": 1000,
+   "h": 720,
+   "title": "Desktop agent: its own settings"
+  },
+  "PhoneInbox.dc.html": {
+   "x": 1080,
+   "y": 23812,
+   "w": 390,
+   "h": 844,
+   "title": "Phone: inbox"
+  },
+  "PhoneRecipes.dc.html": {
+   "x": 1550,
+   "y": 23812,
+   "w": 390,
+   "h": 844,
+   "title": "Phone: recipes"
+  },
+  "PhoneContacts.dc.html": {
+   "x": 2020,
+   "y": 23812,
+   "w": 390,
+   "h": 844,
+   "title": "Phone: phonebook"
+  },
+  "Step2-KeyHelp.dc.html": {
+   "x": 1360,
+   "y": 3900,
+   "w": 1280,
+   "h": 1000,
+   "title": "Step 2: How to get a key (popup)",
+   "expand": "fill"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Brain.dc.html",
+  "Step1-You.dc.html",
+  "Step2-Claude.dc.html",
+  "Step2-Advanced.dc.html",
+  "Step2-Local.dc.html",
+  "Step2-Another.dc.html",
+  "Step2-KeyHelp.dc.html",
+  "Step3-Home.dc.html",
+  "Step4-SayHi.dc.html",
+  "Checklist.dc.html",
+  "PhoneWelcome.dc.html",
+  "PhoneJoin.dc.html",
+  "PhoneVoice.dc.html",
+  "PhoneHome.dc.html",
+  "ConnectPick.dc.html",
+  "ConnectGoogle.dc.html",
+  "ConnectApple.dc.html",
+  "ConnectOther.dc.html",
+  "Installer.dc.html",
+  "AgentPair.dc.html",
+  "AgentReady.dc.html",
+  "AddDevice.dc.html",
+  "SpeakerFound.dc.html",
+  "SpeakerRoom.dc.html",
+  "SmartHome.dc.html",
+  "SmartHomeRooms.dc.html",
+  "CameraAdd.dc.html",
+  "SettingsHome.dc.html",
+  "People.dc.html",
+  "Privacy.dc.html",
+  "AddOns.dc.html",
+  "AddOnSetup.dc.html",
+  "OtherApps.dc.html",
+  "Health.dc.html",
+  "Devices.dc.html",
+  "PhoneDevices.dc.html",
+  "PhoneSpeaker.dc.html",
+  "PhoneSettings.dc.html",
+  "Routines.dc.html",
+  "Tasks.dc.html",
+  "Skills.dc.html",
+  "Errands.dc.html",
+  "Boards.dc.html",
+  "Cameras.dc.html",
+  "PhoneLine.dc.html",
+  "PhoneFaces.dc.html",
+  "PhoneAlarm.dc.html",
+  "PhoneCheckin.dc.html",
+  "Accounts.dc.html",
+  "YourHome.dc.html",
+  "BrainProblem.dc.html",
+  "PhoneChat.dc.html",
+  "PhoneFix.dc.html",
+  "AgentSettings.dc.html",
+  "PhoneInbox.dc.html",
+  "PhoneRecipes.dc.html",
+  "PhoneContacts.dc.html"
+ ],
+ "notes": {
+  "t1": {
+   "x": 0,
+   "y": -300,
+   "text": "Jarvis made simple: every screen",
+   "kind": "title1",
+   "maxW": 2640
+  },
+  "t2": {
+   "x": 0,
+   "y": 1400,
+   "text": "Every first-run page",
+   "kind": "title1",
+   "maxW": 4000
+  },
+  "a1": {
+   "x": 0,
+   "y": 5100,
+   "text": "After setup: the checklist",
+   "kind": "title1",
+   "maxW": 1800
+  },
+  "a2": {
+   "x": 0,
+   "y": 6340,
+   "text": "Household members, on the phone",
+   "kind": "title1",
+   "maxW": 1800
+  },
+  "a3": {
+   "x": 0,
+   "y": 7510,
+   "text": "Connecting email and calendar",
+   "kind": "title1",
+   "maxW": 1800
+  },
+  "g1": {
+   "x": 0,
+   "y": 8960,
+   "text": "Getting Jarvis: download and the desktop agent",
+   "kind": "title1",
+   "maxW": 3440
+  },
+  "g2": {
+   "x": 0,
+   "y": 10280,
+   "text": "Adding things to your home (phone)",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "g3": {
+   "x": 0,
+   "y": 11744,
+   "text": "Settings (web)",
+   "kind": "title1",
+   "maxW": 4000
+  },
+  "n15584": {
+   "x": 0,
+   "y": 15284,
+   "text": "Devices, rooms and phone settings",
+   "kind": "title1",
+   "maxW": 4000
+  },
+  "n16904": {
+   "x": 0,
+   "y": 16604,
+   "text": "Things Jarvis does for you",
+   "kind": "title1",
+   "maxW": 4000
+  },
+  "n19244": {
+   "x": 0,
+   "y": 18944,
+   "text": "Home, cameras, calls and alarms",
+   "kind": "title1",
+   "maxW": 4000
+  },
+  "n21528": {
+   "x": 0,
+   "y": 21228,
+   "text": "Accounts, home, chat and when things break",
+   "kind": "title1",
+   "maxW": 4000
+  },
+  "n23812": {
+   "x": 0,
+   "y": 23512,
+   "text": "Everyday extras",
+   "kind": "title1",
+   "maxW": 4000
+  }
+ },
+ "designSystems": []
+}

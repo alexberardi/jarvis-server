@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>People</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="background: #f6f6f8; min-height: 900px; box-sizing: border-box; padding: 40px 24px; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #16161b; display: flex; justify-content: center">
+<div style="width: 100%; max-width: 860px; display: flex; flex-direction: column; gap: 20px">
+<a href="#" style="font-size: 14px; color: #8A00C4">Settings</a>
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap"><h1 style="margin: 0; font-size: 28px">People</h1><button style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: #8A00C4; color: #fff; font: inherit; font-size: 15px; font-weight: 600; flex-shrink: 0">Invite someone</button></div>
+<section style="background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; padding: 6px 24px">
+<div style="display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 16px 0; border-bottom: 1px solid #e2e2e8"><div><div style="font-size: 16px; font-weight: 600">Sam (you)</div><div style="font-size: 14px; color: #5b5b68">Can change everything · voice known</div></div><button style="min-height: 44px; padding: 0 16px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Edit</button></div>
+<div style="display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 16px 0; border-bottom: 1px solid #e2e2e8"><div><div style="font-size: 16px; font-weight: 600">Jordan</div><div style="font-size: 14px; color: #5b5b68">Can change everything · voice known</div></div><button style="min-height: 44px; padding: 0 16px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Edit</button></div>
+<div style="display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 16px 0; border-bottom: 1px solid #e2e2e8"><div><div style="font-size: 16px; font-weight: 600">Riley</div><div style="font-size: 14px; color: #5b5b68">Child · can't buy things or change settings · voice not set up</div></div><button style="min-height: 44px; padding: 0 16px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Edit</button></div>
+<div style="display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 16px 0"><div><div style="font-size: 16px; font-weight: 600">Joe</div><div style="font-size: 14px; color: #5b5b68">Guest until Jan 2 · can use lights and music</div></div><button style="min-height: 44px; padding: 0 16px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Edit</button></div>
+</section>
+<section style="background: #fff; border: 1px solid #e2e2e8; border-radius: 16px; padding: 22px 24px; display: flex; gap: 22px; align-items: center; flex-wrap: wrap">
+<div aria-hidden="true" style="width: 128px; height: 128px; border: 1px solid #e2e2e8; border-radius: 10px; background: #f0f0f3; flex-shrink: 0"></div>
+<div style="flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 18px; font-weight: 700">Invite: scan or send a link</div>
+<div style="font-size: 14px; color: #5b5b68">Whoever scans this joins as a <b>family member</b>. The code works once and expires in a day.</div>
+<div style="display: flex; gap: 10px; flex-wrap: wrap"><button style="min-height: 44px; padding: 0 16px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Copy link</button><button style="min-height: 44px; padding: 0 16px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Text it</button><button style="min-height: 44px; padding: 0 16px; border: 1px solid #84848f; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0">Change who it's for</button></div>
+</div>
+</section>
+<button aria-expanded="false" style="min-height: 56px; border: 1px solid #e2e2e8; border-radius: 16px; background: #fff; font: inherit; padding: 0 24px; display: flex; justify-content: space-between; align-items: center; color: #16161b"><span style="font-size: 16px; font-weight: 600">Advanced</span><span style="font-size: 14px; color: #5b5b68">Roles and their exact permissions, invite limits</span></button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
