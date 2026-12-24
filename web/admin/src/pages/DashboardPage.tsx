@@ -244,7 +244,7 @@ function ModelsCard() {
   const models = Object.fromEntries((labels.data?.labels ?? []).map((l) => [l.label, l.config.model]))
   const voice = Object.fromEntries((labels.data?.voice ?? []).map((v) => [v.label, v.id]))
   return (
-    <Panel flush title="Models" icon={Box} actions={<CardLink to="/admin/models">Manage</CardLink>}>
+    <Panel flush title="Models" icon={Box} actions={<CardLink to="/admin/brain">Manage</CardLink>}>
       {labels.isError && !labels.data && !setup.data ? (
         <ErrorState className="py-6" title="Couldn't load the models" message={errorMessage(labels.error)} onRetry={() => labels.refetch()} />
       ) : !labels.data && !setup.data ? (

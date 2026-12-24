@@ -30,7 +30,7 @@ const ADMIN_PAGES: { label: string; path: string; heading: string; api?: string 
   { label: 'Dashboard', path: '/admin/dashboard', heading: 'Dashboard', api: '/api/system/info' },
   // Its Pantry calls need a household with the Pantry on: store.spec.ts checks a member is refused them.
   { label: 'Store', path: '/admin/store', heading: 'Store' },
-  { label: 'Models', path: '/admin/models', heading: 'Models', api: '/api/llm/v1/models/installed' },
+  { label: "Jarvis's brain", path: '/admin/brain', heading: "Jarvis's brain", api: '/api/llm/v1/models/installed' },
   { label: 'Settings', path: '/admin/settings', heading: 'Settings', api: '/api/settings/' },
   { label: 'Connections', path: '/admin/connections', heading: 'Connections', api: '/api/connections' },
   { label: 'Logs', path: '/admin/logs', heading: 'Logs', api: '/api/logs?limit=1' },
