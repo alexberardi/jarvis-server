@@ -163,6 +163,7 @@ at most once a minute. Not imported from legacy (no equivalent).
 `cc_account_signins` holds a member's sign-in with a built-in provider (`google`, `microsoft`) in one
 household ([decision](../decisions/2026-12-24-shared-sign-in.md)): the account's `email`, the granted
 `scopes` (space-separated) and `secret_enc`, the app it signed in with and its tokens, encrypted with
-cc's token cipher and never returned. Deleted on sign-out, when the member leaves the household and
-with their account. `cc_provider_scopes` is what each node's installed packages ask of each provider,
-as the node last reported it; it goes with the node. Not imported from legacy (no equivalent).
+cc's token cipher and never returned. Deleted on sign-out, when the member leaves the household, with
+the household and with their account (a purge revokes the tokens with the provider once it commits).
+`cc_provider_scopes` is what each node's installed packages ask of each provider, by `package` (`''`
+when the node didn't say), as the node last reported it; it goes with the node. Not imported from legacy (no equivalent).
