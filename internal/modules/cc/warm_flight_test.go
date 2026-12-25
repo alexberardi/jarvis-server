@@ -31,24 +31,29 @@ func TestWarmFlightSharesIdenticalWarmups(t *testing.T) {
 	other := llm.ChatRequest{Label: llm.LabelLive, Messages: []llm.Message{{Role: "system", Content: llm.TextContent("another")}}}
 
 	var wg sync.WaitGroup
-	started := make(chan struct{}, 6)
 	for i := 0; i < 5; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			started <- struct{}{}
 			if err := w.do(context.Background(), req, fn); err != nil {
 				t.Error(err)
 			}
 		}()
 	}
-	for i := 0; i < 5; i++ {
-		<-started
-	}
 	// A different prefix is its own call.
 	wg.Add(1)
 	go func() { defer wg.Done(); _ = w.do(context.Background(), other, fn) }()
-	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return calls == 2 })
+	// Release only once the four followers have joined the first flight: one still outside it
+	// when the flight ends would start a fresh warm-up (a third call).
+	waitFor(t, func() bool {
+		w.mu.Lock()
+		c := w.inFlight[warmKey(req)]
+		joined := c != nil && c.waiters == 4
+		w.mu.Unlock()
+		mu.Lock()
+		defer mu.Unlock()
+		return joined && calls == 2
+	})
 	close(release)
 	wg.Wait()
 	mu.Lock()
