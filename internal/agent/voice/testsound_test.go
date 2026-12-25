@@ -12,8 +12,8 @@ func TestTestSoundStartsQuiet(t *testing.T) {
 	full := 0.25 * 32767 // synth's peak
 	head := testSound[:chimeRate/20]
 	tail := testSound[len(testSound)-chimeRate/5:]
-	if got := float64(peak(head)) / full; got > TestSoundFloor+0.05 {
-		t.Fatalf("first 50 ms at %.2f of full, want about %.2f", got, TestSoundFloor)
+	if got := float64(peak(head)) / full; got > 0.3 {
+		t.Fatalf("first 50 ms at %.2f of full, want at most 0.3", got)
 	}
 	if got := float64(peak(tail)) / full; got < 0.9 {
 		t.Fatalf("last 200 ms at %.2f of full, want about 1", got)

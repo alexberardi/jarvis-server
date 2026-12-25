@@ -223,10 +223,8 @@ var wantTiers = map[string]tier{
 	"POST /api/cc/api/v0/nodes/pairings/deny":                                         tierUser,
 	// Add-ons: device sign-out (cc: the pairer or a household admin) and "this computer" (a hint).
 	"POST /api/cc/api/v0/nodes/{node_id}/sign-out": tierUser,
-	// A speaker's page (simple setup 5b): volume and N5's test sound (rename and room are the
-	// PATCH above). cc checks the caller is a member of the node's household.
-	"POST /api/cc/api/v0/nodes/{node_id}/node-config": tierUser,
-	"POST /api/cc/api/v0/nodes/{node_id}/test-sound":  tierUser,
+	// A speaker's page (simple setup 5b): N5's test sound; cc checks household membership.
+	"POST /api/cc/api/v0/nodes/{node_id}/test-sound": tierUser,
 	// Reset a node's encryption key: cc checks household admin (decision 2026-12-06-k2-reset).
 	"POST /api/cc/api/v0/nodes/{node_id}/k2/reset": tierUser,
 	"GET /api/addons/this-device":                  tierUser,

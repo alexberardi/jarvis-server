@@ -341,9 +341,8 @@ var passRoutes = []passRoute{
 	// Add-ons: sign a device out (decision 2026-10-14). cc lets only the member who paired it,
 	// or an admin of its household, do it; a desktop agent gets no factory reset.
 	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/sign-out"),
-	// A speaker's page (simple setup 5b): set the volume, play N5's test sound (its rename and
-	// room use the PATCH above). cc checks the caller is a member of the node's household.
-	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/node-config"),
+	// A speaker's page (simple setup 5b): play N5's test sound. cc checks the caller is a member
+	// of the node's household.
 	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/test-sound"),
 	// A node's page: reset its encryption key (decision 2026-12-06-k2-reset). cc lets only an
 	// admin of its household (a superuser for a node with none) do it, with the node's name typed.
