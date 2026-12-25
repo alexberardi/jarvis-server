@@ -144,6 +144,16 @@ func TestAlarmStoredData(t *testing.T) {
 	if sums[0]["title"] != "6:20 AM" || sums[0]["subtitle"] != "weekdays • off" {
 		t.Fatalf("summary %v", sums[0])
 	}
+	if _, _, err := a.UpdateRecord("alarm", key, obj(`{"then_briefing":"yes"}`), all); !errors.As(err, &rej) {
+		t.Fatalf("then_briefing not a bool: %v", err)
+	}
+	o, _, err = a.UpdateRecord("alarm", key, obj(`{"then_briefing":true}`), all)
+	if al, _ := alarmOf(o); err != nil || !al.ThenBriefing {
+		t.Fatalf("then_briefing: %+v %v", al, err)
+	}
+	if sums, _ := a.Summaries(context.Background(), "alarm", []nodesettings.Object{o}); sums[0]["subtitle"] != "weekdays • off • then the briefing" {
+		t.Fatalf("summary %v", sums[0])
+	}
 	if _, handled, _ := a.UpdateRecord("reminder", key, obj(`{}`), all); handled {
 		t.Fatal("handled another command's record")
 	}

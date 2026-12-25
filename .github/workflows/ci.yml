@@ -64,8 +64,10 @@ jobs:
             cc-sub) pkgs=$(go list ./... | grep -E "$SHARD_CC_SUB") ;;
             rest)   pkgs=$(go list ./... | grep -vE "$SHARD_CC|$SHARD_CC_SUB") ;;
           esac
+          # Package cc alone is ~900 serial tests, CPU-bound under -race (about 320 s on a fast
+          # box), too near go test's 10-minute default on a 4-CPU runner; the real cap is the job's.
           # shellcheck disable=SC2086
-          CGO_ENABLED=1 go test -race $pkgs
+          CGO_ENABLED=1 go test -race -timeout 20m $pkgs
 
   # The required status check: green only when every vet target and test shard is.
   build:

@@ -32,6 +32,11 @@
       "label": "On"
     },
     {
+      "name": "then_briefing",
+      "type": "bool",
+      "label": "Then the morning briefing"
+    },
+    {
       "name": "skip_date",
       "type": "string",
       "label": "Skipping (date)"

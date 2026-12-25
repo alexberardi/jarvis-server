@@ -933,7 +933,7 @@ func runAgent(ctx context.Context, args []string) error {
 		if tf.host != nil {
 			audio = tf.host.Audio
 		}
-		alarmsConnected = startAlarms(ctx, tf.alarm, mic, audio, filepath.Join(filepath.Dir(path), "timezone.json"), liveCC.Load, tilesChanged.Changed, ringing, log)
+		alarmsConnected = startAlarms(ctx, tf.alarm, mic, audio, filepath.Join(filepath.Dir(path), "timezone.json"), liveCC.Load, tilesChanged.Changed, ringing, served, log)
 	}
 	var ring *alarms.Runner
 	if tf.alarm != nil {

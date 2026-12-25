@@ -307,3 +307,37 @@ func TestDays(t *testing.T) {
 		t.Errorf("stored as %s", b)
 	}
 }
+
+// "Then the morning briefing": only a stop of an alarm that has it starts the briefing; a
+// snooze or an unanswered ring does not.
+func TestBriefingAfterStop(t *testing.T) {
+	for _, c := range []struct {
+		then     bool
+		outcomes []Outcome
+		want     int
+	}{
+		{true, []Outcome{Snoozed, Stopped}, 1},
+		{true, []Outcome{Snoozed}, 0},
+		{true, []Outcome{TimedOut}, 0},
+		{false, []Outcome{Stopped}, 0},
+	} {
+		clk := &fakeClock{now: at(t, "2026-11-23 22:00")}
+		st := &store{m: map[string]Alarm{"a": {ID: "a", Time: "06:50", Days: weekdays, Enabled: true, ThenBriefing: c.then}}}
+		r, _, _, ctx, cancel := runner(t, clk, st, c.outcomes...)
+		var briefed []string
+		r.Briefing = func(_ context.Context, a Alarm) { briefed = append(briefed, a.ID) }
+		r.Run(ctx)
+		cancel()
+		if len(briefed) != c.want {
+			t.Errorf("then %v, %v: briefed %d times, want %d", c.then, c.outcomes, len(briefed), c.want)
+		}
+	}
+}
+
+// A record saved before then_briefing existed loads with it off.
+func TestThenBriefingOldRecord(t *testing.T) {
+	var a Alarm
+	if err := json.Unmarshal([]byte(`{"alarm_id":"a","time":"06:50","days":"weekdays","enabled":true}`), &a); err != nil || a.ThenBriefing {
+		t.Fatalf("%+v %v", a, err)
+	}
+}
