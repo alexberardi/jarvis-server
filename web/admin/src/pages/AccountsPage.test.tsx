@@ -11,8 +11,10 @@ const api = vi.hoisted(() => ({
   listAccounts: vi.fn(), accountSignIn: vi.fn(), accountSignOut: vi.fn(), accountSetHome: vi.fn(), getPendingAccount: vi.fn(), confirmAccount: vi.fn(), cancelAccount: vi.fn(),
 }))
 vi.mock('@/api/accounts', async (orig) => ({ ...(await orig<typeof import('@/api/accounts')>()), ...api }))
-const settings = vi.hoisted(() => ({ getAllSettings: vi.fn() }))
+const settings = vi.hoisted(() => ({ getAllSettings: vi.fn(), updateSetting: vi.fn() }))
 vi.mock('@/api/settings', async (orig) => ({ ...(await orig<typeof import('@/api/settings')>()), ...settings }))
+const household = vi.hoisted(() => ({ putHouseholdSetting: vi.fn() }))
+vi.mock('@/api/household', async (orig) => ({ ...(await orig<typeof import('@/api/household')>()), ...household }))
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }))
 vi.mock('@/components/ui', async (orig) => ({ ...(await orig<typeof import('@/components/ui')>()), toast }))
 const auth = vi.hoisted(() => ({ superuser: false, role: 'member' }))
@@ -96,20 +98,72 @@ describe('AccountsPage', () => {
     expect(within(google).getByRole('button', { name: 'Sign in to Google again' })).toBeInTheDocument()
   })
 
-  it('says a provider is not set up, with no sign-in button, and points a superuser at Advanced', async () => {
+  it('asks a member to get an admin to set up a provider, with no button', async () => {
+    api.listAccounts.mockResolvedValue([acct({ ready: false })])
+    renderPage()
+    const google = await rowOf('Google')
+    expect(within(google).getByText('Ask an admin to set up Google sign-in')).toBeInTheDocument()
+    expect(within(google).queryByRole('button')).toBeNull()
+    expect(screen.queryByTestId('advanced-accounts')).toBeNull() // a member has nothing under Advanced
+  })
+
+  it("lets an admin set up Google: steps, the redirect URL, client ID and secret, saved to the household's settings", async () => {
+    auth.role = 'admin'
+    household.putHouseholdSetting.mockResolvedValue(undefined)
     api.listAccounts.mockResolvedValue([acct({ ready: false })])
     renderPage()
     const google = await rowOf('Google')
     expect(within(google).getByText('Not set up yet')).toBeInTheDocument()
-    expect(within(google).queryByRole('button')).toBeNull()
-    expect(screen.getByText(/needs an admin/)).toBeInTheDocument()
-    expect(screen.queryByTestId('advanced-accounts')).toBeNull() // a member has nothing under Advanced
+    fireEvent.click(within(google).getByRole('button', { name: 'Set up Google sign-in' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Set up Google sign-in' })
+    expect(within(dialog).getByRole('link', { name: /Google Cloud credentials/ })).toHaveAttribute('href', 'https://console.cloud.google.com/apis/credentials')
+    expect(within(dialog).getByTestId('setup-redirect')).toHaveTextContent('https://jarvis.example/cc/api/v0/accounts/oauth/callback')
+    const save = within(dialog).getByRole('button', { name: 'Save' })
+    fireEvent.change(within(dialog).getByLabelText('Client ID'), { target: { value: ' fake-id ' } })
+    expect(save).toBeDisabled() // Google needs the secret too
+    fireEvent.change(within(dialog).getByLabelText('Client secret'), { target: { value: 'fake-secret' } })
+    api.listAccounts.mockResolvedValue([acct({ ready: true })])
+    fireEvent.click(save)
+    await waitFor(() => expect(household.putHouseholdSetting).toHaveBeenCalledWith('h1', 'accounts.google.client_id', 'fake-id'))
+    expect(household.putHouseholdSetting).toHaveBeenCalledWith('h1', 'accounts.google.client_secret', 'fake-secret')
+    expect(settings.updateSetting).not.toHaveBeenCalled()
+    expect(await within(await rowOf('Google')).findByRole('button', { name: 'Sign in to Google' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Set up Google sign-in' })).toBeNull()
+  })
+
+  it('sets up Spotify with a client ID alone, through the admin settings API for a superuser who is not a household admin', async () => {
+    auth.superuser = true
+    settings.updateSetting.mockResolvedValue({})
+    api.listAccounts.mockResolvedValue([acct({ provider: 'spotify', label: 'Spotify', public: true, ready: false })])
+    renderPage()
+    fireEvent.click(within(await rowOf('Spotify')).getByRole('button', { name: 'Set up Spotify sign-in' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Set up Spotify sign-in' })
+    expect(within(dialog).queryByLabelText('Client secret')).toBeNull()
+    fireEvent.change(within(dialog).getByLabelText('Client ID'), { target: { value: 'spot-id' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(settings.updateSetting).toHaveBeenCalledWith('cc', 'accounts.spotify.client_id', 'spot-id', 'h1'))
+    expect(settings.updateSetting).toHaveBeenCalledTimes(1)
+    expect(household.putHouseholdSetting).not.toHaveBeenCalled()
+  })
+
+  it('keeps the set-up dialog open with the error when saving fails', async () => {
+    auth.role = 'admin'
+    household.putHouseholdSetting.mockRejectedValue(new Error('nope'))
+    api.listAccounts.mockResolvedValue([acct({ provider: 'microsoft', label: 'Microsoft', ready: false })])
+    renderPage()
+    fireEvent.click(within(await rowOf('Microsoft')).getByRole('button', { name: 'Set up Microsoft sign-in' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Set up Microsoft sign-in' })
+    fireEvent.change(within(dialog).getByLabelText('Client ID'), { target: { value: 'id' } })
+    fireEvent.change(within(dialog).getByLabelText('Client secret'), { target: { value: 'secret' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(screen.getByRole('dialog', { name: 'Set up Microsoft sign-in' })).toBeInTheDocument()
   })
 
   it('shows the 409 not-set-up answer and reloads the list', async () => {
     const win = { opener: {}, location: { href: '' }, close: vi.fn(), closed: false }
     vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window)
-    const detail = "Microsoft sign-in isn't set up yet. An admin can enter your own Microsoft app's client ID and secret under Accounts, Advanced."
+    const detail = "Microsoft sign-in isn't set up yet. An admin can set it up under Accounts."
     api.accountSignIn.mockRejectedValue(
       new AxiosError('conflict', '409', undefined, undefined, { status: 409, data: { detail, code: 'account_provider_not_set_up' } } as AxiosResponse),
     )
@@ -153,8 +207,8 @@ describe('AccountsPage', () => {
     auth.superuser = true
     api.listAccounts.mockResolvedValue([acct({ ready: false })])
     renderPage('/accounts?advanced=accounts')
-    expect(await screen.findByText(/under Advanced/)).toBeInTheDocument()
-    const adv = screen.getByTestId('advanced-accounts')
+    await rowOf('Google')
+    const adv = await screen.findByTestId('advanced-accounts')
     expect(adv).toHaveAttribute('open')
     expect(within(adv).getByText('https://jarvis.example/cc/api/v0/accounts/oauth/callback')).toBeInTheDocument()
     fireEvent.click(await within(adv).findByRole('button', { name: /Command center/ }))

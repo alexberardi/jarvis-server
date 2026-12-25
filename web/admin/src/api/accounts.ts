@@ -7,7 +7,7 @@ import { apiClient } from './client'
 export interface Account {
   provider: string
   label: string
-  /** False until a client ID is set (Jarvis's own app, or the household's under Advanced). */
+  /** False until a client ID is set (Jarvis's own app, or the household's: Set up, or Advanced). */
   ready: boolean
   signed_in: boolean
   email: string

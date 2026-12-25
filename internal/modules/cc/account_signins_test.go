@@ -110,7 +110,7 @@ func TestAccountSignIn(t *testing.T) {
 		t.Fatalf("accounts = %v", list)
 	}
 	e.do("POST", path+"/google/sign-in", nil, bearer("tok-7")).
-		detail(409, "Google sign-in isn't set up yet. An admin can enter your own Google app's client ID and secret under Accounts, Advanced.")
+		detail(409, "Google sign-in isn't set up yet. An admin can set it up under Accounts.")
 	e.do("POST", path+"/yahoo/sign-in", nil, bearer("tok-7")).detail(404, "No such sign-in provider")
 	e.do("POST", path+"/google/sign-in", nil, bearer("tok-9")).want(403)
 
