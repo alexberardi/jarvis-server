@@ -1,0 +1,35 @@
+import { apiClient } from './client'
+
+/**
+ * Accounts (docs/SIMPLE-SETUP.md N1): the caller's own sign-ins (Google, Microsoft) that every
+ * add-on shares. jarvisd keeps the tokens and never sends them back.
+ */
+export interface Account {
+  provider: string
+  label: string
+  /** False until a client ID is set (Jarvis's own app, or the household's under Advanced). */
+  ready: boolean
+  signed_in: boolean
+  email: string
+  /** What the sign-in granted, as the provider names it. */
+  scopes: string[]
+  /** An add-on now asks for more than the sign-in granted: sign in again. */
+  needs_more: boolean
+  /** The redirect URL a household's own app registers. */
+  callback_url: string
+}
+
+const path = (hh: string) => `/api/cc/api/v0/mobile/household/${encodeURIComponent(hh)}/accounts`
+
+export async function listAccounts(hh: string): Promise<Account[]> {
+  return (await apiClient.get<{ accounts: Account[] }>(path(hh))).data.accounts
+}
+
+/** accountSignIn returns the provider's sign-in page; the sign-in ends on jarvisd's own page. */
+export async function accountSignIn(hh: string, provider: string): Promise<string> {
+  return (await apiClient.post<{ authorize_url: string }>(`${path(hh)}/${encodeURIComponent(provider)}/sign-in`)).data.authorize_url
+}
+
+export async function accountSignOut(hh: string, provider: string): Promise<void> {
+  await apiClient.delete(`${path(hh)}/${encodeURIComponent(provider)}`)
+}

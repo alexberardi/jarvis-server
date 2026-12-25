@@ -310,6 +310,12 @@ var passRoutes = []passRoute{
 	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/connectors/{id}/refresh"),
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/connectors/{id}/tools"),
 	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/connectors/{id}/sign-in"),
+	// Accounts (SIMPLE-SETUP.md N1): each member's own Google and Microsoft sign-ins, shared by
+	// add-ons. The provider sends the browser back to the open callback (its state is the capability).
+	{pattern: "GET /api/cc/api/v0/accounts/oauth/callback", listener: pconfig.ListenerCC, strip: "/api/cc", tier: tierOpen},
+	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/accounts"),
+	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/accounts/{provider}/sign-in"),
+	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/accounts/{provider}"),
 	// Jarvis as an MCP server (SKILLS-AND-MCP-SERVER.md M1–M5): each member's own access tokens;
 	// the endpoint authenticates its own token (open here), and a document link's id is its
 	// capability.

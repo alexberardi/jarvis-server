@@ -158,6 +158,35 @@ func TestPassThroughRewritesPaths(t *testing.T) {
 	}
 }
 
+// The web Accounts screen (SIMPLE-SETUP N1): a member's own sign-ins, and the open callback the
+// provider sends the browser back to (its state is the capability).
+func TestPassThroughAccounts(t *testing.T) {
+	mux, targets := gatewayMux(t)
+	const hh = "/api/v0/mobile/household/h1/accounts"
+	member := []string{"Authorization", "Bearer member"}
+	cases := []struct {
+		method, path, want string
+		hdr                []string
+	}{
+		{"GET", "/api/cc" + hh, "GET " + hh, member},
+		{"POST", "/api/cc" + hh + "/google/sign-in", "POST " + hh + "/google/sign-in", member},
+		{"DELETE", "/api/cc" + hh + "/google", "DELETE " + hh + "/google", member},
+		{"GET", "/api/cc/api/v0/accounts/oauth/callback?code=c&state=s", "GET /api/v0/accounts/oauth/callback?code=c&state=s", nil},
+	}
+	e := targets[pconfig.ListenerCC]
+	for _, c := range cases {
+		e.got = nil
+		w := send(mux, c.method, c.path, "", c.hdr...)
+		if w.Code != http.StatusTeapot || len(e.got) != 1 || strings.TrimSpace(e.got[0]) != c.want {
+			t.Errorf("%s %s: %d, got %v, want %q", c.method, c.path, w.Code, e.got, c.want)
+		}
+	}
+	e.got = nil
+	if w := send(mux, "GET", "/api/cc"+hh, ""); w.Code != http.StatusUnauthorized || len(e.got) != 0 {
+		t.Errorf("anonymous list: %d, reached %v", w.Code, e.got)
+	}
+}
+
 func TestPassThroughIsAnAllowList(t *testing.T) {
 	mux, targets := gatewayMux(t)
 	su := []string{"Authorization", "Bearer root"}

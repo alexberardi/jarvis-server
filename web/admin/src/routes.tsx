@@ -46,6 +46,7 @@ import NodeTestPage from '@/pages/NodeTestPage'
 import NotFoundPage from '@/pages/NotFoundPage'
 import PhonePage from '@/pages/PhonePage'
 import PrivacyPage from '@/pages/PrivacyPage'
+import AccountsPage from '@/pages/AccountsPage'
 import RecordingsPage from '@/pages/RecordingsPage'
 import AutonomyPage from '@/pages/AutonomyPage'
 import TasksPage from '@/pages/TasksPage'
@@ -137,6 +138,7 @@ export function shellRoutes() {
       {/* Access tokens are part of Use Jarvis in other apps (SIMPLE-SETUP). */}
       <Route path="/access-tokens" element={<Navigate to="/connectors#access-tokens" replace />} />
       <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/accounts" element={<AccountsPage />} />
       <Route path="/skills" element={<SkillsPage />} />
       <Route path="/phonebook" element={<PhonebookPage />} />
       <Route path="/recent" element={<RecentCommandsPage />} />
