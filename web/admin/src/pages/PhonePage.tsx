@@ -418,7 +418,7 @@ export default function PhonePage() {
           </SummaryRow>
         </SummaryList>
       )}
-      <ScreenAdvanced screens={[]}>
+      <ScreenAdvanced screens={['phone_line']} listed={false}>
         <p className="text-small text-text-muted">SIP account, server, codecs and call traces.</p>
         {data?.accounts.map((a) => <AccountCard key={a.local_port} account={a} />)}
         <PhoneSettings />

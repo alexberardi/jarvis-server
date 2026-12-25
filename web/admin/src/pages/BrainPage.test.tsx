@@ -33,6 +33,7 @@ vi.mock('@/api/llm', async (orig) => ({
 vi.mock('@/api/brain', () => ({ getBrainProviders: vi.fn(), checkBrain: vi.fn(), getBrainEstimate: vi.fn() }))
 vi.mock('@/api/settings', async (orig) => ({ ...(await orig<typeof import('@/api/settings')>()), getAllSettings: vi.fn(), updateSetting: vi.fn() }))
 vi.mock('@/api/tts', async (orig) => ({ ...(await orig<typeof import('@/api/tts')>()), getVoices: vi.fn() }))
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ state: { user: { id: 1, is_superuser: true } } }) }))
 
 const auth = vi.mocked(authApi)
 const api = vi.mocked(llm)
@@ -196,6 +197,22 @@ describe("Jarvis's brain page", () => {
     expect(await screen.findByTestId('catalog-qwen3-4b')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Advanced/ })).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('button', { name: /Model library/ })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it("a settings search hit (?advanced=brain&q=) opens Advanced on Every setting, narrowed to that key", async () => {
+    sets.getAllSettings.mockResolvedValue({
+      services: [{
+        service_name: 'tts', display_name: 'Text to speech', success: true, error: null, latency_ms: null,
+        settings: [{ ...setting('tts.speed', 1), screen: 'brain' }, { ...setting('tts.pitch', 1), screen: 'brain' }, { ...setting('memory.enabled', true), screen: 'privacy' }],
+      }],
+      total_services: 1, successful_services: 1, failed_services: 0,
+    })
+    renderPage('/admin/brain?advanced=brain&q=tts.speed')
+    expect(await screen.findByText('tts.speed')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Advanced/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: /Every setting/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByText('tts.pitch')).toBeNull()
+    expect(screen.queryByText('memory.enabled')).toBeNull()
   })
 
   it("a job's Set up narrows the library to that job, and Show all widens it again", async () => {

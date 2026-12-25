@@ -20,7 +20,6 @@ vi.mock('@/hooks/useSystem', () => ({ useSystemInfo: () => ({ data: undefined })
 vi.mock('@/hooks/useInbox', () => ({ useInboxAlerts: () => ({ data: 3 }) }))
 // The admin pages themselves are covered elsewhere; here only where they mount matters.
 vi.mock('@/pages/DashboardPage', () => ({ default: () => <p>dashboard page</p> }))
-vi.mock('@/pages/SettingsPage', () => ({ default: () => <p>all settings page</p> }))
 vi.mock('@/pages/SettingsHomePage', () => ({ default: () => <p>settings page</p> }))
 vi.mock('@/pages/TraceDetailPage', () => ({ default: () => <p>trace detail page</p> }))
 vi.mock('@/pages/ConnectionsPage', () => ({ default: () => <p>connections page</p> }))
@@ -132,7 +131,6 @@ describe('member shell (webapp 01 P2)', () => {
   it.each([
     ['/dashboard', '/admin/dashboard', 'dashboard page'],
     ['/settings', '/admin/settings', 'settings page'],
-    ['/settings/all?q=relay.url', '/admin/settings/all?q=relay.url', 'all settings page'],
     ['/traces/abc?tab=raw', '/admin/traces/abc?tab=raw', 'trace detail page'],
     ['/services', '/admin/connections', 'connections page'],
     ['/admin', '/admin/dashboard', 'dashboard page'],

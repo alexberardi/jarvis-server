@@ -9,17 +9,12 @@ import { errorMessage } from '@/lib/errors'
 import { withoutLabelSettings } from '@/lib/settings'
 
 /**
- * ScreenAdvanced is a screen's folded Advanced section (docs/SIMPLE-SETUP.md S2, S8): its own
- * technical bits (`children`) and every setting whose `screen` is one of `screens`. It opens when
- * `?advanced=` names one of them; `?q=` then narrows the list to that setting. The settings API
- * answers superusers only, so other callers see just `children` (and nothing when there are none).
+ * ScreenSettings lists every setting whose `screen` is one of `screens`, narrowed to the keys
+ * containing `q`. The settings API answers superusers only, so it renders nothing for others.
  */
-export default function ScreenAdvanced({ screens, children }: { screens: string[]; children?: ReactNode }) {
+export function ScreenSettings({ screens, q = '' }: { screens: string[]; q?: string }) {
   const { state } = useAuth()
   const superuser = Boolean(state.user?.is_superuser)
-  const [params] = useSearchParams()
-  const open = screens.includes(params.get('advanced') ?? '')
-  const q = open ? (params.get('q') ?? '').trim().toLowerCase() : ''
   const { data, isLoading, isError, error, refetch } = useAllSettings(superuser && screens.length > 0)
 
   const services = useMemo(() => {
@@ -32,7 +27,35 @@ export default function ScreenAdvanced({ screens, children }: { screens: string[
       .filter((svc) => svc.settings.length > 0)
   }, [data, screens, q])
 
-  const showSettings = superuser && screens.length > 0
+  if (!superuser || screens.length === 0) return null
+  if (isLoading) return <SkeletonList rows={3} label="Loading settings" />
+  if (isError) return <ErrorState title="Couldn't load settings" message={errorMessage(error)} onRetry={() => refetch()} />
+  if (services.length === 0) return <p className="text-small text-text-muted">No settings here.</p>
+  return services.map((svc) => <ServiceCard key={svc.service_name} result={svc} defaultExpanded={Boolean(q)} />)
+}
+
+/**
+ * ScreenAdvanced is a screen's folded Advanced section (docs/SIMPLE-SETUP.md S2, S8): its own
+ * technical bits (`children`) and every setting whose `screen` is one of `screens`. It opens when
+ * `?advanced=` names one of them; `?q=` then narrows the list to that setting. A screen whose
+ * `children` already edit all its settings passes `listed={false}`: it still opens on them. The
+ * settings API answers superusers only, so other callers see just `children` (and nothing when there are none).
+ */
+export default function ScreenAdvanced({
+  screens,
+  listed = true,
+  children,
+}: {
+  screens: string[]
+  listed?: boolean
+  children?: ReactNode
+}) {
+  const { state } = useAuth()
+  const [params] = useSearchParams()
+  const open = screens.includes(params.get('advanced') ?? '')
+  const q = open ? (params.get('q') ?? '').trim().toLowerCase() : ''
+
+  const showSettings = listed && Boolean(state.user?.is_superuser) && screens.length > 0
   if (!children && !showSettings) return null
 
   return (
@@ -43,16 +66,7 @@ export default function ScreenAdvanced({ screens, children }: { screens: string[
       </summary>
       <div className="space-y-3 border-t border-border p-4">
         {children}
-        {showSettings &&
-          (isLoading ? (
-            <SkeletonList rows={3} label="Loading settings" />
-          ) : isError ? (
-            <ErrorState title="Couldn't load settings" message={errorMessage(error)} onRetry={() => refetch()} />
-          ) : services.length === 0 ? (
-            <p className="text-small text-text-muted">No settings here.</p>
-          ) : (
-            services.map((svc) => <ServiceCard key={svc.service_name} result={svc} defaultExpanded={Boolean(q)} />)
-          ))}
+        {showSettings && <ScreenSettings screens={screens} q={q} />}
       </div>
     </details>
   )

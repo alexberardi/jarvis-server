@@ -55,7 +55,6 @@ import AutonomyPage from '@/pages/AutonomyPage'
 import TasksPage from '@/pages/TasksPage'
 import LiveViewPage from '@/pages/LiveViewPage'
 import SettingsHomePage from '@/pages/SettingsHomePage'
-import SettingsPage from '@/pages/SettingsPage'
 import SetupWizard from '@/pages/SetupWizard'
 import SuppressedSuggestionsPage from '@/pages/SuppressedSuggestionsPage'
 import StorePackagePage from '@/pages/StorePackagePage'
@@ -87,8 +86,6 @@ const adminPages: { path: string; element: ReactNode }[] = [
   // The Models page became Jarvis's brain (simple setup S5); ?tab= and ?job= still land.
   { path: 'models', element: <ToAdmin to="/admin/brain" /> },
   { path: 'settings', element: <SettingsHomePage /> },
-  // The raw list, reached from the home's search until every screen is built (SIMPLE-SETUP step 7).
-  { path: 'settings/all', element: <SettingsPage /> },
   { path: 'connections', element: <ConnectionsPage /> },
   { path: 'logs', element: <LogsPage /> },
   { path: 'traces', element: <TracesPage /> },

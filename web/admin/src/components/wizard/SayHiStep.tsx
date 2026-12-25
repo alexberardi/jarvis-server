@@ -85,7 +85,7 @@ function PrivacyLine() {
     <p className="text-small text-text-muted">
       <span className="font-semibold text-text">Privacy:</span> web search is {search ? 'on' : 'off'}. {away}
       Everything else stays on this computer.{' '}
-      <Link to="/admin/settings/all?screen=privacy" className="text-primary underline underline-offset-2">
+      <Link to="/privacy" className="text-primary underline underline-offset-2">
         Change
       </Link>
     </p>

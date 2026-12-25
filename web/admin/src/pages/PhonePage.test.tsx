@@ -42,11 +42,11 @@ let trace: SipTraceDialog[]
 const get = vi.spyOn(apiClient, 'get')
 const post = vi.spyOn(apiClient, 'post')
 
-function renderPage() {
+function renderPage(url = '/admin/phone') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[url]}>
         <PhonePage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -104,6 +104,15 @@ describe('PhonePage', () => {
     expect(within(calls).queryByText(/pbx\.lan|5060|SIP/)).toBeNull()
     fireEvent.click(within(calls).getByRole('button', { name: 'Change: When someone calls' }))
     expect(fold).toHaveAttribute('open')
+  })
+
+  it('a settings search hit (?advanced=phone_line) opens Advanced on its own rows, not a second list', async () => {
+    renderPage('/admin/phone?advanced=phone_line&q=phone.inbound.enabled')
+    const card = await screen.findByRole('region', { name: 'Extension 100 on pbx.lan:5060' })
+    const fold = card.closest('details')!
+    expect(fold).toHaveAttribute('open')
+    expect(fold).toHaveAttribute('data-testid', 'advanced-phone_line')
+    expect(within(fold).queryByText('No settings here.')).toBeNull()
   })
 
   it('shows an account: registration, round trips and the five self-tests', async () => {

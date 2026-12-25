@@ -11,6 +11,14 @@ vi.mock('@/api/devices', async (orig) => ({ ...(await orig<typeof import('@/api/
 vi.mock('@/api/chat', async (orig) => ({ ...(await orig<typeof import('@/api/chat')>()), listChatNodes: api.listChatNodes }))
 vi.mock('@/api/boards', async (orig) => ({ ...(await orig<typeof import('@/api/boards')>()), listBoards: api.listBoards, saveBoard: api.saveBoard }))
 const auth = vi.hoisted(() => ({ superuser: false }))
+const settings = vi.hoisted(() => ({ getAllSettings: vi.fn() }))
+vi.mock('@/api/settings', async (orig) => ({ ...(await orig<typeof import('@/api/settings')>()), getAllSettings: settings.getAllSettings }))
+const settingOn = (key: string, screen: string) =>
+  settings.getAllSettings.mockResolvedValue({
+    services: [{ service_name: 'cc', display_name: 'Command center', success: true, error: null, latency_ms: 1,
+      settings: [{ key, value: 1, value_type: 'int', description: key, category: screen, screen }] }],
+    total_services: 1, successful_services: 1, failed_services: 0,
+  })
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ activeHouseholdId: 'h1', state: { user: { is_superuser: auth.superuser } } }) }))
 
 const morning = {
@@ -84,16 +92,18 @@ describe('RoutinesPage', () => {
 
   it('Advanced holds the step editor, and the settings for an admin', async () => {
     renderPage()
-    const fold = (await screen.findByText('Step editor and raw steps', { exact: false })).closest('details')!
+    const fold = screen.getByTestId('advanced-routines')
     expect(fold).not.toHaveAttribute('open')
     expect(within(fold).getByRole('link', { name: 'New routine', hidden: true })).toHaveAttribute('href', '/routines/new')
-    expect(within(fold).queryByRole('link', { name: 'Routine settings', hidden: true })).toBeNull()
+    expect(settings.getAllSettings).not.toHaveBeenCalled()
   })
 
-  it("an admin's Advanced links the routines settings", async () => {
+  it("an admin's Advanced lists the routines settings in place", async () => {
     auth.superuser = true
+    settingOn('routines.max_steps', 'routines')
     renderPage()
-    expect(screen.getByRole('link', { name: 'Routine settings', hidden: true })).toHaveAttribute('href', '/admin/settings/all?screen=routines')
+    const fold = screen.getByTestId('advanced-routines')
+    expect(await within(fold).findByText('Command center', { exact: false })).toBeInTheDocument()
   })
 
   it('runs a Simple routine on the only node that can, and an Advanced one where you pick', async () => {

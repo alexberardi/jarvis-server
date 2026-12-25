@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarClock, Mic, Pencil, Play, Plus, Settings2, Timer, Trash2, Workflow } from 'lucide-react'
+import { CalendarClock, Mic, Pencil, Play, Plus, Timer, Trash2, Workflow } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { deleteRoutine, listRoutines, runRoutineNow, type Routine } from '@/api/routines'
-import { Advanced, Button, buttonStyles, Card, Dialog, EmptyState, ErrorState, List, PageHeader, SayItBox, Select, SkeletonList } from '@/components/ui'
+import { Button, buttonStyles, Card, Dialog, EmptyState, ErrorState, List, PageHeader, SayItBox, Select, SkeletonList } from '@/components/ui'
 import { useRoutineNodes } from '@/components/routines/useRoutineNodes'
 import StarButton from '@/components/boards/StarButton'
 import { useAuth } from '@/hooks/useAuth'
+import ScreenAdvanced from '@/components/settings/ScreenAdvanced'
 import { errorMessage } from '@/lib/errors'
 import { scheduleLabel } from '@/lib/routines/schedule'
 
@@ -18,7 +19,7 @@ import { scheduleLabel } from '@/lib/routines/schedule'
  * and the routines-screen settings sit under Advanced (docs/SIMPLE-SETUP.md).
  */
 export default function RoutinesPage() {
-  const { activeHouseholdId: hh, state } = useAuth()
+  const { activeHouseholdId: hh } = useAuth()
   const qc = useQueryClient()
   const key = ['routines', hh, 'list']
   const list = useQuery({ queryKey: key, queryFn: () => listRoutines(hh), retry: false })
@@ -137,18 +138,13 @@ export default function RoutinesPage() {
         )}
       </Card>
 
-      <Advanced summary="Step editor and raw steps" className="mt-4">
-        <div className="flex flex-wrap gap-2">
+      <div className="mt-4">
+        <ScreenAdvanced screens={['routines']}>
           <Link to="/routines/new" className={buttonStyles({ size: 'sm' })}>
             <Plus size={16} aria-hidden /> New routine
           </Link>
-          {state.user?.is_superuser && (
-            <Link to="/admin/settings/all?screen=routines" className={buttonStyles({ size: 'sm', variant: 'ghost' })}>
-              <Settings2 size={16} aria-hidden /> Routine settings
-            </Link>
-          )}
-        </div>
-      </Advanced>
+        </ScreenAdvanced>
+      </div>
 
       <Dialog
         open={picking !== null}

@@ -1,5 +1,4 @@
 import { useMemo, useState, type ComponentType } from 'react'
-import { Link } from 'react-router-dom'
 import {
   ArrowUpCircle, Bell, Box, Camera, Globe, House, KeyRound, Lock, Phone, Plug, Puzzle, Radio, Search, SearchX,
   Users, Workflow,
@@ -8,9 +7,6 @@ import { useAllSettings } from '@/hooks/useSettings'
 import { Button, Card, EmptyState, ErrorState, Input, List, ListItem, PageHeader, SkeletonList } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
 import { isLabelSetting } from '@/lib/settings'
-
-/** The raw settings page, where search sends a setting whose screen isn't built yet (docs/SIMPLE-SETUP.md, step 7). */
-const ALL = '/admin/settings/all'
 
 /** Each settings.Screen* value in plain words (internal/platform/settings/screens.go). */
 const SCREEN_LABELS: Record<string, string> = {
@@ -30,8 +26,15 @@ const SCREEN_LABELS: Record<string, string> = {
   updates: 'Updates and health',
 }
 
-/** The built screens (path, then the part of the page); search opens a setting's screen with Advanced unfolded (S8). */
+/** Each screen's page (path, then the part of the page); search opens a setting's screen with Advanced unfolded (S8). */
 const SCREEN_PAGES: Record<string, [string, string?]> = {
+  brain: ['/admin/brain'],
+  'brain.models': ['/admin/brain'],
+  phone_line: ['/admin/phone'],
+  cameras: ['/cameras'],
+  errands: ['/errands'],
+  devices: ['/devices'],
+  routines: ['/routines'],
   privacy: ['/privacy'],
   accounts: ['/accounts'],
   home: ['/household'],
@@ -41,11 +44,11 @@ const SCREEN_PAGES: Record<string, [string, string?]> = {
   updates: ['/admin/update'],
 }
 
-/** Where a search hit opens: its screen with Advanced unfolded on it, else the raw page. */
-function hitHref(key: string, screen = ''): string {
+/** Where a search hit opens: its screen with Advanced unfolded on it, or nowhere for an unknown screen. */
+function hitHref(key: string, screen = ''): string | undefined {
   const q = encodeURIComponent(key)
   const page = SCREEN_PAGES[screen]
-  if (!page) return `${ALL}?q=${q}`
+  if (!page) return undefined
   return `${page[0]}?advanced=${encodeURIComponent(screen)}&q=${q}${page[1] ? '#' + page[1] : ''}`
 }
 
@@ -53,7 +56,6 @@ interface Entry {
   title: string
   description: string
   icon: ComponentType<{ size?: number; 'aria-hidden'?: boolean }>
-  /** Today's page; a screen not built yet opens the raw page filtered to its settings. */
   to: string
 }
 
@@ -178,11 +180,6 @@ export default function SettingsHomePage() {
               </Card>
             </section>
           ))}
-          <p className="text-small text-text-muted">
-            <Link to={ALL} className="text-primary underline-offset-2 hover:underline">
-              Advanced: every setting
-            </Link>
-          </p>
         </div>
       )}
     </div>

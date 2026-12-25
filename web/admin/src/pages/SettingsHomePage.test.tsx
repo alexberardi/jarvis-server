@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -71,7 +73,7 @@ describe('SettingsHomePage', () => {
     expect(screen.queryByText(/relay\.url/)).toBeNull()
   })
 
-  it('opens a hit on its screen with Advanced unfolded, or the raw page for a screen not built yet', async () => {
+  it('opens a hit on its screen with Advanced unfolded', async () => {
     renderHome()
     fireEvent.change(screen.getByLabelText('Search settings'), { target: { value: 'llm.live.ctx' } })
     expect(await screen.findByText('No settings match')).toBeInTheDocument() // a model-label key
@@ -82,8 +84,33 @@ describe('SettingsHomePage', () => {
       '/household?advanced=home.notifications&q=attention.quiet_hours#notifications',
     )
     fireEvent.change(screen.getByLabelText('Search settings'), { target: { value: 'phone.inbound' } })
-    const raw = await screen.findByRole('list', { name: 'Matching settings' })
-    expect(within(raw).getByRole('link')).toHaveAttribute('href', '/admin/settings/all?q=phone.inbound.enabled')
+    const phone = await screen.findByRole('list', { name: 'Matching settings' })
+    expect(within(phone).getByRole('link')).toHaveAttribute('href', '/admin/phone?advanced=phone_line&q=phone.inbound.enabled')
+  })
+
+  it("opens a setting of every server screen on that screen's page, never a raw settings page", async () => {
+    // The server's screens (settings.Screens): a new one needs a page here before it ships.
+    const go = readFileSync(path.resolve(process.cwd(), '../../internal/platform/settings/screens.go'), 'utf8')
+    const screens = [...go.matchAll(/^\s*Screen\w+\s*=\s*"([^"]+)"/gm)].map((m) => m[1]).filter((s) => s !== 'none')
+    expect(screens.length).toBeGreaterThan(10)
+    vi.mocked(getAllSettings).mockResolvedValue({
+      ...data,
+      services: [{ ...data.services[0], settings: screens.map((s) => setting(`probe.${s}`, 'probe', s, 'probe')) }],
+    } as AggregatedSettingsResponse)
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/admin/settings']}>
+          <SettingsHomePage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    fireEvent.change(screen.getByLabelText('Search settings'), { target: { value: 'probe.' } })
+    const results = await screen.findByRole('list', { name: 'Matching settings' })
+    const hrefs = within(results).getAllByRole('link').map((a) => a.getAttribute('href') ?? '')
+    expect(hrefs).toHaveLength(screens.length)
+    for (const s of screens) expect(hrefs).toContainEqual(expect.stringContaining(`?advanced=${encodeURIComponent(s)}&q=probe.`))
+    expect(hrefs.filter((h) => h.startsWith('/admin/settings'))).toEqual([])
   })
 
   it('opens an OAuth setting hit on Accounts with Advanced unfolded', async () => {

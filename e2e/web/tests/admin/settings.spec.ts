@@ -1,7 +1,7 @@
 // /admin/settings: a row opens its screen, and search finds a setting by its key and opens its screen
-// with Advanced unfolded (/privacy). /admin/settings/all: a household's own value of a household-scoped setting, edited here, is saved
-// on the server and survives a reload; "Use default" removes it. A throwaway household, so the
-// seeded one's settings never change.
+// with Advanced unfolded (/privacy). A household's own value of a household-scoped setting, edited on
+// its screen (/admin/phone, /household's Advanced), is saved on the server and survives a reload;
+// "Use default" removes it. A throwaway household, so the seeded one's settings never change.
 import type { Page } from '@playwright/test'
 import { householdOf, must, newUser, tokenOf } from '../../helpers/api'
 import { env, stateFile } from '../../helpers/env'
@@ -18,13 +18,19 @@ interface Setting {
   household_values?: { household_id: string; household_name: string; value: unknown }[]
 }
 
-/** Search may finish before settings load, in which case the first matching card starts open. */
+/** Opens Your home with Advanced unfolded on the setting, as the settings home's search does. */
 async function openSetting(page: Page, key = KEY) {
-  await page.getByLabel('Search settings').fill(key)
-  const card = page.getByRole('button', { name: /Command center/ })
-  await expect(card).toBeVisible()
-  if (await card.getAttribute('aria-expanded') === 'false') await card.click()
+  await page.goto(`/household?advanced=home&q=${key}`)
+  await expect(page.getByTestId('advanced-home')).toHaveAttribute('open', '')
+  const card = page.getByTestId('advanced-home').getByRole('button', { name: /Command center/ })
   await expect(card).toHaveAttribute('aria-expanded', 'true')
+}
+
+/** The Phone page's row for a setting, under Advanced (its own rows, not the generic list). */
+async function phoneRow(page: Page, key: string) {
+  await page.goto('/admin/phone?advanced=phone_line')
+  await expect(page.getByTestId('advanced-phone_line')).toHaveAttribute('open', '')
+  return page.locator('#phone-inbound-section .divide-y > div').filter({ has: page.getByText(key, { exact: true }) })
 }
 
 async function setting(key = KEY): Promise<Setting> {
@@ -61,19 +67,18 @@ test.describe('admin settings', () => {
     const before = await setting(key)
     expect(ownValue(before, u.householdId)).toBeUndefined()
 
-    await page.goto('/admin/settings/all')
-    await openSetting(page, key)
-    await page.getByRole('button', { name: 'Set for a household', exact: true }).click()
-    await page.getByRole('combobox', { name: 'Household', exact: true }).selectOption(u.householdId)
-    const editor = page.getByRole('group', { name: `Set ${key} for a household` })
+    let phone = await phoneRow(page, key)
+    await phone.getByRole('button', { name: 'Set for a household', exact: true }).click()
+    await phone.getByRole('combobox', { name: 'Household', exact: true }).selectOption(u.householdId)
+    const editor = phone.getByRole('group', { name: `Set ${key} for a household` })
     await editor.getByRole('switch', { name: key, exact: true }).check()
     await editor.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText(`Updated for ${name}`)).toBeVisible()
     expect(ownValue(await setting(key), u.householdId)).toBe(true)
 
     await page.reload()
-    await openSetting(page, key)
-    const row = page.getByTestId(`household-value-${u.householdId}`)
+    phone = await phoneRow(page, key)
+    const row = phone.getByTestId(`household-value-${u.householdId}`)
     await expect(row).toContainText(name)
     await expect(row).toContainText('true')
     await row.getByRole('button', { name: `Edit ${name}`, exact: true }).click()
@@ -97,7 +102,6 @@ test.describe('admin settings', () => {
     // The household sets its own value (as the mobile app would); the admin then edits it.
     await must('PUT', settingURL(u.householdId), { token: tokenOf('superuser'), body: { value: 'Springfield' } })
 
-    await page.goto('/admin/settings/all')
     await openSetting(page)
     const row = page.getByTestId(`household-value-${u.householdId}`)
     await expect(row).toContainText(name)

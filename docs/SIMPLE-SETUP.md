@@ -107,7 +107,7 @@ What each mockup replaces. "Web" is `web/admin/src/`, "Phone" is `jarvis-node-mo
 | Add 1, Speaker 1–2 | Phone `screens/Provisioning/*`, `Nodes/AddComputerScreen.tsx`; web `pages/AddDevicePage.tsx`, `SpeakerFoundPage.tsx`, `SpeakerRoomPage.tsx` (jarvisd talks to a speaker it heard, `cc/landevices_speaker.go`) |
 | Smart home 1–2 | Phone `SmartHome/HADiscoveryScreen.tsx`, `HAAuthScreen.tsx`, `HADeviceImportScreen.tsx`, `DeviceRoomAssignmentScreen.tsx` |
 | Camera: found a doorbell; Cameras | Phone `Devices/*` cameras; web `CameraAreasPage.tsx`, `CameraLivePage.tsx` |
-| Settings home | Web `pages/SettingsPage.tsx` (raw keys) |
+| Settings home | Web `pages/SettingsHomePage.tsx` (the raw keys page `SettingsPage.tsx` is gone: every key is under its screen's Advanced) |
 | People and invites | Web `UsersPage.tsx`, `HouseholdPage.tsx`; phone `Settings/HouseholdEditScreen.tsx` members part |
 | Privacy | Wizard `PrivacyStep.tsx`; scattered toggles |
 | Add-ons, Add-on setup | Web `StorePage.tsx`, `StorePackagePage.tsx`, `AddonsPage.tsx`; phone `Store/*` |
@@ -269,7 +269,7 @@ step depends on a later one.
 7. **Everything else** restyled to the writing rules: routines, jobs, skills, errands, boards, cameras, phone
    line, alarms, check-in, inbox, recipes, phonebook, chat, add-ons; N7, N8, N11, N15, and N9, N10, N12, N13 if
    not done earlier (N9 and N13 fit step 3, N10 step 4's People, N12 step 5). Then, once every
-   definition's screen is built, the raw settings page goes.
+   definition's screen is built, the raw settings page goes (done 2026-12-25: SettingsHomePage's test fails a server screen with no page).
 
 ## Open questions
 
