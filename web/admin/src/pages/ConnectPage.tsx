@@ -25,7 +25,7 @@ const options = [
 ]
 
 const Mark = ({ children }: { children: ReactNode }) => (
-  <span aria-hidden className="flex size-9 items-center justify-center rounded-full bg-surface-alt text-subheading text-text">
+  <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-alt text-subheading text-text">
     {children}
   </span>
 )
