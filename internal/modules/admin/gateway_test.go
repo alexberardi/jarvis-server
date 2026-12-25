@@ -171,6 +171,8 @@ func TestPassThroughAccounts(t *testing.T) {
 		{"GET", "/api/cc" + hh, "GET " + hh, member},
 		{"POST", "/api/cc" + hh + "/google/sign-in", "POST " + hh + "/google/sign-in", member},
 		{"DELETE", "/api/cc" + hh + "/google", "DELETE " + hh + "/google", member},
+		{"PUT", "/api/cc" + hh + "/spotify/home", "PUT " + hh + "/spotify/home", member}, // cc: household admins only
+		{"DELETE", "/api/cc" + hh + "/spotify/home", "DELETE " + hh + "/spotify/home", member},
 		{"GET", "/api/cc" + hh + "/pending/c1", "GET " + hh + "/pending/c1", member},
 		{"POST", "/api/cc" + hh + "/pending/c1/confirm", "POST " + hh + "/pending/c1/confirm", member},
 		{"DELETE", "/api/cc" + hh + "/pending/c1", "DELETE " + hh + "/pending/c1", member},

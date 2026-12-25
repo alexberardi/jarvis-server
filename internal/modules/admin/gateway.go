@@ -310,12 +310,16 @@ var passRoutes = []passRoute{
 	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/connectors/{id}/refresh"),
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/connectors/{id}/tools"),
 	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/connectors/{id}/sign-in"),
-	// Accounts (SIMPLE-SETUP.md N1): each member's own Google and Microsoft sign-ins, shared by
+	// Accounts (SIMPLE-SETUP.md N1): each member's own Google, Microsoft and Spotify sign-ins, shared by
 	// add-ons. The provider sends the browser back to the open callback (its state is the capability).
 	{pattern: "GET /api/cc/api/v0/accounts/oauth/callback", listener: pconfig.ListenerCC, strip: "/api/cc", tier: tierOpen},
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/accounts"),
 	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/accounts/{provider}/sign-in"),
 	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/accounts/{provider}"),
+	// The home's Spotify account (N11): cc takes it from a household admin only. Named, as in cc:
+	// {provider}/home would clash with pending/{confirm}.
+	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/accounts/spotify/home"),
+	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/accounts/spotify/home"),
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/accounts/pending/{confirm}"),
 	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/accounts/pending/{confirm}/confirm"),
 	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/accounts/pending/{confirm}"),

@@ -210,6 +210,8 @@ var wantTiers = map[string]tier{
 	"GET /api/cc/api/v0/mobile/household/{household_id}/accounts":                            tierUser,
 	"POST /api/cc/api/v0/mobile/household/{household_id}/accounts/{provider}/sign-in":        tierUser,
 	"DELETE /api/cc/api/v0/mobile/household/{household_id}/accounts/{provider}":              tierUser,
+	"PUT /api/cc/api/v0/mobile/household/{household_id}/accounts/spotify/home":               tierUser, // cc: household admins only
+	"DELETE /api/cc/api/v0/mobile/household/{household_id}/accounts/spotify/home":            tierUser,
 	"GET /api/cc/api/v0/mobile/household/{household_id}/accounts/pending/{confirm}":          tierUser,
 	"POST /api/cc/api/v0/mobile/household/{household_id}/accounts/pending/{confirm}/confirm": tierUser,
 	"DELETE /api/cc/api/v0/mobile/household/{household_id}/accounts/pending/{confirm}":       tierUser,
