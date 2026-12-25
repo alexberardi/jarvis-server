@@ -13,7 +13,7 @@ vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({ activeHouseholdId: 'h1', households: [{ id: 'h1', name: 'Home', role: 'member' }], state: { user: { id: 7, is_superuser: auth.superuser } } }),
 }))
 
-const acct = (over: Record<string, unknown>) => ({ provider: 'google', label: 'Google', ready: true, signed_in: false, email: '', scopes: [], needs_more: false, callback_url: '', ...over })
+const acct = (over: Record<string, unknown>) => ({ provider: 'google', label: 'Google', ready: true, signed_in: false, email: '', scopes: [], needs_more: false, callback_url: '', package_scopes: [], ...over })
 const mail = (over: Record<string, unknown>) => ({
   domain: 'yahoo.com', found: true, provider: '', provider_name: 'Yahoo Mail', imap_host: 'imap.mail.yahoo.com', imap_port: 993, imap_security: 'ssl',
   smtp_host: 'smtp.mail.yahoo.com', smtp_port: 465, smtp_security: 'ssl', needs_app_password: true, help_url: 'https://help.yahoo.com/kb/SLN15241.html', ...over,
@@ -60,11 +60,21 @@ describe('ConnectAccount', () => {
   })
 
   it('says when it is connected', async () => {
-    api.listAccounts.mockResolvedValue([acct({ signed_in: true, email: 'sam@gmail.com' })])
+    api.listAccounts.mockResolvedValue([acct({ signed_in: true, email: 'sam@gmail.com', package_scopes: [{ scope: 'https://mail.google.com/', package: 'email' }] })])
     renderAt(<ConnectAccount provider="google" />)
     expect(await screen.findByText('Google is connected')).toBeInTheDocument()
     expect(screen.getByText(/Signed in as sam@gmail.com/)).toBeInTheDocument()
+    expect(screen.getByText(/can now help with your email and calendar/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Continue with Google' })).toBeNull()
+  })
+
+  it('does not promise email and calendar when no add-on asks for them', async () => {
+    api.listAccounts.mockResolvedValue([acct({ signed_in: true, email: 'sam@gmail.com' })])
+    renderAt(<ConnectAccount provider="google" />)
+    expect(await screen.findByText('Google is connected')).toBeInTheDocument()
+    expect(screen.queryByText(/can now help/)).toBeNull()
+    expect(screen.getByText(/needs the Email and Calendar add-ons/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Get them in Add-ons' })).toHaveAttribute('href', '/addons')
   })
 
   it('tells a member to ask whoever set up Jarvis when sign-in is not set up', async () => {
@@ -104,6 +114,15 @@ describe('ConnectOther', () => {
     expect(advanced).not.toHaveAttribute('open')
     expect(within(advanced).getByText(/imap\.mail\.yahoo\.com:993/)).toBeInTheDocument()
     expect(document.querySelector('input[type=password]')).toBeNull()
+  })
+
+  it('does not claim the sign-in password works when the server does not know', async () => {
+    api.lookupMailSettings.mockResolvedValue(mail({ domain: 'posteo.de', provider_name: 'Posteo', needs_app_password: false, help_url: '' }))
+    renderAt(<ConnectOther />)
+    find('me@posteo.de')
+    expect(await screen.findByText('Found Posteo’s settings')).toBeInTheDocument()
+    expect(screen.getByText(/Use your email password\. If it is refused, make an app password in your account’s security settings\./)).toBeInTheDocument()
+    expect(screen.queryByText(/password you sign in to your email with/)).toBeNull()
   })
 
   it('sends a Google, Microsoft or Apple address to its own card', async () => {

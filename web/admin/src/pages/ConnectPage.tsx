@@ -85,7 +85,17 @@ export function ConnectAccount({ provider }: { provider: 'google' | 'microsoft' 
     action = (
       <>
         <Alert tone="success" title={`${name} is connected`}>
-          {a.email ? `Signed in as ${a.email}.` : 'You’re signed in.'} Jarvis can now help with your email and calendar.
+          {a.email ? `Signed in as ${a.email}.` : 'You’re signed in.'}{' '}
+          {a.package_scopes?.length ? (
+            'Jarvis can now help with your email and calendar.'
+          ) : (
+            <>
+              Jarvis needs the Email and Calendar add-ons to help with them.{' '}
+              <Link className="underline" to="/addons">
+                Get them in Add-ons
+              </Link>
+            </>
+          )}
         </Alert>
         <Link className={buttonStyles({ variant: 'primary' })} to="/">
           Done
@@ -232,7 +242,7 @@ function Found({ s }: { s: MailSettings }) {
             )}
           </>
         ) : (
-          'Use the password you sign in to your email with.'
+          'Use your email password. If it is refused, make an app password in your account’s security settings.'
         )}
       </Alert>
       <FinishOnPhone />

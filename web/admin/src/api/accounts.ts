@@ -13,6 +13,8 @@ export interface Account {
   email: string
   /** What the sign-in granted, as the provider names it. */
   scopes: string[]
+  /** Which add-on asks for which permission; empty when no installed add-on uses this sign-in. */
+  package_scopes: { scope: string; package: string }[]
   /** An add-on now asks for more than the sign-in granted: sign in again. */
   needs_more: boolean
   /** The redirect URL a household's own app registers (the OAuth relay's, for Spotify once it is set). */

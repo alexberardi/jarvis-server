@@ -119,10 +119,19 @@ func (r *Resolver) fromXML(ctx context.Context, url, domain, source string) (Set
 	}
 	s, ok := ParseAutoconfig(body, domain)
 	s.Source = source
-	if key, has := cardHosts[s.IMAPHost]; has {
-		// A domain hosted by Google, Microsoft or Apple goes to that provider's card.
-		s = providers[key]
+	for _, p := range providers {
+		if p.IMAPHost != s.IMAPHost {
+			continue
+		}
+		if p.Provider != "" {
+			// A domain hosted by Google, Microsoft or Apple goes to that provider's card.
+			s = p
+		} else {
+			// Another provider we know: keep the file's servers, add our password advice.
+			s.NeedsAppPassword, s.HelpURL = p.NeedsAppPassword, p.HelpURL
+		}
 		s.Source = source
+		break
 	}
 	return s, ok
 }
@@ -246,9 +255,6 @@ var domains = map[string]string{
 	"mail.com":   "mailcom",
 	"yandex.com": "yandex", "yandex.ru": "yandex",
 }
-
-// cardHosts are the IMAP servers of the providers with their own card.
-var cardHosts = map[string]string{"imap.gmail.com": "google", "outlook.office365.com": "microsoft", "imap.mail.me.com": "apple"}
 
 // mxProviders maps MX host suffixes to providers, for custom domains.
 var mxProviders = map[string]string{

@@ -22,7 +22,7 @@ vi.mock('@/hooks/useAuth', () => ({
 
 const acct = (over: Record<string, unknown>) => ({
   provider: 'google', label: 'Google', ready: true, signed_in: false, email: '', scopes: [], needs_more: false,
-  callback_url: 'https://jarvis.example/cc/api/v0/accounts/oauth/callback', public: false, home_account: false, home: false, home_set: false, ...over,
+  callback_url: 'https://jarvis.example/cc/api/v0/accounts/oauth/callback', public: false, home_account: false, home: false, home_set: false, package_scopes: [], ...over,
 })
 
 const row = (key: string) => ({ key, screen: 'accounts', value: '', category: 'oauth', value_type: 'string', description: 'An OAuth address', from_db: false, is_secret: false, requires_reload: false })

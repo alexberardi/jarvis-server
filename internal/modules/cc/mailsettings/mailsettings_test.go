@@ -131,3 +131,24 @@ func TestParseAutoconfigRejects(t *testing.T) {
 		}
 	}
 }
+
+// A domain found through the ISPDB or its own autoconfig file, served by a provider in our
+// table, keeps that provider's app-password advice (yahoo.fr is not in the domains table).
+func TestLookupXMLKeepsAppPasswordAdvice(t *testing.T) {
+	yahoo := providers["yahoo"]
+	for url, addr := range map[string]string{
+		"https://autoconfig.thunderbird.net/v1.1/yahoo.fr":                             "me@yahoo.fr",
+		"https://autoconfig.yahoo.fr/mail/config-v1.1.xml?emailaddress=yahoo.fr":       "me@yahoo.fr",
+		"https://autoconfig.example.net/mail/config-v1.1.xml?emailaddress=example.net": "me@example.net",
+	} {
+		f := &fake{pages: map[string]string{url: "testdata/ispdb-yahoo.xml"}}
+		got, _ := f.resolver().Lookup(context.Background(), addr)
+		if !got.Found || got.Provider != "" || !got.NeedsAppPassword || got.HelpURL != yahoo.HelpURL || got.IMAPHost != "imap.mail.yahoo.com" {
+			t.Errorf("%s via %s: got %+v", addr, url, got)
+		}
+	}
+	f := &fake{pages: map[string]string{"https://autoconfig.thunderbird.net/v1.1/posteo.de": "testdata/ispdb-posteo.xml"}}
+	if got, _ := f.resolver().Lookup(context.Background(), "me@posteo.de"); got.NeedsAppPassword || got.HelpURL != "" {
+		t.Errorf("posteo.de: got %+v", got)
+	}
+}
