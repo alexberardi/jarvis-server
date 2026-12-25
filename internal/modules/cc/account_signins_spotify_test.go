@@ -3,7 +3,6 @@ package cc
 import (
 	"context"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
@@ -12,6 +11,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	"golang.org/x/oauth2"
 
 	"github.com/alexberardi/jarvis-server/internal/platform/settings"
 )
@@ -186,7 +188,25 @@ func TestAccountSignInSpotify(t *testing.T) {
 	if acct := e.do("GET", path, nil, bearer("tok-7")).want(200).json()["accounts"].([]any)[2].(map[string]any); acct["home"] != false {
 		t.Fatalf("signing in again made it the home's: %v", acct)
 	}
-	e.do("PUT", path+"/spotify/home", nil, bearer("tok-7")).want(204)
+}
+
+// The home's account goes with its member leaving the household. No fake provider here: the
+// purge's revoke runs after the test, and Spotify has nothing to revoke.
+func TestAccountHomePurge(t *testing.T) {
+	e := newEnv(t, envOpts{noMQTT: true})
+	e.auth.addUser(7, "hh-1", "admin")
+	e.auth.addUser(9, "hh-1", "child")
+	n1 := e.createNode("node-1", "hh-1")
+	ctx := context.Background()
+	if err := e.m.saveAccountSignIn(ctx, "hh-1", 7, "spotify", "Sam", "", accountTokens{ClientID: "spot-id",
+		Token: &oauth2.Token{AccessToken: "at-7", RefreshToken: "rt-7", Expiry: time.Now().Add(time.Hour)}}); err != nil {
+		t.Fatal(err)
+	}
+	e.do("PUT", "/api/v0/mobile/household/hh-1/accounts/spotify/home", nil, bearer("tok-7")).want(204)
+	tok := "/api/v0/node/provider-token/spotify?user_id=9"
+	if b := e.do("GET", tok, nil, n1.h()).want(200).json(); b["access_token"] != "at-7" || b["account"] != "home" {
+		t.Fatalf("fallback = %v", b)
+	}
 	tx, err := e.d.Write.Begin()
 	if err != nil {
 		t.Fatal(err)
@@ -198,11 +218,8 @@ func TestAccountSignInSpotify(t *testing.T) {
 		t.Fatal(err)
 	}
 	var home int
-	if err := e.d.Read.QueryRow(`SELECT COUNT(*) FROM cc_account_signins WHERE home = 1`).Scan(&home); err != nil && err != sql.ErrNoRows {
-		t.Fatal(err)
+	if err := e.d.Read.QueryRow(`SELECT COUNT(*) FROM cc_account_signins WHERE home = 1`).Scan(&home); err != nil || home != 0 {
+		t.Fatal("the home account outlived its member:", home, err)
 	}
-	if home != 0 {
-		t.Fatal("the home account outlived its member")
-	}
-	e.do("GET", tok+"9", nil, n1.h()).want(404)
+	e.do("GET", tok, nil, n1.h()).want(404)
 }
