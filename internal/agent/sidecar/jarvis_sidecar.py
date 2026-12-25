@@ -7,7 +7,8 @@ JSON-lines requests on stdin:
     -> {"id": 1, "method": "describe"}
     <- {"id": 1, "result": {"tools": [{"name", "client_tool", "command", "package",
                                        "takes_over_playback_binary"}, ...],
-                            "failed": {"package": "why its commands didn't load"}}}
+                            "failed": {"package": "why its commands didn't load"},
+                            "provider_scopes": {"package": {"google": ["scope", ...]}}}}
     -> {"id": 2, "method": "call", "params": {"command_name", "arguments", "request": {...}}}
     <- {"id": 2, "result": {"output": {...}, "signals": {"wait_for_input", "clear_history",
                                                           "on_response_complete"?}}}
@@ -57,7 +58,7 @@ so a package reads the settings the household set from the mobile app exactly as
 (storage.get_secret(...)), with the requesting user set for user-scoped secrets.
 
 With --backends (the Pi profile) the SDK's other node backends answer the same way: llm.*,
-cc.*, timer.*, audio.*, alerts.*, inbox.* and signals.* go to the Go agent, which holds the
+cc.*, timer.*, audio.*, alerts.*, inbox.*, signals.* and oauth.* go to the Go agent, which holds the
 key, the timers, the alert queue and the speaker (docs/agent/go-pi-node.md §5.2).
 CommandInvoker runs another loaded command in this process, and the SDK's stdlib logger
 fallback writes to stderr. --backends=llm,cc,... (the desktop agent) registers only those
@@ -388,8 +389,33 @@ def register_backends(only=None) -> None:
 
         set_device_events_backend(AgentDeviceEvents())
 
+    def oauth():
+        # SDK 0.36.0: get_access_token(_info) for a shared sign-in (Google, Microsoft, Spotify),
+        # as the person the call runs for; the Go agent asks jarvisd. An older SDK has no oauth.
+        try:
+            from jarvis_command_sdk.context import get_current_user_id
+            from jarvis_command_sdk.oauth import OAuthBackend, set_oauth_backend
+        except ImportError:
+            return
+
+        class AgentOAuth(OAuthBackend):
+            def access_token(self, provider):
+                return (self.access_token_info(provider) or {}).get("token")
+
+            def access_token_info(self, provider):
+                uid = get_current_user_id()
+                if uid is None:
+                    return None
+                info = _ask("oauth.token", {"provider": provider, "user_id": uid})
+                if not info:
+                    return None
+                # jarvisd says "own" for the person's sign-in: name them by their user id.
+                return {"token": info.get("token"), "account": str(uid) if info.get("account") == "own" else info.get("account")}
+
+        set_oauth_backend(AgentOAuth())
+
     for family, register in (
-            ("tiles", tiles), ("devices", devices),
+            ("tiles", tiles), ("devices", devices), ("oauth", oauth),
             ("llm", lambda: set_llm_backend(AgentLLM())), ("cc", lambda: set_cc_backend(AgentCC())),
             ("timer", lambda: set_timer_backend(AgentTimer())),
             ("audio", lambda: set_audio_control_backend(AgentAudio())),
@@ -1497,7 +1523,31 @@ def describe(commands: dict) -> dict:
             if name in PACKAGE_OF:
                 FAILED[PACKAGE_OF[name]] = f"{name}: {type(exc).__name__}: {exc}"
     agents, daemons = describe_agents(), describe_daemons()
-    return {"tools": tools, "failed": FAILED, "agents": agents, "daemons": daemons, **device_families()}
+    return {"tools": tools, "failed": FAILED, "agents": agents, "daemons": daemons,
+            "provider_scopes": provider_scopes(commands), **device_families()}
+
+
+# The providers jarvisd signs people in to (cc signInProviders); it refuses a report naming another.
+SIGN_IN_PROVIDERS = ("google", "microsoft", "spotify")
+
+
+def provider_scopes(commands: dict) -> dict:
+    """{package: {provider: [scopes]}} of every loaded command, device family and manager whose
+    authentication names a sign-in provider and its scopes: what jarvisd asks each provider for."""
+    owners = [(PACKAGE_OF.get(n), o) for n, o in commands.items()]
+    owners += [(FAMILY_PACKAGE.get(n), o) for n, o in FAMILIES.items()]
+    owners += [(MANAGER_PACKAGE.get(n), o) for n, o in MANAGERS.items()]
+    out: dict = {}
+    for package, owner in owners:
+        try:
+            auth = getattr(owner, "authentication", None)
+            provider, scopes = auth and auth.provider, list(getattr(auth, "scopes", None) or [])
+        except Exception:
+            continue
+        if provider in SIGN_IN_PROVIDERS and scopes:
+            have = out.setdefault(package or "", {}).setdefault(provider, [])
+            have += [s for s in scopes if s not in have]
+    return out
 
 
 def data_summaries(commands: dict, params: dict) -> dict:

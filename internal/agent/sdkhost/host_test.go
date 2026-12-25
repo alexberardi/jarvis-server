@@ -486,3 +486,39 @@ func TestDeviceChangedFromAPackage(t *testing.T) {
 		t.Fatalf("devices.list still answers: %v", v)
 	}
 }
+
+// oauth.token asks jarvisd only for a plain provider name and a real user; a sign-in that is
+// missing, expired or not shared answers nil, any other failure is an error.
+func TestProviderTokenRefusals(t *testing.T) {
+	var asked []string
+	status := http.StatusConflict
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.RequestURI())
+		w.WriteHeader(status)
+	}))
+	defer srv.Close()
+	h := &Host{}
+	h.SetCC(node.NewCC(srv.URL, node.Creds{NodeID: "n1", NodeKey: "k"}))
+	for _, p := range []map[string]any{{"provider": "../admin", "user_id": 7}, {"provider": "spotify", "user_id": 0},
+		{"provider": "spotify"}, {"provider": "Spotify", "user_id": 7}} {
+		if v := ask(t, h, "oauth.token", p); v != nil {
+			t.Fatalf("%v = %v", p, v)
+		}
+	}
+	if len(asked) != 0 {
+		t.Fatalf("asked = %v", asked)
+	}
+	for _, st := range []int{http.StatusConflict, http.StatusForbidden, http.StatusNotFound} {
+		status = st
+		if v := ask(t, h, "oauth.token", map[string]any{"provider": "google", "user_id": 3}); v != nil {
+			t.Fatalf("%d = %v", st, v)
+		}
+	}
+	status = http.StatusInternalServerError
+	if _, err := h.Answer(context.Background(), "oauth.token", json.RawMessage(`{"provider":"google","user_id":3}`)); err == nil {
+		t.Fatal("500 answered without an error")
+	}
+	if asked[0] != "/api/v0/node/provider-token/google?user_id=3" {
+		t.Fatalf("asked = %v", asked)
+	}
+}

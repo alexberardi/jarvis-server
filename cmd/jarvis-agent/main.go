@@ -1119,6 +1119,9 @@ func runAgent(ctx context.Context, args []string) error {
 	connectReminders(r, wakeReminders)
 	connectAlarms(r, alarmsConnected)
 	connectCC(r, &liveCC)
+	if sc != nil {
+		wireProviderScopes(r, sc, liveCC.Load, log)
+	}
 	inner := r.OnConnected
 	r.OnConnected = func(ctx context.Context, cc *node.CC) {
 		logSink.Connect(cc)

@@ -130,10 +130,11 @@ type Sidecar struct {
 	extras  map[string]extras
 	browser []nodesettings.DataCommand
 	context []nodesettings.ContextCommand
-	pkgOf   map[string]string // command -> the installed package it came from
-	player  map[string]string // command -> its takes_over_playback_binary
-	music   []MusicCommand    // the IJarvisMusicCommand sources, in load order
-	failed  map[string]string // package -> why its commands didn't load
+	pkgOf   map[string]string              // command -> the installed package it came from
+	player  map[string]string              // command -> its takes_over_playback_binary
+	music   []MusicCommand                 // the IJarvisMusicCommand sources, in load order
+	failed  map[string]string              // package -> why its commands didn't load
+	scopes  map[string]map[string][]string // package -> sign-in provider -> scopes
 	agents  []AgentDef
 	// agentComps are the agents as the settings snapshot lists them (Devices().Agents).
 	agentComps []nodesettings.DeviceComponent
@@ -227,7 +228,8 @@ func StartWith(ctx context.Context, python, commandsDir string, log *slog.Logger
 			Music       bool                      `json:"music"`
 			extras
 		} `json:"tools"`
-		Failed map[string]string `json:"failed"`
+		Failed map[string]string              `json:"failed"`
+		Scopes map[string]map[string][]string `json:"provider_scopes"`
 		Agents []struct {
 			Name         string                    `json:"name"`
 			Package      string                    `json:"package"`
@@ -268,6 +270,7 @@ func StartWith(ctx context.Context, python, commandsDir string, log *slog.Logger
 		}
 	}
 	s.failed = desc.Failed
+	s.scopes = desc.Scopes
 	gen := sidecarGen.Add(1)
 	for _, a := range desc.Agents {
 		s.agents = append(s.agents, AgentDef{Name: a.Name, Package: a.Package,
@@ -323,6 +326,10 @@ func child(python, target string, o Options, more ...string) (*exec.Cmd, string,
 
 // Failed are the installed packages whose commands didn't load, with why.
 func (s *Sidecar) Failed() map[string]string { return s.failed }
+
+// ProviderScopes are the scopes the packages ask each sign-in provider for, by package:
+// jarvisd's PUT /api/v0/node/provider-scopes body's "packages".
+func (s *Sidecar) ProviderScopes() map[string]map[string][]string { return s.scopes }
 
 // Package is the installed package a command came from ("" for none).
 func (s *Sidecar) Package(command string) string { return s.pkgOf[command] }

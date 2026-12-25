@@ -14,6 +14,8 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -54,7 +56,7 @@ type Host struct {
 
 // DesktopBackends are the families a desktop node serves: what goes to command-center and the
 // alert queue. It has no timers and no volume of its own.
-var DesktopBackends = []string{"llm", "cc", "inbox", "signals", "alerts", "node", "devices", "tiles"}
+var DesktopBackends = []string{"llm", "cc", "inbox", "signals", "alerts", "node", "devices", "tiles", "oauth"}
 
 // Backends is sidecar.Subset.
 func (h *Host) Backends() []string { return h.Only }
@@ -107,7 +109,9 @@ type params struct {
 	Delta   *float64        `json:"delta"`
 	Muted   bool            `json:"muted"`
 	Text    string          `json:"text"`
-	IDs     []string        `json:"ids"`
+	// oauth.token
+	Provider string   `json:"provider"`
+	IDs      []string `json:"ids"`
 	// devices.changed
 	EntityID string          `json:"entity_id"`
 	Payload  json.RawMessage `json:"payload"`
@@ -188,7 +192,7 @@ func (h *Host) Answer(ctx context.Context, method string, raw json.RawMessage) (
 	}
 	family, _, _ := strings.Cut(method, ".")
 	switch family {
-	case "llm", "cc", "inbox", "signals":
+	case "llm", "cc", "inbox", "signals", "oauth":
 		if method == "cc.request" {
 			return h.ccRequest(ctx, raw)
 		}
@@ -307,6 +311,38 @@ func (h *Host) audio(ctx context.Context, method string, p params) (any, error) 
 	return nil, fmt.Errorf("unknown method %q", method)
 }
 
+var providerName = regexp.MustCompile(`^[a-z]+$`)
+
+// providerToken is get_access_token_info for a package: the provider's access token for user
+// (theirs, or the household's shared sign-in) from jarvisd, as {"token", "account"}; nil when
+// not signed in, expired, not shared with them, or no user. The token is never logged.
+func (h *Host) providerToken(ctx context.Context, cc *node.CC, p params) (any, error) {
+	uid, err := strconv.ParseInt(string(p.UserID), 10, 64)
+	if !providerName.MatchString(p.Provider) || err != nil || uid <= 0 {
+		return nil, nil
+	}
+	if cc == nil {
+		return nil, errNoCC
+	}
+	var out struct {
+		AccessToken string `json:"access_token"`
+		Account     string `json:"account"`
+	}
+	if err := cc.Do(ctx, http.MethodGet, "/api/v0/node/provider-token/"+p.Provider+"?user_id="+strconv.FormatInt(uid, 10), nil, &out); err != nil {
+		var he *node.HTTPError
+		if errors.As(err, &he) && (he.Status == http.StatusNotFound || he.Status == http.StatusConflict || he.Status == http.StatusForbidden) {
+			h.log().Info("sdkhost: no provider token", "provider", p.Provider, "status", he.Status)
+			return nil, nil
+		}
+		return nil, err
+	}
+	if out.AccessToken == "" {
+		return nil, nil
+	}
+	h.log().Info("sdkhost: provider token", "provider", p.Provider, "account", out.Account)
+	return map[string]string{"token": out.AccessToken, "account": out.Account}, nil
+}
+
 // nodePath is a cc.post path made absolute and clean; only the node plugin API
 // (/api/v0/node/...) is reachable, as the commands use it.
 func nodePath(p string) (string, error) {
@@ -393,6 +429,8 @@ func (h *Host) commandCenter(ctx context.Context, method string, p params) (any,
 			body["attachment_ids"] = ids
 		}
 		return postInbox(ctx, cc, body, len(p.Attachments) > 0, p.CommandName, h.log()), nil
+	case "oauth.token":
+		return h.providerToken(ctx, cc, p)
 	case "signals.emit":
 		if cc == nil {
 			return "no_cc_url", nil
