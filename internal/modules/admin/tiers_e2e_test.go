@@ -293,6 +293,17 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 			t.Fatalf("another household's live view (%s): %d %v", method, code, out)
 		}
 	}
+	// The home's Spotify account: only a household admin, no superuser needed, and only their own
+	// household's (409: the admin hasn't signed in to Spotify here).
+	for _, c := range []struct {
+		who, method, hh string
+		want            int
+	}{{"m1", "PUT", h1, 403}, {"m1", "DELETE", h1, 403}, {"a1", "PUT", h1, 409}, {"a1", "DELETE", h1, 204}, {"a1", "PUT", h2, 403}, {"a1", "DELETE", h2, 403}} {
+		u := base + "/api/cc/api/v0/mobile/household/" + c.hh + "/accounts/spotify/home"
+		if code, out := call(t, c.method, u, nil, bearer(users[c.who+"@example.com"])...); code != c.want {
+			t.Fatalf("%s %s the home's account in %s: %d %v, want %d", c.who, c.method, c.hh, code, out, c.want)
+		}
+	}
 	// Signal automations: any member of the household writes; another household's are refused.
 	sa := base + "/api/cc/api/v0/mobile/household/"
 	rule := map[string]any{"instruction": "Lock the front door", "enabled": true, "delivery": "notification"}

@@ -1,11 +1,11 @@
-// /accounts (docs/SIMPLE-SETUP.md N1): each person's Google and Microsoft sign-ins, shared by add-ons.
-// The sandbox has no client IDs, so both say they aren't set up. Settings home opens the page, and a
+// /accounts (docs/SIMPLE-SETUP.md N1, N11): each person's Google, Microsoft and Spotify sign-ins, shared by add-ons.
+// The sandbox has no client IDs, so all three say they aren't set up. Settings home opens the page, and a
 // search for an OAuth setting opens it with Advanced unfolded; a member gets no Advanced.
 import { newUser } from '../helpers/api'
 import { stateFile } from '../helpers/env'
 import { expect, sidebar, test } from '../helpers/fixtures'
 
-test('a member sees their Google and Microsoft sign-ins, not set up, and no Advanced', async ({ asUser }) => {
+test('a member sees their Google, Microsoft and Spotify sign-ins, not set up, and no Advanced', async ({ asUser }) => {
   const page = await asUser(await newUser('accts'))
   await page.goto('/')
   await sidebar(page).getByRole('link', { name: 'Accounts' }).click()
@@ -13,7 +13,7 @@ test('a member sees their Google and Microsoft sign-ins, not set up, and no Adva
   await expect(page.getByRole('heading', { name: 'Accounts', level: 1 })).toBeVisible()
   await expect(page.getByText('Services Jarvis signs in to for you. Each person connects their own.')).toBeVisible()
   const list = page.getByRole('list', { name: 'Your accounts' })
-  for (const name of ['Google', 'Microsoft']) {
+  for (const name of ['Google', 'Microsoft', 'Spotify']) {
     const row = list.getByRole('listitem').filter({ hasText: name })
     await expect(row).toContainText('Not set up yet')
     await expect(row.getByRole('button')).toHaveCount(0)
@@ -51,7 +51,9 @@ test.describe('superuser', () => {
     await expect(page).toHaveURL(/\/accounts\?advanced=accounts&q=oauth\.relay_url$/)
     const advanced = page.getByTestId('advanced-accounts')
     await expect(advanced).toHaveAttribute('open', '')
-    await expect(advanced.getByText(/accounts\/oauth\/callback/)).toBeVisible()
+    await expect(advanced.getByText(/accounts\/oauth\/callback/)).toHaveCount(2) // Google or Microsoft, and Spotify (no relay set)
     await expect(advanced.getByText('oauth.relay_url', { exact: true })).toBeVisible()
+    // Spotify: the home's own app, a client ID and no secret (no client_secret setting: the Go tests).
+    await expect(advanced.getByText(/client ID here, no secret/)).toBeVisible()
   })
 })
