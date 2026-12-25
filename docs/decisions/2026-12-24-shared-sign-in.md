@@ -39,6 +39,17 @@ jarvis-command-sdk 0.34.0: `AuthenticationConfig(provider="google", scopes=[…]
   stored. Purges (the member leaving, the household or the account deleted) revoke the deleted
   tokens with the provider once the transaction commits, best effort. At most five sign-ins per
   member are under way at once.
+- **Confirming the link (login CSRF, loop item #114).** The callback is open (its state is the
+  capability), so a member could send their sign-in link to someone else, whose Google or Microsoft
+  tokens would land under the sender. The callback therefore stores nothing: it exchanges the code,
+  keeps the tokens in memory under a fresh confirm id for five minutes, and sends only that browser on
+  (the web app's `/accounts?confirm=<id>`, host-relative; the app's `jarvis://auth-complete?provider=&confirm=`).
+  The member links it from their own Jarvis session: `GET …/accounts/pending/{confirm}` shows "Link
+  <email> to <user> in <household>?", `POST …/pending/{confirm}/confirm` stores it after checking the
+  caller is the member who started it and still a member of that household, `DELETE` cancels it.
+  Another user presenting the id, an expired one and a cancelled one are dropped and revoked. An
+  expired one nobody presents is revoked when its member next starts a sign-in (in memory only: a
+  restart forgets it unrevoked).
 - **Which app.** The household's own client ID and secret (settings `accounts.<provider>.client_id`
   and `.client_secret`, Accounts → Advanced) win; otherwise Jarvis Automation's app, built into
   jarvisd. Until those apps are registered and verified (the user's to start; it takes weeks),

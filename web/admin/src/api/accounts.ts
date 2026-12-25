@@ -25,11 +25,36 @@ export async function listAccounts(hh: string): Promise<Account[]> {
   return (await apiClient.get<{ accounts: Account[] }>(path(hh))).data.accounts
 }
 
-/** accountSignIn returns the provider's sign-in page; the sign-in ends on jarvisd's own page. */
+/** accountSignIn returns the provider's sign-in page; the sign-in comes back to Accounts with ?confirm=. */
 export async function accountSignIn(hh: string, provider: string): Promise<string> {
   return (await apiClient.post<{ authorize_url: string }>(`${path(hh)}/${encodeURIComponent(provider)}/sign-in`)).data.authorize_url
 }
 
 export async function accountSignOut(hh: string, provider: string): Promise<void> {
   await apiClient.delete(`${path(hh)}/${encodeURIComponent(provider)}`)
+}
+
+/** A sign-in the provider finished, waiting for its member to link it (the callback stores nothing). */
+export interface PendingAccount {
+  provider: string
+  label: string
+  /** Who signed in at the provider. */
+  email: string
+  /** The Jarvis user it would be linked to: the caller. */
+  user: string
+  household: string
+}
+
+const pending = (hh: string, confirm: string) => `${path(hh)}/pending/${encodeURIComponent(confirm)}`
+
+export async function getPendingAccount(hh: string, confirm: string): Promise<PendingAccount> {
+  return (await apiClient.get<PendingAccount>(pending(hh, confirm))).data
+}
+
+export async function confirmAccount(hh: string, confirm: string): Promise<void> {
+  await apiClient.post(`${pending(hh, confirm)}/confirm`)
+}
+
+export async function cancelAccount(hh: string, confirm: string): Promise<void> {
+  await apiClient.delete(pending(hh, confirm))
 }

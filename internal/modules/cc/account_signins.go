@@ -35,6 +35,9 @@ const accountCallbackPath = "/api/v0/accounts/oauth/callback"
 // maxPendingSignIns caps a member's unfinished sign-ins, each held in memory until it expires.
 const maxPendingSignIns = 5
 
+// accountConfirmTTL is how long an exchanged sign-in waits for its member to confirm the link.
+const accountConfirmTTL = 5 * time.Minute
+
 // signInProvider is a built-in sign-in provider.
 type signInProvider struct {
 	Label     string
@@ -104,7 +107,9 @@ func (t accountTokens) config(p string) *oauth2.Config {
 	return &oauth2.Config{ClientID: t.ClientID, ClientSecret: t.ClientSecret, Endpoint: signInProviders[p].Endpoint}
 }
 
-// accountSignIn is a sign-in under way, keyed by its state.
+// accountSignIn is a sign-in under way, keyed by its state. Once the code is exchanged
+// (tokens.Token set) it is keyed by a fresh confirm id instead, until its member confirms it from
+// their own Jarvis session: the browser that finished it may not be theirs (login CSRF).
 type accountSignIn struct {
 	hh, provider string
 	uid          int64
@@ -114,6 +119,8 @@ type accountSignIn struct {
 	redirect     string
 	app          bool
 	expires      time.Time
+	email        string // exchanged: who signed in, and what they granted
+	granted      string
 }
 
 // accountRow is a stored sign-in.
@@ -131,6 +138,9 @@ func (m *Module) registerAccountRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+path, m.user(m.handleListAccounts))
 	mux.HandleFunc("POST "+path+"/{provider}/sign-in", m.user(m.handleAccountSignIn))
 	mux.HandleFunc("DELETE "+path+"/{provider}", m.user(m.handleAccountSignOut))
+	mux.HandleFunc("GET "+path+"/pending/{confirm}", m.user(m.handlePendingAccount))
+	mux.HandleFunc("POST "+path+"/pending/{confirm}/confirm", m.user(m.handleConfirmAccount))
+	mux.HandleFunc("DELETE "+path+"/pending/{confirm}", m.user(m.handleCancelAccount))
 	mux.HandleFunc("GET "+accountCallbackPath, m.handleAccountCallback) // the state is the capability
 	mux.HandleFunc("PUT /api/v0/node/provider-scopes", m.node(m.handleProviderScopes))
 	mux.HandleFunc("GET /api/v0/node/provider-token/{provider}", m.node(m.handleProviderToken))
@@ -294,9 +304,11 @@ func (m *Module) handleAccountSignIn(w http.ResponseWriter, r *http.Request, u a
 	scopes := slices.Concat(prov.Scopes, slices.DeleteFunc(want, func(s string) bool { return slices.Contains(prov.Scopes, s) }))
 	now := m.now()
 	pending := 0
+	// shortcut: an expired exchanged sign-in is revoked only when its member next starts one or
+	// tries to confirm it; sweep on a timer if they linger.
 	m.accountSignIns.Range(func(k, v any) bool { // sign-ins never finished
 		if s := v.(*accountSignIn); now.After(s.expires) {
-			m.accountSignIns.Delete(k)
+			m.dropAccountSignIn(ctx, k, s)
 		} else if s.uid == u.ID {
 			pending++
 		}
@@ -352,19 +364,106 @@ func (m *Module) handleAccountCallback(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(granted) == "" {
 		granted = s.scopes
 	}
-	s.tokens.Token = tok
 	// Removed from the household while signing in: the tokens are dropped, never stored.
 	if _, member, err := m.Auth.HouseholdRole(ctx, s.uid, s.hh); err != nil || !member {
 		m.revokeAccount(ctx, s.provider, tok)
 		finish(http.StatusForbidden, "You aren't a member of this household any more, so you aren't signed in.")
 		return
 	}
-	if err := m.saveAccountSignIn(r.Context(), s.hh, s.uid, s.provider, idTokenEmail(tok), granted, s.tokens); err != nil {
-		m.deps.Log.Warn("cc: account sign-in not saved", "provider", s.provider, "err", err)
-		finish(http.StatusInternalServerError, "The sign-in couldn't be saved. Try again.")
+	// Not saved here: whoever started it may have sent the link to someone else. The member
+	// confirms it from their own Jarvis session; the id goes only to this browser.
+	s.tokens.Token, s.email, s.granted, s.expires = tok, idTokenEmail(tok), granted, m.now().Add(accountConfirmTTL)
+	confirm := tokenURLSafe(32)
+	m.accountSignIns.Store(confirm, s)
+	if s.app {
+		http.Redirect(w, r, authCompleteURI+"?provider="+url.QueryEscape(s.provider)+"&confirm="+confirm, http.StatusFound)
 		return
 	}
-	finish(http.StatusOK, "Signed in with "+label+". You can close this window.")
+	// Host-relative: the web app's Accounts page on the address this browser came back to.
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Location", "/accounts?confirm="+confirm)
+	w.WriteHeader(http.StatusFound)
+}
+
+// dropAccountSignIn forgets a sign-in under way, revoking the tokens of one already exchanged.
+func (m *Module) dropAccountSignIn(ctx context.Context, k any, s *accountSignIn) {
+	if _, ok := m.accountSignIns.LoadAndDelete(k); ok && s.tokens.Token != nil {
+		m.revokeAccount(ctx, s.provider, s.tokens.Token)
+	}
+}
+
+// pendingAccount is the caller's exchanged sign-in {confirm} in the path's household. Another
+// user presenting it (the browser that finished someone else's sign-in link) drops it and
+// revokes its tokens; so does an expired one.
+func (m *Module) pendingAccount(w http.ResponseWriter, r *http.Request, u authn.User) (string, *accountSignIn, bool) {
+	hh, ok := m.threadCaller(w, r, u)
+	if !ok {
+		return "", nil, false
+	}
+	k := r.PathValue("confirm")
+	v, _ := m.accountSignIns.Load(k)
+	s, _ := v.(*accountSignIn)
+	gone := func() { detail(w, http.StatusNotFound, "That sign-in has expired. Start it again from Accounts.") }
+	switch {
+	case s == nil || s.tokens.Token == nil:
+		gone()
+	case s.uid != u.ID:
+		m.dropAccountSignIn(r.Context(), k, s)
+		detail(w, http.StatusForbidden, "Someone else started this sign-in, so it wasn't linked to you. Start your own from Accounts.")
+	case m.now().After(s.expires):
+		m.dropAccountSignIn(r.Context(), k, s)
+		gone()
+	case s.hh != hh:
+		gone()
+	default:
+		return k, s, true
+	}
+	return "", nil, false
+}
+
+// GET …/accounts/pending/{confirm}: what confirming links, for "Link <email> to <user> in <household>?".
+func (m *Module) handlePendingAccount(w http.ResponseWriter, r *http.Request, u authn.User) {
+	_, s, ok := m.pendingAccount(w, r, u)
+	if !ok {
+		return
+	}
+	household := s.hh
+	if hs, err := m.memberships(r.Context(), u.ID); err == nil {
+		if i := slices.IndexFunc(hs, func(h authn.Membership) bool { return h.HouseholdID == s.hh }); i >= 0 && hs[i].Name != "" {
+			household = hs[i].Name
+		}
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"provider": s.provider, "label": signInProviders[s.provider].Label,
+		"email": s.email, "user": u.Email, "household": household})
+}
+
+// POST …/accounts/pending/{confirm}/confirm: stores the sign-in under the caller, its member,
+// still a member of its household (pendingAccount's threadCaller).
+func (m *Module) handleConfirmAccount(w http.ResponseWriter, r *http.Request, u authn.User) {
+	k, s, ok := m.pendingAccount(w, r, u)
+	if !ok {
+		return
+	}
+	if _, ok := m.accountSignIns.LoadAndDelete(k); !ok { // confirmed or dropped meanwhile
+		detail(w, http.StatusNotFound, "That sign-in has expired. Start it again from Accounts.")
+		return
+	}
+	if err := m.saveAccountSignIn(r.Context(), s.hh, s.uid, s.provider, s.email, s.granted, s.tokens); err != nil {
+		m.revokeAccount(r.Context(), s.provider, s.tokens.Token)
+		m.internalError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// DELETE …/accounts/pending/{confirm}: the member doesn't link it; its tokens are revoked.
+func (m *Module) handleCancelAccount(w http.ResponseWriter, r *http.Request, u authn.User) {
+	k, s, ok := m.pendingAccount(w, r, u)
+	if !ok {
+		return
+	}
+	m.dropAccountSignIn(r.Context(), k, s)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // idTokenEmail is the address in the token response's id token. Not verified: it came straight

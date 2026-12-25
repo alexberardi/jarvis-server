@@ -171,6 +171,9 @@ func TestPassThroughAccounts(t *testing.T) {
 		{"GET", "/api/cc" + hh, "GET " + hh, member},
 		{"POST", "/api/cc" + hh + "/google/sign-in", "POST " + hh + "/google/sign-in", member},
 		{"DELETE", "/api/cc" + hh + "/google", "DELETE " + hh + "/google", member},
+		{"GET", "/api/cc" + hh + "/pending/c1", "GET " + hh + "/pending/c1", member},
+		{"POST", "/api/cc" + hh + "/pending/c1/confirm", "POST " + hh + "/pending/c1/confirm", member},
+		{"DELETE", "/api/cc" + hh + "/pending/c1", "DELETE " + hh + "/pending/c1", member},
 		{"GET", "/api/cc/api/v0/accounts/oauth/callback?code=c&state=s", "GET /api/v0/accounts/oauth/callback?code=c&state=s", nil},
 	}
 	e := targets[pconfig.ListenerCC]
