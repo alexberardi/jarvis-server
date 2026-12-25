@@ -20,7 +20,7 @@ Exit status: 0 when every test passed, 1 when one failed or a suite could not ru
 ## What it brings up
 
 - `<name>`: `scripts/sandbox up --profile rich --llm scripted --ui`: the seeded Avery household,
-  a login per role (`SBX_EMAIL`, `SBX_EMAIL_ADMIN`, `_POWER`, `_MEMBER`, one password), the
+  a login per role (`SBX_EMAIL`, `SBX_EMAIL_ADMIN`, `_POWER`, `_MEMBER`, `_CHILD`, `_GUEST`, one password), the
   seeded nodes, and the scripted model (`docs/decisions/2026-10-17-scripted-llm.md`), built from
   this checkout with the SPA.
 - `<name>-setup`: `scripts/sandbox up --profile empty`: no seeding, no superuser, first-run

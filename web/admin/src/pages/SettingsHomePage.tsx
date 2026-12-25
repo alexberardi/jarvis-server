@@ -37,6 +37,7 @@ const SCREEN_PAGES: Record<string, [string, string?]> = {
   home: ['/household'],
   'home.rules': ['/household', 'house-rules'],
   'home.notifications': ['/household', 'notifications'],
+  people: ['/people'],
   updates: ['/admin/update'],
 }
 
@@ -72,7 +73,7 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
     title: 'Your household',
     entries: [
       { title: 'Your home', description: 'Its name, where it is and the house rules', icon: House, to: '/household' },
-      { title: 'People', description: "Who lives here and who's invited", icon: Users, to: '/admin/users' },
+      { title: 'People', description: "Who lives here and who's invited", icon: Users, to: '/people' },
       { title: 'Notifications', description: 'When Jarvis gets your attention', icon: Bell, to: '/household#notifications' },
       { title: 'Privacy', description: 'What Jarvis remembers and shares', icon: Lock, to: '/privacy' },
       { title: 'Accounts', description: 'The sign-ins Jarvis uses for you', icon: KeyRound, to: '/accounts' },

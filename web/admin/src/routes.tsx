@@ -32,6 +32,7 @@ import RoutinesPage from '@/pages/RoutinesPage'
 import DashboardPage from '@/pages/DashboardPage'
 import HomeRedirect from '@/pages/HomeRedirect'
 import HouseholdPage from '@/pages/HouseholdPage'
+import PeoplePage from '@/pages/PeoplePage'
 import CallDetailsPage from '@/pages/CallDetailsPage'
 import NowPlayingPage from '@/pages/NowPlayingPage'
 import StoredDataPage from '@/pages/StoredDataPage'
@@ -154,6 +155,7 @@ export function shellRoutes() {
       <Route path="/recordings" element={<RecordingsPage />} />
       <Route path="/account" element={<AccountPage />} />
       <Route path="/household" element={<HouseholdPage />} />
+      <Route path="/people" element={<PeoplePage />} />
       <Route path="/tasks" element={<TasksPage />} />
       <Route path="/tasks/errand/:id/live" element={<LiveViewPage />} />
       <Route path="/autonomy" element={<AutonomyPage />} />

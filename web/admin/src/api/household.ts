@@ -25,9 +25,9 @@ export async function putHouseholdSetting(householdId: string, key: string, valu
  */
 const hh = (id: string) => `/api/households/${encodeURIComponent(id)}`
 
-export type HouseholdRole = 'admin' | 'power_user' | 'member'
+export type HouseholdRole = 'admin' | 'power_user' | 'member' | 'child' | 'guest'
 
-export const ROLE_LABEL: Record<string, string> = { admin: 'Admin', power_user: 'Power user', member: 'Member' }
+export const ROLE_LABEL: Record<string, string> = { admin: 'Admin', power_user: 'Power user', member: 'Member', child: 'Child', guest: 'Guest' }
 
 export interface Member {
   user_id: number
@@ -36,6 +36,9 @@ export interface Member {
   email: string
   role: HouseholdRole
   created_at: string
+  /** A guest's only: when their access ends, and the capability tags it covers (lights, music). */
+  expires_at?: string | null
+  scopes?: string[]
 }
 
 export interface Invite {
@@ -57,8 +60,9 @@ export async function listMembers(id: string): Promise<Member[]> {
   return (await apiClient.get<Member[]>(`${hh(id)}/members`)).data
 }
 
-export async function setMemberRole(id: string, userId: number, role: HouseholdRole): Promise<void> {
-  await apiClient.patch(`${hh(id)}/members/${userId}`, { role })
+/** setMemberRole changes a member's role; a guest also needs `guest` (auth refuses it for any other role). */
+export async function setMemberRole(id: string, userId: number, role: HouseholdRole, guest?: { expires_at: string; scopes: string[] }): Promise<void> {
+  await apiClient.patch(`${hh(id)}/members/${userId}`, { role, ...guest })
 }
 
 export async function removeMember(id: string, userId: number): Promise<void> {

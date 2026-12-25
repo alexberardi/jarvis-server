@@ -5,8 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import HouseholdPage from './HouseholdPage'
 
 const api = vi.hoisted(() => ({
-  listMembers: vi.fn(), setMemberRole: vi.fn(), removeMember: vi.fn(), renameHousehold: vi.fn(), leaveHousehold: vi.fn(),
-  listInvites: vi.fn(), createInvite: vi.fn(), revokeInvite: vi.fn(), joinHousehold: vi.fn(),
+  listMembers: vi.fn(), renameHousehold: vi.fn(), leaveHousehold: vi.fn(), joinHousehold: vi.fn(),
   getHouseholdSettings: vi.fn(), putHouseholdSetting: vi.fn(), getPersonaPresets: vi.fn(), getHouseholdTimezone: vi.fn(), listSignalAutomations: vi.fn(), getCheckin: vi.fn(),
 }))
 vi.mock('@/api/household', async (orig) => ({ ...(await orig<typeof import('@/api/household')>()), ...api }))
@@ -24,7 +23,6 @@ const members = [
   { user_id: 7, username: 'sam', display_name: 'Sam', email: 'sam@example.com', role: 'admin', created_at: '' },
   { user_id: 8, username: 'kim', display_name: null, email: 'kim@example.com', role: 'member', created_at: '' },
 ]
-const invite = { id: 3, code: 'ABCD-EFGH', default_role: 'member', max_uses: 1, use_count: 0, expires_at: '2099-01-01T00:00:00', revoked: false, created_at: '' }
 
 function renderPage(at = '/household') {
   render(
@@ -46,62 +44,26 @@ describe('HouseholdPage', () => {
     api.getHouseholdTimezone.mockResolvedValue({ timezone: 'UTC', source: 'default', node_timezone: '' })
     api.listSignalAutomations.mockResolvedValue([])
     api.getCheckin.mockResolvedValue({ sources: [], start_hour: 7, end_hour: 22 })
-    api.listInvites.mockResolvedValue([
-      invite,
-      { ...invite, id: 4, code: 'OLD0-CODE', revoked: true },
-      { ...invite, id: 6, code: 'USED-UP00', use_count: 1 },
-      { ...invite, id: 7, code: 'EXPI-RED0', expires_at: '2020-01-01T00:00:00' },
-    ])
     api.getHouseholdSettings.mockResolvedValue({})
-    for (const f of [api.setMemberRole, api.removeMember, api.renameHousehold, api.leaveHousehold, api.revokeInvite, auth.reloadHouseholds, auth.switchHousehold]) f.mockResolvedValue(undefined)
+    for (const f of [api.renameHousehold, api.leaveHousehold, auth.reloadHouseholds, auth.switchHousehold]) f.mockResolvedValue(undefined)
   })
 
-  it('an admin renames, changes a role and removes someone, but not themself', async () => {
+  it('an admin renames the household; its people and invites are on People', async () => {
     renderPage()
     const name = screen.getByLabelText('Household name')
     fireEvent.change(name, { target: { value: 'The Avery House' } })
     fireEvent.click(within(screen.getByRole('region', { name: 'Name' })).getByRole('button', { name: 'Save' }))
     await vi.waitFor(() => expect(api.renameHousehold).toHaveBeenCalledWith('h1', 'The Avery House'))
     expect(auth.reloadHouseholds).toHaveBeenCalled()
-
-    const list = await screen.findByRole('list', { name: 'Members' })
-    expect(within(list).getByText('(you)')).toBeInTheDocument()
-    expect(within(list).queryByLabelText('Role of Sam')).toBeNull()
-    fireEvent.change(within(list).getByLabelText('Role of kim'), { target: { value: 'power_user' } })
-    await vi.waitFor(() => expect(api.setMemberRole).toHaveBeenCalledWith('h1', 8, 'power_user'))
-
-    fireEvent.click(within(list).getByRole('button', { name: 'Remove kim' }))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }))
-    await vi.waitFor(() => expect(api.removeMember).toHaveBeenCalledWith('h1', 8))
+    expect(screen.queryByRole('list', { name: 'Members' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Invites' })).toBeNull()
   })
 
-  it('makes an invite code, shows it to copy, and lists only open ones', async () => {
-    api.createInvite.mockResolvedValue({ ...invite, id: 5, code: 'NEW1-CODE', default_role: 'power_user', max_uses: null })
-    renderPage()
-    const invites = screen.getByRole('region', { name: 'Invites' })
-    expect(await within(invites).findByText('ABCD-EFGH')).toBeInTheDocument()
-    for (const gone of ['OLD0-CODE', 'USED-UP00', 'EXPI-RED0']) expect(within(invites).queryByText(gone)).toBeNull()
-    fireEvent.change(within(invites).getByLabelText('Joins as'), { target: { value: 'power_user' } })
-    fireEvent.change(within(invites).getByLabelText('Can be used'), { target: { value: '' } })
-    fireEvent.click(within(invites).getByRole('button', { name: 'New invite code' }))
-    expect(await within(invites).findByRole('status')).toHaveTextContent('NEW1-CODE')
-    expect(api.createInvite).toHaveBeenCalledWith('h1', { default_role: 'power_user', expires_in_days: 7, max_uses: null })
-
-    fireEvent.click(within(invites).getByRole('button', { name: 'Revoke ABCD-EFGH' }))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Revoke' }))
-    await vi.waitFor(() => expect(api.revokeInvite).toHaveBeenCalledWith('h1', 3))
-  })
-
-  it('a member sees the people but no controls or codes, and can’t leave an only household', async () => {
+  it('a member gets no controls, and can’t leave an only household', async () => {
     auth.households = [{ id: 'h1', name: 'Home', role: 'member' }]
     renderPage()
-    const list = await screen.findByRole('list', { name: 'Members' })
-    expect(within(list).getByText('Admin')).toBeInTheDocument()
-    expect(within(list).queryByRole('button')).toBeNull()
+    expect(await screen.findByRole('heading', { name: 'Your home' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Name' })).toBeNull()
-    // As on mobile, codes are only for those who may invite.
-    expect(screen.queryByRole('region', { name: 'Invites' })).toBeNull()
-    expect(api.listInvites).not.toHaveBeenCalled()
     expect(screen.queryByRole('region', { name: 'Leave this household' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Cameras away from home' })).toBeNull()
   })

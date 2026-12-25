@@ -61,7 +61,7 @@ describe('SettingsHomePage', () => {
     renderHome()
     expect(screen.getByRole('heading', { name: 'Settings', level: 1 })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Jarvis's brain/ })).toHaveAttribute('href', '/admin/brain')
-    expect(screen.getByRole('link', { name: /People/ })).toHaveAttribute('href', '/admin/users')
+    expect(screen.getByRole('link', { name: /People/ })).toHaveAttribute('href', '/people')
     expect(screen.getByRole('link', { name: /Privacy/ })).toHaveAttribute('href', '/privacy')
     expect(screen.getByRole('link', { name: /Your home/ })).toHaveAttribute('href', '/household')
     expect(screen.getByRole('link', { name: /Notifications/ })).toHaveAttribute('href', '/household#notifications')
