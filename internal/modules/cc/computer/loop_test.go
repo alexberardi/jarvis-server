@@ -171,15 +171,52 @@ type tenv struct {
 	setts fakeSettings
 }
 
+func migrateCC(ctx context.Context, d *db.DB) error {
+	return db.Migrate(ctx, d, "cc", os.DirFS(filepath.Join("..", "migrations")))
+}
+
+// migratedDB is a freshly migrated database file, built once per test binary: under -race
+// migrating was most of each test's time and the package neared go test's 10-minute limit
+// in CI, so each env starts from a copy (as cc's newEnv does).
+var migratedDB = sync.OnceValues(func() ([]byte, error) {
+	dir, err := os.MkdirTemp("", "cc-computer-db-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	ctx := context.Background()
+	d, err := db.Open(ctx, filepath.Join(dir, "migrate.db"))
+	if err != nil {
+		return nil, err
+	}
+	defer d.Close()
+	if err := migrateCC(ctx, d); err != nil {
+		return nil, err
+	}
+	out := filepath.Join(dir, "template.db")
+	if _, err := d.Write.ExecContext(ctx, `VACUUM INTO ?`, out); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(out)
+})
+
 func newEnv(t *testing.T, pages ...Observation) *tenv {
 	t.Helper()
 	ctx := context.Background()
-	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "j.db"))
+	b, err := migratedDB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "j.db")
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d, err := db.Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	if err := db.Migrate(ctx, d, "cc", os.DirFS(filepath.Join("..", "migrations"))); err != nil {
+	if err := migrateCC(ctx, d); err != nil { // a no-op on the copy: proves it is current
 		t.Fatal(err)
 	}
 	if len(pages) == 0 {

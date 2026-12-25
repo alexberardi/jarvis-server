@@ -81,12 +81,16 @@ type ServiceConfig struct {
 	// OnBrainDown, if set, runs (in its own goroutine) when the live label's remote brain starts
 	// refusing requests: once per outage (N7, BrainProblem).
 	OnBrainDown func(BrainProblem)
+	// LiveGrace, when > 0, replaces llm.background.live_grace_ms (tests: the 4 s default is a
+	// real wait for every background call after a live one).
+	LiveGrace time.Duration
 }
 
 // NewService builds a Service.
 func NewService(c ServiceConfig) *Service {
 	s := &Service{streams: map[string]*streamHandle{}, handlers: map[string]NotifyFunc{},
 		liveN: map[string]int{}, liveEnd: map[string]time.Time{}, liveWake: make(chan struct{})}
+	s.graceOverride = c.LiveGrace // here, not in configure: Register reconfigures without it
 	s.configure(c)
 	return s
 }
