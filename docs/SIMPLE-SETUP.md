@@ -186,10 +186,14 @@ Decided (build them):
   per-IP flood guard applies). The invite QR is not built yet.
 - **N3, voice recognition on the desktop agent (S7).** "Just me" or "The whole family" at pairing; with the
   family, the agent records each person's samples on its own screen and answers as whoever spoke. The agent's
-  voice client already reads `speaker.user_id` from the transcript (`internal/agent/voice/client.go`); check
-  whether desktop turns use it or always act as the paired user.
+  voice client already reads `speaker.user_id` from the transcript (`internal/agent/voice/client.go`).
+  Built (loop #83): the agent sends `who_uses` in its heartbeat's capabilities; on "family" jarvisd runs the
+  speaker pass and answers as whoever spoke (`voiceOwner`, decision
+  `2026-10-14-desktop-voice-speaks-as-its-owner.md`). Provider tokens stay the signed-in member's.
 - **N4, start a voice recording on a node from the phone.** The phone picks the speaker, shows the sentence,
-  and the node records.
+  and the node records. Built server side (loop #83): `POST /v0/mobile/voice-profile/start-node-enrollment`
+  (and `-verification`) records on a Pi or on a family computer's agent; a "just me" computer answers 409.
+  The phone's screen is loop #111.
 - **N5, test sound on a speaker's page.** Plays a short sound on that node. It starts at a low volume.
 - **N6, provider cards and key check.** The five brain cards with a live "Key works" check and per-provider
   defaults. The provider addresses and dialects are known (`internal/modules/llm/engine/config.go`; the

@@ -32,6 +32,15 @@ matching.
 - **Privacy:** anyone talking to that computer is treated as its signed-in user, which is what a
   personal computer means. A household that wants it otherwise signs the agent out (Add-ons, or
   the status icon's "Sign out of Jarvis Automation").
+- **A computer the whole family uses (2026-12-25, loop #83, N3 in [SIMPLE-SETUP](../SIMPLE-SETUP.md)):**
+  when the agent's "Who uses this computer?" is "The whole family" (agent.json `who_uses`, sent in
+  the heartbeat's `capabilities.who_uses`), its voice turns are matched like a Pi's: the speaker
+  pass runs, the speaker is whoever spoke, and an unknown voice gets the voice-profile wording,
+  not "sign in again". Each person records their voice on that computer, started from the phone
+  (`start-node-enrollment` / `-verification`, which refuse a "just me" computer with 409). Only
+  the speaker changes: the computer's provider tokens and recordings stay its signed-in
+  member's, since what a node reports never widens the token gate
+  ([shared sign-in](2026-12-24-shared-sign-in.md)). Code: `voiceOwner` in `device_owner.go`.
 
 This makes an exception to D21's "no fallback to the node owner" ([cc/06 §0](../cc/06-media-and-voice-identity.md))
 and to D3's "nothing is keyed per node", for desktop agents only. Pi nodes are unchanged. Code:

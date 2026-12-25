@@ -246,20 +246,49 @@ func TestAPiKeepsAllItsVerbs(t *testing.T) {
 	r := &node.Runner{}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	wirePiNode(r, &voiceFlags{threshold: 0.4}, &hatFlags{mode: "auto", brightness: 100}, &maintFlags{}, nil, voice.NewLive(), nil, "", log)
-	addVerbs(r, voiceProfileVerbs(piProfile, voice.NewMic(), log))
+	addVerbs(r, voiceProfileVerbs(piProfile, voice.NewMic(), log, func() string { return "me" }))
 	want := []string{"enroll_voice", "get_node_config", "measure_ambient_noise", "play_test_sound", "preview_led_pattern", "update_node_config", "verify_voice"}
 	if got := slices.Sorted(maps.Keys(r.Verbs)); !slices.Equal(got, want) {
 		t.Fatalf("verbs = %v", got)
 	}
 }
 
-func TestOnlyAPiSpeaksTheVoiceProfileVerbs(t *testing.T) {
-	if v := voiceProfileVerbs(desktopProfile, voice.NewMic(), slog.Default()); v != nil {
-		t.Fatalf("desktop registers %v: its speaker is the signed-in user (#143)", slices.Collect(maps.Keys(v)))
-	}
-	v := voiceProfileVerbs(piProfile, voice.NewMic(), slog.Default())
+// A Pi and a computer the whole family uses (N3) record voice profiles; a "just me" computer
+// answers as its signed-in member and ignores the commands.
+func TestWhoSpeaksTheVoiceProfileVerbs(t *testing.T) {
+	who := "me"
+	whoUses := func() string { return who }
+	v := voiceProfileVerbs(piProfile, voice.NewMic(), slog.Default(), whoUses)
 	if got := slices.Sorted(maps.Keys(v)); !slices.Equal(got, []string{"enroll_voice", "verify_voice"}) {
 		t.Fatalf("pi verbs = %v", got)
+	}
+	v = voiceProfileVerbs(desktopProfile, voice.NewMic(), slog.Default(), whoUses)
+	if got := slices.Sorted(maps.Keys(v)); !slices.Equal(got, []string{"enroll_voice", "verify_voice"}) {
+		t.Fatalf("desktop verbs = %v", got)
+	}
+	if !ignoredOnThisComputer(desktopProfile, whoUses, slog.Default()) {
+		t.Fatal("a just-me computer recorded a voice")
+	}
+	who = "family"
+	if ignoredOnThisComputer(desktopProfile, whoUses, slog.Default()) || ignoredOnThisComputer(piProfile, whoUses, slog.Default()) {
+		t.Fatal("a family computer or a Pi refused to record")
+	}
+}
+
+// who_uses as the setup page saves it while the agent runs; --who-uses wins when given.
+func TestLiveWhoUses(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agent.json")
+	if got := liveWhoUses("me", false, path)(); got != "me" {
+		t.Fatalf("unset: %q", got)
+	}
+	if err := os.WriteFile(path, []byte(`{"who_uses":"family"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := liveWhoUses("me", false, path)(); got != "family" {
+		t.Fatalf("saved family: %q", got)
+	}
+	if got := liveWhoUses("me", true, path)(); got != "me" {
+		t.Fatalf("--who-uses me: %q", got)
 	}
 }
 

@@ -158,6 +158,9 @@ type conversation struct {
 	// desktopVoice: a desktop agent's own voice conversation (not a chat aimed at it). With
 	// no usable owner its unknown speaker is told to sign in again (signedOutComputer).
 	desktopVoice bool
+	// familyComputer: that desktop is one the whole family uses (voiceOwner): voices are
+	// matched, so an unknown speaker gets the voice-profile wording, not "sign in again".
+	familyComputer bool
 	// ambient is the household's situational bundle, frozen at warmup (03 §3.3 item 2); ""
 	// when ambient_context.enabled or memory.enabled is off.
 	ambient string

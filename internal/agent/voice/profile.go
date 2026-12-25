@@ -39,8 +39,8 @@ type VerifyResult struct {
 	Confidence float64 `json:"confidence"`
 }
 
-// VoiceProfiles answers enroll_voice and verify_voice. A desktop agent doesn't: its speaker is
-// the signed-in user (#143).
+// VoiceProfiles answers enroll_voice and verify_voice: a Pi's, and a computer's the whole family
+// uses (cmd/jarvis-agent voiceProfileVerbs; a "just me" computer's speaker is its signed-in user).
 type VoiceProfiles struct {
 	Mic Recorder
 	Log *slog.Logger

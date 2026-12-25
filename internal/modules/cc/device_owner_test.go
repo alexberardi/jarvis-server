@@ -277,3 +277,88 @@ func TestChatToSomeonesDesktopKeepsTheJWTUser(t *testing.T) {
 		t.Fatalf("speaker block %v", msgs[1])
 	}
 }
+
+// makeFamily marks the env's desktop as one the whole family uses (the agent's who_uses
+// capability, N3).
+func (ve *voiceEnv) makeFamily() {
+	ve.t.Helper()
+	if _, err := ve.d.Write.Exec(`UPDATE cc_nodes SET capabilities = '{"who_uses":"family"}' WHERE node_id = ?`, ve.node.id); err != nil {
+		ve.t.Fatal(err)
+	}
+}
+
+func TestVoiceOwner(t *testing.T) {
+	desk := func(caps string) *nodeCtx {
+		row := &nodeRow{nodeID: "n", nodeKind: sql.NullString{String: "desktop", Valid: true},
+			ownerUserID: sql.NullInt64{Int64: 7, Valid: true}}
+		if caps != "" {
+			row.capabilities = sql.NullString{String: caps, Valid: true}
+		}
+		return &nodeCtx{ID: "n", HouseholdMemberIDs: []int64{7, 8}, row: row}
+	}
+	for _, c := range []struct {
+		caps string
+		want int64
+	}{
+		{"", 7},
+		{`{"who_uses":"me"}`, 7},
+		{`{"who_uses":"family"}`, 0},
+	} {
+		n := desk(c.caps)
+		if got := voiceOwner(n); got != c.want {
+			t.Errorf("%q: voiceOwner %d, want %d", c.caps, got, c.want)
+		}
+		if deviceOwner(n) != 7 {
+			t.Errorf("%q: deviceOwner must stay the signed-in member", c.caps)
+		}
+	}
+}
+
+// N3: a computer the whole family uses answers as whoever spoke. The speaker pass runs, the
+// match names the speaker, and an unknown voice gets the voice-profile wording, not "sign in
+// again" (the owner is still signed in).
+func TestFamilyDesktopRecognizesTheSpeaker(t *testing.T) {
+	ve := newVoiceEnv(t, prompts.Qwen3_5_9B)
+	ve.stt.recognition = true
+	sam := int64(8)
+	ve.stt.speaker = &sam
+	ve.makeDesktop(7)
+	ve.makeFamily()
+	ve.start("f1", "[]")
+	out := ve.transcribe("f1", true)
+	if opts := ve.stt.opts[len(ve.stt.opts)-1]; opts.Speaker == nil {
+		t.Fatal("a family computer must run the speaker pass")
+	}
+	if sp, _ := out["speaker"].(map[string]any); sp["user_id"] != 8.0 {
+		t.Fatalf("transcription speaker %v", out["speaker"])
+	}
+	if tool := ve.askWhoAmI("f1"); tool["speaker_name"] != "sam" {
+		t.Fatalf("identify_speaker %v", tool)
+	}
+
+	ve.stt.speaker = nil
+	ve.start("f2", "[]")
+	ve.transcribe("f2", true)
+	if tool := ve.askWhoAmI("f2"); tool["speaker_name"] != nil || tool["message"] == servertools.SignInAgain {
+		t.Fatalf("unknown voice on a family computer: %v", tool)
+	}
+	if msgs := messagesOf(ve.eng.last()); msgs[1]["content"] == prompts.SignedOutComputerBlock {
+		t.Fatal("a family computer's unknown speaker got the signed-out block")
+	}
+}
+
+// N4: the phone starts a voice recording on a family computer; a "just me" computer refuses,
+// since it answers as its signed-in member and never matches voices.
+func TestNodeEnrollmentOnADesktop(t *testing.T) {
+	ve := newVoiceEnv(t, prompts.Qwen3_8B)
+	ve.makeDesktop(7)
+	ve.transcribe("x", false) // the node has been in touch: it is online
+	start := func() *resp {
+		return ve.do("POST", "/api/v0/mobile/voice-profile/start-node-enrollment", map[string]any{"node_id": ve.node.id}, bearer("tok-7"))
+	}
+	start().detail(409, "This computer answers as the person signed in to it. To record voices on it, choose The whole family in its settings.")
+	ve.makeFamily()
+	if rid, _ := start().want(200).json()["request_id"].(string); rid == "" {
+		t.Fatal("no request id")
+	}
+}

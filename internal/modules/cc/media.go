@@ -212,9 +212,9 @@ func (m *Module) handleTranscribe(w http.ResponseWriter, r *http.Request, n *nod
 	}
 	ctx := r.Context()
 	start := m.now()
-	// A desktop agent's turns act as its owner (device_owner.go): no speaker pass, so no
-	// embedding on the hot path. Everyone else is matched among the household's members.
-	owner := deviceOwner(n)
+	// A desktop agent's turns act as its owner (device_owner.go) unless the whole family uses
+	// it: no speaker pass, so no embedding on the hot path. Everyone else is matched among the household's members.
+	owner := voiceOwner(n)
 	var scope *stt.SpeakerScope
 	if owner == 0 {
 		scope = &stt.SpeakerScope{HouseholdID: n.HouseholdID, MemberIDs: n.HouseholdMemberIDs}
@@ -518,6 +518,11 @@ func (m *Module) handleStartNodeVoice(kind string, defaultSecs float64) userHand
 		row, err := m.nodeByID(ctx, nodeID)
 		if err != nil {
 			detail(w, http.StatusNotFound, "Node not found")
+			return
+		}
+		// A "just me" computer answers as its signed-in member and never matches voices (N3).
+		if row.desktop() && !row.familyComputer() {
+			detail(w, http.StatusConflict, "This computer answers as the person signed in to it. To record voices on it, choose The whole family in its settings.")
 			return
 		}
 		if !m.nodeReachable(row) {
