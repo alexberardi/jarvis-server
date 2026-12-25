@@ -233,6 +233,8 @@ var wantTiers = map[string]tier{
 	"POST /api/cc/api/v0/nodes/{node_id}/sign-out": tierUser,
 	// A speaker's page (simple setup 5b): N5's test sound; cc checks household membership.
 	"POST /api/cc/api/v0/nodes/{node_id}/test-sound": tierUser,
+	// Help me fix it (N8): any member of the node's household reports it to its admins (cc checks).
+	"POST /api/cc/api/v0/nodes/{node_id}/problem-report": tierUser,
 	// Reset a node's encryption key: cc checks household admin (decision 2026-12-06-k2-reset).
 	"POST /api/cc/api/v0/nodes/{node_id}/k2/reset": tierUser,
 	"GET /api/addons/this-device":                  tierUser,

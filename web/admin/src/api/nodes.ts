@@ -179,3 +179,22 @@ export async function updateNode(nodeId: string, body: NodePlacement): Promise<N
 export async function playTestSound(nodeId: string): Promise<void> {
   await apiClient.post(`/api/cc/api/v0/nodes/${encodeURIComponent(nodeId)}/test-sound`)
 }
+
+/**
+ * sendProblemReport is Help me fix it's last step (N8): cc pushes the device's household admins
+ * (whoever set up Jarvis) and answers their names. lightOn is the "Is its light on?" answer, null
+ * when not given. 429 when this member already reported it within the hour.
+ */
+export async function sendProblemReport(nodeId: string, lightOn: boolean | null): Promise<string[]> {
+  const { data } = await apiClient.post<{ sent_to: string[] }>(
+    `/api/cc/api/v0/nodes/${encodeURIComponent(nodeId)}/problem-report`,
+    { light_on: lightOn },
+  )
+  return data.sent_to
+}
+
+/** deviceName is how the steps name a node: its own name, else "the <room> speaker". */
+export const deviceName = (n: Pick<NodeLiveness, 'name' | 'room'>) => n.name || `the ${n.room || 'Jarvis'} speaker`
+
+/** capital starts a sentence with deviceName: "The Kitchen speaker is offline". */
+export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)

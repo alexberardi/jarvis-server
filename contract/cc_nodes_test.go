@@ -195,6 +195,12 @@ func TestCCNodeCreateAndHeartbeat(t *testing.T) {
 		if got["room"] != "contract den" || got["name"] != "contract desk" {
 			t.Fatalf("update not reflected: %v", got)
 		}
+		// jarvisd addition (N8, Help me fix it): a member reports a node to the household's
+		// admins (the shared user is one), once an hour per node and member.
+		tg.Post(t, CommandCenter, "/api/v0/nodes/"+n.ID+"/problem-report", map[string]any{"light_on": true}, u.H()).
+			Expect(http.StatusOK, Obj{"sent_to": ArrayOf(NonEmptyString)})
+		tg.Post(t, CommandCenter, "/api/v0/nodes/"+n.ID+"/problem-report", map[string]any{"light_on": true}, u.H()).
+			ExpectStatus(http.StatusTooManyRequests)
 	}
 
 	tg.Get(t, CommandCenter, "/api/v0/admin/nodes/contract-nosuch-"+randHex(3), u.H()).
