@@ -355,3 +355,17 @@ func TestInboxDetailSkipsAnEmptyInbox(t *testing.T) {
 		}
 	}
 }
+
+// The landing's sign-in button: "Log In" on main's app, "Sign in with email" on the
+// redesigned landing (simple setup, mobile #233). Either must match; near misses must not.
+func TestSelLogIn(t *testing.T) {
+	for label, want := range map[string]bool{
+		"Log In": true, "Sign in with email": true, " Log In ": true,
+		"Log In with QR": false, "Sign in": false, "Sign in with QR code": false,
+	} {
+		sc := mustParse(t, `<hierarchy><node text="`+label+`" resource-id="" bounds="[0,0][100,100]"/></hierarchy>`)
+		if _, ok := sc.Find(selLogIn); ok != want {
+			t.Errorf("%q: matched %v, want %v", label, ok, want)
+		}
+	}
+}

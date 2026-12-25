@@ -290,7 +290,7 @@ func (r *runner) looks() []look {
 }
 
 var (
-	selLogIn    = MustSelector("text=Log In")
+	selLogIn    = MustSelector("text~^(Log In|Sign in with email)$") // main app | redesigned landing (mobile #233)
 	selEmail    = MustSelector("id=email-input")
 	selPassword = MustSelector("id=password-input")
 	selLoginBtn = MustSelector("id=login-button")
@@ -446,7 +446,7 @@ func (r *runner) login(ctx context.Context, l look) error {
 		}
 	}
 	_ = r.shoot(ctx, "login-failed", l, 1)
-	return errors.New("no Home tab 60s after Log In (login-failed png and xml show why)")
+	return errors.New("no Home tab 60s after signing in (login-failed png and xml show why)")
 }
 
 func (r *runner) visit(ctx context.Context, screen string, l look) error {
