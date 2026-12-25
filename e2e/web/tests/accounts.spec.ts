@@ -41,7 +41,7 @@ test.describe('superuser', () => {
     await expect(page).toHaveURL(/\/accounts\?advanced=accounts&q=oauth\.relay_url$/)
     const advanced = page.getByTestId('advanced-accounts')
     await expect(advanced).toHaveAttribute('open', '')
-    await expect(advanced.getByText(/accounts\/oauth\/callback/)).toBeVisible()
+    await expect(advanced.getByText(/accounts\/oauth\/callback/)).toHaveCount(2) // Google or Microsoft, and Spotify (no relay set)
     await expect(advanced.getByText('oauth.relay_url', { exact: true })).toBeVisible()
     // Spotify: the home's own app, a client ID and no secret (no client_secret setting: the Go tests).
     await expect(advanced.getByText(/client ID here, no secret/)).toBeVisible()
