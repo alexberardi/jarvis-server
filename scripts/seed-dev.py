@@ -347,6 +347,7 @@ SEED_MARKERS = (
     ("cc_phone_contacts", "id LIKE '5eed0002-%'"),
     ("cc_boards", "id LIKE 'brd_5eed%'"),
     ("cc_skills", "id LIKE 'sk_5eed%'"),
+    ("cc_house_rules", "id LIKE 'hr_5eed%'"),
     ("cc_devices", "id LIKE '5eed0001-%'"),  # their readings go with them (ON DELETE CASCADE)
     ("cc_rooms", "id LIKE '5eed0000-%'"),
 )
@@ -820,6 +821,23 @@ def seed_content(db_path: str, household_id: str, node_id: str, user_ids: dict[s
 
         if rich:
             counts.update(seed_rich(cx, household_id, node_id, primary, partner, rng, now))
+            # House rules (N15): as Jarvis would have read them on save (house_rules.go).
+            kai = user_ids.get("kai@jarvisautomation.io")
+            thermostat = '{"tools":["control_device"],"actions":["set_temperature","set_mode"]}'
+            door = '{"tools":["control_device"],"actions":["unlock"],"device":"front door"}'
+            rules = [
+                ("hr_5eed0001", "Never unlock the front door.", None, door, "can't unlock the front door"),
+                ("hr_5eed0002", "No music after 9 pm on school nights.", None, None,
+                 "It's about a time of day. Jarvis can't check this one before acting, so it's guidance only."),
+            ]
+            if kai:
+                rules.insert(1, ("hr_5eed0003", "Kai can't change the thermostat.", kai, thermostat,
+                                 "can't change the thermostat's temperature or mode"))
+            for i, (rid, text, person, limit, reading) in enumerate(rules):
+                insert(cx, """INSERT INTO cc_house_rules (id, household_id, text, person_id, limit_json, reading,
+                    created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING""",
+                       (rid, household_id, text, person, limit, reading, primary, ts(now - timedelta(days=30 - i))))
+            counts["house_rules"] = len(rules)
             counts.update(seed_charts(cx, household_id, room_ids, primary, rng, now))
         cx.execute("COMMIT")
     except BaseException:

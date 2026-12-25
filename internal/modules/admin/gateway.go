@@ -262,6 +262,10 @@ var passRoutes = []passRoute{
 	// Household settings (Account page): cc lets any member read, only a household admin write.
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/settings"),
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/settings/{key...}"),
+	// House rules (N15): cc lets any member read, only a household admin add or remove.
+	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/house-rules"),
+	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/house-rules"),
+	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/house-rules/{id}"),
 	// The Household page's voice and time zone (mobile's Household settings): the persona
 	// starters and the zone in effect with where it came from; any member reads.
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/persona/presets"),

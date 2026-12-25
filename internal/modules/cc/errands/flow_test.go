@@ -681,3 +681,41 @@ func TestChildErrandCantBuy(t *testing.T) {
 		}
 	}
 }
+
+// N15: a house rule for the errand's owner stops its step before it reaches the node, with the
+// rule's refusal; nobody else's errand is held to it, and an ownerless errand is checked as 0.
+func TestHouseRuleStopsErrandStep(t *testing.T) {
+	for _, c := range []struct {
+		user    *int64
+		stopped bool
+	}{{ptr(int64(9)), true}, {ptr(int64(7)), false}, {nil, false}} {
+		e := newTenv(t, true)
+		var asked []int64
+		e.s.HouseRule = func(_ context.Context, h string, uid int64, tool string, _ *pyjson.Object) string {
+			asked = append(asked, uid)
+			if h == hh && uid == 9 && tool == "order_pizza" {
+				return "Not done: it's against a house rule"
+			}
+			return ""
+		}
+		menu := append(weatherMenu(t), MenuEntry{Command: "order_pizza", Description: "Order a pizza", Args: mustObj(t, `{"size": "what"}`)})
+		e.llm.say("plan", planJSON("Weather and pizza", step("get_weather", "Weather", ""), step("order_pizza", "Order", `{"size": "large"}`)))
+		e.nodes.outputs["get_weather"] = servertools.Obj("success", true)
+		e.nodes.outputs["order_pizza"] = servertools.Obj("success", true)
+		wf := launch(t, e, e.draft("weather and pizza", c.user, menu))
+		e.idle()
+		ran := e.nodes.ran()
+		if c.user == nil && (len(asked) == 0 || asked[0] != 0) {
+			t.Fatalf("ownerless errand checked as %v", asked)
+		}
+		if c.stopped {
+			var errText string
+			_ = e.d.Read.QueryRow(`SELECT error FROM cc_workflows WHERE id = ?`, wf).Scan(&errText)
+			if e.wfState(wf) != "partial" || len(ran) != 1 || !strings.Contains(errText, "house rule") {
+				t.Fatalf("stopped: state %s, ran %v, error %q", e.wfState(wf), ran, errText)
+			}
+		} else if e.wfState(wf) != "done" || len(ran) != 2 {
+			t.Fatalf("%v: state %s, ran %v", c.user, e.wfState(wf), ran)
+		}
+	}
+}

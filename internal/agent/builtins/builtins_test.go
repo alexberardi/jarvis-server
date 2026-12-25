@@ -25,6 +25,7 @@ type fakeCC struct {
 	devices []map[string]any
 	sent    bool
 	reply   string // the model's answer; "" fails the call
+	refuse  string // /node/house-rules/check's refusal ("" lets the call run)
 	posts   map[string][]map[string]any
 }
 
@@ -41,6 +42,8 @@ func (f *fakeCC) start(t *testing.T) *node.CC {
 		switch r.URL.Path {
 		case "/api/v0/node/devices":
 			_ = json.NewEncoder(w).Encode(f.devices)
+		case "/api/v0/node/house-rules/check":
+			_ = json.NewEncoder(w).Encode(map[string]any{"refused": f.refuse})
 		case "/api/v0/node/send-link":
 			_ = json.NewEncoder(w).Encode(map[string]any{"sent": f.sent})
 		case "/api/v0/node/llm/chat":

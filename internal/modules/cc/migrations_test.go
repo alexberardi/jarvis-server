@@ -16,7 +16,7 @@ import (
 )
 
 var expectedTables = []string{
-	"cc_skills", "cc_display_config", "cc_display_ack", "cc_display_assets", "cc_connectors", "cc_mcp_tokens", "cc_account_signins", "cc_provider_scopes",
+	"cc_skills", "cc_display_config", "cc_display_ack", "cc_display_assets", "cc_connectors", "cc_mcp_tokens", "cc_account_signins", "cc_provider_scopes", "cc_house_rules",
 	"cc_test_install_runs",
 	"cc_test_install_events", "cc_node_package_stores", "cc_channel_links", "cc_channel_providers", "cc_channel_outbox",
 	"cc_camera_streams", "cc_camera_capabilities", "cc_porch_cameras", "cc_porch_events", "cc_faces_households", "cc_faces_people", "cc_face_embeddings", "cc_face_sightings", "cc_faces_members",

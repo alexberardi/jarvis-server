@@ -14,6 +14,7 @@ import (
 // actual tool outcomes even when the model's final sentence claims success.
 type simpleRoutineRun struct {
 	id         string
+	by         int64 // who tapped Run now, for the house rules only (D41: the run has no user); 0: a schedule
 	result     routineResult
 	errors     []string
 	incomplete bool
@@ -86,7 +87,7 @@ func (r *simpleRoutineRun) finish(res engineResult, st *chatState) {
 	}
 }
 
-func (m *Module) runSimpleRoutine(ctx context.Context, rt *routineRow, nodeID string) routineResult {
+func (m *Module) runSimpleRoutine(ctx context.Context, rt *routineRow, nodeID string, by int64) routineResult {
 	n, err := m.nodeByID(ctx, nodeID)
 	if err != nil || n.householdID.String != rt.householdID {
 		return routineResult{Status: "failed", Message: "The routine's node is unavailable."}
@@ -99,7 +100,7 @@ func (m *Module) runSimpleRoutine(ctx context.Context, rt *routineRow, nodeID st
 	}
 	wctx, cancel := context.WithTimeout(ctx, routineWait)
 	defer cancel()
-	run := &simpleRoutineRun{id: rt.id}
+	run := &simpleRoutineRun{id: rt.id, by: by}
 	wctx = context.WithValue(wctx, simpleRoutineKey{}, run)
 	zone := m.householdTimezone(ctx, rt.householdID)
 	if s := rt.sched(); s != nil && s.Timezone != "" {

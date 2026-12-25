@@ -19,6 +19,33 @@ export async function putHouseholdSetting(householdId: string, key: string, valu
 }
 
 /**
+ * House rules (N15, internal/modules/cc/house_rules.go): plain sentences, each for everyone or one
+ * person. Jarvis reads each into a limit it checks before acting (`enforced`) or keeps it as
+ * guidance; `reading` says how it read it. Any member lists; a household admin adds and removes.
+ */
+export interface HouseRule {
+  id: string
+  text: string
+  person_id: number | null
+  person_name: string | null
+  enforced: boolean
+  reading: string
+  limit: { tools: string[]; actions?: string[]; device?: string } | null
+}
+
+export async function listHouseRules(householdId: string): Promise<HouseRule[]> {
+  return (await apiClient.get<{ rules: HouseRule[] }>(`${root(householdId)}/house-rules`)).data.rules ?? []
+}
+
+export async function addHouseRule(householdId: string, text: string, personId: number | null): Promise<HouseRule> {
+  return (await apiClient.post<HouseRule>(`${root(householdId)}/house-rules`, { text, person_id: personId })).data
+}
+
+export async function deleteHouseRule(householdId: string, id: string): Promise<void> {
+  await apiClient.delete(`${root(householdId)}/house-rules/${encodeURIComponent(id)}`)
+}
+
+/**
  * A household's people (mobile's Household settings), through auth's routes on the gateway.
  * Auth checks the caller's role per route: any member lists; power users invite and revoke;
  * admins rename, change roles and remove; leaving refuses the last admin and an only household.

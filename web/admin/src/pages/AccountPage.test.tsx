@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { AuthProvider } from '@/auth/AuthContext'
 import { refreshAccessToken } from '@/api/client'
 import AccountPage from './AccountPage'
-import HouseholdSettings from '@/components/account/HouseholdSettings'
+import HouseholdSettings, { AutonomyInstructions } from '@/components/account/HouseholdSettings'
 
 const auth = vi.hoisted(() => ({
   updateMe: vi.fn(),
@@ -45,8 +45,16 @@ function renderSettings() {
   render(
     <QueryClientProvider client={qc}>
       <AuthProvider>
-        <HouseholdSettings id="hh" title="Switches" keys={['web_search.enabled', 'pantry.enabled', 'watches.enabled', 'goals.enabled', 'proposals.enabled', 'browser.enabled', 'errands.autonomous_enabled', 'errands.standing_tasks', 'memory.enabled', 'memory.extraction_enabled']} rules />
+        <HouseholdSettings id="hh" title="Switches" keys={['web_search.enabled', 'pantry.enabled', 'watches.enabled', 'goals.enabled', 'proposals.enabled', 'browser.enabled', 'errands.autonomous_enabled', 'errands.standing_tasks', 'memory.enabled', 'memory.extraction_enabled']} />
       </AuthProvider>
+    </QueryClientProvider>,
+  )
+}
+
+function renderInstructions(canEdit: boolean) {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AutonomyInstructions hh="h1" canEdit={canEdit} />
     </QueryClientProvider>,
   )
 }
@@ -130,10 +138,10 @@ describe('HouseholdSettings', () => {
     auth.listHouseholds.mockResolvedValue([{ id: 'h1', name: 'Home', role: 'admin' }])
     household.getHouseholdSettings.mockResolvedValue({ 'autonomy.instructions': 'Never spend money.' })
     household.putHouseholdSetting.mockResolvedValue(undefined)
-    renderSettings()
-    const box = await screen.findByLabelText('Rules for acting on its own')
+    renderInstructions(true)
+    const box = await screen.findByLabelText('Instructions for working on its own')
     await waitFor(() => expect(box).toHaveValue('Never spend money.'))
-    const save = screen.getByRole('button', { name: 'Save rules' })
+    const save = screen.getByRole('button', { name: 'Save' })
     expect(save).toBeDisabled()
 
     fireEvent.change(box, { target: { value: 'x'.repeat(2001) } })
@@ -152,11 +160,11 @@ describe('HouseholdSettings', () => {
   it("shows a member the household's rules read-only", async () => {
     auth.listHouseholds.mockResolvedValue([{ id: 'h1', name: 'Home', role: 'member' }])
     household.getHouseholdSettings.mockResolvedValue({ 'autonomy.instructions': 'Never spend money.' })
-    renderSettings()
-    const box = await screen.findByLabelText('Rules for acting on its own')
+    renderInstructions(false)
+    const box = await screen.findByLabelText('Instructions for working on its own')
     await waitFor(() => expect(box).toHaveValue('Never spend money.'))
     expect(box).toHaveAttribute('readonly')
-    expect(screen.queryByRole('button', { name: 'Save rules' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
   })
 
   it('shows memory on when the household never set it, and learning off-limits while memory is off', async () => {

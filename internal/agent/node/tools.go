@@ -21,6 +21,9 @@ type Request struct {
 	ToolCallID   string
 	UserID       *int64
 	VoiceCommand string
+	// HouseRulesUserID is who a run with no user of its own is for, for the house rules (N15) and
+	// nothing else: the member who tapped a routine's Run now (D41 gives the run no UserID).
+	HouseRulesUserID *int64
 }
 
 // Toolset is a source of tools. Available is computed per call (capabilities change at

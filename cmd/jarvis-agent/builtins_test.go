@@ -96,3 +96,35 @@ func TestRoutineVerbStartsDeferredPlayback(t *testing.T) {
 		})
 	}
 }
+
+// N15: who tapped Run now reaches the run as HouseRulesUserID, never as its user (D41).
+func TestRoutineVerbCarriesWhoTapped(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/verify") {
+			_, _ = io.WriteString(w, `{"valid":true}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{}`)
+	}))
+	defer srv.Close()
+	got := &routineRequest{}
+	runner := &node.Runner{}
+	wireRoutineVerb(runner, got, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	cc := node.NewCC(srv.URL, node.Creds{NodeID: "n1", NodeKey: "k"})
+	runner.Verbs["routine"](context.Background(), cc, map[string]any{"routine_name": "x", "reply_request_id": "r1", "house_rules_user_id": 8.0})
+	if got.req.HouseRulesUserID == nil || *got.req.HouseRulesUserID != 8 || got.req.UserID != nil {
+		t.Fatalf("request %+v", got.req)
+	}
+	runner.Verbs["routine"](context.Background(), cc, map[string]any{"routine_name": "x", "reply_request_id": "r2"})
+	if got.req.HouseRulesUserID != nil {
+		t.Fatalf("a scheduled run named %d", *got.req.HouseRulesUserID)
+	}
+}
+
+type routineRequest struct{ req node.Request }
+
+func (*routineRequest) Available(context.Context) []node.ToolDef { return nil }
+func (r *routineRequest) Call(_ context.Context, _ string, _ map[string]any, req node.Request) (map[string]any, bool) {
+	r.req = req
+	return map[string]any{"success": true}, true
+}

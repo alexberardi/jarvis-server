@@ -536,6 +536,10 @@ func (m *Module) proposalExecute(ctx context.Context, sc SignalCallbackContext) 
 	if m.callbackCompleted(ctx, hh, idem) {
 		return SignalCallbackResult{Success: true, ContextData: inboxCard(hh, "Already done", "This was already handled.")}
 	}
+	// N15: a house rule for whoever tapped (or everyone).
+	if _, msg := m.houseRuleTold(ctx, hh, derefID(sc.UserID), command, houseRuleCallbackArgs(callback, args)); msg != "" {
+		return SignalCallbackResult{Error: msg, ContextData: inboxCard(hh, "Not done", msg)}
+	}
 	// (F) the @callback on the node.
 	ok, result, errMsg := m.runNodeCallback(ctx, nodeID, hh, sc.UserID, command, callback, args, idem)
 	if !ok {
@@ -693,6 +697,14 @@ func (m *Module) automationExecute(ctx context.Context, sc SignalCallbackContext
 	if err != nil {
 		return SignalCallbackResult{Error: "unknown automation action"}
 	}
+	args := map[string]any{}
+	dec := json.NewDecoder(strings.NewReader(argsJSON))
+	dec.UseNumber()
+	_ = dec.Decode(&args)
+	// N15: a house rule for whoever tapped (or everyone). The card stays for someone who may.
+	if _, msg := m.houseRuleTold(ctx, sc.HouseholdID, derefID(sc.UserID), command, argsObject(argsJSON)); msg != "" {
+		return SignalCallbackResult{Error: msg, ContextData: inboxCard(sc.HouseholdID, "Not done", msg)}
+	}
 	res, err := m.deps.DB.Write.ExecContext(ctx, `UPDATE cc_automation_actions SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL`,
 		dbTime(m.now()), id)
 	if err != nil {
@@ -702,10 +714,6 @@ func (m *Module) automationExecute(ctx context.Context, sc SignalCallbackContext
 		return SignalCallbackResult{Success: true, ContextData: map[string]any{"inbox": map[string]any{
 			"title": "Already done", "summary": "This was already handled.", "body": ""}}}
 	}
-	args := map[string]any{}
-	dec := json.NewDecoder(strings.NewReader(argsJSON))
-	dec.UseNumber()
-	_ = dec.Decode(&args)
 	out := m.dispatchNodeCommand(ctx, nodeID, command, args, sc.UserID, dispatchTimeout)
 	if !dispatchOK(out) {
 		_, _ = m.deps.DB.Write.ExecContext(ctx, `UPDATE cc_automation_actions SET consumed_at = NULL WHERE id = ?`, id)
