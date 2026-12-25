@@ -222,7 +222,8 @@ Decided on 2026-12-24 (Q2, user):
   Jarvis".
 - **N9, email settings by address.** Typing an address fills the IMAP and SMTP servers and ports (the usual
   autoconfig lookups mail apps use) and says, with steps, when the provider needs an app password. The fields
-  stay editable in Advanced.
+  stay editable in Advanced. If Jarvis doesn't already know the settings, it sends only the part after the @ to
+  Mozilla's public list (`autoconfig.thunderbird.net`) and the email provider, and the page says so.
 - **N10, Child and Guest roles,** beside Admin, Power User and Member. A child can't buy things, change settings
   or reach adult content; a guest's access ends on a date and covers what the inviter picks (for example lights
   and music).

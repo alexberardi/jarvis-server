@@ -5,9 +5,10 @@ import { MemoryRouter } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { ConnectAccount, ConnectApple, ConnectOther, ConnectPick } from './ConnectPage'
 
+const createSigninCode = vi.hoisted(() => vi.fn())
 const api = vi.hoisted(() => ({ listAccounts: vi.fn(), accountSignIn: vi.fn(), lookupMailSettings: vi.fn() }))
 vi.mock('@/api/accounts', async (orig) => ({ ...(await orig<typeof import('@/api/accounts')>()), ...api }))
-vi.mock('@/api/auth', async (orig) => ({ ...(await orig<typeof import('@/api/auth')>()), createSigninCode: vi.fn().mockResolvedValue({ code: 'c', expires_at: new Date(Date.now() + 3e5).toISOString(), url: 'jarvis://signin', qr_svg: '<svg/>' }) }))
+vi.mock('@/api/auth', async (orig) => ({ ...(await orig<typeof import('@/api/auth')>()), createSigninCode }))
 const auth = vi.hoisted(() => ({ superuser: false }))
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({ activeHouseholdId: 'h1', households: [{ id: 'h1', name: 'Home', role: 'member' }], state: { user: { id: 7, is_superuser: auth.superuser } } }),
@@ -30,6 +31,7 @@ function renderAt(node: ReactNode) {
 beforeEach(() => {
   vi.clearAllMocks()
   auth.superuser = false
+  createSigninCode.mockResolvedValue({ code: 'c', expires_at: new Date(Date.now() + 3e5).toISOString(), url: 'jarvis://signin', qr_svg: '<svg/>' })
   api.listAccounts.mockResolvedValue([acct({}), acct({ provider: 'microsoft', label: 'Microsoft' })])
 })
 
@@ -91,8 +93,19 @@ describe('ConnectApple', () => {
     expect(screen.getByRole('heading', { name: 'Connect iCloud', level: 1 })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Open Apple’s page/ })).toHaveAttribute('href', 'https://account.apple.com/account/manage')
     expect(screen.getByRole('heading', { name: 'Finish on your phone' })).toBeInTheDocument()
-    expect(await screen.findByAltText('Sign-in code for the Jarvis app')).toBeInTheDocument()
     expect(document.querySelector('input[type=password]')).toBeNull()
+  })
+
+  it('makes a phone sign-in code only while its dialog is open', async () => {
+    renderAt(<ConnectApple />)
+    expect(screen.queryByAltText('Sign-in code for the Jarvis app')).toBeNull()
+    expect(createSigninCode).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Show code' }))
+    const dialog = screen.getByRole('dialog', { name: 'Finish on your phone' })
+    expect(await within(dialog).findByAltText('Sign-in code for the Jarvis app')).toBeInTheDocument()
+    expect(createSigninCode).toHaveBeenCalledTimes(1)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByAltText('Sign-in code for the Jarvis app')).toBeNull()
   })
 })
 
@@ -102,6 +115,12 @@ describe('ConnectOther', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Find settings' }))
   }
 
+  it('says before a lookup what is sent to Mozilla', () => {
+    renderAt(<ConnectOther />)
+    expect(screen.getByRole('button', { name: 'Find settings' })).toHaveAccessibleDescription(/only the part after the @.*Mozilla/)
+    expect(api.lookupMailSettings).not.toHaveBeenCalled()
+  })
+
   it('finds the settings from the address, says an app password is needed, and keeps the servers under Advanced', async () => {
     api.lookupMailSettings.mockResolvedValue(mail({}))
     renderAt(<ConnectOther />)
@@ -110,6 +129,8 @@ describe('ConnectOther', () => {
     expect(api.lookupMailSettings).toHaveBeenCalledWith('h1', 'sam@yahoo.com')
     expect(screen.getByRole('link', { name: 'Show me how' })).toHaveAttribute('href', 'https://help.yahoo.com/kb/SLN15241.html')
     expect(screen.getByRole('heading', { name: 'Finish on your phone' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show code' })).toBeInTheDocument()
+    expect(createSigninCode).not.toHaveBeenCalled()
     const advanced = screen.getByText('Incoming server (IMAP)').closest('details')!
     expect(advanced).not.toHaveAttribute('open')
     expect(within(advanced).getByText(/imap\.mail\.yahoo\.com:993/)).toBeInTheDocument()
