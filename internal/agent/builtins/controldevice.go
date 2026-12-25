@@ -3,6 +3,8 @@ package builtins
 import (
 	"cmp"
 	"context"
+	"errors"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -114,6 +116,9 @@ func (t *ControlDevice) Call(ctx context.Context, name string, args map[string]a
 		"cloud_id": d.CloudID, "model": d.Model, "local_ip": d.LocalIP, "mac_address": d.MacAddress}
 	for k, v := range actionData(action, str("value"), str("color")) {
 		actx[k] = v
+	}
+	if msg := houseRuleRefusal(ctx, cc, d, action, req); msg != "" {
+		return fail(msg), true
 	}
 	// enabled false: the family's control, never a sidecar command named control_device (which,
 	// when present and on, served this call before it got here).
@@ -262,4 +267,28 @@ func ControlDeviceMatch(said string) (Match, bool) {
 func alone(verbs string) *regexp.Regexp {
 	return regexp.MustCompile(`(?i)^\s*(?:(?:hey\s+)?jarvis[,\s]+)?(?:(?:okay|ok)[,\s]+)?(?:please\s+)?(?:` + verbs +
 		`)(?:[,\s]+please)?\s*[.!]?\s*$`)
+}
+
+// houseRuleRefusal asks command-center whether a house rule (N15) holds this action for the
+// person (the request's, else the recognised speaker; none: the rules for everyone), so quick
+// routes and routine steps that run here are held like a command-center turn. "" runs it.
+// A command-center without the check (404, older) has no house rules; any other failure refuses.
+func houseRuleRefusal(ctx context.Context, cc *node.CC, d devices.Device, action string, req node.Request) string {
+	uid := req.UserID
+	if uid == nil {
+		uid = node.Speaker(ctx)
+	}
+	var out struct {
+		Refused string `json:"refused"`
+	}
+	err := cc.Do(ctx, http.MethodPost, "/api/v0/node/house-rules/check", map[string]any{"tool": controlDeviceSpec.Name,
+		"args": map[string]any{"device_name": d.Name, "entity_id": d.EntityID, "action": action}, "user_id": uid}, &out)
+	var he *node.HTTPError
+	if errors.As(err, &he) && he.Status == http.StatusNotFound {
+		return ""
+	}
+	if err != nil {
+		return "Not done: Jarvis couldn't check the house rules just now. Try again in a moment."
+	}
+	return out.Refused
 }
