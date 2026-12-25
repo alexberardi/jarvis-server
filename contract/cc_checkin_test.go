@@ -26,3 +26,17 @@ func TestCCCheckin(t *testing.T) {
 	tg.Do(t, CommandCenter, http.MethodPut, path, map[string]any{"sources": []any{"email"}, "start_hour": 22, "end_hour": 7}, u.H()).
 		ExpectStatus(http.StatusBadRequest)
 }
+
+// The check-in digest (docs/SIMPLE-SETUP.md, PhoneCheckin): the member's own latest check-in,
+// grouped; empty lists, not 404, when there is nothing yet.
+func TestCCCheckinDigest(t *testing.T) {
+	if !Jarvisd() {
+		t.Skip("contract: the check-in is jarvisd-only (no legacy equivalent); set " + EnvImpl + "=jarvisd")
+	}
+	tg := T(t)
+	u := SharedUser(t)
+	item := Obj{"id": Int, "kind": String, "title": String, "sender": String, "why": String, "when": String, "drafted": Bool, "remind_at": Optional(String)}
+	tg.Get(t, CommandCenter, "/api/v0/mobile/household/"+u.HouseholdID+"/checkin/digest", u.H()).
+		Expect(http.StatusOK, Obj{"needs_you": ArrayOf(item), "good_to_know": ArrayOf(item), "filed": Int,
+			"brief_at": NullOr(String)})
+}
