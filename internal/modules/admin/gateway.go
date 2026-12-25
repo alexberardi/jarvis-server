@@ -328,6 +328,8 @@ var passRoutes = []passRoute{
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/accounts/pending/{confirm}"),
 	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/accounts/pending/{confirm}/confirm"),
 	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/accounts/pending/{confirm}"),
+	// Connect your inbox (SIMPLE-SETUP.md N9): an address's mail servers; nothing is stored.
+	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/mail-settings"),
 	// Jarvis as an MCP server (SKILLS-AND-MCP-SERVER.md M1–M5): each member's own access tokens;
 	// the endpoint authenticates its own token (open here), and a document link's id is its
 	// capability.

@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { KeyRound } from 'lucide-react'
-import { accountSetHome, accountSignIn, accountSignOut, cancelAccount, confirmAccount, getPendingAccount, listAccounts, type Account } from '@/api/accounts'
+import { accountSetHome, accountSignOut, cancelAccount, confirmAccount, getPendingAccount, listAccounts, type Account } from '@/api/accounts'
 import ScreenAdvanced from '@/components/settings/ScreenAdvanced'
 import { Button, Card, Dialog, ErrorState, List, ListItem, PageHeader, SkeletonList, toast } from '@/components/ui'
+import { useAccountSignIn } from '@/hooks/useAccountSignIn'
 import { useAuth } from '@/hooks/useAuth'
 import { errorMessage } from '@/lib/errors'
 import { plainScopes } from '@/lib/scopes'
@@ -33,10 +34,8 @@ export default function AccountsPage() {
   const list = useQuery({ queryKey: key, queryFn: () => listAccounts(hh), retry: false })
   const [leaving, setLeaving] = useState<Account | null>(null)
   const [busy, setBusy] = useState(false)
-  const watch = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearInterval(watch.current), [])
-
   const reload = () => qc.invalidateQueries({ queryKey: key })
+  const signIn = useAccountSignIn(hh, () => void reload())
 
   // A sign-in comes back here with ?confirm=: nothing is stored until this member links it, so a
   // sign-in link someone else sent can't put this person's account under theirs.
@@ -76,33 +75,6 @@ export default function AccountsPage() {
       setLinking(false)
       doneConfirming()
     }
-  }
-
-  // As on Use Jarvis in other apps: the window opens in the click (one opened after an await is
-  // blocked), goes to the provider once jarvisd answers, and the list reloads when it closes.
-  async function signIn(a: Account) {
-    const win = window.open('', '_blank')
-    if (!win) {
-      toast.error('Your browser blocked the sign-in window. Allow pop-ups for Jarvis and try again.')
-      return
-    }
-    win.opener = null
-    try {
-      win.location.href = await accountSignIn(hh, a.provider)
-    } catch (err) {
-      win.close()
-      // 409 account_provider_not_set_up: its client ID went away; the list then says so.
-      toast.error(errorMessage(err, 'Could not start the sign-in'))
-      void reload()
-      return
-    }
-    window.clearInterval(watch.current)
-    watch.current = window.setInterval(() => {
-      if (win.closed) {
-        window.clearInterval(watch.current)
-        void reload()
-      }
-    }, 1000)
   }
 
   async function setHome(a: Account, on: boolean) {
@@ -155,7 +127,7 @@ export default function AccountsPage() {
                   <AccountAction
                     account={a}
                     isAdmin={isAdmin}
-                    onSignIn={() => void signIn(a)}
+                    onSignIn={() => void signIn(a.provider)}
                     onSignOut={() => setLeaving(a)}
                     onHome={(on) => void setHome(a, on)}
                   />

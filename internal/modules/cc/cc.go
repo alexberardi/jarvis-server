@@ -16,6 +16,7 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/connectors"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/errands"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/goals"
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/mailsettings"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/phone"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/policy"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/prompts"
@@ -164,6 +165,8 @@ type Module struct {
 	// FetchChromium queues its download (llm.Module.FetchChromium). Nil: no server browser.
 	Chromium      func() (string, bool)
 	FetchChromium func(context.Context) error
+	// MailSettings finds an address's mail servers (SIMPLE-SETUP.md N9); nil: the network.
+	MailSettings *mailsettings.Resolver
 	// DetectorModel is the detector model file porch feed finds people and vehicles with
 	// (llm.Module.ModelPath "detector"); nil or false: no detection, so no porch-feed sessions
 	// (docs/cc/porch-feed.md D5).
@@ -460,6 +463,7 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	mux.HandleFunc("POST "+v0+"/nodes/pairings/deny", m.user(m.handleDenyPairing))
 	mux.HandleFunc("GET "+v0+"/node/mqtt-credentials", m.node(m.handleMQTTCredentials))
 	m.registerAccountRoutes(mux)
+	mux.HandleFunc("GET /api/v0/mobile/household/{household_id}/mail-settings", m.user(m.handleMailSettings))
 
 	// Settings snapshots and K2 (node_settings.py).
 	mux.HandleFunc("POST "+v0+"/nodes/{node_id}/settings/requests", m.user(m.handleCreateSettingsRequest))

@@ -13,6 +13,8 @@ export interface Account {
   email: string
   /** What the sign-in granted, as the provider names it. */
   scopes: string[]
+  /** Which add-on asks for which permission; empty when no installed add-on uses this sign-in. */
+  package_scopes: { scope: string; package: string }[]
   /** An add-on now asks for more than the sign-in granted: sign in again. */
   needs_more: boolean
   /** The redirect URL a household's own app registers (the OAuth relay's, for Spotify once it is set). */
@@ -71,4 +73,24 @@ export async function confirmAccount(hh: string, confirm: string): Promise<void>
 
 export async function cancelAccount(hh: string, confirm: string): Promise<void> {
   await apiClient.delete(pending(hh, confirm))
+}
+
+/** An address's mail servers (N9). `provider` names a provider with its own Connect card. */
+export interface MailSettings {
+  domain: string
+  found: boolean
+  provider: '' | 'google' | 'microsoft' | 'apple'
+  provider_name: string
+  imap_host: string
+  imap_port: number
+  imap_security: string
+  smtp_host: string
+  smtp_port: number
+  smtp_security: string
+  needs_app_password: boolean
+  help_url: string
+}
+
+export async function lookupMailSettings(hh: string, address: string): Promise<MailSettings> {
+  return (await apiClient.get<MailSettings>(`/api/cc/api/v0/mobile/household/${encodeURIComponent(hh)}/mail-settings`, { params: { address } })).data
 }

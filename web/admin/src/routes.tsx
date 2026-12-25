@@ -16,6 +16,7 @@ import SpeakerFoundPage from '@/pages/SpeakerFoundPage'
 import SpeakerRoomPage from '@/pages/SpeakerRoomPage'
 import CameraLivePage from '@/pages/CameraLivePage'
 import CamerasPage from '@/pages/CamerasPage'
+import { ConnectAccount, ConnectApple, ConnectOther, ConnectPick } from '@/pages/ConnectPage'
 import DevicesPage from '@/pages/DevicesPage'
 import SpeakerPage from '@/pages/SpeakerPage'
 import ConnectionsPage from '@/pages/ConnectionsPage'
@@ -141,6 +142,11 @@ export function shellRoutes() {
       <Route path="/access-tokens" element={<Navigate to="/connectors#access-tokens" replace />} />
       <Route path="/privacy" element={<PrivacyPage />} />
       <Route path="/accounts" element={<AccountsPage />} />
+      <Route path="/connect" element={<ConnectPick />} />
+      <Route path="/connect/google" element={<ConnectAccount key="google" provider="google" />} />
+      <Route path="/connect/microsoft" element={<ConnectAccount key="microsoft" provider="microsoft" />} />
+      <Route path="/connect/apple" element={<ConnectApple />} />
+      <Route path="/connect/other" element={<ConnectOther />} />
       <Route path="/skills" element={<SkillsPage />} />
       <Route path="/phonebook" element={<PhonebookPage />} />
       <Route path="/recent" element={<RecentCommandsPage />} />

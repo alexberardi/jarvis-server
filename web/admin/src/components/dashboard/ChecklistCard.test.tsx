@@ -46,7 +46,7 @@ describe('ChecklistCard', () => {
     expect(await screen.findByText('2 of 6 done')).toBeInTheDocument() // the speaker and the family
     expect(screen.getByRole('link', { name: 'Install' })).toHaveAttribute('href', '/nodes')
     expect(screen.queryByRole('link', { name: 'Set up' })).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Connect' })).toHaveAttribute('href', '/connectors')
+    expect(screen.getByRole('link', { name: 'Connect' })).toHaveAttribute('href', '/connect')
   })
 
   it('opens the phone sign-in code from Show code', async () => {

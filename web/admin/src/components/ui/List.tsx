@@ -25,17 +25,19 @@ interface ListItemProps {
   to?: string
   /** Makes the whole row a button. Ignored when `to` is set. */
   onClick?: () => void
+  /** Lets the description wrap: a sentence rather than a meta line. */
+  wrap?: boolean
   className?: string
 }
 
 /** ListItem is a 44px row (B's density): leading, title and description, trailing. */
-export function ListItem({ title, description, leading, trailing, to, onClick, className }: ListItemProps) {
+export function ListItem({ title, description, leading, trailing, to, onClick, wrap, className }: ListItemProps) {
   const body = (
     <>
       {leading && <span className="flex shrink-0 items-center text-text-muted">{leading}</span>}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-subheading text-text">{title}</span>
-        {description && <span className="block truncate text-small text-text-muted">{description}</span>}
+        {description && <span className={cn('block text-small text-text-muted', !wrap && 'truncate')}>{description}</span>}
       </span>
       {trailing && <span className="flex shrink-0 items-center gap-2">{trailing}</span>}
       {to && <ChevronRight size={16} aria-hidden className="shrink-0 text-text-muted" />}
