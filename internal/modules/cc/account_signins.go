@@ -335,12 +335,8 @@ func (m *Module) handleAccountSignIn(w http.ResponseWriter, r *http.Request, u a
 	prov := signInProviders[p]
 	id, secret := m.accountClient(ctx, hh, p)
 	if id == "" {
-		what := "client ID and secret"
-		if prov.Public {
-			what = "client ID"
-		}
-		detailCode(w, http.StatusConflict, prov.Label+" sign-in isn't set up yet. An admin can enter your own "+prov.Label+
-			" app's "+what+" under Accounts, Advanced.", "account_provider_not_set_up")
+		detailCode(w, http.StatusConflict, prov.Label+" sign-in isn't set up yet. An admin can set it up under Accounts.",
+			"account_provider_not_set_up")
 		return
 	}
 	want, err := m.memberScopes(ctx, hh, u.ID, p)

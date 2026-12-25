@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
-import { KeyRound } from 'lucide-react'
+import { Check, Copy, ExternalLink, KeyRound } from 'lucide-react'
 import { accountSetHome, accountSignOut, cancelAccount, confirmAccount, getPendingAccount, listAccounts, type Account } from '@/api/accounts'
+import { putHouseholdSetting } from '@/api/household'
+import { updateSetting } from '@/api/settings'
 import ScreenAdvanced from '@/components/settings/ScreenAdvanced'
-import { Button, Card, Dialog, ErrorState, List, ListItem, PageHeader, SkeletonList, toast } from '@/components/ui'
+import { Button, Card, Dialog, ErrorState, Input, List, ListItem, PageHeader, SkeletonList, toast } from '@/components/ui'
 import { useAccountSignIn } from '@/hooks/useAccountSignIn'
 import { useAuth } from '@/hooks/useAuth'
 import { errorMessage } from '@/lib/errors'
 import { plainScopes } from '@/lib/scopes'
 
-function describe(a: Account): string {
-  if (!a.ready && !a.signed_in) return 'Not set up yet'
+function describe(a: Account, canSetUp: boolean): string {
+  if (!a.ready && !a.signed_in) return canSetUp ? 'Not set up yet' : `Ask an admin to set up ${a.label} sign-in`
   if (!a.signed_in) return a.home_set ? "Not signed in · speakers use the home's account for you" : 'Not signed in'
   const what = plainScopes(a.scopes)
   const who = [a.email || 'Signed in', what, a.home && "the home's account"].filter(Boolean).join(' · ')
@@ -22,18 +24,22 @@ function describe(a: Account): string {
  * AccountsPage is Accounts (docs/SIMPLE-SETUP.md N1, N11): the caller's own Google, Microsoft and
  * Spotify sign-ins, one each, shared by every add-on that asks for them. Each person connects their
  * own; an admin can make their Spotify the home's, which shared speakers play as for anyone who
- * hasn't signed in. The client IDs and the OAuth relay addresses are under Advanced (superusers).
+ * hasn't signed in. An admin sets up a sign-in that isn't ready with Set up (the home's own app,
+ * written as the household's accounts.<p>.client_id/secret); the raw keys and the OAuth relay
+ * addresses stay under Advanced (superusers).
  */
 export default function AccountsPage() {
   const { activeHouseholdId: hh, households, state } = useAuth()
   const superuser = Boolean(state.user?.is_superuser)
   const role = households.find((h) => h.id === hh)?.role
   const isAdmin = role === 'admin' || role === 'owner' // cc checks it again
+  const canSetUp = isAdmin || superuser
   const qc = useQueryClient()
   const key = ['accounts', hh]
   const list = useQuery({ queryKey: key, queryFn: () => listAccounts(hh), retry: false })
   const [leaving, setLeaving] = useState<Account | null>(null)
   const [busy, setBusy] = useState(false)
+  const [settingUp, setSettingUp] = useState<Account | null>(null)
   const reload = () => qc.invalidateQueries({ queryKey: key })
   const signIn = useAccountSignIn(hh, () => void reload())
 
@@ -103,7 +109,6 @@ export default function AccountsPage() {
   }
 
   const accounts = list.data ?? []
-  const notReady = accounts.some((a) => !a.ready && !a.signed_in)
   const callback = accounts.find((a) => !a.public)?.callback_url
   const spotify = accounts.find((a) => a.provider === 'spotify')
 
@@ -121,12 +126,14 @@ export default function AccountsPage() {
               <ListItem
                 key={a.provider}
                 title={a.label}
-                description={describe(a)}
+                description={describe(a, canSetUp)}
                 leading={<KeyRound size={18} aria-hidden />}
                 trailing={
                   <AccountAction
                     account={a}
                     isAdmin={isAdmin}
+                    canSetUp={canSetUp}
+                    onSetUp={() => setSettingUp(a)}
                     onSignIn={() => void signIn(a.provider)}
                     onSignOut={() => setLeaving(a)}
                     onHome={(on) => void setHome(a, on)}
@@ -137,13 +144,6 @@ export default function AccountsPage() {
           </List>
         )}
       </Card>
-      {notReady && (
-        <p className="text-small text-text-muted">
-          {superuser
-            ? "A sign-in that isn't set up yet needs your own app's client ID and secret, under Advanced."
-            : "A sign-in that isn't set up yet needs an admin to finish setting it up."}
-        </p>
-      )}
       {spotify?.ready && !spotify.signed_in && (
         <p className="text-small text-text-muted">
           Spotify lets in only the people your home has added to its Spotify app, up to 25. If Spotify turns you away, ask
@@ -169,6 +169,21 @@ export default function AccountsPage() {
           </>
         )}
       </ScreenAdvanced>
+
+      {settingUp && (
+        <SetUpDialog
+          account={settingUp}
+          // A household admin writes through cc's household allowlist; a superuser who isn't one,
+          // through the admin settings API. Both at household scope, where accountClient reads.
+          save={(key, value) => (isAdmin ? putHouseholdSetting(hh, key, value) : updateSetting('cc', key, value, hh))}
+          onClose={() => setSettingUp(null)}
+          onSaved={() => {
+            toast(`${settingUp.label} sign-in is set up`)
+            setSettingUp(null)
+            void reload()
+          }}
+        />
+      )}
 
       <Dialog
         open={Boolean(confirm && pending.data)}
@@ -212,12 +227,16 @@ export default function AccountsPage() {
 function AccountAction({
   account: a,
   isAdmin,
+  canSetUp,
+  onSetUp,
   onSignIn,
   onSignOut,
   onHome,
 }: {
   account: Account
   isAdmin: boolean
+  canSetUp: boolean
+  onSetUp: () => void
   onSignIn: () => void
   onSignOut: () => void
   onHome: (on: boolean) => void
@@ -241,10 +260,141 @@ function AccountAction({
       </>
     )
   }
-  if (!a.ready) return null
+  if (!a.ready) {
+    return canSetUp ? (
+      <Button size="sm" variant="primary" aria-label={`Set up ${a.label} sign-in`} onClick={onSetUp}>
+        Set up
+      </Button>
+    ) : null
+  }
   return (
     <Button size="sm" variant="primary" aria-label={`Sign in to ${a.label}`} onClick={onSignIn}>
       Sign in
     </Button>
+  )
+}
+
+/** Where each provider's app is made, and what to do there (SIMPLE-SETUP: plain steps, opened on purpose). */
+const SETUP: Record<string, { console: string; where: string; make: string }> = {
+  google: {
+    console: 'https://console.cloud.google.com/apis/credentials',
+    where: 'Google Cloud credentials',
+    make: 'Create an OAuth client ID of type "Web application".',
+  },
+  microsoft: {
+    console: 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade',
+    where: 'Microsoft Entra app registrations',
+    make: 'Register a new app for personal and work accounts, then add a client secret under "Certificates & secrets".',
+  },
+  spotify: {
+    console: 'https://developer.spotify.com/dashboard',
+    where: 'the Spotify developer dashboard',
+    make: 'Create an app that uses the Web API. Then add each person\'s Spotify email under "User Management", up to 25.',
+  },
+}
+
+function SetUpDialog({
+  account: a,
+  save,
+  onClose,
+  onSaved,
+}: {
+  account: Account
+  save: (key: string, value: string) => Promise<unknown>
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const [id, setId] = useState('')
+  const [secret, setSecret] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const how = SETUP[a.provider]
+  const valid = id.trim() !== '' && (a.public || secret.trim() !== '')
+
+  async function submit() {
+    setSaving(true)
+    try {
+      // The secret first: the client ID is what makes the sign-in ready.
+      if (!a.public) await save(`accounts.${a.provider}.client_secret`, secret.trim())
+      await save(`accounts.${a.provider}.client_id`, id.trim())
+      onSaved()
+    } catch (err) {
+      toast.error(errorMessage(err, `Could not set up ${a.label} sign-in`))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={() => !saving && onClose()}
+      dismissible={!saving}
+      title={`Set up ${a.label} sign-in`}
+      description={`Your home signs in with its own ${a.label} app. It takes a few minutes, once.`}
+      footer={
+        <>
+          <Button disabled={saving} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" type="submit" form="account-setup" loading={saving} disabled={!valid}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="account-setup"
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (valid) void submit()
+        }}
+      >
+        <ol className="list-decimal space-y-3 pl-5 text-small text-text">
+          <li>
+            {how ? (
+              <>
+                Open{' '}
+                <a href={how.console} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-primary underline">
+                  {how.where}
+                  <ExternalLink size={12} aria-hidden />
+                </a>
+                . {how.make}
+              </>
+            ) : (
+              `Create an app with ${a.label}.`
+            )}
+          </li>
+          <li className="space-y-2">
+            <span>Add this redirect URL to it:</span>
+            <div className="flex items-start gap-2">
+              <code data-testid="setup-redirect" className="min-w-0 flex-1 rounded-control bg-surface-alt px-3 py-2 font-mono text-small break-all">
+                {a.callback_url}
+              </code>
+              <Button
+                size="sm"
+                className="mt-1"
+                icon={copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+                aria-label="Copy the redirect URL"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(a.callback_url).then(
+                    () => setCopied(true),
+                    () => {},
+                  )
+                }}
+              >
+                {copied ? 'Copied' : 'Copy'}
+              </Button>
+            </div>
+          </li>
+          <li>{a.public ? 'Paste its client ID here.' : 'Paste its client ID and client secret here.'}</li>
+        </ol>
+        <Input label="Client ID" value={id} onChange={(e) => setId(e.target.value)} autoComplete="off" spellCheck={false} required />
+        {!a.public && (
+          <Input label="Client secret" type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" required />
+        )}
+      </form>
+    </Dialog>
   )
 }

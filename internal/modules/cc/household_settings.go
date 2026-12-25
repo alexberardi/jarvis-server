@@ -81,6 +81,12 @@ var householdControllable = []householdSetting{
 	{key: settingTurnSecret, typ: "string", own: true, secret: true},
 	// SPEC-tuned-models.md TM6: the household's own RunPod account trains its node adapters.
 	{key: settingRunPodToken, typ: "string", own: true, secret: true},
+	// Item 190: Accounts → Set up, the household's own sign-in apps (account_signins.go).
+	{key: accountClientIDKey("google"), typ: "string", own: true},
+	{key: accountClientSecretKey("google"), typ: "string", own: true, secret: true},
+	{key: accountClientIDKey("microsoft"), typ: "string", own: true},
+	{key: accountClientSecretKey("microsoft"), typ: "string", own: true, secret: true},
+	{key: accountClientIDKey("spotify"), typ: "string", own: true}, // public: PKCE, no secret
 }
 
 func householdSettingType(key string) (householdSetting, bool) {

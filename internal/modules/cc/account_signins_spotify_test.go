@@ -114,7 +114,7 @@ func TestAccountSignInSpotify(t *testing.T) {
 		}
 	}
 	e.do("POST", path+"/spotify/sign-in", nil, bearer("tok-8")).
-		detail(409, "Spotify sign-in isn't set up yet. An admin can enter your own Spotify app's client ID under Accounts, Advanced.")
+		detail(409, "Spotify sign-in isn't set up yet. An admin can set it up under Accounts.")
 	if err := e.m.Settings().Set(ctx, "accounts.spotify.client_id", "spot-id", settings.Scope{}); err != nil {
 		t.Fatal(err)
 	}
