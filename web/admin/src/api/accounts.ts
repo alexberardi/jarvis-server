@@ -58,3 +58,23 @@ export async function confirmAccount(hh: string, confirm: string): Promise<void>
 export async function cancelAccount(hh: string, confirm: string): Promise<void> {
   await apiClient.delete(pending(hh, confirm))
 }
+
+/** An address's mail servers (N9). `provider` names a provider with its own Connect card. */
+export interface MailSettings {
+  domain: string
+  found: boolean
+  provider: '' | 'google' | 'microsoft' | 'apple'
+  provider_name: string
+  imap_host: string
+  imap_port: number
+  imap_security: string
+  smtp_host: string
+  smtp_port: number
+  smtp_security: string
+  needs_app_password: boolean
+  help_url: string
+}
+
+export async function lookupMailSettings(hh: string, address: string): Promise<MailSettings> {
+  return (await apiClient.get<MailSettings>(`/api/cc/api/v0/mobile/household/${encodeURIComponent(hh)}/mail-settings`, { params: { address } })).data
+}

@@ -102,7 +102,7 @@ What each mockup replaces. "Web" is `web/admin/src/`, "Phone" is `jarvis-node-mo
 | Jarvis's brain | Web `pages/ModelsPage.tsx` (Jobs, Catalog, Installed, Prompts, Hardware tabs) |
 | Web home: Get more out of Jarvis | New; the home page's top card |
 | Phone 1–4 (open, join, voice, home) | Phone `screens/Auth/LandingScreen.tsx`, `RegisterScreen.tsx`, `Settings/VoiceProfileScreen.tsx`, `Household/HouseholdHomeScreen.tsx` |
-| Connect 1–4 (pick, Google, Apple, other), titled "Connect your inbox and calendar" | Phone `Household/CredentialsScreen.tsx`, `CredentialDetailScreen.tsx` for email and calendar |
+| Connect 1–4 (pick, Google, Apple, other), titled "Connect your inbox and calendar" | Phone `Household/CredentialsScreen.tsx`, `CredentialDetailScreen.tsx` for email and calendar; web: new `pages/ConnectPage.tsx` (`/connect`, the checklist's Connect). On the web, Apple and other inboxes show the steps and finish on the phone: an app password is only typed there (decision 2026-10-14). N9's lookup is `GET …/mobile/household/{id}/mail-settings?address=` |
 | Desktop agent 1–2, its settings | Agent `index.html`, `settings.js` |
 | Add 1, Speaker 1–2 | Phone `screens/Provisioning/*`, `Nodes/AddComputerScreen.tsx`; web `pages/AddDevicePage.tsx`, `SpeakerFoundPage.tsx`, `SpeakerRoomPage.tsx` (jarvisd talks to a speaker it heard, `cc/landevices_speaker.go`) |
 | Smart home 1–2 | Phone `SmartHome/HADiscoveryScreen.tsx`, `HAAuthScreen.tsx`, `HADeviceImportScreen.tsx`, `DeviceRoomAssignmentScreen.tsx` |

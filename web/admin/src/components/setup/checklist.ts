@@ -52,7 +52,7 @@ export function checklist({ nodeKinds, members }: ChecklistFacts): { items: Chec
       name: 'Connect your inbox and calendar',
       line2: 'Sign in with Google, Apple or Microsoft. 2 minutes.',
       cta: 'Connect',
-      to: '/connectors',
+      to: '/connect',
     },
     {
       id: 'speaker',
