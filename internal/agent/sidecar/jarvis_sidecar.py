@@ -1531,9 +1531,13 @@ def describe(commands: dict) -> dict:
 SIGN_IN_PROVIDERS = ("google", "microsoft", "spotify")
 
 
+MAX_SCOPES, MAX_SCOPE_BYTES = 100, 512  # per package and provider; per scope (cc handleProviderScopes)
+
+
 def provider_scopes(commands: dict) -> dict:
     """{package: {provider: [scopes]}} of every loaded command, device family and manager whose
-    authentication names a sign-in provider and its scopes: what jarvisd asks each provider for."""
+    authentication names a sign-in provider and its scopes: what jarvisd asks each provider for.
+    Only what jarvisd accepts: it refuses the node's whole report for one bad scope."""
     owners = [(PACKAGE_OF.get(n), o) for n, o in commands.items()]
     owners += [(FAMILY_PACKAGE.get(n), o) for n, o in FAMILIES.items()]
     owners += [(MANAGER_PACKAGE.get(n), o) for n, o in MANAGERS.items()]
@@ -1541,13 +1545,44 @@ def provider_scopes(commands: dict) -> dict:
     for package, owner in owners:
         try:
             auth = getattr(owner, "authentication", None)
-            provider, scopes = auth and auth.provider, list(getattr(auth, "scopes", None) or [])
+            provider, scopes = auth and auth.provider, getattr(auth, "scopes", None)
         except Exception:
             continue
-        if provider in SIGN_IN_PROVIDERS and scopes:
-            have = out.setdefault(package or "", {}).setdefault(provider, [])
-            have += [s for s in scopes if s not in have]
+        if provider not in SIGN_IN_PROVIDERS or not scopes:
+            continue
+        scopes, dropped = _clean_scopes(scopes)
+        have = out.get(package or "", {}).get(provider, [])
+        merged = list(dict.fromkeys(have + scopes))
+        if len(merged) > MAX_SCOPES:
+            dropped.append(f"{len(merged) - MAX_SCOPES} over the limit of {MAX_SCOPES}")
+        if merged:
+            out.setdefault(package or "", {})[provider] = merged[:MAX_SCOPES]
+        if dropped:
+            print(f"sidecar: package {package or '(none)'}: {provider} scopes dropped: {', '.join(dropped)}",
+                  file=sys.stderr)
     return out
+
+
+def _clean_scopes(scopes) -> tuple:
+    """A package's scopes as single words, and why any were dropped. A str is one entry, and an
+    entry may hold several scopes ("openid email"), as OAuth writes them."""
+    if isinstance(scopes, str):
+        scopes = [scopes]
+    elif not isinstance(scopes, (list, tuple, set, frozenset)):
+        return [], [f"not a list ({type(scopes).__name__})"]
+    good, dropped = [], []
+    for entry in scopes:
+        if not isinstance(entry, str):
+            dropped.append(f"not a string ({type(entry).__name__})")
+        elif not entry.strip():
+            dropped.append("empty")
+        else:
+            for s in entry.split():
+                if len(s.encode("utf-8", "surrogatepass")) > MAX_SCOPE_BYTES:
+                    dropped.append(f"longer than {MAX_SCOPE_BYTES} bytes")
+                else:
+                    good.append(s)
+    return good, dropped
 
 
 def data_summaries(commands: dict, params: dict) -> dict:

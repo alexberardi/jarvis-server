@@ -224,12 +224,17 @@ func (l *Live) TokenRefresh(ctx context.Context) (map[string]string, error) {
 	return nil, ErrNoPackages
 }
 
-// ProviderScopes are the packages' sign-in scopes of the sidecar in service; none without one.
-func (l *Live) ProviderScopes() map[string]map[string][]string {
-	if sc := l.Current(); sc != nil && sc.ProviderScopes() != nil {
-		return sc.ProviderScopes()
+// ProviderScopes are the packages' sign-in scopes of the sidecar in service (never nil); false
+// without one, when what the installed packages ask for isn't known.
+func (l *Live) ProviderScopes() (map[string]map[string][]string, bool) {
+	sc := l.Current()
+	if sc == nil {
+		return map[string]map[string][]string{}, false
 	}
-	return map[string]map[string][]string{}
+	if s := sc.ProviderScopes(); s != nil {
+		return s, true
+	}
+	return map[string]map[string][]string{}, true
 }
 
 // StoreAuth is Sidecar.StoreAuth on the sidecar in service.

@@ -1120,7 +1120,8 @@ func runAgent(ctx context.Context, args []string) error {
 	connectAlarms(r, alarmsConnected)
 	connectCC(r, &liveCC)
 	if sc != nil {
-		wireProviderScopes(r, sc, liveCC.Load, log)
+		installed := func() bool { return tf.pkgs != nil && len(tf.pkgs.List()) > 0 }
+		wireProviderScopes(r, sc, installed, log)
 	}
 	inner := r.OnConnected
 	r.OnConnected = func(ctx context.Context, cc *node.CC) {

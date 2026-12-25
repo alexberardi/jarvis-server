@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sync"
+	"sync/atomic"
 
 	"github.com/alexberardi/jarvis-server/internal/agent/node"
 	"github.com/alexberardi/jarvis-server/internal/agent/sidecar"
@@ -13,8 +14,12 @@ import (
 // wireProviderScopes tells jarvisd which scopes the installed packages ask Google, Microsoft and
 // Spotify for (PUT /api/v0/node/provider-scopes), so a person's sign-in grants them: on every
 // connect and every sidecar swap (an install or a removal). jarvisd replaces the node's whole set
-// on each PUT, so it is always the full set.
-func wireProviderScopes(r *node.Runner, live *sidecar.Live, current func() *node.CC, log *slog.Logger) {
+// on each PUT, so it is always the full set, and nothing is sent while packages are installed but
+// no sidecar serves them (a Pi still loading them, or a failed load): an empty set would erase
+// what they asked for. The swap that puts them in service reports them.
+func wireProviderScopes(r *node.Runner, live *sidecar.Live, installed func() bool, log *slog.Logger) {
+	// Set before the connect report reads live, so a swap at that moment is seen by one of the two.
+	var conn atomic.Pointer[node.CC]
 	var mu sync.Mutex // one PUT at a time; each reads the sidecar in service then, so the last one wins
 	report := func(ctx context.Context, cc *node.CC) {
 		if cc == nil {
@@ -22,14 +27,21 @@ func wireProviderScopes(r *node.Runner, live *sidecar.Live, current func() *node
 		}
 		mu.Lock()
 		defer mu.Unlock()
-		body := map[string]any{"packages": live.ProviderScopes()}
+		scopes, loaded := live.ProviderScopes()
+		if !loaded && installed() {
+			log.Debug("oauth: provider scopes not reported: the packages aren't loaded")
+			return
+		}
+		body := map[string]any{"packages": scopes}
 		if err := cc.Do(ctx, http.MethodPut, "/api/v0/node/provider-scopes", body, nil); err != nil {
 			log.Warn("oauth: provider scopes not reported", "err", err)
 		}
 	}
-	live.OnSwap(func() { go report(context.Background(), current()) })
+	live.OnSwap(func() { go report(context.Background(), conn.Load()) })
 	serve := r.OnConnected
 	r.OnConnected = func(ctx context.Context, cc *node.CC) {
+		conn.Store(cc)
+		defer conn.CompareAndSwap(cc, nil)
 		go report(ctx, cc)
 		if serve != nil {
 			serve(ctx, cc)
