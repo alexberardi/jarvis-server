@@ -26,5 +26,5 @@ the model. The build's calls:
   held to rules for everyone only. The page says so.
 - `autonomy.instructions` stays as it was and moves under Your home's Advanced fold.
 - **Phone.** The phone's House rules list on Your home (the list, each rule's reading, Add a
-  rule and Who it's for, read-only for members) is in jarvis-node-mobile, a companion loop item
-  filed after #88; this server PR ships its API (`/api/v0/mobile/household/{id}/house-rules`).
+  rule and Who it's for, read-only for members) is in jarvis-node-mobile, loop item #121,
+  "Simple setup 7e phone: per-person house rules screen", filed after #88; this server PR ships its API (`/api/v0/mobile/household/{id}/house-rules`).
