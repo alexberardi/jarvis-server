@@ -350,6 +350,8 @@ func (a *API) labels(w http.ResponseWriter, r *http.Request) {
 		"proposal":  engine.Propose(hw),
 		"recommend": a.Manager.Recommend(ctx, hw),
 		"warnings":  Overcommitted(hw, a.Manager.Residents(ctx)),
+		// Set while live runs here "for now" (N7): background's engine to restore on switching back.
+		"switch_back": a.Manager.Settings.String(ctx, engine.KeySwitchBack, settings.Scope{}),
 	})
 }
 

@@ -525,6 +525,8 @@ export interface LabelsResponse {
   /** One per card whose assigned engines together exceed it (warn, never refuse). */
   warnings: string[] | null
   gpu_fault?: GPUFault | null
+  /** Set while live runs here "for now" (N7): background's engine to restore on switching back. */
+  switch_back?: string
 }
 
 export async function getLabels(): Promise<LabelsResponse> {
@@ -558,6 +560,8 @@ export type LabelUpdate = Partial<{
   remote_app_id: string
   remote_vision: boolean
   remote_api: string
+  /** live only: set by "Switch to this computer for now" to background's engine, for switching back (N7). */
+  switch_back: string
   remote_timeout_ms: number
   fallback: string
 }>

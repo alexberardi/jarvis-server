@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/alexberardi/jarvis-server/internal/modules/llm/brainpresets"
+	"github.com/alexberardi/jarvis-server/internal/platform/settings"
 )
 
 // Brain problem kinds (docs/SIMPLE-SETUP.md N7), as the "Key works" check classifies a refusal.
@@ -29,8 +30,13 @@ type BrainProblem struct {
 	Since      time.Time `json:"since"`
 }
 
-// BrainProblem reports the live brain's current problem; false while it answers.
+// BrainProblem reports the live brain's current problem; false while it answers, or once live
+// no longer thinks in the cloud ("Switch to this computer for now", another brain picked).
 func (s *Service) BrainProblem() (BrainProblem, bool) {
+	// "" is a settings table without the engine's keys (tests): the outage alone decides.
+	if e := s.settings.String(context.Background(), "llm.live.engine", settings.Scope{}); e != "" && e != "remote" {
+		return BrainProblem{}, false
+	}
 	s.pmu.Lock()
 	defer s.pmu.Unlock()
 	if s.problem == nil {

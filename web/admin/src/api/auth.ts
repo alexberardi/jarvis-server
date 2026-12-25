@@ -177,6 +177,8 @@ export interface SetupState {
   jobs?: SetupJob[]
   /** Why the live cloud brain refuses requests, until one succeeds (N7); absent while it answers. */
   brain_problem?: BrainProblem
+  /** Set while live runs on this computer "for now" (N7): background's engine to restore on switching back. */
+  brain_switch_back?: string
 }
 
 /** The live brain's outage (SIMPLE-SETUP N7): kind key (revoked), credit, unreachable or error. */

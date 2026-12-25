@@ -3,11 +3,13 @@ package builtins
 import (
 	"cmp"
 	"context"
+	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/alexberardi/jarvis-server/internal/agent/devices"
 	"github.com/alexberardi/jarvis-server/internal/agent/node"
+	"github.com/alexberardi/jarvis-server/internal/agent/nodesettings"
 )
 
 var controlActions = []string{"turn_on", "turn_off", "play", "pause", "volume_up", "volume_down", "next", "previous",
@@ -57,6 +59,7 @@ type ControlDevice struct {
 	Devices  *devices.Registry
 	Families Families
 	CC       CC
+	Store    *nodesettings.Store // the fast-path switches; nil: all on
 }
 
 func (t *ControlDevice) Available(context.Context) []node.ToolDef {
@@ -188,4 +191,75 @@ func titleWords(s string) string {
 		w[i] = strings.ToUpper(x[:1]) + x[1:]
 	}
 	return strings.Join(w, " ")
+}
+
+// ControlDevice's fast paths: "turn on the kitchen light" and "switch the fan off" run with no
+// model, so a light still answers while the household's brain is down (SIMPLE-SETUP.md N7). A
+// name no device has falls through to the model (Call fails, directBy declines).
+var (
+	deviceOnOffRe = alone(`(?:turn|switch)\s+(?P<onoff>on|off)\s+(?:the\s+|my\s+)?(?P<device>[\w' -]+?)`)
+	deviceNameRe  = alone(`(?:turn|switch)\s+(?:the\s+|my\s+)?(?P<device>[\w' -]+?)\s+(?P<onoff>on|off)`)
+)
+
+// notDevices are words a fast path won't take as a device name: matchDevice finds "it" inside
+// "Kitchen Light", and music and volume are playback's and control_node's.
+var notDevices = []string{"it", "them", "that", "this", "these", "those", "everything", "all", "music", "volume", "sound"}
+
+// deviceArgs is control_device's arguments for a match: one device, said plainly ("the lights in
+// the kitchen", "the fan and the tv" are the model's).
+func deviceArgs(re *regexp.Regexp) func(m []string) (map[string]any, bool) {
+	return func(m []string) (map[string]any, bool) {
+		name := strings.ToLower(strings.TrimSpace(m[re.SubexpIndex("device")]))
+		if name == "" || slices.Contains(notDevices, name) {
+			return nil, false
+		}
+		for _, w := range strings.Fields(name) {
+			if slices.Contains([]string{"and", "in", "on", "off", "to", "for", "at", "with", "then", "of"}, w) {
+				return nil, false
+			}
+		}
+		return map[string]any{"device_name": name, "action": "turn_" + strings.ToLower(m[re.SubexpIndex("onoff")])}, true
+	}
+}
+
+var controlDevicePatterns = []pattern{
+	regexPattern("control_device.turn_on_off", "Bypass LLM for 'turn on/off the <device>'", "turn on the kitchen light",
+		deviceOnOffRe, deviceArgs(deviceOnOffRe)),
+	regexPattern("control_device.device_on_off", "Bypass LLM for 'turn the <device> on/off'", "turn the fan off",
+		deviceNameRe, deviceArgs(deviceNameRe)),
+}
+
+// Direct turns a device on or off by name while control_device is offered here.
+func (t *ControlDevice) Direct(ctx context.Context, said string) (map[string]any, bool) {
+	if len(t.Available(ctx)) == 0 {
+		return nil, false
+	}
+	return directBy(ctx, t.Store, controlDeviceSpec.Name, controlDevicePatterns, said, func(a map[string]any) map[string]any {
+		out, _ := t.Call(ctx, controlDeviceSpec.Name, a, node.Request{})
+		return out
+	})
+}
+
+func (t *ControlDevice) FastPaths(command string) []nodesettings.FastPath {
+	if command != controlDeviceSpec.Name {
+		return nil
+	}
+	return patternList(controlDevicePatterns)
+}
+
+// ControlDeviceMatch is the arguments Direct would try for what was said, with every pattern on.
+func ControlDeviceMatch(said string) (Match, bool) {
+	for _, p := range controlDevicePatterns {
+		if args, ok := p.match(said); ok {
+			return Match{controlDeviceSpec.Name, args}, true
+		}
+	}
+	return Match{}, false
+}
+
+// alone is a request said on its own: an optional "hey jarvis", "okay" or "please" before it and
+// "please" after.
+func alone(verbs string) *regexp.Regexp {
+	return regexp.MustCompile(`(?i)^\s*(?:(?:hey\s+)?jarvis[,\s]+)?(?:(?:okay|ok)[,\s]+)?(?:please\s+)?(?:` + verbs +
+		`)(?:[,\s]+please)?\s*[.!]?\s*$`)
 }

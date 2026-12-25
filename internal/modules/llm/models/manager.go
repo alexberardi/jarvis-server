@@ -1215,6 +1215,13 @@ func (m *Manager) UpdateLabels(ctx context.Context, upd map[string]map[string]an
 			writes = append(writes, write{key, v})
 		}
 	}
+	if live := upd[engine.LabelLive]; live != nil {
+		if _, chose := live["engine"]; chose {
+			if _, ok := live["switch_back"]; !ok {
+				writes = append(writes, write{engine.KeySwitchBack, ""}) // a deliberate choice: no longer "for now"
+			}
+		}
+	}
 	for _, w := range writes {
 		if err := m.Settings.Set(ctx, w.key, w.val, settings.Scope{}); err != nil {
 			return err
