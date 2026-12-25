@@ -213,6 +213,7 @@ var wantTiers = map[string]tier{
 	"GET /api/cc/api/v0/mobile/household/{household_id}/accounts/pending/{confirm}":          tierUser,
 	"POST /api/cc/api/v0/mobile/household/{household_id}/accounts/pending/{confirm}/confirm": tierUser,
 	"DELETE /api/cc/api/v0/mobile/household/{household_id}/accounts/pending/{confirm}":       tierUser,
+	"GET /api/cc/api/v0/mobile/household/{household_id}/mail-settings":                       tierUser,
 	"GET /api/cc/api/v0/mobile/household/{household_id}/mcp-tokens":                          tierUser,
 	"POST /api/cc/api/v0/mobile/household/{household_id}/mcp-tokens":                         tierUser,
 	"DELETE /api/cc/api/v0/mobile/household/{household_id}/mcp-tokens/{id}":                  tierUser,
