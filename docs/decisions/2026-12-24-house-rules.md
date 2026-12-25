@@ -11,7 +11,10 @@ the model. The build's calls:
 - **The model reads a rule once, when it's saved** (`cc_house_rules.limit_json`): which tools, and
   for `control_device`, which actions and which device word. Enforcement doesn't use the model:
   before a tool runs, live voice and chat turns (engine step 2e), MCP token calls, errand steps and signal
-  automations check the limits. A failed lookup refuses.
+  automations check the limits. A failed lookup refuses. A device word holds the device the call
+  would act on, however it's named: it's matched against the call's `device_name` and `entity_id`
+  and against the device `resolveDevice` picks (or every device it was choosing between), with
+  `_` and `.` read as spaces, so "door" or `lock.front_door` can't get past "front door".
 - **Only what Jarvis can check exactly is enforced.** The tools are the server's tool registry;
   a rule about a time of day, a node-only tool (music on a node) or anything vague stays
   **guidance**: auto-review reads it next to `autonomy.instructions`, and the list says "guidance
@@ -22,3 +25,6 @@ the model. The build's calls:
   chat, a desktop agent's owner, an errand's or automation's member. An unidentified speaker is
   held to rules for everyone only. The page says so.
 - `autonomy.instructions` stays as it was and moves under Your home's Advanced fold.
+- **Phone.** The phone's House rules list on Your home (the list, each rule's reading, Add a
+  rule and Who it's for, read-only for members) is in jarvis-node-mobile, a companion loop item
+  filed after #88; this server PR ships its API (`/api/v0/mobile/household/{id}/house-rules`).

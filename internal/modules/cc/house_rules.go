@@ -55,25 +55,56 @@ type houseRule struct {
 
 // appliesTo reports whether the rule limits this person's call. An unidentified speaker (uid 0)
 // is held only to rules for everyone.
-func (r houseRule) appliesTo(uid int64, tool string, args *pyjson.Object) bool {
+// named is what the call names and the devices it may act on (houseRuleDevices); a device word
+// matches when it is in any one of them.
+func (r houseRule) appliesTo(uid int64, tool string, args *pyjson.Object, named func() []string) bool {
 	if r.Limit == nil || (r.PersonID != 0 && r.PersonID != uid) || !slices.Contains(r.Limit.Tools, tool) {
 		return false
 	}
-	arg := func(k string) string {
-		if args == nil {
-			return ""
-		}
-		v, _ := args.Get(k)
-		s, _ := v.(string)
-		return strings.ToLower(strings.TrimSpace(s))
-	}
-	if len(r.Limit.Actions) > 0 && !slices.Contains(r.Limit.Actions, arg("action")) {
+	if len(r.Limit.Actions) > 0 && !slices.Contains(r.Limit.Actions, strings.ToLower(strings.TrimSpace(argStr(args, "action")))) {
 		return false
 	}
-	if d := strings.ToLower(r.Limit.Device); d != "" && !strings.Contains(arg("device_name")+" "+arg("entity_id"), d) {
+	if d := deviceWords(r.Limit.Device); d != "" && !slices.ContainsFunc(named(), func(s string) bool { return strings.Contains(s, d) }) {
 		return false
 	}
 	return true
+}
+
+func argStr(args *pyjson.Object, k string) string {
+	if args == nil {
+		return ""
+	}
+	v, _ := args.Get(k)
+	s, _ := v.(string)
+	return s
+}
+
+// deviceWords reads a name or entity id as words: "lock.front_door" is "lock front door".
+func deviceWords(s string) string {
+	return normName(strings.NewReplacer("_", " ", ".", " ").Replace(s))
+}
+
+// houseRuleDevices is the call's own device_name and entity_id, plus every device the tool may
+// act on: the one resolveDevice picks, or, when it can't pick, all the name matches it chose
+// between (a call that could mean the held device is refused).
+func (m *Module) houseRuleDevices(ctx context.Context, hh string, args *pyjson.Object) ([]string, error) {
+	entity, name := argStr(args, "entity_id"), argStr(args, "device_name")
+	out := []string{deviceWords(name), deviceWords(entity)}
+	devs, err := m.queryDevices(ctx, `d.household_id = ? AND COALESCE(d.is_active, 1) = 1`, hh)
+	if err != nil {
+		return nil, err
+	}
+	cands := []*deviceRow{}
+	if d, _ := resolveDevice(devs, entity, name); d != nil {
+		cands = append(cands, d)
+	} else {
+		exact, part := devicesNamed(devs, normName(name))
+		cands = append(exact, part...)
+	}
+	for _, d := range cands {
+		out = append(out, deviceWords(d.name), deviceWords(d.entityID))
+	}
+	return out, nil
 }
 
 // houseRuleRefusal is what a call stopped by a rule gets instead of running.
@@ -89,8 +120,23 @@ func (m *Module) houseRuleBlock(ctx context.Context, hh string, uid int64, tool 
 		m.deps.Log.Warn("cc: house rules unavailable; the call is refused", "household", hh, "tool", tool, "err", err)
 		return "Not done: Jarvis couldn't check the house rules just now. Try again in a moment."
 	}
+	var named []string
+	var namedErr error
+	looked := false
+	devices := func() []string {
+		if !looked {
+			looked = true
+			named, namedErr = m.houseRuleDevices(ctx, hh, args)
+		}
+		return named
+	}
 	for _, r := range rules {
-		if r.appliesTo(uid, tool, args) {
+		applies := r.appliesTo(uid, tool, args, devices)
+		if namedErr != nil {
+			m.deps.Log.Warn("cc: devices unavailable for the house rules; the call is refused", "household", hh, "tool", tool, "err", namedErr)
+			return "Not done: Jarvis couldn't check the house rules just now. Try again in a moment."
+		}
+		if applies {
 			m.deps.Log.Info("cc: house_rule_refused", "household", hh, "rule", r.ID, "tool", tool, "user", uid)
 			return houseRuleRefusal(r)
 		}

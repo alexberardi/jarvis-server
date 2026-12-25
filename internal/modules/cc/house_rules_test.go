@@ -2,6 +2,7 @@ package cc
 
 import (
 	"context"
+	"github.com/alexberardi/jarvis-server/internal/modules/llm/pyjson"
 	"strings"
 	"testing"
 
@@ -176,5 +177,33 @@ func TestHouseRuleHoldsMCPCall(t *testing.T) {
 	text, _ := mcpCallText(t, s, "control_device", map[string]any{"device_name": "thermostat", "action": "set_temperature", "value": "75"})
 	if !strings.Contains(text, "house rule") || len(ce.pub.commands("action")) != 0 {
 		t.Fatalf("the rule didn't stop the MCP call: %s, node got %v", text, ce.pub.commands("action"))
+	}
+}
+
+// A device word holds the device the tool would act on, however the call names it (review:
+// "door" resolved to the one Front Door; an entity id has no spaces).
+func TestHouseRuleDeviceWordHoldsTheResolvedDevice(t *testing.T) {
+	ve := newVoiceEnv(t, prompts.Qwen3_5_9B)
+	addHouseRule(t, ve.env, "hr_3", nil, "Never unlock the front door.", `{"tools":["control_device"],"actions":["unlock","turn_on"],"device":"front door"}`)
+	if _, err := ve.m.deps.DB.Write.Exec(`INSERT INTO cc_devices (id, household_id, entity_id, name, domain) VALUES
+		('d-door', ?, 'lock.front_door', 'Front Door', 'lock'), ('d-kl', ?, 'light.kitchen', 'Kitchen Light', 'light')`, voiceHH, voiceHH); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		args    string
+		refused bool
+	}{
+		{`{"device_name":"door","action":"unlock"}`, true},
+		{`{"entity_id":"lock.front_door","device_name":"lock","action":"unlock"}`, true},
+		{`{"device_name":"Front Door","action":"unlock"}`, true},
+		{`{"device_name":"kitchen light","action":"turn_on"}`, false},
+	} {
+		v, err := pyjson.Loads(c.args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := ve.m.houseRuleBlock(context.Background(), voiceHH, 0, "control_device", v.(*pyjson.Object)) != ""; got != c.refused {
+			t.Errorf("%s: refused %v, want %v", c.args, got, c.refused)
+		}
 	}
 }
