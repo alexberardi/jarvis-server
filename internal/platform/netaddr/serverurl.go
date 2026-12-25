@@ -30,12 +30,29 @@ import (
 //   - a loopback Host (localhost, 127.0.0.0/8, ::1, or an unspecified address) is useless to a
 //     node, so both URLs use this host's LAN address (lan) and the listeners' ports (in
 //     single-port mode, the config port and cc's prefix).
+//   - through the admin web app's gateway (in-process, GatewayPrefixHeader set) Host is the
+//     admin listener, which serves no node routes (#127: the speaker registered there and got
+//     401), so the URLs use the listeners' ports on Host; when Host names no port, cc is on the
+//     LAN address and the config URL is left out; a loopback Host is handled as below.
 //
 // Either is "" when it can't be determined, and the caller omits it.
 func ServerURLs(r *http.Request, cfg config.Config, lan func() string) (ccURL, configURL string) {
 	host, port := splitHost(r.Host)
 	if host == "" {
 		return "", ""
+	}
+	if r.Header.Get(httpx.GatewayPrefixHeader) != "" && !isLoopbackHost(host) {
+		if port != "" {
+			return listenerURLs(host, cfg)
+		}
+		// Behind a proxy only the phone knows: cc on the LAN for a node; the config URL stays
+		// unknown, as below (sign-in's QR then leaves the phone's own server alone).
+		if lan != nil {
+			if addr := lan(); addr != "" {
+				ccURL, _ = listenerURLs(addr, cfg)
+			}
+		}
+		return ccURL, ""
 	}
 	if !isLoopbackHost(host) {
 		scheme := "http"
@@ -55,6 +72,12 @@ func ServerURLs(r *http.Request, cfg config.Config, lan func() string) (ccURL, c
 	if addr == "" {
 		return "", ""
 	}
+	return listenerURLs(addr, cfg)
+}
+
+// listenerURLs is the cc and config listeners' plain-http URLs on addr (in single-port mode,
+// the config port and cc's prefix).
+func listenerURLs(addr string, cfg config.Config) (ccURL, configURL string) {
 	configURL = "http://" + net.JoinHostPort(addr, strconv.Itoa(listenerPort(cfg, config.ListenerConfig)))
 	if cfg.SinglePort {
 		return configURL + config.Paths[config.ListenerCC], configURL
