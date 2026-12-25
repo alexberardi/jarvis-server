@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router-dom'
 import { KeyRound } from 'lucide-react'
-import { accountSetHome, accountSignIn, accountSignOut, listAccounts, type Account } from '@/api/accounts'
+import { accountSetHome, accountSignIn, accountSignOut, cancelAccount, confirmAccount, getPendingAccount, listAccounts, type Account } from '@/api/accounts'
 import ScreenAdvanced from '@/components/settings/ScreenAdvanced'
 import { Button, Card, Dialog, ErrorState, List, ListItem, PageHeader, SkeletonList, toast } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
@@ -36,6 +37,46 @@ export default function AccountsPage() {
   useEffect(() => () => window.clearInterval(watch.current), [])
 
   const reload = () => qc.invalidateQueries({ queryKey: key })
+
+  // A sign-in comes back here with ?confirm=: nothing is stored until this member links it, so a
+  // sign-in link someone else sent can't put this person's account under theirs.
+  const [params, setParams] = useSearchParams()
+  const confirm = params.get('confirm')
+  const pending = useQuery({ queryKey: ['accounts', hh, 'pending', confirm], queryFn: () => getPendingAccount(hh, confirm!), enabled: Boolean(confirm), retry: false })
+  const [linking, setLinking] = useState(false)
+  const doneConfirming = () =>
+    setParams(
+      (p) => {
+        p.delete('confirm')
+        return p
+      },
+      { replace: true },
+    )
+  useEffect(() => {
+    if (!pending.isError) return
+    toast.error(errorMessage(pending.error, 'Could not finish the sign-in'))
+    doneConfirming()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per failed lookup
+  }, [pending.isError])
+
+  async function link(yes: boolean) {
+    if (!confirm || !pending.data) return
+    setLinking(true)
+    try {
+      if (yes) {
+        await confirmAccount(hh, confirm)
+        toast(`Signed in with ${pending.data.label}`)
+        await reload()
+      } else {
+        await cancelAccount(hh, confirm)
+      }
+    } catch (err) {
+      toast.error(errorMessage(err, yes ? 'Could not link the sign-in' : 'Could not cancel the sign-in'))
+    } finally {
+      setLinking(false)
+      doneConfirming()
+    }
+  }
 
   // As on Use Jarvis in other apps: the window opens in the click (one opened after an await is
   // blocked), goes to the provider once jarvisd answers, and the list reloads when it closes.
@@ -156,6 +197,24 @@ export default function AccountsPage() {
           </>
         )}
       </ScreenAdvanced>
+
+      <Dialog
+        open={Boolean(confirm && pending.data)}
+        onClose={() => !linking && void link(false)}
+        dismissible={!linking}
+        title={pending.data ? `Link ${pending.data.email || `this ${pending.data.label} account`} to ${pending.data.user} in ${pending.data.household}?` : undefined}
+        description="Only link it if you just signed in yourself. Add-ons then use this sign-in for you."
+        footer={
+          <>
+            <Button disabled={linking} onClick={() => void link(false)}>
+              Cancel
+            </Button>
+            <Button variant="primary" loading={linking} onClick={() => void link(true)}>
+              Link
+            </Button>
+          </>
+        }
+      />
 
       <Dialog
         open={leaving !== null}

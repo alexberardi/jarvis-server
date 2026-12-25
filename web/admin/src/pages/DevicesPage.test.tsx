@@ -67,6 +67,8 @@ it('puts speakers and devices together by room, with a No room yet group and off
   // The last group is No room yet.
   expect(screen.getAllByRole('region').at(-1)).toBe(none)
   expect(screen.getByText(/Study speaker is offline since/)).toBeVisible()
+  // N8: the warning's line leads to Help me fix it.
+  expect(screen.getByRole('link', { name: 'Help me fix it' })).toHaveAttribute('href', '/nodes/s1/fix')
 })
 
 it('refreshes the registry when discovery finds a device added by another client', async () => {

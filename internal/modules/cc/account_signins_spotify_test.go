@@ -66,18 +66,36 @@ func newFakeSpotify(t *testing.T) *fakeSpotify {
 	return f
 }
 
-// signIn runs a member's Spotify sign-in to the end; the callback gets back the state as sent.
+// signIn runs a member's Spotify sign-in to the end, confirmed in their own session (#114); the
+// callback gets back the state as sent.
 func (f *fakeSpotify) signIn(e *env, tok, code string) *url.URL {
 	e.t.Helper()
 	au, err := url.Parse(e.do("POST", "/api/v0/mobile/household/hh-1/accounts/spotify/sign-in", nil, bearer(tok)).want(200).json()["authorize_url"].(string))
 	if err != nil {
 		e.t.Fatal(err)
 	}
+	f.finish(e, tok, code, au, au.Query().Get("state"))
+	return au
+}
+
+// finish plays the provider (or the relay) sending the browser back with code and state, then
+// tok's member confirming the link.
+func (f *fakeSpotify) finish(e *env, tok, code string, au *url.URL, state string) {
+	e.t.Helper()
 	f.mu.Lock()
 	f.challenges[code] = au.Query().Get("code_challenge")
 	f.mu.Unlock()
-	e.do("GET", accountCallbackPath+"?code="+code+"&state="+url.QueryEscape(au.Query().Get("state")), nil, nil).want(200)
-	return au
+	rec := httptest.NewRecorder()
+	e.m.handleAccountCallback(rec, httptest.NewRequest("GET", accountCallbackPath+"?code="+code+"&state="+url.QueryEscape(state), nil))
+	loc, err := url.Parse(rec.Header().Get("Location"))
+	if err != nil || rec.Code != http.StatusFound || loc.Query().Get("confirm") == "" {
+		e.t.Fatalf("callback = %d %s, location %s", rec.Code, rec.Body, loc)
+	}
+	pending := "/api/v0/mobile/household/hh-1/accounts/pending/" + loc.Query().Get("confirm")
+	if p := e.do("GET", pending, nil, bearer(tok)).want(200).json(); p["label"] != "Spotify" || p["email"] != "Jordan (at-"+code+")" {
+		e.t.Fatalf("pending = %v", p) // no id token: named by the profile
+	}
+	e.do("POST", pending+"/confirm", nil, bearer(tok)).want(204)
 }
 
 func TestAccountSignInSpotify(t *testing.T) {
@@ -127,10 +145,7 @@ func TestAccountSignInSpotify(t *testing.T) {
 	au, _ = url.Parse(e.do("POST", path+"/spotify/sign-in", nil, bearer("tok-8")).want(200).json()["authorize_url"].(string))
 	raw, _ = base64.RawURLEncoding.DecodeString(au.Query().Get("state"))
 	_ = json.Unmarshal(raw, &st)
-	f.mu.Lock()
-	f.challenges["c8b"] = au.Query().Get("code_challenge")
-	f.mu.Unlock()
-	e.do("GET", accountCallbackPath+"?code=c8b&state="+url.QueryEscape(st.T), nil, nil).want(200)
+	f.finish(e, "tok-8", "c8b", au, st.T)
 
 	list := e.do("GET", path, nil, bearer("tok-7")).want(200).json()["accounts"].([]any)
 	acct := list[2].(map[string]any)

@@ -7,7 +7,9 @@ import type { AggregatedSettingsResponse } from '@/types/settings'
 import { plainScopes } from '@/lib/scopes'
 import AccountsPage from './AccountsPage'
 
-const api = vi.hoisted(() => ({ listAccounts: vi.fn(), accountSignIn: vi.fn(), accountSignOut: vi.fn(), accountSetHome: vi.fn() }))
+const api = vi.hoisted(() => ({
+  listAccounts: vi.fn(), accountSignIn: vi.fn(), accountSignOut: vi.fn(), accountSetHome: vi.fn(), getPendingAccount: vi.fn(), confirmAccount: vi.fn(), cancelAccount: vi.fn(),
+}))
 vi.mock('@/api/accounts', async (orig) => ({ ...(await orig<typeof import('@/api/accounts')>()), ...api }))
 const settings = vi.hoisted(() => ({ getAllSettings: vi.fn() }))
 vi.mock('@/api/settings', async (orig) => ({ ...(await orig<typeof import('@/api/settings')>()), ...settings }))
@@ -116,6 +118,35 @@ describe('AccountsPage', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(detail))
     expect(win.close).toHaveBeenCalled()
     await waitFor(() => expect(api.listAccounts).toHaveBeenCalledTimes(2))
+  })
+
+  it('links a finished sign-in only when the member confirms it', async () => {
+    api.getPendingAccount.mockResolvedValue({ provider: 'google', label: 'Google', email: 'sam@gmail.com', user: 'sam@home.example', household: 'Home' })
+    api.confirmAccount.mockResolvedValue(undefined)
+    renderPage('/accounts?confirm=c1')
+    expect(await screen.findByText('Link sam@gmail.com to sam@home.example in Home?')).toBeInTheDocument()
+    expect(api.confirmAccount).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Link' }))
+    await waitFor(() => expect(api.confirmAccount).toHaveBeenCalledWith('h1', 'c1'))
+    expect(toast).toHaveBeenCalledWith('Signed in with Google')
+    await waitFor(() => expect(screen.queryByText(/^Link sam@gmail.com/)).toBeNull())
+  })
+
+  it('cancels a finished sign-in the member does not recognise', async () => {
+    api.getPendingAccount.mockResolvedValue({ provider: 'google', label: 'Google', email: 'sam@gmail.com', user: 'sam@home.example', household: 'Home' })
+    api.cancelAccount.mockResolvedValue(undefined)
+    renderPage('/accounts?confirm=c1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(api.cancelAccount).toHaveBeenCalledWith('h1', 'c1'))
+    expect(api.confirmAccount).not.toHaveBeenCalled()
+  })
+
+  it("says so when the sign-in was someone else's", async () => {
+    const detail = "Someone else started this sign-in, so it wasn't linked to you. Start your own from Accounts."
+    api.getPendingAccount.mockRejectedValue(new AxiosError('forbidden', '403', undefined, undefined, { status: 403, data: { detail } } as AxiosResponse))
+    renderPage('/accounts?confirm=c1')
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(detail))
+    expect(screen.queryByRole('button', { name: 'Link' })).toBeNull()
   })
 
   it('folds the client IDs, relay URLs and redirect URL under Advanced for a superuser', async () => {

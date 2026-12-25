@@ -56,7 +56,8 @@ function HouseholdDevices({ household, superuser }: { household: string; superus
       {external && <Alert title="Managed by your integrations">{node ? `Listed using ${deviceNodeName(node)}. ` : 'No household speaker or computer is online. '}Manage these devices in their integration or the mobile app.</Alert>}
       {offline.length > 0 && (
         <Alert tone="warning" title={offline.length === 1 ? 'A device needs a look' : `${offline.length} devices need a look`}>
-          <ul className="space-y-1">{offline.map((n) => <li key={n.node_id}>{nodeTitle(n)} is {nodeStatus(n).toLowerCase()}.</li>)}</ul>
+          <ul className="space-y-1">{offline.map((n) => <li key={n.node_id}>{nodeTitle(n)} is {nodeStatus(n).toLowerCase()}.{' '}
+            <Link to={`/nodes/${encodeURIComponent(n.node_id)}/fix`} className="font-medium whitespace-nowrap text-primary underline-offset-2 hover:underline">Help me fix it</Link></li>)}</ul>
         </Alert>
       )}
       {error ? <Card><ErrorState title="Couldn't load your devices" message={errorMessage(error)} onRetry={() => { void nodes.refetch(); void (config.error ? config.refetch() : list.refetch()) }} /></Card>

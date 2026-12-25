@@ -39,6 +39,17 @@ jarvis-command-sdk 0.34.0: `AuthenticationConfig(provider="google", scopes=[…]
   stored. Purges (the member leaving, the household or the account deleted) revoke the deleted
   tokens with the provider once the transaction commits, best effort. At most five sign-ins per
   member are under way at once.
+- **Confirming the link (login CSRF, loop item #114).** The callback is open (its state is the
+  capability), so a member could send their sign-in link to someone else, whose Google or Microsoft
+  tokens would land under the sender. The callback therefore stores nothing: it exchanges the code,
+  keeps the tokens in memory under a fresh confirm id for five minutes, and sends only that browser on
+  (the web app's `/accounts?confirm=<id>`, host-relative; the app's `jarvis://auth-complete?provider=&confirm=`).
+  The member links it from their own Jarvis session: `GET …/accounts/pending/{confirm}` shows "Link
+  <email> to <user> in <household>?", `POST …/pending/{confirm}/confirm` stores it after checking the
+  caller is the member who started it and still a member of that household, `DELETE` cancels it.
+  Another user presenting the id, an expired one and a cancelled one are dropped and revoked. An
+  expired one nobody presents is revoked when its member next starts a sign-in (in memory only: a
+  restart forgets it unrevoked).
 - **Which app.** The household's own client ID and secret (settings `accounts.<provider>.client_id`
   and `.client_secret`, Accounts → Advanced) win; otherwise Jarvis Automation's app, built into
   jarvisd. Until those apps are registered and verified (the user's to start; it takes weeks),
@@ -65,15 +76,16 @@ jarvis-command-sdk 0.34.0: `AuthenticationConfig(provider="google", scopes=[…]
   and the code exchange sends that same redirect URI. The callback takes the state back either as
   sent or as the bare csrf key. **jarvis-relay must forward to an install's http(s) callback** (it
   bounces only to the app scheme today, and that needs an allow-list or signed target, not an open
-  redirect): a follow-up item in that repo. Until it ships, an install with an HTTPS or loopback
+  redirect): pending, not in this repo. Until it ships, an install with an HTTPS or loopback
   address uses its own callback (relay unset).
 - **The home's account.** An admin marks their own Spotify sign-in as the home's
   (`PUT …/accounts/spotify/home`; `DELETE` clears it; `cc_account_signins.home`, at most one per
   household and provider). The mark lives on the row, so signing out, leaving the household or a
-  purge clears it with no extra step. When a member hasn't signed in, `provider-token` on a
+  purge clears it with no extra step. An admin later made a plain member keeps the mark and can't
+  clear it themselves; another admin can, or they sign out. When a member hasn't signed in, `provider-token` on a
   **shared** node (not a computer) hands out the home's token, marked `"account": "home"` (`"own"`
   otherwise), so the package knows it is playing as the home. A personal node or a computer never
   falls back: that would widen what it gets. A child or guest falls back too; filtering what they
   hear is the package's job (#124).
-- **Playback** (switching go-librespot to the account that asked) is jarvis-cmd-spotify's, a
-  follow-up item, as is the phone's Spotify row (jarvis-node-mobile).
+- **Playback** (switching go-librespot to the account that asked) is jarvis-cmd-spotify's (loop
+  item #137), and the phone's Spotify row is jarvis-node-mobile's (#138).

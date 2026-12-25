@@ -43,7 +43,8 @@ func memberStackWith(t *testing.T, configure func(c *ccmod.Module)) (admin, auth
 	}
 	cfg := pconfig.Config{Home: t.TempDir(), Host: "127.0.0.1", Ports: ports}
 	a := &authmod.Module{RateLimit: authmod.RateLimit{Disabled: true}}
-	c := &ccmod.Module{Auth: a, Users: a, Nodes: a, AdminKey: tierCCAdminKey, MQTT: ccmod.MQTTOptions{Disabled: true}}
+	c := &ccmod.Module{Auth: a, Users: a, Nodes: a, AdminKey: tierCCAdminKey, MQTT: ccmod.MQTTOptions{Disabled: true},
+		HouseholdAdmins: a.HouseholdAdmins}
 	if configure != nil {
 		configure(c)
 	}
@@ -605,6 +606,13 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 	}
 	if code, out := call(t, "PATCH", base+"/api/cc/api/v0/nodes/node-h2", map[string]any{"room": "Office"}, bearer(m1)...); code != 403 {
 		t.Errorf("foreign node placement: %d %v", code, out)
+	}
+	// Help me fix it (N8): a member reports their household's node to its admins, not another's.
+	if code, out := call(t, "POST", base+"/api/cc/api/v0/nodes/node-h1/problem-report", map[string]any{"light_on": false}, bearer(m1)...); code != 200 {
+		t.Errorf("own node problem report: %d %v", code, out)
+	}
+	if code, out := call(t, "POST", base+"/api/cc/api/v0/nodes/node-h2/problem-report", map[string]any{"light_on": false}, bearer(m1)...); code != 403 {
+		t.Errorf("foreign node problem report: %d %v", code, out)
 	}
 	// Speaker setup: the same, before jarvisd talks to any speaker.
 	for _, path := range []string{"/lan-devices/speaker?address=192.168.1.50&port=8080", "/lan-devices/speaker/status?address=192.168.1.50&port=8080&node_id=x"} {

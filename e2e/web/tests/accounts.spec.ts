@@ -22,6 +22,16 @@ test('a member sees their Google, Microsoft and Spotify sign-ins, not set up, an
   await expect(page.getByTestId('advanced-accounts')).toHaveCount(0)
 })
 
+// A provider sign-in comes back with ?confirm=<id>; one that isn't waiting (expired, or never
+// this member's) is refused through the gateway, and nothing offers to link it.
+test('a sign-in that is not waiting to be confirmed is refused, with no Link offered', async ({ asUser }) => {
+  const page = await asUser(await newUser('acctconfirm'))
+  await page.goto('/accounts?confirm=not-a-real-sign-in')
+  await expect(page.getByText('That sign-in has expired. Start it again from Accounts.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Link' })).toHaveCount(0)
+  await expect(page).toHaveURL(/\/accounts$/)
+})
+
 test.describe('superuser', () => {
   test.use({ storageState: stateFile('superuser') })
 

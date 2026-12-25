@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { apiClient } from '@/api/client'
-import NodesPage from './NodesPage'
+import NodesPage, { NodeCard } from './NodesPage'
 
 const get = vi.spyOn(apiClient, 'get')
 const post = vi.spyOn(apiClient, 'post')
@@ -258,5 +258,31 @@ describe('NodesPage', () => {
     expect(post).not.toHaveBeenCalled()
     fireEvent.click(within(confirm).getByRole('button', { name: 'Remove' }))
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/cc/api/v0/nodes/pi2/sign-out'))
+  })
+})
+
+describe('NodeCard: Help me fix it (N8)', () => {
+  const card = (online: boolean, fix: boolean) => {
+    const live = { node_id: 'pi1', room: 'Bedroom', household_id: 'hh1', online, last_seen: '2026-12-24T09:12:00Z', last_seen_version: null, is_busy: false }
+    const node = { node_id: 'pi1', name: 'Bedroom', household_id: 'hh1', is_active: true, registered_by_user_id: null, created_at: '', updated_at: null, last_rotated_at: null, services: [] }
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter>
+          <NodeCard node={node} live={live} forge={false} fix={fix} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+  }
+
+  it('links an offline node to its fix steps', () => {
+    card(false, true)
+    expect(screen.getByText(/The Bedroom speaker is offline since/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Help me fix it' })).toHaveAttribute('href', '/nodes/pi1/fix')
+  })
+
+  it('has no link for an online node, or on the admin page', () => {
+    card(true, true)
+    card(false, false)
+    expect(screen.queryByRole('link', { name: 'Help me fix it' })).not.toBeInTheDocument()
   })
 })

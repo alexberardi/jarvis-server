@@ -316,6 +316,9 @@ var passRoutes = []passRoute{
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/accounts"),
 	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/accounts/{provider}/sign-in"),
 	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/accounts/{provider}"),
+	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/accounts/pending/{confirm}"),
+	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/accounts/pending/{confirm}/confirm"),
+	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/accounts/pending/{confirm}"),
 	// Jarvis as an MCP server (SKILLS-AND-MCP-SERVER.md M1–M5): each member's own access tokens;
 	// the endpoint authenticates its own token (open here), and a document link's id is its
 	// capability.
@@ -352,6 +355,9 @@ var passRoutes = []passRoute{
 	// A speaker's page (simple setup 5b): play N5's test sound. cc checks the caller is a member
 	// of the node's household.
 	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/test-sound"),
+	// Help me fix it (N8): send an offline device's report to its household's admins. cc lets any
+	// member of the node's household, once an hour per device.
+	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/problem-report"),
 	// A node's page: reset its encryption key (decision 2026-12-06-k2-reset). cc lets only an
 	// admin of its household (a superuser for a node with none) do it, with the node's name typed.
 	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/k2/reset"),

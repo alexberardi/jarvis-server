@@ -9,6 +9,7 @@
     "/nodes": { "tests": ["e2e/web/tests/household-nodes.spec.ts", "e2e/web/tests/roles.spec.ts"] },
     "/nodes/:id/data": { "tests": ["e2e/web/tests/stored-data.spec.ts"] },
     "/nodes/:id/tuning": { "tests": ["e2e/web/tests/node-tuning.spec.ts"] },
+    "/nodes/:id/fix": { "tests": ["e2e/web/tests/household-nodes.spec.ts"] },
     "/boards/:id": { "tests": ["e2e/web/tests/boards.spec.ts"] },
     "/devices": { "tests": ["e2e/web/tests/devices.spec.ts", "e2e/web/tests/roles.spec.ts", "e2e/web/tests/rooms.spec.ts", "e2e/web/tests/speaker.spec.ts", "e2e/web/tests/household-nodes.spec.ts"] },
     "/devices/add": { "tests": ["e2e/web/tests/add-device.spec.ts"] },
