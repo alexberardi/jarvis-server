@@ -92,6 +92,8 @@ jarvis-command-sdk 0.34.0: `AuthenticationConfig(provider="google", scopes=[…]
   call's user, and none without a user. `account` is `"home"` or the person, named by their user id
   as a string (`"7"`). The agent reports the packages' scopes (commands, device families and
   managers naming google, microsoft or spotify) on every connect and every package install or
-  removal. It logs the provider, status and account, never the token.
+  removal, but not while installed packages aren't loaded (an empty set would erase what they
+  asked for). It drops scopes jarvisd would refuse, naming the package in the log, so one bad
+  package doesn't cost the others theirs. It logs the provider, status and account, never the token.
 - **Playback** (switching go-librespot to the account that asked) is jarvis-cmd-spotify's (loop
   item #137), and the phone's Spotify row is jarvis-node-mobile's (#138).
