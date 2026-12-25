@@ -90,8 +90,9 @@
     "/*": { "tests": ["e2e/web/tests/roles.spec.ts"] }
   },
   "mobile": {
-    "AuthNavigator/Landing": { "flows": [".maestro/register.yaml", ".maestro/auth-logout.yaml"] },
+    "AuthNavigator/Landing": { "flows": [".maestro/register.yaml", ".maestro/auth-logout.yaml", ".maestro/welcome.yaml"] },
     "AuthNavigator/Login": { "flows": [".maestro/auth-roles.yaml", ".maestro/register.yaml"] },
+    "AuthNavigator/QrSignIn": { "flows": [".maestro/welcome.yaml", ".maestro/qr-signin-code.yaml"] },
     "AuthNavigator/Register": { "flows": [".maestro/register.yaml", ".maestro/household-members.yaml"] },
     "CallContextStackNavigator/CallContextEdit": { "flows": [".maestro/call-context.yaml"] },
     "CallContextStackNavigator/CallContextList": { "flows": [".maestro/call-context.yaml"] },

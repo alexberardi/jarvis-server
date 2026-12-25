@@ -389,7 +389,7 @@ flow_env() {
     -d "{\"push_token\": \"$push_token\", \"device_type\": \"$platform\", \"device_name\": \"E2E (fake relay)\"}" ||
     die "could not register the flows' push token"
   FLOW_ENV+=(-e "FAKE_RELAY=$SBX_FAKERELAY" -e "PUSH_TOKEN=$push_token" -e "CC_URL=$SBX_CC"
-    -e "NODE_API_KEY=$SBX_NODE_ID:$SBX_NODE_KEY" -e "USER_ID=$SBX_USER_ID")
+    -e "AUTH_URL=$SBX_AUTH" -e "NODE_API_KEY=$SBX_NODE_ID:$SBX_NODE_KEY" -e "USER_ID=$SBX_USER_ID")
 }
 
 # run_mobile plays the mobile app's Maestro flows on a disposable harness emulator, logged in to

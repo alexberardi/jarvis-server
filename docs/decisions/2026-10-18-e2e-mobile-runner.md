@@ -64,6 +64,7 @@ sandbox. How to run it: [`../dev/e2e.md`](../dev/e2e.md). It builds on
   | variable | value |
   |---|---|
   | `EMAIL`, `PASSWORD` | the seeded superuser (what today's `login.yaml` reads) |
+  | `AUTH_URL` | jarvisd's auth API as the host sees it (a flow's `runScript` calls `${AUTH_URL}/auth/...`, e.g. to mint a sign-in code) |
   | `EMAIL_SUPERUSER` | the same superuser |
   | `EMAIL_ADMIN`, `EMAIL_POWER`, `EMAIL_MEMBER` | the household admin, power user and member; every role uses `PASSWORD` |
   | `CHAT_MESSAGE`, `CHAT_REPLY` | a message and the scripted model's exact reply to it (`what is 12 times 7` → `12 times 7 is 84.`) |
