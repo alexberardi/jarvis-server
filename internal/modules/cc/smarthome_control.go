@@ -208,6 +208,14 @@ func (m *Module) controlDevice(w http.ResponseWriter, r *http.Request, hh, actio
 		detail(w, http.StatusBadRequest, "Device is not controllable")
 		return
 	}
+	// N15: the app's and a speaker screen's controls are held to the house rules (uid 0: everyone's).
+	if rule, err := m.houseRuleHeld(ctx, hh, userID, houseRuleDeviceTool, houseRuleDeviceArgs(d, action)); err != nil {
+		detail(w, http.StatusServiceUnavailable, "Jarvis couldn't check the house rules just now. Try again in a moment.")
+		return
+	} else if rule != nil {
+		detail(w, http.StatusForbidden, fmt.Sprintf("Not done: it's against a house rule, %q", rule.Text))
+		return
+	}
 	node, err := m.deviceInputNode(ctx, hh, d, userID, action, data)
 	if err != nil {
 		m.writeErr(w, err)

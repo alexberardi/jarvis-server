@@ -2,9 +2,12 @@ package cc
 
 import (
 	"context"
-	"github.com/alexberardi/jarvis-server/internal/modules/llm/pyjson"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/alexberardi/jarvis-server/internal/modules/llm/pyjson"
+	"github.com/alexberardi/jarvis-server/internal/platform/authn"
 
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/prompts"
 )
@@ -206,4 +209,61 @@ func TestHouseRuleDeviceWordHoldsTheResolvedDevice(t *testing.T) {
 			t.Errorf("%s: refused %v, want %v", c.args, got, c.refused)
 		}
 	}
+}
+
+// N15: the app's device controls hold a member to their house rules (another member's still
+// run), a speaker's screen (uid 0) is held to the rules for everyone, and a speaker asks
+// /node/house-rules/check before it runs control_device on its own.
+func TestHouseRuleHoldsAppAndSpeakerControls(t *testing.T) {
+	controlWait = 50 * time.Millisecond
+	defer func() { controlWait = 10 * time.Second }()
+	e := newEnv(t)
+	n := e.createNode("n1", "hh1")
+	alex := e.auth.addUser(7, "hh1", authn.RoleMember)
+	sam := e.auth.addUser(8, "hh1", authn.RoleMember)
+	e.importDevices(alex,
+		map[string]any{"entity_id": "climate.hall", "name": "Thermostat", "domain": "climate"},
+		map[string]any{"entity_id": "lock.front_door", "name": "Front Door", "domain": "lock"},
+	)
+	for _, r := range [][]any{
+		{"hr_a", 8, "Sam can't change the thermostat.", `{"tools":["control_device"],"actions":["set_temperature","set_mode"]}`},
+		{"hr_b", nil, "Never unlock the front door.", `{"tools":["control_device"],"actions":["unlock"],"device":"front door"}`},
+	} {
+		if _, err := e.m.deps.DB.Write.Exec(`INSERT INTO cc_house_rules
+			(id, household_id, text, person_id, limit_json, reading, created_by, created_at) VALUES (?, 'hh1', ?, ?, ?, 'x', 7, '2026-12-24T00:00:00Z')`,
+			r[0], r[2], r[1], r[3]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	thermo := hhPath + "/devices/" + e.deviceByEntity(alex, "climate.hall")["id"].(string) + "/control"
+	heat := map[string]any{"action": "set_temperature", "data": map[string]any{"temperature": 75}}
+	e.do("POST", thermo, heat, bearer(sam)).detail(403, `Not done: it's against a house rule, "Sam can't change the thermostat."`)
+	if r := e.do("POST", thermo, heat, bearer(alex)).want(200).json(); r["error"] != errNodeTimeout {
+		t.Fatalf("Alex's thermostat control didn't go to a node: %v", r)
+	}
+	lock := "/api/v0/node/devices/" + e.deviceByEntity(alex, "lock.front_door")["id"].(string) + "/control"
+	e.do("POST", lock, map[string]any{"action": "unlock", "confirmed": true}, n.h()).detail(403, `Not done: it's against a house rule, "Never unlock the front door."`)
+	if r := e.do("POST", lock, map[string]any{"action": "lock", "confirmed": true}, n.h()).want(200).json(); r["error"] != errNodeTimeout {
+		t.Fatalf("locking didn't go to a node: %v", r)
+	}
+
+	check := func(args map[string]any, uid any) string {
+		return e.do("POST", "/api/v0/node/house-rules/check", map[string]any{"tool": "control_device", "args": args, "user_id": uid}, n.h()).want(200).json()["refused"].(string)
+	}
+	if got := check(map[string]any{"device_name": "door", "action": "unlock"}, nil); !strings.Contains(got, "Never unlock the front door.") {
+		t.Fatalf("speaker's unlock: %q", got)
+	}
+	if got := check(map[string]any{"device_name": "thermostat", "action": "set_temperature"}, 8); !strings.Contains(got, "Sam can't change the thermostat.") {
+		t.Fatalf("Sam's thermostat on a speaker: %q", got)
+	}
+	for _, c := range []struct {
+		args map[string]any
+		uid  any
+	}{{map[string]any{"device_name": "thermostat", "action": "set_temperature"}, 7}, {map[string]any{"device_name": "thermostat", "action": "set_temperature"}, nil},
+		{map[string]any{"device_name": "front door", "action": "lock"}, 8}} {
+		if got := check(c.args, c.uid); got != "" {
+			t.Fatalf("%v for %v refused: %q", c.args, c.uid, got)
+		}
+	}
+	e.do("POST", "/api/v0/node/house-rules/check", map[string]any{"args": map[string]any{}}, n.h()).want(400)
 }

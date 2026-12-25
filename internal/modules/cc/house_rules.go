@@ -115,10 +115,25 @@ func houseRuleRefusal(r houseRule) string {
 // houseRuleBlock returns the refusal for a call one of the household's rules stops, or "". A
 // failed lookup refuses: the rules are limits, and running past them is the unsafe side.
 func (m *Module) houseRuleBlock(ctx context.Context, hh string, uid int64, tool string, args *pyjson.Object) string {
+	r, err := m.houseRuleHeld(ctx, hh, uid, tool, args)
+	if err != nil {
+		return houseRuleUnchecked
+	}
+	if r != nil {
+		return houseRuleRefusal(*r)
+	}
+	return ""
+}
+
+const houseRuleUnchecked = "Not done: Jarvis couldn't check the house rules just now. Try again in a moment."
+
+// houseRuleHeld is the first of the household's rules that stops this call, or nil. An error
+// means the rules (or the devices they name) couldn't be read: the caller refuses.
+func (m *Module) houseRuleHeld(ctx context.Context, hh string, uid int64, tool string, args *pyjson.Object) (*houseRule, error) {
 	rules, err := m.houseRules(ctx, hh)
 	if err != nil {
 		m.deps.Log.Warn("cc: house rules unavailable; the call is refused", "household", hh, "tool", tool, "err", err)
-		return "Not done: Jarvis couldn't check the house rules just now. Try again in a moment."
+		return nil, err
 	}
 	var named []string
 	var namedErr error
@@ -134,14 +149,48 @@ func (m *Module) houseRuleBlock(ctx context.Context, hh string, uid int64, tool 
 		applies := r.appliesTo(uid, tool, args, devices)
 		if namedErr != nil {
 			m.deps.Log.Warn("cc: devices unavailable for the house rules; the call is refused", "household", hh, "tool", tool, "err", namedErr)
-			return "Not done: Jarvis couldn't check the house rules just now. Try again in a moment."
+			return nil, namedErr
 		}
 		if applies {
 			m.deps.Log.Info("cc: house_rule_refused", "household", hh, "rule", r.ID, "tool", tool, "user", uid)
-			return houseRuleRefusal(r)
+			return &r, nil
 		}
 	}
-	return ""
+	return nil, nil
+}
+
+// houseRuleDeviceArgs is control_device's arguments for an action on one registered device.
+func houseRuleDeviceArgs(d *deviceRow, action string) *pyjson.Object {
+	o := pyjson.NewObject()
+	o.Set("entity_id", d.entityID)
+	o.Set("device_name", d.name)
+	o.Set("action", action)
+	return o
+}
+
+// POST /node/house-rules/check {"tool", "args", "user_id"?}: a speaker asks before it runs a
+// tool on its own (a quick route, a routine step), so the household's rules hold there too.
+// The answer is {"refused": the refusal, or ""}.
+func (m *Module) handleNodeHouseRuleCheck(w http.ResponseWriter, r *http.Request, n *nodeCtx) {
+	var body struct {
+		Tool   string          `json:"tool"`
+		Args   json.RawMessage `json:"args"`
+		UserID *int64          `json:"user_id"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<14)).Decode(&body); err != nil || body.Tool == "" {
+		detail(w, http.StatusBadRequest, "tool and args are required")
+		return
+	}
+	if n.HouseholdID == "" {
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"refused": ""})
+		return
+	}
+	var uid int64
+	if body.UserID != nil {
+		uid = *body.UserID
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"refused": m.houseRuleBlock(r.Context(), n.HouseholdID, uid, body.Tool, argsObject(string(body.Args)))})
 }
 
 func (m *Module) houseRules(ctx context.Context, hh string) ([]houseRule, error) {
@@ -307,6 +356,7 @@ func (m *Module) registerHouseRules(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+path, m.user(m.handleListHouseRules))
 	mux.HandleFunc("POST "+path, m.user(m.handleAddHouseRule))
 	mux.HandleFunc("DELETE "+path+"/{id}", m.user(m.handleDeleteHouseRule))
+	mux.HandleFunc("POST /api/v0/node/house-rules/check", m.node(m.handleNodeHouseRuleCheck))
 }
 
 func (m *Module) houseRuleJSON(ctx context.Context, r houseRule) map[string]any {
