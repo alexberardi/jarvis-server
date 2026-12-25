@@ -56,7 +56,7 @@ func (m *Module) handleNodeAction(w http.ResponseWriter, r *http.Request, u auth
 			detail(w, http.StatusNotFound, "Device not found")
 			return
 		}
-		if status, msg := m.houseRuleTold(ctx, n.householdID.String, u.ID, cmd, houseRuleDeviceArgs(devs[0], action)); status != 0 {
+		if status, msg := m.houseRuleToldOn(ctx, n.householdID.String, u.ID, devs[0], action); status != 0 {
 			detail(w, status, msg)
 			return
 		}

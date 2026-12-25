@@ -11,6 +11,7 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/modules/llm/pyjson"
 	"github.com/alexberardi/jarvis-server/internal/platform/authn"
 
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/channels"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/prompts"
 )
 
@@ -404,6 +405,78 @@ func TestHouseRuleHoldsDeviceCallbacks(t *testing.T) {
 	tap("lock", "Front Door", ce.member).want(201)
 	tap("unlock", "Back Gate", ce.member).want(201)
 	tap("unlock", "Front Door", alex).want(201)
+	// The node runs the callback named, so the card's own data.action can't hide it.
+	ce.do("POST", "/api/v0/callbacks", map[string]any{"command_name": "control_device", "callback_name": "unlock",
+		"data": map[string]any{"device_name": "Front Door", "action": "lock"}, "target_node_id": "n1"}, bearer(ce.member)).want(403)
+}
+
+// N15: a numbered reply from a linked chat account is the member's tap: held the same, with the
+// rule's text as the answer and no job sent to the node.
+func TestHouseRuleHoldsNumberedReplies(t *testing.T) {
+	ce := newCBEnv(t)
+	ce.onlineNode("n1", cbHH)
+	ce.auth.addUser(7, cbHH, authn.RoleMember)
+	if _, err := ce.d.Write.Exec(`INSERT INTO cc_house_rules (id, household_id, text, person_id, limit_json, reading, created_by, created_at)
+		VALUES ('hr_a', ?, 'No unlocking.', 5, '{"tools":["control_device"],"actions":["unlock"],"device":"front door"}', 'x', 7, '2026-12-24T00:00:00Z')`, cbHH); err != nil {
+		t.Fatal(err)
+	}
+	jobs := func() (n int) {
+		if err := ce.d.Read.QueryRow(`SELECT COUNT(*) FROM cc_callback_jobs WHERE command_name = 'control_device'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	reply := func(uid int64) (string, int) {
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan string, 1)
+		go func() {
+			done <- ce.m.runChannelChoice(ctx, channels.Link{HouseholdID: cbHH, UserID: uid},
+				channelChoice{Label: "Unlock", Command: "control_device", Callback: "unlock", NodeID: "n1", Data: map[string]any{"device_name": "Front Door"}})
+		}()
+		for i := 0; i < 100 && jobs() == 0 && len(done) == 0; i++ {
+			time.Sleep(20 * time.Millisecond)
+		}
+		n := jobs()
+		cancel()
+		return <-done, n
+	}
+	if msg, n := reply(5); n != 0 || msg != `Not done: it's against a house rule, "No unlocking."` {
+		t.Fatalf("held member's reply: %q, %d jobs", msg, n)
+	}
+	if _, n := reply(7); n != 1 {
+		t.Fatalf("another member's reply: %d jobs, want 1", n)
+	}
+}
+
+// N15: a rule follows its device: renaming it or taking it out of the list doesn't lift the rule,
+// the rule shows the current name, and only a household admin removes a device a rule names.
+func TestHouseRuleFollowsTheDevice(t *testing.T) {
+	h := newRuleHome(t)
+	admin := h.auth.addUser(9, "hh1", authn.RoleAdmin)
+	h.rule("hr_b", 8, "Sam can't open the garage.", `{"tools":["control_device"],"actions":["open_cover"],"device":"garage"}`)
+	if _, err := h.d.Write.Exec(`UPDATE cc_devices SET entity_id = 'cover.a1b2c3' WHERE entity_id = 'cover.garage'`); err != nil {
+		t.Fatal(err)
+	}
+	garage := hhPath + "/devices/" + h.deviceByEntity(h.alex, "cover.a1b2c3")["id"].(string)
+	open := map[string]any{"action": "open_cover"}
+	h.do("POST", garage+"/control", open, bearer(h.sam)).want(403) // saved by its word: moved onto the id
+	h.do("PATCH", garage, map[string]any{"name": "Big Door"}, bearer(h.sam)).want(200)
+	h.do("POST", garage+"/control", open, bearer(h.sam)).want(403)
+	h.do("POST", garage+"/control", open, bearer(h.alex)).want(200)
+	r := h.do("GET", "/api/v0/mobile/household/hh1/house-rules", nil, bearer(h.alex)).want(200)
+	if !strings.Contains(string(r.body), `(Big Door).`) {
+		t.Fatalf("the rule doesn't show the device's current name: %s", r.body)
+	}
+
+	// Out of the list, the device still takes the app's controls, so the rule still holds them.
+	h.do("PATCH", garage, map[string]any{"is_active": false}, bearer(h.sam)).want(200)
+	h.do("POST", garage+"/control", map[string]any{"action": "toggle"}, bearer(h.sam)).want(403)
+	h.do("POST", "/api/v0/nodes/n1/actions", map[string]any{"command_name": "control_device", "action_name": "toggle",
+		"context": map[string]any{"entity_id": "cover.a1b2c3"}}, bearer(h.sam)).want(403)
+
+	h.do("DELETE", garage, nil, bearer(h.sam)).detail(403, `Only a household admin can remove this device: the house rule "Sam can't open the garage." names it.`)
+	h.do("DELETE", hhPath+"/devices/"+h.deviceByEntity(h.alex, "light.kitchen")["id"].(string), nil, bearer(h.sam)).want(204)
+	h.do("DELETE", garage, nil, bearer(admin)).want(204)
 }
 
 // N15: an automation's "Do it" card is held for whoever taps it, and stays for someone who may.

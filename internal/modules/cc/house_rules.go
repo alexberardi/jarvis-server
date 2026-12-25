@@ -38,11 +38,15 @@ const (
 )
 
 // houseLimit is what a rule stops: a call to one of Tools, narrowed to Actions (control_device's
-// action argument) and to Device (a word in the device's name or entity id) when they are set.
+// action argument) and to Device when they are set. Device is the rule's device word; DeviceIDs
+// are the registered devices it named when the rule was saved, so a rule follows its device
+// through a rename. The word still holds a device it names that isn't registered (a speaker's
+// own) or was added later. DeviceIDs nil: saved before ids were kept (houseRules fills them in).
 type houseLimit struct {
-	Tools   []string `json:"tools"`
-	Actions []string `json:"actions,omitempty"`
-	Device  string   `json:"device,omitempty"`
+	Tools     []string `json:"tools"`
+	Actions   []string `json:"actions,omitempty"`
+	Device    string   `json:"device,omitempty"`
+	DeviceIDs []string `json:"device_ids"`
 }
 
 type houseRule struct {
@@ -54,8 +58,8 @@ type houseRule struct {
 }
 
 // houseTarget is what a call acts on: the names it could mean (its own words, and each device's
-// name and entity id) and those devices' domains.
-type houseTarget struct{ names, domains []string }
+// name and entity id), and those devices' domains and ids.
+type houseTarget struct{ names, domains, ids []string }
 
 // appliesTo reports whether the rule limits this person's call. An unidentified speaker (uid 0)
 // is held only to rules for everyone. target is read only when the rule needs it.
@@ -70,7 +74,23 @@ func (r houseRule) appliesTo(uid int64, tool string, args *pyjson.Object, target
 		return false
 	}
 	d := deviceWords(r.Limit.Device)
-	return d == "" || slices.ContainsFunc(target().names, func(s string) bool { return strings.Contains(s, d) })
+	if d == "" {
+		return true
+	}
+	t := target()
+	return slices.ContainsFunc(t.ids, func(id string) bool { return slices.Contains(r.Limit.DeviceIDs, id) }) ||
+		slices.ContainsFunc(t.names, func(s string) bool { return strings.Contains(s, d) })
+}
+
+// namesDevice reports whether a device word names this device (its name or entity id).
+func namesDevice(word string, d *deviceRow) bool {
+	w := deviceWords(word)
+	return w != "" && (strings.Contains(deviceWords(d.name), w) || strings.Contains(deviceWords(d.entityID), w))
+}
+
+// deviceTarget is one registered device as a call's target.
+func deviceTarget(d *deviceRow) houseTarget {
+	return houseTarget{names: []string{deviceWords(d.name), deviceWords(d.entityID)}, domains: []string{d.domain}, ids: []string{d.id}}
 }
 
 // holdsAction reports whether an action does something the limit forbids. The app's buttons and
@@ -137,8 +157,8 @@ func (m *Module) houseRuleDevices(ctx context.Context, hh string, args *pyjson.O
 		cands = append(exact, part...)
 	}
 	for _, d := range cands {
-		out.names = append(out.names, deviceWords(d.name), deviceWords(d.entityID))
-		out.domains = append(out.domains, d.domain)
+		t := deviceTarget(d)
+		out.names, out.domains, out.ids = append(out.names, t.names...), append(out.domains, t.domains...), append(out.ids, t.ids...)
 	}
 	return out, nil
 }
@@ -166,6 +186,11 @@ const houseRuleUnchecked = "Not done: Jarvis couldn't check the house rules just
 // houseRuleHeld is the first of the household's rules that stops this call, or nil. An error
 // means the rules (or the devices they name) couldn't be read: the caller refuses.
 func (m *Module) houseRuleHeld(ctx context.Context, hh string, uid int64, tool string, args *pyjson.Object) (*houseRule, error) {
+	return m.houseRuleHeldIn(ctx, hh, uid, tool, args, func() (houseTarget, error) { return m.houseRuleDevices(ctx, hh, args) })
+}
+
+// houseRuleHeldIn is houseRuleHeld with the call's target looked up by look (once, when a rule needs it).
+func (m *Module) houseRuleHeldIn(ctx context.Context, hh string, uid int64, tool string, args *pyjson.Object, look func() (houseTarget, error)) (*houseRule, error) {
 	rules, err := m.houseRules(ctx, hh)
 	if err != nil {
 		m.deps.Log.Warn("cc: house rules unavailable; the call is refused", "household", hh, "tool", tool, "err", err)
@@ -177,7 +202,7 @@ func (m *Module) houseRuleHeld(ctx context.Context, hh string, uid int64, tool s
 	devices := func() houseTarget {
 		if !looked {
 			looked = true
-			named, namedErr = m.houseRuleDevices(ctx, hh, args)
+			named, namedErr = look()
 		}
 		return named
 	}
@@ -198,6 +223,18 @@ func (m *Module) houseRuleHeld(ctx context.Context, hh string, uid int64, tool s
 // houseRuleTold is the status and refusal a person's own tap gets (an app button, a card); 0 runs it.
 func (m *Module) houseRuleTold(ctx context.Context, hh string, uid int64, tool string, args *pyjson.Object) (int, string) {
 	r, err := m.houseRuleHeld(ctx, hh, uid, tool, args)
+	return houseRuleToldOf(r, err)
+}
+
+// houseRuleToldOn is houseRuleTold for an action on a device the route already loaded: that row
+// is the target, active or not (an inactive device still takes the app's controls).
+func (m *Module) houseRuleToldOn(ctx context.Context, hh string, uid int64, d *deviceRow, action string) (int, string) {
+	r, err := m.houseRuleHeldIn(ctx, hh, uid, houseRuleDeviceTool, houseRuleDeviceArgs(d, action),
+		func() (houseTarget, error) { return deviceTarget(d), nil })
+	return houseRuleToldOf(r, err)
+}
+
+func houseRuleToldOf(r *houseRule, err error) (int, string) {
 	switch {
 	case err != nil:
 		return http.StatusServiceUnavailable, houseRuleUnchecked
@@ -208,8 +245,9 @@ func (m *Module) houseRuleTold(ctx context.Context, hh string, uid int64, tool s
 }
 
 // houseRuleCallbackArgs is a package command's @callback as the rules read it: its data, with the
-// callback's name as the action when that is one (an "unlock" callback); a callback whose action
-// can't be told is held by any limit on its device.
+// callback's name as the action when that is one (the node runs the "unlock" callback whatever
+// data.action says). Another callback's data.action is read as what it does (it comes from the
+// card); one with no action is held by any limit on its device.
 func houseRuleCallbackArgs(callback string, data any) *pyjson.Object {
 	args := pyjson.NewObject()
 	if o, _ := toPy(data).(*pyjson.Object); o != nil {
@@ -218,7 +256,7 @@ func houseRuleCallbackArgs(callback string, data any) *pyjson.Object {
 			args.Set(k, v)
 		}
 	}
-	if argStr(args, "action") == "" && slices.Contains(deviceActions, callback) {
+	if slices.Contains(deviceActions, callback) {
 		args.Set("action", callback)
 	}
 	if argStr(args, "device_name") == "" {
@@ -283,7 +321,59 @@ func (m *Module) houseRules(ctx context.Context, hh string) ([]houseRule, error)
 		}
 		out = append(out, r)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	for i := range out {
+		if l := out[i].Limit; l != nil && l.Device != "" && l.DeviceIDs == nil {
+			m.saveHouseRuleDeviceIDs(ctx, hh, out[i].ID, l)
+		}
+	}
+	return out, nil
+}
+
+// houseRuleDeviceIDs is every registered device (active or not) a device word names.
+func (m *Module) houseRuleDeviceIDs(ctx context.Context, hh, word string) ([]string, error) {
+	devs, err := m.queryDevices(ctx, `d.household_id = ?`, hh)
+	if err != nil {
+		return nil, err
+	}
+	ids := []string{}
+	for _, d := range devs {
+		if namesDevice(word, d) {
+			ids = append(ids, d.id)
+		}
+	}
+	return ids, nil
+}
+
+// saveHouseRuleDeviceIDs moves a rule saved by its device word alone onto the ids of the devices
+// the word names now. On failure the word still holds them; the next read tries again.
+func (m *Module) saveHouseRuleDeviceIDs(ctx context.Context, hh, id string, l *houseLimit) {
+	ids, err := m.houseRuleDeviceIDs(ctx, hh, l.Device)
+	if err == nil {
+		l.DeviceIDs = ids
+		j, _ := json.Marshal(l)
+		_, err = m.deps.DB.Write.ExecContext(ctx, `UPDATE cc_house_rules SET limit_json = ? WHERE id = ?`, string(j), id)
+	}
+	if err != nil {
+		m.deps.Log.Warn("cc: house rule's devices not saved", "rule", id, "err", err)
+	}
+}
+
+// houseRuleNaming is the first enforced rule that names this registered device, or nil.
+func (m *Module) houseRuleNaming(ctx context.Context, hh, deviceID string) (*houseRule, error) {
+	rules, err := m.houseRules(ctx, hh)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rules {
+		if r.Limit != nil && slices.Contains(r.Limit.DeviceIDs, deviceID) {
+			return &r, nil
+		}
+	}
+	return nil, nil
 }
 
 // houseRuleGuidanceText is the rules auto-review reads beside autonomy.instructions.
@@ -442,13 +532,29 @@ func (m *Module) houseRuleJSON(ctx context.Context, r houseRule) map[string]any 
 		out["person_id"], out["person_name"], who = r.PersonID, name, name
 	}
 	if r.Limit != nil {
-		out["reading"] = who + ": " + r.Reading + "."
+		out["reading"] = who + ": " + r.Reading + m.houseRuleDeviceNames(ctx, r.Limit) + "."
 		out["limit"] = r.Limit
 	} else {
 		out["reading"] = r.Reading
 		out["limit"] = nil
 	}
 	return out
+}
+
+// houseRuleDeviceNames is " (Big Door)": the current names of the devices a rule holds, so a
+// renamed device still shows under the rule that follows it.
+func (m *Module) houseRuleDeviceNames(ctx context.Context, l *houseLimit) string {
+	var names []string
+	for _, id := range l.DeviceIDs {
+		var n string
+		if m.deps.DB.Read.QueryRowContext(ctx, `SELECT name FROM cc_devices WHERE id = ?`, id).Scan(&n) == nil {
+			names = append(names, n)
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(names, ", ") + ")"
 }
 
 func (m *Module) handleListHouseRules(w http.ResponseWriter, r *http.Request, u authn.User) {
@@ -520,6 +626,12 @@ func (m *Module) handleAddHouseRule(w http.ResponseWriter, r *http.Request, u au
 	if _, err := rand.Read(b); err != nil {
 		m.internalError(w, err)
 		return
+	}
+	if lim != nil && lim.Device != "" {
+		if lim.DeviceIDs, err = m.houseRuleDeviceIDs(ctx, hh, lim.Device); err != nil {
+			m.internalError(w, err)
+			return
+		}
 	}
 	rule := houseRule{ID: "hr_" + hex.EncodeToString(b), Text: body.Text, PersonID: person, Limit: lim, Reading: reading}
 	var limJSON, personCol any

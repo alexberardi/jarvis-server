@@ -209,7 +209,7 @@ func (m *Module) controlDevice(w http.ResponseWriter, r *http.Request, hh, actio
 		return
 	}
 	// N15: the app's and a speaker screen's controls are held to the house rules (uid 0: everyone's).
-	if status, msg := m.houseRuleTold(ctx, hh, userID, houseRuleDeviceTool, houseRuleDeviceArgs(d, action)); status != 0 {
+	if status, msg := m.houseRuleToldOn(ctx, hh, userID, d, action); status != 0 {
 		detail(w, status, msg)
 		return
 	}
