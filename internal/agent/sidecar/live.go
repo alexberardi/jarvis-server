@@ -17,14 +17,14 @@ import (
 type Live struct {
 	mu     sync.RWMutex
 	sc     *Sidecar
-	onSwap func()
+	onSwap []func()
 }
 
-// OnSwap runs f after every Swap (the Pi beats at once: the new sidecar's device families are
-// its heartbeat's protocols).
+// OnSwap adds f to run after every Swap (the Pi beats at once: the new sidecar's device
+// families are its heartbeat's protocols; the provider scopes are reported again).
 func (l *Live) OnSwap(f func()) {
 	l.mu.Lock()
-	l.onSwap = f
+	l.onSwap = append(l.onSwap, f)
 	l.mu.Unlock()
 }
 
@@ -44,12 +44,12 @@ func (l *Live) Swap(sc *Sidecar) {
 	l.mu.Lock()
 	old := l.sc
 	l.sc = sc
-	f := l.onSwap
+	fs := l.onSwap
 	l.mu.Unlock()
 	if old != nil && old != sc {
 		_ = old.Close()
 	}
-	if f != nil {
+	for _, f := range fs {
 		f()
 	}
 }
@@ -222,6 +222,19 @@ func (l *Live) TokenRefresh(ctx context.Context) (map[string]string, error) {
 		return sc.TokenRefresh(ctx)
 	}
 	return nil, ErrNoPackages
+}
+
+// ProviderScopes are the packages' sign-in scopes of the sidecar in service (never nil); false
+// without one, when what the installed packages ask for isn't known.
+func (l *Live) ProviderScopes() (map[string]map[string][]string, bool) {
+	sc := l.Current()
+	if sc == nil {
+		return map[string]map[string][]string{}, false
+	}
+	if s := sc.ProviderScopes(); s != nil {
+		return s, true
+	}
+	return map[string]map[string][]string{}, true
 }
 
 // StoreAuth is Sidecar.StoreAuth on the sidecar in service.

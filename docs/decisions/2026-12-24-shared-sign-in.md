@@ -87,5 +87,13 @@ jarvis-command-sdk 0.34.0: `AuthenticationConfig(provider="google", scopes=[…]
   otherwise), so the package knows it is playing as the home. A personal node or a computer never
   falls back: that would widen what it gets. A child or guest falls back too; filtering what they
   hear is the package's job (#124).
+- **The Go agent (loop item #179).** Its package sidecar registers the SDK's `OAuthBackend`
+  (SDK 0.36.0): `get_access_token(_info)` asks the agent (`oauth.token`), which asks jarvisd for the
+  call's user, and none without a user. `account` is `"home"` or the person, named by their user id
+  as a string (`"7"`). The agent reports the packages' scopes (commands, device families and
+  managers naming google, microsoft or spotify) on every connect and every package install or
+  removal, but not while installed packages aren't loaded (an empty set would erase what they
+  asked for). It drops scopes jarvisd would refuse, naming the package in the log, so one bad
+  package doesn't cost the others theirs. It logs the provider, status and account, never the token.
 - **Playback** (switching go-librespot to the account that asked) is jarvis-cmd-spotify's (loop
   item #137), and the phone's Spotify row is jarvis-node-mobile's (#138).

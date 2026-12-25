@@ -24,7 +24,8 @@ func packagesFile(t *testing.T, names ...string) string {
 		Commands []string `json:"commands"`
 	}
 	cmds := map[string]string{"alpha": "commands/greet/command.py", "beta": "commands/greet/command.py",
-		"broken": "commands/boom/command.py", "dup": "commands/hello/command.py"}
+		"broken": "commands/boom/command.py", "dup": "commands/hello/command.py",
+		"tunes": "commands/play/command.py"}
 	var list []entry
 	for _, n := range names {
 		root, err := filepath.Abs(filepath.Join("testdata", "packages", n))

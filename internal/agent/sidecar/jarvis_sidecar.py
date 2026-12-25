@@ -7,7 +7,8 @@ JSON-lines requests on stdin:
     -> {"id": 1, "method": "describe"}
     <- {"id": 1, "result": {"tools": [{"name", "client_tool", "command", "package",
                                        "takes_over_playback_binary"}, ...],
-                            "failed": {"package": "why its commands didn't load"}}}
+                            "failed": {"package": "why its commands didn't load"},
+                            "provider_scopes": {"package": {"google": ["scope", ...]}}}}
     -> {"id": 2, "method": "call", "params": {"command_name", "arguments", "request": {...}}}
     <- {"id": 2, "result": {"output": {...}, "signals": {"wait_for_input", "clear_history",
                                                           "on_response_complete"?}}}
@@ -57,7 +58,7 @@ so a package reads the settings the household set from the mobile app exactly as
 (storage.get_secret(...)), with the requesting user set for user-scoped secrets.
 
 With --backends (the Pi profile) the SDK's other node backends answer the same way: llm.*,
-cc.*, timer.*, audio.*, alerts.*, inbox.* and signals.* go to the Go agent, which holds the
+cc.*, timer.*, audio.*, alerts.*, inbox.*, signals.* and oauth.* go to the Go agent, which holds the
 key, the timers, the alert queue and the speaker (docs/agent/go-pi-node.md §5.2).
 CommandInvoker runs another loaded command in this process, and the SDK's stdlib logger
 fallback writes to stderr. --backends=llm,cc,... (the desktop agent) registers only those
@@ -118,19 +119,22 @@ _ASK_LOCK = threading.Lock()
 
 def _ask(method: str, params: dict):
     """One reverse request to the Go agent; blocks for its answer. A commands sidecar's
-    requests are serial; a daemon's may overlap (a chat turn takes minutes while the
+    requests go one at a time; a daemon's may overlap (a chat turn takes minutes while the
     connection it holds still needs serving), so call it from a thread there."""
     global _next_ask
     if _WAITERS is None:
-        _next_ask += 1
-        PROTO.write(json.dumps({"from": "child", "id": _next_ask, "method": method, "params": params}, default=str) + "\n")
-        PROTO.flush()
-        line = sys.stdin.readline()
-        if not line:
-            raise RuntimeError("agent closed the sidecar's input")
-        msg = json.loads(line)
-        if msg.get("to") != "child" or msg.get("id") != _next_ask:
-            raise RuntimeError(f"unexpected answer to {method}: {line[:200]}")
+        # A command may ask from several threads at once: the lock is held until the answer is
+        # read, so each gets its own. An answer can hold a token: never put its text in the error.
+        with _ASK_LOCK:
+            _next_ask += 1
+            PROTO.write(json.dumps({"from": "child", "id": _next_ask, "method": method, "params": params}, default=str) + "\n")
+            PROTO.flush()
+            line = sys.stdin.readline()
+            if not line:
+                raise RuntimeError("agent closed the sidecar's input")
+            msg = json.loads(line)
+            if msg.get("to") != "child" or msg.get("id") != _next_ask:
+                raise RuntimeError(f"unexpected answer to {method}: id {msg.get('id')}, want {_next_ask}")
     else:
         import queue
 
@@ -388,8 +392,33 @@ def register_backends(only=None) -> None:
 
         set_device_events_backend(AgentDeviceEvents())
 
+    def oauth():
+        # SDK 0.36.0: get_access_token(_info) for a shared sign-in (Google, Microsoft, Spotify),
+        # as the person the call runs for; the Go agent asks jarvisd. An older SDK has no oauth.
+        try:
+            from jarvis_command_sdk.context import get_current_user_id
+            from jarvis_command_sdk.oauth import OAuthBackend, set_oauth_backend
+        except ImportError:
+            return
+
+        class AgentOAuth(OAuthBackend):
+            def access_token(self, provider):
+                return (self.access_token_info(provider) or {}).get("token")
+
+            def access_token_info(self, provider):
+                uid = get_current_user_id()
+                if uid is None:
+                    return None
+                info = _ask("oauth.token", {"provider": provider, "user_id": uid})
+                if not info:
+                    return None
+                # jarvisd says "own" for the person's sign-in: name them by their user id.
+                return {"token": info.get("token"), "account": str(uid) if info.get("account") == "own" else info.get("account")}
+
+        set_oauth_backend(AgentOAuth())
+
     for family, register in (
-            ("tiles", tiles), ("devices", devices),
+            ("tiles", tiles), ("devices", devices), ("oauth", oauth),
             ("llm", lambda: set_llm_backend(AgentLLM())), ("cc", lambda: set_cc_backend(AgentCC())),
             ("timer", lambda: set_timer_backend(AgentTimer())),
             ("audio", lambda: set_audio_control_backend(AgentAudio())),
@@ -1497,7 +1526,66 @@ def describe(commands: dict) -> dict:
             if name in PACKAGE_OF:
                 FAILED[PACKAGE_OF[name]] = f"{name}: {type(exc).__name__}: {exc}"
     agents, daemons = describe_agents(), describe_daemons()
-    return {"tools": tools, "failed": FAILED, "agents": agents, "daemons": daemons, **device_families()}
+    return {"tools": tools, "failed": FAILED, "agents": agents, "daemons": daemons,
+            "provider_scopes": provider_scopes(commands), **device_families()}
+
+
+# The providers jarvisd signs people in to (cc signInProviders); it refuses a report naming another.
+SIGN_IN_PROVIDERS = ("google", "microsoft", "spotify")
+
+
+MAX_SCOPES, MAX_SCOPE_BYTES = 100, 512  # per package and provider; per scope (cc handleProviderScopes)
+
+
+def provider_scopes(commands: dict) -> dict:
+    """{package: {provider: [scopes]}} of every loaded command, device family and manager whose
+    authentication names a sign-in provider and its scopes: what jarvisd asks each provider for.
+    Only what jarvisd accepts: it refuses the node's whole report for one bad scope."""
+    owners = [(PACKAGE_OF.get(n), o) for n, o in commands.items()]
+    owners += [(FAMILY_PACKAGE.get(n), o) for n, o in FAMILIES.items()]
+    owners += [(MANAGER_PACKAGE.get(n), o) for n, o in MANAGERS.items()]
+    out: dict = {}
+    for package, owner in owners:
+        try:
+            auth = getattr(owner, "authentication", None)
+            provider, scopes = auth and auth.provider, getattr(auth, "scopes", None)
+        except Exception:
+            continue
+        if provider not in SIGN_IN_PROVIDERS or not scopes:
+            continue
+        scopes, dropped = _clean_scopes(scopes)
+        have = out.get(package or "", {}).get(provider, [])
+        merged = list(dict.fromkeys(have + scopes))
+        if len(merged) > MAX_SCOPES:
+            dropped.append(f"{len(merged) - MAX_SCOPES} over the limit of {MAX_SCOPES}")
+        if merged:
+            out.setdefault(package or "", {})[provider] = merged[:MAX_SCOPES]
+        if dropped:
+            print(f"sidecar: package {package or '(none)'}: {provider} scopes dropped: {', '.join(dropped)}",
+                  file=sys.stderr)
+    return out
+
+
+def _clean_scopes(scopes) -> tuple:
+    """A package's scopes as single words, and why any were dropped. A str is one entry, and an
+    entry may hold several scopes ("openid email"), as OAuth writes them."""
+    if isinstance(scopes, str):
+        scopes = [scopes]
+    elif not isinstance(scopes, (list, tuple, set, frozenset)):
+        return [], [f"not a list ({type(scopes).__name__})"]
+    good, dropped = [], []
+    for entry in scopes:
+        if not isinstance(entry, str):
+            dropped.append(f"not a string ({type(entry).__name__})")
+        elif not entry.strip():
+            dropped.append("empty")
+        else:
+            for s in entry.split():
+                if len(s.encode("utf-8", "surrogatepass")) > MAX_SCOPE_BYTES:
+                    dropped.append(f"longer than {MAX_SCOPE_BYTES} bytes")
+                else:
+                    good.append(s)
+    return good, dropped
 
 
 def data_summaries(commands: dict, params: dict) -> dict:
