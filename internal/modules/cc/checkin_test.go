@@ -2,6 +2,7 @@ package cc
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
@@ -364,4 +365,96 @@ func TestCheckinBriefKeepsItsLines(t *testing.T) {
 		}
 	}
 	t.Fatal("no brief")
+}
+
+// The digest is the caller's own latest check-in, grouped for the phone: pushed or waiting on
+// them is "Needs you", the rest of the brief "Good to know", what was set aside only counted.
+func TestCheckinDigest(t *testing.T) {
+	ce := newCheckinEnv(t)
+	base := "/api/v0/mobile/household/" + sigHH + "/checkin/digest"
+	tok := ce.auth.addUser(checkinUser, sigHH, authn.RoleMember)
+
+	var empty struct {
+		Needs []any   `json:"needs_you"`
+		Good  []any   `json:"good_to_know"`
+		Filed int     `json:"filed"`
+		Brief *string `json:"brief_at"`
+	}
+	if err := json.Unmarshal(ce.do("GET", base, nil, bearer(tok)).want(200).body, &empty); err != nil {
+		t.Fatal(err)
+	}
+	if empty.Needs == nil || empty.Good == nil || len(empty.Needs)+len(empty.Good)+empty.Filed != 0 || empty.Brief != nil {
+		t.Fatalf("no check-in yet: %+v", empty)
+	}
+
+	now := ce.m.now()
+	recent, old := dbTime(now.Add(-2*time.Hour)), dbTime(now.Add(-30*time.Hour))
+	seed := func(uid int64, item, decision, seen, drafted, remind, reminded string) {
+		t.Helper()
+		null := func(s string) any {
+			if s == "" {
+				return nil
+			}
+			return s
+		}
+		if _, err := ce.m.deps.DB.Write.Exec(`INSERT INTO cc_checkin_items (household_id, user_id, kind, item_id,
+			title, sender, snippet, seen_at, decision, why, drafted_at, remind_at, reminded_at)
+			VALUES (?, ?, 'email', ?, ?, 'School', 'secret snippet', ?, ?, 'because', ?, ?, ?)`,
+			sigHH, uid, item, item, seen, decision, null(drafted), null(remind), null(reminded)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	future := dbTime(now.Add(24 * time.Hour))
+	seed(checkinUser, "urgent", "now", recent, "", "", "")
+	seed(checkinUser, "slip", "brief", recent, recent, "", "")
+	seed(checkinUser, "dentist", "brief", recent, "", future, "")
+	seed(checkinUser, "reminded", "brief", recent, "", recent, recent) // reminder already sent: just good to know
+	seed(checkinUser, "packages", "brief", recent, "", "", "")
+	seed(checkinUser, "promo", "ignore", recent, "", "", "")
+	seed(checkinUser, "promo2", "ignore", recent, "", "", "")
+	seed(checkinUser, "yesterday", "brief", old, "", "", "")
+	seed(checkinUser, "lastweek", "ignore", old, "", "", "")
+	seed(checkinUser, "unsorted", "", recent, "", "", "")
+	seed(8, "bobs", "now", recent, "", "", "") // another member of the same household
+	seed(8, "bobsbrief", "brief", recent, "", "", "")
+	ce.enable("email")
+	ce.m.keepCheckinBrief(context.Background(), sigHH, checkinUser, "body", now.Add(-time.Hour))
+
+	r := ce.do("GET", base, nil, bearer(tok)).want(200)
+	if b := string(r.body); strings.Contains(b, "secret snippet") || strings.Contains(b, "bobs") || strings.Contains(b, "user_id") {
+		t.Fatalf("leaks: %s", b)
+	}
+	var got struct {
+		Needs []checkinDigestItem `json:"needs_you"`
+		Good  []checkinDigestItem `json:"good_to_know"`
+		Filed int                 `json:"filed"`
+		Brief string              `json:"brief_at"`
+	}
+	if err := json.Unmarshal(r.body, &got); err != nil {
+		t.Fatal(err)
+	}
+	titles := func(its []checkinDigestItem) string {
+		var s []string
+		for _, it := range its {
+			s = append(s, it.Title)
+		}
+		return strings.Join(s, ",")
+	}
+	if n := titles(got.Needs); n != "dentist,slip,urgent" {
+		t.Errorf("needs you: %s", n)
+	}
+	if g := titles(got.Good); g != "packages,reminded" {
+		t.Errorf("good to know: %s", g)
+	}
+	if got.Filed != 2 || got.Brief == "" {
+		t.Errorf("filed %d, brief_at %q", got.Filed, got.Brief)
+	}
+	for _, it := range got.Needs {
+		if it.Title == "slip" && !it.Drafted || it.Title == "dentist" && it.RemindAt == "" {
+			t.Errorf("pending act lost: %+v", it)
+		}
+	}
+
+	other := ce.auth.addUser(99, "hh-other", authn.RoleAdmin)
+	ce.do("GET", base, nil, bearer(other)).want(403)
 }
