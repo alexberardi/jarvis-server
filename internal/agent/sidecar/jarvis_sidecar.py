@@ -119,19 +119,22 @@ _ASK_LOCK = threading.Lock()
 
 def _ask(method: str, params: dict):
     """One reverse request to the Go agent; blocks for its answer. A commands sidecar's
-    requests are serial; a daemon's may overlap (a chat turn takes minutes while the
+    requests go one at a time; a daemon's may overlap (a chat turn takes minutes while the
     connection it holds still needs serving), so call it from a thread there."""
     global _next_ask
     if _WAITERS is None:
-        _next_ask += 1
-        PROTO.write(json.dumps({"from": "child", "id": _next_ask, "method": method, "params": params}, default=str) + "\n")
-        PROTO.flush()
-        line = sys.stdin.readline()
-        if not line:
-            raise RuntimeError("agent closed the sidecar's input")
-        msg = json.loads(line)
-        if msg.get("to") != "child" or msg.get("id") != _next_ask:
-            raise RuntimeError(f"unexpected answer to {method}: {line[:200]}")
+        # A command may ask from several threads at once: the lock is held until the answer is
+        # read, so each gets its own. An answer can hold a token: never put its text in the error.
+        with _ASK_LOCK:
+            _next_ask += 1
+            PROTO.write(json.dumps({"from": "child", "id": _next_ask, "method": method, "params": params}, default=str) + "\n")
+            PROTO.flush()
+            line = sys.stdin.readline()
+            if not line:
+                raise RuntimeError("agent closed the sidecar's input")
+            msg = json.loads(line)
+            if msg.get("to") != "child" or msg.get("id") != _next_ask:
+                raise RuntimeError(f"unexpected answer to {method}: id {msg.get('id')}, want {_next_ask}")
     else:
         import queue
 

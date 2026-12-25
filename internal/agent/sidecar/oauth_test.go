@@ -5,9 +5,11 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/alexberardi/jarvis-server/internal/agent/node"
 	"github.com/alexberardi/jarvis-server/internal/agent/sdkhost"
@@ -98,5 +100,57 @@ func TestPackageGetsTheAskersProviderToken(t *testing.T) {
 	mu.Unlock()
 	if strings.Contains(logs.String(), "sekrit") {
 		t.Fatalf("the token is in the log:\n%s", logs.String())
+	}
+}
+
+// A command that asks for two providers' tokens at once, from two threads: each request gets its
+// own provider's token, and neither token reaches the log.
+func TestTwoProviderTokensAtOnce(t *testing.T) {
+	py := python(t)
+	ctx := context.Background()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(30 * time.Millisecond) // the second request starts before the first is answered
+		provider := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+		_, _ = w.Write([]byte(`{"access_token":"sekrit-` + provider + `","account":"home"}`))
+	}))
+	defer srv.Close()
+	logs := &syncWriter{w: &strings.Builder{}}
+	log := slog.New(slog.NewTextHandler(logs, nil))
+	host := &sdkhost.Host{Log: log}
+	host.SetCC(node.NewCC(srv.URL, node.Creds{NodeID: "n1", NodeKey: "k"}))
+	sc, err := StartWith(ctx, py, packagesFile(t, "tunes"), log, Options{Host: host})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sc.Close()
+
+	seven := int64(7)
+	for i := range 5 {
+		out, ok := sc.Call(ctx, "tunes_play", map[string]any{"both": true}, node.Request{UserID: &seven})
+		if !ok {
+			t.Fatalf("call %d = %v", i, out)
+		}
+		for _, provider := range []string{"spotify", "google"} {
+			if info, _ := out[provider].(map[string]any); info["token"] != "sekrit-"+provider || info["account"] != "home" {
+				t.Errorf("call %d: %s = %v", i, provider, out[provider])
+			}
+		}
+	}
+	if strings.Contains(logs.String(), "sekrit") {
+		t.Errorf("a token is in the log:\n%s", logs.String())
+	}
+}
+
+// An answer to some other request is an error that names the ids, never what the answer held.
+func TestUnexpectedAnswerKeepsItsContentOut(t *testing.T) {
+	py := python(t)
+	cmd := exec.Command(py, "-B", "-c", "import jarvis_sidecar as s; s._ask('oauth.token', {})")
+	cmd.Stdin = strings.NewReader(`{"to":"child","id":9,"result":{"token":"sekrit-token"}}` + "\n")
+	out, err := cmd.CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "unexpected answer to oauth.token: id 9, want 1") {
+		t.Fatalf("err = %v, output:\n%s", err, out)
+	}
+	if strings.Contains(string(out), "sekrit") {
+		t.Fatalf("the answer's content is in the error:\n%s", out)
 	}
 }

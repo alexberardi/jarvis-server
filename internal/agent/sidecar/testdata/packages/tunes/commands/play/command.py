@@ -1,5 +1,6 @@
 """An installed package's command that plays as whoever asked: their Spotify token, or the home's."""
 
+import asyncio
 from typing import List
 
 from jarvis_command_sdk import CommandResponse, IJarvisCommand, JarvisParameter
@@ -42,6 +43,13 @@ class Play(IJarvisCommand):
         return self.generate_prompt_examples()
 
     def run(self, request_info, **kwargs) -> CommandResponse:
+        if kwargs.get("both"):
+            async def both():
+                return await asyncio.gather(*(asyncio.to_thread(get_access_token_info, p) for p in ("spotify", "google")))
+
+            spotify, google = asyncio.run(both())
+            return CommandResponse.success_response(context_data={"spotify": spotify, "google": google},
+                                                    wait_for_input=False)
         info = get_access_token_info("spotify")
         return CommandResponse.success_response(context_data={"info": info, "token": get_access_token("spotify")},
                                                 wait_for_input=False)
