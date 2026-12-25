@@ -196,9 +196,20 @@ func TestParseConfig(t *testing.T) {
 	if err != nil || c.expect != "" {
 		t.Fatalf("a custom message has no default expectation: %+v %v", c, err)
 	}
+	c, err = parseConfig(append(base, "--screens", "home,nodes2=Household:household-tile-nodes,tab2=Pantry"))
+	if err != nil || strings.Join(c.screens, ",") != "home,nodes2,tab2" ||
+		c.routes["nodes2"] != [2]string{"Household", "household-tile-nodes"} || c.routes["tab2"] != [2]string{"Pantry", ""} {
+		t.Fatalf("routes: %+v %v", c, err)
+	}
 	for _, bad := range [][]string{
 		{"--out", "/tmp/x"},
 		append(base, "--screens", "home,bogus"),
+		append(base, "--screens", "Bad Name=Home"),
+		append(base, "--screens", "chat=Home:x"),
+		append(base, "--screens", "home=Home"),
+		append(base, "--screens", "x="),
+		append(base, "--screens", "x=Home:"),
+		append(base, "--screens", "x=jarvis://inbox"),
 		append(base, "--themes", "sepia"),
 		append(base, "--font-scales", "big"),
 		append(base, "--chat-expect", "("),
