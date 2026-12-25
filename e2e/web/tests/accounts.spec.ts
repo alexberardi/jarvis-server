@@ -3,11 +3,13 @@
 // search for an OAuth setting opens it with Advanced unfolded; a member gets no Advanced.
 import { newUser } from '../helpers/api'
 import { stateFile } from '../helpers/env'
-import { expect, test } from '../helpers/fixtures'
+import { expect, sidebar, test } from '../helpers/fixtures'
 
 test('a member sees their Google and Microsoft sign-ins, not set up, and no Advanced', async ({ asUser }) => {
   const page = await asUser(await newUser('accts'))
-  await page.goto('/accounts')
+  await page.goto('/')
+  await sidebar(page).getByRole('link', { name: 'Accounts' }).click()
+  await expect(page).toHaveURL(/\/accounts$/)
   await expect(page.getByRole('heading', { name: 'Accounts', level: 1 })).toBeVisible()
   await expect(page.getByText('Services Jarvis signs in to for you. Each person connects their own.')).toBeVisible()
   const list = page.getByRole('list', { name: 'Your accounts' })
