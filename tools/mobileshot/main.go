@@ -6,6 +6,10 @@
 //	               [--adb PATH] [--package com.jarvis.nodemobile] [--screens a,b]
 //	               [--themes light,dark] [--font-scales 1.0,1.3] [--pages 3]
 //	               [--chat TEXT] [--chat-expect RE] [--no-chat]
+//
+// A --screens entry outside the list is name=TAB (tap that bottom tab) or name=TAB:testID (tap
+// that tab, then the element with that testID, shoot, Back), e.g. nodes2=Household:household-tile-nodes.
+//
 //	mobileshot dump --serial S        print the visible texts and testIDs on screen now
 //
 // The emulator, the APK and the adb reverse tunnels are the script's job.
@@ -73,7 +77,11 @@ type config struct {
 	pages                                  int
 	chat, expect                           string
 	noChat                                 bool
+	routes                                 map[string][2]string // --screens name=TAB[:testID]: {tab label, testID or ""}
 }
+
+// routeName is a --screens name=ROUTE name; it becomes a file stem (shotName).
+var routeName = regexp.MustCompile(`^[a-z0-9_-]+$`)
 
 func splitList(s string) []string {
 	var out []string
@@ -96,7 +104,7 @@ func parseConfig(args []string) (*config, error) {
 	fs.StringVar(&c.out, "out", "", "output directory (required)")
 	fs.StringVar(&c.email, "email", "", "login email")
 	fs.StringVar(&c.password, "password", "", "login password")
-	fs.StringVar(&screens, "screens", strings.Join(allScreens, ","), "screens to shoot")
+	fs.StringVar(&screens, "screens", strings.Join(allScreens, ","), "screens to shoot; any other screen as name=TAB or name=TAB:testID")
 	fs.StringVar(&themes, "themes", "light,dark", "light, dark")
 	fs.StringVar(&scales, "font-scales", "1.0", "Android font scales")
 	fs.IntVar(&c.pages, "pages", 3, "screenfuls per screen: scroll down and shoot again while it moves")
@@ -114,10 +122,22 @@ func parseConfig(args []string) (*config, error) {
 	for _, s := range allScreens {
 		known[s] = true
 	}
-	for _, s := range c.screens {
-		if !known[s] {
-			return nil, fmt.Errorf("--screens: unknown screen %q (%s)", s, strings.Join(allScreens, ", "))
+	c.routes = map[string][2]string{}
+	for i, s := range c.screens {
+		name, route, ok := strings.Cut(s, "=")
+		if !ok {
+			if !known[s] {
+				return nil, fmt.Errorf("--screens: unknown screen %q (%s, or name=TAB[:testID])", s, strings.Join(allScreens, ", "))
+			}
+			continue
 		}
+		name, route = strings.TrimSpace(name), strings.TrimSpace(route)
+		tab, id, hasID := strings.Cut(route, ":")
+		if !routeName.MatchString(name) || known[name] || tab == "" || (hasID && id == "") || strings.Contains(route, "/") {
+			return nil, fmt.Errorf("--screens: %q is not name=TAB or name=TAB:testID (name: a-z 0-9 _ -, not a built-in screen)", s)
+		}
+		c.routes[name] = [2]string{tab, id}
+		c.screens[i] = name
 	}
 	if c.noChat {
 		c.screens = without(c.screens, "chat")
@@ -450,7 +470,11 @@ func (r *runner) login(ctx context.Context, l look) error {
 }
 
 func (r *runner) visit(ctx context.Context, screen string, l look) error {
-	if label, ok := tabs[screen]; ok {
+	label, ok := tabs[screen]
+	if rt, isRoute := r.c.routes[screen]; isRoute {
+		label, ok = rt[0], rt[1] == ""
+	}
+	if ok {
 		_, tab, err := r.waitTab(ctx, label, 20*time.Second)
 		if err != nil {
 			return err
@@ -463,6 +487,9 @@ func (r *runner) visit(ctx context.Context, screen string, l look) error {
 	tab, id := "Home", modals[screen]
 	if t, ok := tiles[screen]; ok {
 		tab, id = t[0], t[1]
+	}
+	if rt, ok := r.c.routes[screen]; ok {
+		tab, id = rt[0], rt[1]
 	}
 	_, tabNode, err := r.waitTab(ctx, tab, 20*time.Second)
 	if err != nil {
