@@ -37,6 +37,15 @@ func newTileEnv(t *testing.T) *tileEnv {
 	return te
 }
 
+// freshReports stamps every node's tile report as just sent: after a clock jump jarvisd would
+// otherwise ask for a new report_tools, which the fake node never answers, and settle would
+// wait out tileReportWait (10 s) for each look.
+func (e *env) freshReports() {
+	if _, err := e.d.Write.Exec(`UPDATE cc_node_board_tiles SET reported_at = ?`, dbTime(e.clock())); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
 func (te *tileEnv) online() {
 	if _, err := te.d.Write.Exec(`UPDATE cc_nodes SET last_seen = ?, contacted = 1`, dbTime(te.now)); err != nil {
 		te.t.Fatal(err)
@@ -132,6 +141,7 @@ func TestTileDataOffline(t *testing.T) {
 	te.node.set(func(string, map[string]any) any { return listAnswer("Milk") })
 	te.get(te.tok)
 	te.advance(time.Hour)
+	te.freshReports()
 	got := te.get(te.tok)["shopping.items"]
 	if got["state"] != tileOffline || got["node_name"] != "kitchen" || got["data"] == nil || got["as_of"] == nil {
 		t.Fatalf("offline: %v", got)
@@ -318,6 +328,7 @@ func TestTileDataPerNode(t *testing.T) {
 
 	// n2 down, n1 up: n2's tiles stay n2's, offline with its last data.
 	e.advance(time.Hour)
+	e.freshReports()
 	if _, err := e.d.Write.Exec(`UPDATE cc_nodes SET last_seen = ? WHERE node_id = 'n1'`, dbTime(e.now)); err != nil {
 		t.Fatal(err)
 	}
@@ -387,6 +398,7 @@ func TestTilesChangedFetchesWhatSomeoneSees(t *testing.T) {
 // A risky command's tile says so, so the apps ask before running its buttons (P1); others don't.
 func TestTileDataSaysRisky(t *testing.T) {
 	te := newTileEnv(t)
+	te.node.set(func(string, map[string]any) any { return listAnswer("Milk") }) // an unanswered fetch waits out tileDataWait
 	got := te.get(te.tok)
 	if _, has := got["shopping.items"]["risky"]; has {
 		t.Fatalf("not risky: %v", got["shopping.items"])

@@ -448,7 +448,7 @@ func newVoiceEnv(t *testing.T, provider string, configure ...func(m *Module)) *v
 	t.Helper()
 	eng := newFakeEngine(t)
 	ve := &voiceEnv{eng: eng, stt: &fakeSTT{text: "what time is it"}, tts: &fakeTTS{}, notify: &fakeNotifier{}}
-	svc := llm.NewService(llm.ServiceConfig{Resolver: engineResolver{eng}})
+	svc := llm.NewService(llm.ServiceConfig{Resolver: engineResolver{eng}, LiveGrace: time.Millisecond})
 	ve.env = newEnv(t, envOpts{noMQTT: true, configure: func(m *Module) {
 		m.LLM, m.STT, m.TTS, m.Notify = svc, ve.stt, ve.tts, ve.notify
 		m.Endpoints = engineResolver{eng}.Resolve

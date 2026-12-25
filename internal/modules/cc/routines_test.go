@@ -322,12 +322,15 @@ func TestRunNow(t *testing.T) {
 		t.Fatalf("failed %v", got)
 	}
 
-	// No answer: timeout; the late result is acknowledged and dropped.
+	// No answer: timeout; the late result is acknowledged and dropped. A short wait just for this
+	// run: the 2 s one is a real wait.
+	routineWait = time.Millisecond
 	ch = start(map[string]any{"node_id": "n1"})
 	d = e.answerRoutine(c, n, nil)
 	if got := (<-ch).r.want(200).json(); got["status"] != "timeout" || got["success"] != false {
 		t.Fatalf("timeout %v", got)
 	}
+	routineWait = 2 * time.Second
 	e.do("POST", "/api/v0/device-control-results/"+d["reply_request_id"].(string), map[string]any{"output": map[string]any{}}, n.h()).want(200)
 
 	// A result from another node is refused (D4).
@@ -335,7 +338,11 @@ func TestRunNow(t *testing.T) {
 	d = e.answerRoutine(c, n, nil)
 	e.do("POST", "/api/v0/device-control-results/"+d["reply_request_id"].(string), map[string]any{"output": map[string]any{"success": true}}, other.h()).
 		detail(403, "Request does not belong to this node")
-	<-ch
+	// The run still waits for its own node's result.
+	e.do("POST", "/api/v0/device-control-results/"+d["reply_request_id"].(string), map[string]any{"output": map[string]any{"success": true}}, n.h()).want(200)
+	if got := (<-ch).r.want(200).json(); got["status"] != "success" {
+		t.Fatalf("after another node's result %v", got)
+	}
 
 	// Node choice: none and no primary → 400; another household's node → 404; the primary node default.
 	e.do("POST", run, map[string]any{}, bearer(e.owner)).detail(400, "No node specified and no household primary node configured")

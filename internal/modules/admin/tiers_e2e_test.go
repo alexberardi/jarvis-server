@@ -273,7 +273,7 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 	}
 	// The household's voice starters and time zone: any member of it reads; another household's
 	// are refused.
-	for _, path := range []string{"/persona/presets", "/timezone", "/signal-automations", "/checkin", "/autonomy", "/autonomy/activity", "/thread", "/tasks", "/server-browser", "/connectors", "/mcp-tokens", "/skills"} {
+	for _, path := range []string{"/persona/presets", "/timezone", "/signal-automations", "/checkin", "/checkin/digest", "/autonomy", "/autonomy/activity", "/thread", "/tasks", "/server-browser", "/connectors", "/mcp-tokens", "/skills"} {
 		u := base + "/api/cc/api/v0/mobile/household/"
 		if code, out := call(t, "GET", u+h1+path, nil, bearer(m1)...); code != 200 {
 			t.Fatalf("own household %s: %d %v", path, code, out)

@@ -82,6 +82,7 @@ func (m *Module) registerCheckin(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+v0+"/mobile/household/{household_id}/checkin", m.user(m.handleGetCheckin))
 	mux.HandleFunc("PUT "+v0+"/mobile/household/{household_id}/checkin", m.user(m.handlePutCheckin))
 	mux.HandleFunc("POST "+v0+"/mobile/household/{household_id}/checkin/run", m.user(m.handleRunCheckin))
+	mux.HandleFunc("GET "+v0+"/mobile/household/{household_id}/checkin/digest", m.user(m.handleCheckinDigest))
 	if m.deps.Queue == nil {
 		return
 	}
@@ -860,3 +861,85 @@ const checkinEventTTLDays = 7
 
 // memorySourceCheckin marks a memory the check-in saved from the member's mail or apps.
 const memorySourceCheckin = "checkin"
+
+// --- GET /mobile/household/{household_id}/checkin/digest: the phone's check-in screen ---
+
+// checkinDigestWindow is how far back "the latest check-in" reaches: what was sorted in the last
+// day, so the morning screen shows the night's items and an item drops off a day after it came.
+const checkinDigestWindow = 24 * time.Hour
+
+// checkinDigestItem is one line of the digest. No snippet: it is untrusted mail text the screen
+// does not show.
+type checkinDigestItem struct {
+	ID       int64  `json:"id"`
+	Kind     string `json:"kind"`
+	Title    string `json:"title"`
+	Sender   string `json:"sender"`
+	Why      string `json:"why"`
+	When     string `json:"when"`
+	Drafted  bool   `json:"drafted"`
+	RemindAt string `json:"remind_at,omitempty"`
+}
+
+// handleCheckinDigest is the caller's latest check-in, grouped as the phone shows it (docs/
+// SIMPLE-SETUP.md, PhoneCheckin): "Needs you" is what was pushed now or waits on them (a drafted
+// reply, a reminder still to come), "Good to know" the rest of the brief, and filed is how many it
+// set aside. Only the caller's own rows: the user is the signed-in one, never a parameter.
+func (m *Module) handleCheckinDigest(w http.ResponseWriter, r *http.Request, u authn.User) {
+	hh, ok := m.checkinCaller(w, r, u)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	since := dbTime(m.now().Add(-checkinDigestWindow))
+	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT id, kind, title, sender, why, item_when, decision,
+		drafted_at IS NOT NULL, COALESCE(CASE WHEN reminded_at IS NULL THEN remind_at END, '')
+		FROM cc_checkin_items WHERE household_id = ? AND user_id = ? AND seen_at >= ? AND decision IN ('now', 'brief')
+		ORDER BY seen_at DESC, id DESC`, hh, u.ID, since)
+	if err != nil {
+		m.internalError(w, err)
+		return
+	}
+	defer rows.Close()
+	needs, good := []checkinDigestItem{}, []checkinDigestItem{}
+	for rows.Next() {
+		var it checkinDigestItem
+		var decision string
+		if err := rows.Scan(&it.ID, &it.Kind, &it.Title, &it.Sender, &it.Why, &it.When, &decision, &it.Drafted,
+			&it.RemindAt); err != nil {
+			m.internalError(w, err)
+			return
+		}
+		if it.RemindAt != "" {
+			it.RemindAt = parseTS(it.RemindAt).Format(time.RFC3339)
+		}
+		if decision == "now" || it.Drafted || it.RemindAt != "" {
+			if len(needs) < checkinBriefMax {
+				needs = append(needs, it)
+			}
+		} else if len(good) < checkinBriefMax {
+			good = append(good, it)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		m.internalError(w, err)
+		return
+	}
+	var filed int
+	var briefAt sql.NullString
+	if err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM cc_checkin_items
+		WHERE household_id = ? AND user_id = ? AND seen_at >= ? AND decision = 'ignore'`, hh, u.ID, since).Scan(&filed); err != nil {
+		m.internalError(w, err)
+		return
+	}
+	if err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT last_brief_at FROM cc_checkin_members
+		WHERE household_id = ? AND user_id = ?`, hh, u.ID).Scan(&briefAt); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		m.internalError(w, err)
+		return
+	}
+	out := map[string]any{"needs_you": needs, "good_to_know": good, "filed": filed, "brief_at": nil}
+	if briefAt.Valid && briefAt.String != "" {
+		out["brief_at"] = parseTS(briefAt.String).Format(time.RFC3339)
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+}

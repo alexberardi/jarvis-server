@@ -27,8 +27,9 @@ type warmFlight struct {
 }
 
 type warmCall struct {
-	done chan struct{}
-	err  error
+	done    chan struct{}
+	err     error
+	waiters int // callers sharing this call, under warmFlight.mu (tests wait on it)
 }
 
 // maxRecentWarm is how many distinct prefixes a restarted engine is warmed with again.
@@ -51,6 +52,7 @@ func (w *warmFlight) do(ctx context.Context, req llm.ChatRequest, fn func(contex
 		w.inFlight = map[string]*warmCall{}
 	}
 	if c, ok := w.inFlight[key]; ok {
+		c.waiters++
 		w.mu.Unlock()
 		select {
 		case <-c.done:
