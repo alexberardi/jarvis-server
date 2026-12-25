@@ -5,7 +5,7 @@ import { ArrowLeft, ExternalLink } from 'lucide-react'
 import { listAccounts, lookupMailSettings, type Account, type MailSettings } from '@/api/accounts'
 import PhoneSignInQR from '@/components/setup/PhoneSignInQR'
 import ScreenAdvanced from '@/components/settings/ScreenAdvanced'
-import { Alert, Button, buttonStyles, Card, ErrorState, Input, List, ListItem, PageHeader, SkeletonList } from '@/components/ui'
+import { Alert, Button, buttonStyles, Card, Dialog, ErrorState, Input, List, ListItem, PageHeader, SkeletonList } from '@/components/ui'
 import { useAccountSignIn } from '@/hooks/useAccountSignIn'
 import { useAuth } from '@/hooks/useAuth'
 import { errorMessage } from '@/lib/errors'
@@ -152,20 +152,34 @@ export function ConnectAccount({ provider }: { provider: 'google' | 'microsoft' 
   )
 }
 
-/** FinishOnPhone ends the app-password screens: the password goes in the phone app, never here. */
+/**
+ * FinishOnPhone ends the app-password screens: the password goes in the phone app, never here.
+ * The code signs a phone in as the caller, so it exists only while its dialog is open.
+ */
 function FinishOnPhone() {
+  const [showCode, setShowCode] = useState(false)
   return (
-    <section aria-labelledby="finish-on-phone" className="flex flex-col items-center gap-4 rounded-card border border-border p-4 sm:flex-row">
-      <PhoneSignInQR />
-      <div className="space-y-1">
+    <section aria-labelledby="finish-on-phone" className="flex flex-col items-start gap-4 rounded-card border border-border p-4 sm:flex-row sm:items-center">
+      <div className="min-w-0 flex-1 space-y-1">
         <h2 id="finish-on-phone" className="text-body font-semibold text-text">
           Finish on your phone
         </h2>
         <p className="text-small text-text-muted">
-          To keep it safe, the password only goes in the Jarvis app on your phone. Scan this with your phone’s camera to open the app signed in,
-          then open Connect your inbox and calendar there.
+          To keep it safe, the password only goes in the Jarvis app on your phone. Show a code to scan with your phone’s camera, then open
+          Connect your inbox and calendar in the app.
         </p>
       </div>
+      <Button className="shrink-0" onClick={() => setShowCode(true)}>
+        Show code
+      </Button>
+      <Dialog
+        open={showCode}
+        onClose={() => setShowCode(false)}
+        title="Finish on your phone"
+        description="Scan this with your phone’s camera. It opens the Jarvis app already signed in."
+      >
+        <div className="flex justify-center">{showCode && <PhoneSignInQR />}</div>
+      </Dialog>
     </section>
   )
 }
@@ -282,10 +296,13 @@ export function ConnectOther() {
           }}
         >
           <Input wrapperClassName="min-w-0 flex-1 basis-60" type="email" autoComplete="email" label="Email" value={address} onChange={(e) => setAddress(e.target.value)} required />
-          <Button type="submit" variant="primary" loading={found.isFetching}>
+          <Button type="submit" variant="primary" loading={found.isFetching} aria-describedby="find-settings-sends">
             Find settings
           </Button>
         </form>
+        <p id="find-settings-sends" className="mt-3 text-small text-text-muted">
+          If Jarvis doesn’t already know the settings, it sends only the part after the @ to Mozilla’s public list and your email provider.
+        </p>
       </Card>
       {found.isError && <Alert tone="danger">{errorMessage(found.error, 'Couldn’t look that address up. Try again.')}</Alert>}
       {found.data && <Found s={found.data} />}
