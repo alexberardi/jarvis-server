@@ -3,7 +3,6 @@ package mdns
 import (
 	"context"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -14,7 +13,7 @@ import (
 type Found struct {
 	// Service is the DNS-SD type browsed for, e.g. "_hue._tcp".
 	Service string
-	// Instance is the announced name with DNS-SD escapes removed, e.g. "Philips Hue - 1A2B3C".
+	// Instance is the announced name with DNS-SD escapes decoded (see Unescape), e.g. "Philips Hue - 1A2B3C".
 	Instance string
 	Host     string
 	Port     int
@@ -93,7 +92,7 @@ func Browse(ctx context.Context, services []string, wait time.Duration) ([]Found
 }
 
 func found(svc string, e *zeroconf.ServiceEntry) Found {
-	f := Found{Service: svc, Instance: strings.ReplaceAll(e.Instance, `\`, ""), Host: e.HostName,
+	f := Found{Service: svc, Instance: Unescape(e.Instance), Host: e.HostName,
 		Port: e.Port, TXT: e.Text}
 	for _, ip := range e.AddrIPv4 {
 		f.Addrs = append(f.Addrs, ip.String())
@@ -103,3 +102,29 @@ func found(svc string, e *zeroconf.ServiceEntry) Found {
 	}
 	return f
 }
+
+// Unescape decodes a DNS name label in presentation form, as zeroconf hands it over: \DDD is
+// the byte DDD (non-ASCII UTF-8 arrives this way, ’ as \226\128\153) and \X is X.
+func Unescape(s string) string {
+	b := make([]byte, 0, len(s))
+	for i := 0; i < len(s); i++ {
+		if s[i] != '\\' {
+			b = append(b, s[i])
+			continue
+		}
+		if i+3 < len(s) && isDigit(s[i+1]) && isDigit(s[i+2]) && isDigit(s[i+3]) {
+			if n := int(s[i+1]-'0')*100 + int(s[i+2]-'0')*10 + int(s[i+3]-'0'); n < 256 {
+				b = append(b, byte(n))
+				i += 3
+				continue
+			}
+		}
+		if i+1 < len(s) {
+			i++
+			b = append(b, s[i])
+		}
+	}
+	return string(b)
+}
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }

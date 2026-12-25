@@ -926,7 +926,7 @@ func TestAlreadyJoinedShowsTheComputer(t *testing.T) {
 }
 
 func TestMDNSNamesAndURLs(t *testing.T) {
-	for in, want := range map[string]string{"Jarvis (kitchen-pc)": "kitchen-pc", `Jarvis (Alex\'s Mac)`: "Alex's Mac", "Other": "Other"} {
+	for in, want := range map[string]string{"Jarvis (kitchen-pc)": "kitchen-pc", `Jarvis (Alex\'s Mac)`: "Alex's Mac", `Jarvis\ (Alex\226\128\153s\ PC)`: "Alex’s PC", "Other": "Other"} {
 		if got := ServerName(in); got != want {
 			t.Errorf("%q: %q", in, got)
 		}

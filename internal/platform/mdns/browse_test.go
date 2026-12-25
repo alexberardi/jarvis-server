@@ -45,3 +45,21 @@ func TestBrowseReportsAFailureOnlyWhenNothingWasFound(t *testing.T) {
 		t.Fatal("a failed browse should end at once, not wait out the window")
 	}
 }
+
+func TestUnescape(t *testing.T) {
+	for in, want := range map[string]string{
+		`Alexander\226\128\153s\ MacBook\ Pro`: "Alexander’s MacBook Pro",
+		`Philips Hue\ -\ 1A2B`:                 "Philips Hue - 1A2B",
+		`a\.b\\c`:                              `a.b\c`,
+		`trailing\`:                            "trailing",
+		`short\12`:                             "short12", // not three digits: a plain escape
+		`big\999`:                              "big999",  // over 255: not a byte
+	} {
+		if got := Unescape(in); got != want {
+			t.Errorf("Unescape(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := found("_airplay._tcp", &zeroconf.ServiceEntry{ServiceRecord: zeroconf.ServiceRecord{Instance: `Jarvis\226\128\153s\ Mac\ mini`}}); got.Instance != "Jarvis’s Mac mini" {
+		t.Errorf("found Instance = %q", got.Instance)
+	}
+}
