@@ -3,8 +3,9 @@ package cc
 import "context"
 
 // A desktop agent's voice turns act as the member signed in to it (decision
-// docs/decisions/2026-10-14-desktop-voice-speaks-as-its-owner.md), the way mobile chat acts as
-// the JWT user: no voice match, so no speaker embedding either. Anyone talking to that computer
+// docs/decisions/2026-10-14-desktop-voice-speaks-as-its-owner.md), the way mobile chat acts as the
+// JWT user: no voice match, so no speaker embedding either. A computer the whole family uses
+// (voiceOwner, N3) matches voices like a Pi instead. Anyone talking to that computer
 // is treated as its signed-in user, which is what a personal computer means; a household that
 // wants otherwise signs the agent out.
 
@@ -29,11 +30,27 @@ func deviceOwner(n *nodeCtx) int64 {
 	return id
 }
 
+// familyComputer reports a desktop agent whose computer the whole family uses (its who_uses
+// capability, N3 in docs/SIMPLE-SETUP.md): its voice turns are matched like a Pi's.
+func (n *nodeRow) familyComputer() bool {
+	return n != nil && n.desktop() && n.caps()["who_uses"] == "family"
+}
+
+// voiceOwner is who a node's voice turns act as without a voice match: deviceOwner, except on
+// a computer the whole family uses, where voice recognition decides (0). Only the speaker
+// changes: the computer's tokens and recordings stay its signed-in member's (deviceOwner).
+func voiceOwner(n *nodeCtx) int64 {
+	if n != nil && n.row.familyComputer() {
+		return 0
+	}
+	return deviceOwner(n)
+}
+
 // signedOutComputer reports a desktop agent's voice conversation with nobody usable signed in
 // (no owner, or one who left the household) and no speaker identified otherwise: per-user
 // things refuse with "sign in again" (servertools.SignInAgain), not a voice-profile hint.
 func (c *conversation) signedOutComputer() bool {
-	return c.desktopVoice && c.ownerUserID == 0 && c.speakerID == 0
+	return c.desktopVoice && !c.familyComputer && c.ownerUserID == 0 && c.speakerID == 0
 }
 
 // setKnownSpeaker makes a user the conversation's speaker without a voice match (mobile chat's
@@ -54,7 +71,7 @@ func (m *Module) setKnownSpeaker(ctx context.Context, conv *conversation, userID
 // whose owner changed) mid-conversation drops the conversation back to voice recognition,
 // unknown until matched, never to a guess.
 func (m *Module) ownerTurnSpeaker(ctx context.Context, conv *conversation, n *nodeCtx) int64 {
-	if n != nil && deviceOwner(n) != conv.ownerUserID {
+	if n != nil && voiceOwner(n) != conv.ownerUserID {
 		m.deps.Log.Info("cc: desktop owner no longer applies; speaker unknown", "conversation_id", conv.id,
 			"node_id", conv.nodeID, "owner", conv.ownerUserID)
 		conv.ownerUserID = 0

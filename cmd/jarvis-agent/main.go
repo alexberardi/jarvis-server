@@ -583,7 +583,7 @@ type runFlags struct {
 	tf                 *toolFlags
 	voiceOn, noOverlay *bool
 	computerOn         *bool
-	whoUses            *string // agent.json's who_uses; stored only, until #83 acts on "family"
+	whoUses            *string // agent.json's who_uses; the running agent reads it live (liveWhoUses)
 	noTray             *bool
 	displayOn          *bool
 	noAutoUpdate       *bool
@@ -903,9 +903,19 @@ func runAgent(ctx context.Context, args []string) error {
 	tf.routine.Tools = served // a step the household turned off doesn't run
 	r := &node.Runner{Creds: c, Tools: served, Version: version, InstallMode: p.installMode, NodeKind: p.nodeKind, DeviceID: deviceid.Get(), Log: log}
 	runner.Store(r)
+	sp, err := settingsPath(*f.config)
+	if err != nil {
+		return err
+	}
+	whoUses := liveWhoUses(*f.whoUses, explicitFlags["who-uses"], sp)
 	if p.desktop {
 		// The browser extension's state is a computer's; a Pi has none to report.
-		r.Capabilities, r.Changed = heartbeatCaps(tools, computerSw)
+		caps, changed := heartbeatCaps(tools, computerSw)
+		r.Capabilities, r.Changed = func() map[string]any {
+			c := caps()
+			c["who_uses"] = whoUses() // jarvisd matches a family computer's voices (N3)
+			return c
+		}, changed
 		computerSw.Watch(func(on bool) {
 			log.Info("computer control turned " + map[bool]string{true: "on", false: "off"}[on])
 			r.BeatNow()
@@ -1037,8 +1047,8 @@ func runAgent(ctx context.Context, args []string) error {
 		}
 		return vs, err
 	}
-	// A Pi's voice-profile takes go through the pipeline's microphone (voiceprofile.go).
-	addVerbs(r, voiceProfileVerbs(p, mic, log))
+	// Voice-profile takes go through the pipeline's microphone (voiceprofile.go).
+	addVerbs(r, voiceProfileVerbs(p, mic, log, whoUses))
 	addVerbs(r, map[string]func(context.Context, *node.CC, map[string]any){"playback_control": playbackVerb(hub, reporter, time.Now, log)})
 	sw.serve = func(ctx context.Context, vs *voiceStack, cc *node.CC) {
 		// Voice turns run the same toolset the MQTT dispatcher serves.

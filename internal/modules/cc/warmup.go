@@ -245,12 +245,13 @@ func (m *Module) warmup(ctx context.Context, n *nodeCtx, req startRequest) (*con
 	if req.chatUserID != 0 {
 		m.setChatSpeaker(ctx, conv) // mobile chat: the speaker is known from the JWT
 	} else if !req.unattended {
-		conv.ownerUserID = deviceOwner(n)
+		conv.ownerUserID = voiceOwner(n)
 		if conv.ownerUserID != 0 {
 			m.setKnownSpeaker(ctx, conv, conv.ownerUserID) // a desktop agent: its signed-in member
 		}
 	}
 	conv.desktopVoice = !req.unattended && req.chatUserID == 0 && n != nil && n.row != nil && n.row.desktop()
+	conv.familyComputer = conv.desktopVoice && n.row.familyComputer()
 	// An explicitly set household zone wins over the reported one (timezone.go).
 	conv.timezone = m.turnTimezone(ctx, hh, conv.timezone)
 	conv.ambient = m.ambientBundle(ctx, hh)
