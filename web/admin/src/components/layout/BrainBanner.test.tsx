@@ -126,7 +126,7 @@ describe('brain-down banner (N7)', () => {
 
   it('shows the download progress instead of the button while it downloads', async () => {
     const job = {
-      job: 'llm', label: 'live', labels: ['live'], required: true, state: 'downloading', label_state: 'remote',
+      job: 'llm', label: 'live', labels: ['live'], required: true, state: 'ready', label_state: 'remote',
       install: { id: 1, model_id: 'qwen3-4b', state: 'running', phase: 'model', bytes_done: 40, bytes_total: 100 },
     } as SetupJob
     auth.getSetupState.mockResolvedValue(state(credit, { brain_switch_back: 'remote', jobs: [job] }))
