@@ -105,7 +105,7 @@ func TestAccountSignIn(t *testing.T) {
 
 	// No app yet: a plain answer that points to Advanced.
 	list := e.do("GET", path, nil, bearer("tok-7")).want(200).json()["accounts"].([]any)
-	if len(list) != 2 || list[0].(map[string]any)["provider"] != "google" || list[0].(map[string]any)["ready"] != false {
+	if len(list) != 3 || list[0].(map[string]any)["provider"] != "google" || list[0].(map[string]any)["ready"] != false {
 		t.Fatalf("accounts = %v", list)
 	}
 	e.do("POST", path+"/google/sign-in", nil, bearer("tok-7")).
