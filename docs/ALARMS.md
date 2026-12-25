@@ -1,6 +1,6 @@
 # Alarms: wake-up alarms that ring until you stop them
 
-Status: **spec decided** (D1-D14, 2026-11-23 and 2026-12-09). Part 1, the ringer, is built (#712), and part 2, alarms as node data, too (#809). Of parts 3 and 4, D14's banner is built: a ringing alarm is a playback source with Stop and Snooze on the web's Now Playing, the touch display and the app's banner (#884, mobile #211). D13's push is built too: each ring posts an inbox card with a push, whose Snooze and Stop are the alarm command's callbacks and act only while that alarm rings; `ALARM_PUSH_NOTIFICATIONS` (on unless turned off) and `NOTIFICATION_USER` are the node's settings; and D6's fixed words are heard in the gaps ("stop", "turn it off", "shut up", "snooze", "N more minutes"), through the server's speech-to-text; the LLM for other words is not built yet. Of part 3, the Pi button is built (D7); see **Build order**. The
+Status: **spec decided** (D1-D15, 2026-11-23, 2026-12-09 and 2026-12-25). Part 1, the ringer, is built (#712), and part 2, alarms as node data, too (#809). Of parts 3 and 4, D14's banner is built: a ringing alarm is a playback source with Stop and Snooze on the web's Now Playing, the touch display and the app's banner (#884, mobile #211). D13's push is built too: each ring posts an inbox card with a push, whose Snooze and Stop are the alarm command's callbacks and act only while that alarm rings; `ALARM_PUSH_NOTIFICATIONS` (on unless turned off) and `NOTIFICATION_USER` are the node's settings; and D6's fixed words are heard in the gaps ("stop", "turn it off", "shut up", "snooze", "N more minutes"), through the server's speech-to-text; the LLM for other words is not built yet. Of part 3, the Pi button is built (D7); see **Build order**. The
 questions below are kept for their context; Decided supersedes them where they differ.
 
 ## Goal (user, 2026-11-15)
@@ -107,7 +107,8 @@ that ring the same way, holiday or vacation skip, a gentle pre-alarm light (smar
     - **Built-in pre-alarm lights.** That stays generic, as a routine that turns the lights up step
       by step. Routines can't wait between steps yet; a delay between steps would be a separate
       routines enhancement.
-  - **Open:** the "good morning" routine after stopping an alarm wasn't answered; Q10 covers timers.
+  - **Decided (D15, 2026-12-25):** the "good morning" routine after stopping an alarm is a
+    per-alarm "then the morning briefing" option. Q10 covers timers.
 
 - **D3 (Q3, 2026-11-23): the node owns its alarms, decoupled from the server.**
   - **Storage:** alarms are node command data, like reminders. The app and the web's stored-data
@@ -209,6 +210,15 @@ that ring the same way, holiday or vacation skip, a gentle pre-alarm light (smar
   - **New generic actions:** the playback contract gets `stop` and `snooze`, which the banners show
     as labelled buttons; any source may offer them. The user chose this over reusing pause and next.
   - **Mobile:** this needs a mobile release.
+- **D15 (2026-12-25, from loop #115): an alarm can be followed by the morning briefing.**
+  - **What:** each alarm has an optional `then_briefing` (off by default; records without it stay
+    valid). When it is on, stopping the alarm starts the node's `morning_briefing` routine and says
+    it. A snooze or an unanswered ring does not.
+  - **Briefing only:** not any routine, for now.
+  - **Where it is set:** the web's stored-data page ("Then the morning briefing"); the phone's
+    option is a separate follow-up.
+  - **Turned off:** if the household turned the routine command off on the node, there is no
+    briefing.
 
 ## Build order (proposed)
 

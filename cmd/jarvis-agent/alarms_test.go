@@ -77,3 +77,39 @@ func TestZoneCache(t *testing.T) {
 		t.Fatalf("after a bad zone: %s", z.Loc())
 	}
 }
+
+type routineTools struct {
+	on    bool
+	asked []any
+	out   map[string]any
+}
+
+func (r *routineTools) Available(context.Context) []node.ToolDef { return nil }
+func (r *routineTools) Call(_ context.Context, name string, args map[string]any, _ node.Request) (map[string]any, bool) {
+	if !r.on || name != "routine" {
+		return nil, false
+	}
+	r.asked = append(r.asked, args["routine_name"])
+	return r.out, true
+}
+
+// After a stop (D15) the morning briefing runs and is said, with its deferred media step; with
+// the routine command turned off nothing is run or said.
+func TestBriefAfterSaysTheMorningBriefing(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	started := false
+	sig := node.Signals{OnResponseComplete: func() error { started = true; return nil }}
+	tools := &routineTools{on: true, out: map[string]any{"success": true, "message": "Good morning.", node.SignalsKey: sig}}
+	var said []string
+	say := func(_ context.Context, s string) error { said = append(said, s); return nil }
+	briefAfter(context.Background(), tools, say, "a", log)
+	if !slices.Equal(tools.asked, []any{"morning_briefing"}) || !slices.Equal(said, []string{"Good morning."}) || !started {
+		t.Fatalf("asked %v, said %v, media started %v", tools.asked, said, started)
+	}
+	off := &routineTools{}
+	said = nil
+	briefAfter(context.Background(), off, say, "a", log)
+	if len(said) != 0 {
+		t.Fatalf("said %v with the routine off", said)
+	}
+}

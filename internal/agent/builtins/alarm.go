@@ -380,6 +380,9 @@ func (a *Alarm) Summaries(_ context.Context, _ string, records []nodesettings.Ob
 		} else if al.SkipDate != "" {
 			sub += " • skipping " + al.SkipDate
 		}
+		if al.ThenBriefing {
+			sub += " • then the briefing"
+		}
 		out[i] = map[string]any{"title": title, "subtitle": sub, "icon": "alarm"}
 	}
 	return out, nil
@@ -409,6 +412,11 @@ func applyFields(al *alarms.Alarm, o nodesettings.Object) error {
 	if v, ok := o.Get("enabled"); ok {
 		if err := json.Unmarshal(v, &al.Enabled); err != nil {
 			return &nodesettings.ErrRejected{Message: "On must be true or false"}
+		}
+	}
+	if v, ok := o.Get("then_briefing"); ok {
+		if err := json.Unmarshal(v, &al.ThenBriefing); err != nil {
+			return &nodesettings.ErrRejected{Message: "Then the morning briefing must be true or false"}
 		}
 	}
 	if v, ok := o.Get("skip_date"); ok {

@@ -109,9 +109,9 @@ func loudEnough(ctx context.Context, audio *sdkhost.Audio) (restore func()) {
 // startAlarms runs al's alarms on mic until ctx ends. connected is for every connection: it
 // refreshes the household's zone. changed hears the alarm command after a ring is recorded (its
 // tile's next alarm moved). banner, if any, shows the ring in the app and web with Stop and
-// Snooze (D14).
+// Snooze (D14). tools runs the morning briefing after a stop of an alarm set to (D15).
 func startAlarms(ctx context.Context, al *builtins.Alarm, mic *voice.Mic, audio *sdkhost.Audio, zonePath string,
-	cc func() *node.CC, changed func(string), banner *alarmSource, log *slog.Logger) (connected func(context.Context, *node.CC)) {
+	cc func() *node.CC, changed func(string), banner *alarmSource, tools node.Toolset, log *slog.Logger) (connected func(context.Context, *node.CC)) {
 	zone := loadZone(zonePath, log)
 	al.Loc = zone.Loc
 	save := func(a alarms.Alarm) bool {
@@ -164,6 +164,9 @@ func startAlarms(ctx context.Context, al *builtins.Alarm, mic *voice.Mic, audio 
 			return map[voice.RingAction]alarms.Outcome{voice.RingStop: alarms.Stopped, voice.RingSnooze: alarms.Snoozed,
 				voice.RingTimeout: alarms.TimedOut}[act], nil
 		},
+		Briefing: func(ctx context.Context, a alarms.Alarm) {
+			go briefAfter(context.WithoutCancel(ctx), tools, mic.Say, a.ID, log)
+		},
 		Missed: func(ctx context.Context, a alarms.Alarm) {
 			c := cc()
 			if c == nil {
@@ -183,6 +186,31 @@ func startAlarms(ctx context.Context, al *builtins.Alarm, mic *voice.Mic, audio 
 	}
 	go r.Run(ctx)
 	return func(ctx context.Context, c *node.CC) { zone.refresh(ctx, c) }
+}
+
+// briefAfter runs the morning briefing on tools and says it (D15). The household having
+// turned the routine command off (tools is the gated toolset) means no briefing.
+func briefAfter(ctx context.Context, tools node.Toolset, say func(context.Context, string) error, id string, log *slog.Logger) {
+	cctx, cancel := context.WithTimeout(ctx, builtins.RoutineTimeout)
+	out, handled := tools.Call(cctx, "routine", map[string]any{"routine_name": "morning_briefing"}, node.Request{})
+	cancel()
+	if !handled {
+		log.Info("alarms: the routine command is off, no briefing", "id", id)
+		return
+	}
+	sig := node.TakeSignals(out)
+	msg, _ := out["message"].(string)
+	log.Info("alarms: briefing after the stop", "id", id, "success", out["success"])
+	if msg != "" {
+		if err := say(ctx, msg); err != nil {
+			log.Warn("alarms: briefing not said", "id", id, "err", err)
+		}
+	}
+	if sig.OnResponseComplete != nil {
+		if err := sig.OnResponseComplete(); err != nil {
+			log.Warn("alarms: briefing's on_response_complete failed", "id", id, "err", err)
+		}
+	}
 }
 
 // ringPush posts a ring's inbox card with its push (D13). With no connection there is no push:

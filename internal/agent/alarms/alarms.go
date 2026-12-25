@@ -102,6 +102,8 @@ type Alarm struct {
 	Enabled bool   `json:"enabled"`
 	// SkipDate is a local date ("2026-11-24") whose ring is skipped: "cancel tomorrow's".
 	SkipDate string `json:"skip_date,omitempty"`
+	// ThenBriefing starts the morning briefing once the alarm is stopped (not snoozed).
+	ThenBriefing bool `json:"then_briefing,omitempty"`
 	// SnoozeUntil (RFC 3339) rings it again then, whatever its days.
 	SnoozeUntil string `json:"snooze_until,omitempty"`
 	// LastRang (RFC 3339) is the occurrence that last rang, so it never rings twice.
@@ -195,7 +197,10 @@ type Runner struct {
 	Snooze func() time.Duration  // DEFAULT_SNOOZE_LENGTH
 	Ring   func(context.Context, Alarm, <-chan Outcome) (Outcome, error)
 	Missed func(context.Context, Alarm) // rang the whole limit unanswered: the inbox note
-	Log    *slog.Logger
+	// Briefing starts the morning briefing after a stop of an alarm with ThenBriefing; it must
+	// not block (the next alarm waits on it). nil: none.
+	Briefing func(context.Context, Alarm)
+	Log      *slog.Logger
 
 	Now   func() time.Time                     // nil: time.Now
 	After func(time.Duration) <-chan time.Time // nil: time.After
@@ -360,5 +365,8 @@ func (r *Runner) ring(ctx context.Context, a Alarm, at time.Time) {
 	}
 	if out == TimedOut && err == nil && r.Missed != nil {
 		r.Missed(ctx, a)
+	}
+	if out == Stopped && err == nil && a.ThenBriefing && r.Briefing != nil {
+		r.Briefing(ctx, a)
 	}
 }
