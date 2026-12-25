@@ -52,7 +52,7 @@ export function ConnectPick() {
         <List label="Where your inbox is">
           {options.map((o) => {
             const a = accounts.find((x) => x.provider === o.to && x.signed_in)
-            return <ListItem key={o.to} to={`/connect/${o.to}`} title={o.name} description={a ? `Connected${a.email ? ` as ${a.email}` : ''}` : o.sub} leading={<Mark>{o.mark}</Mark>} />
+            return <ListItem key={o.to} wrap to={`/connect/${o.to}`} title={o.name} description={a ? `Connected${a.email ? ` as ${a.email}` : ''}` : o.sub} leading={<Mark>{o.mark}</Mark>} />
           })}
         </List>
       </Card>
@@ -127,7 +127,7 @@ export function ConnectAccount({ provider }: { provider: 'google' | 'microsoft' 
       <Card flush>
         <List label="What Jarvis can help with">
           {uses.map((u) => (
-            <ListItem key={u.name} title={u.name} description={u.sub} />
+            <ListItem key={u.name} wrap title={u.name} description={u.sub} />
           ))}
         </List>
       </Card>
