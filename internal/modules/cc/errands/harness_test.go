@@ -481,7 +481,7 @@ func newTenv(t *testing.T, start bool) *tenv {
 	if start {
 		qctx, cancel := context.WithCancel(ctx)
 		e.cancel = cancel
-		t.Cleanup(cancel)
+		t.Cleanup(func() { cancel(); q.Wait() })
 		q.Start(qctx)
 	}
 	return e
