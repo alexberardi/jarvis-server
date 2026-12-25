@@ -1,6 +1,7 @@
 package cc
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/base64"
@@ -145,27 +146,48 @@ func providerOf(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return p, true
 }
 
-// memberScopes is every scope of p that uid's sign-in should hold, sorted: what packages ask on
-// the household's shared nodes (a Pi) and on uid's own desktop agents. Another member's desktop
-// agent can't widen uid's sign-in.
-func (m *Module) memberScopes(ctx context.Context, hh string, uid int64, p string) ([]string, error) {
-	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT s.scopes FROM cc_provider_scopes s JOIN cc_nodes n ON n.node_id = s.node_id
+// packageScope is one scope a package asks of a provider ("" package: the node didn't say).
+type packageScope struct {
+	Scope   string `json:"scope"`
+	Package string `json:"package"`
+}
+
+// memberPackageScopes is every scope of p that uid's sign-in should hold, with the package
+// asking, sorted: what packages ask on the household's shared nodes (an admin set them up) and
+// on uid's own nodes. Another member's node can't widen uid's sign-in, whatever it reports
+// (loop item #125); a shared node reporting itself as a computer counts only for its owner.
+func (m *Module) memberPackageScopes(ctx context.Context, hh string, uid int64, p string) ([]packageScope, error) {
+	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT s.package, s.scopes FROM cc_provider_scopes s JOIN cc_nodes n ON n.node_id = s.node_id
 		WHERE s.household_id = ? AND s.provider = ? AND (n.owner_user_id = ?
-			OR NOT (COALESCE(n.node_kind, '') = 'desktop' OR COALESCE(n.install_mode, '') = 'desktop-agent'))`, hh, p, uid)
+			OR (n.shared = 1 AND NOT (COALESCE(n.node_kind, '') = 'desktop' OR COALESCE(n.install_mode, '') = 'desktop-agent')))`, hh, p, uid)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []string
+	out := []packageScope{}
 	for rows.Next() {
-		var s string
-		if err := rows.Scan(&s); err != nil {
+		var pkg, s string
+		if err := rows.Scan(&pkg, &s); err != nil {
 			return nil, err
 		}
-		out = append(out, strings.Fields(s)...)
+		for _, sc := range strings.Fields(s) {
+			out = append(out, packageScope{Scope: sc, Package: pkg})
+		}
 	}
-	slices.Sort(out)
+	slices.SortFunc(out, func(a, b packageScope) int {
+		return cmp.Or(strings.Compare(a.Scope, b.Scope), strings.Compare(a.Package, b.Package))
+	})
 	return slices.Compact(out), rows.Err()
+}
+
+// memberScopes is memberPackageScopes' scopes alone.
+func (m *Module) memberScopes(ctx context.Context, hh string, uid int64, p string) ([]string, error) {
+	ps, err := m.memberPackageScopes(ctx, hh, uid, p)
+	out := make([]string, 0, len(ps))
+	for _, s := range ps {
+		out = append(out, s.Scope)
+	}
+	return slices.Compact(out), err
 }
 
 func (m *Module) accountRow(ctx context.Context, hh string, uid int64, p string) (accountRow, error) {
@@ -214,6 +236,12 @@ func (m *Module) handleListAccounts(w http.ResponseWriter, r *http.Request, u au
 		a := map[string]any{"provider": p, "label": signInProviders[p].Label, "ready": id != "", "signed_in": false,
 			"email": "", "scopes": []string{}, "needs_more": false,
 			"callback_url": m.callerBase(ctx, r) + accountCallbackPath} // what an own app registers
+		ps, err := m.memberPackageScopes(ctx, hh, u.ID, p)
+		if err != nil {
+			m.internalError(w, err)
+			return
+		}
+		a["package_scopes"] = ps // which add-on wants which permission
 		row, err := m.accountRow(ctx, hh, u.ID, p)
 		switch {
 		case errors.Is(err, errNotSignedIn):
@@ -221,14 +249,9 @@ func (m *Module) handleListAccounts(w http.ResponseWriter, r *http.Request, u au
 			m.internalError(w, err)
 			return
 		default:
-			want, err := m.memberScopes(ctx, hh, u.ID, p)
-			if err != nil {
-				m.internalError(w, err)
-				return
-			}
 			granted := strings.Fields(row.scopes)
 			a["signed_in"], a["email"], a["scopes"] = true, row.email, granted
-			a["needs_more"] = slices.ContainsFunc(want, func(s string) bool { return !slices.Contains(granted, s) })
+			a["needs_more"] = slices.ContainsFunc(ps, func(s packageScope) bool { return !slices.Contains(granted, s.Scope) })
 		}
 		out = append(out, a)
 	}
@@ -554,10 +577,15 @@ func (m *Module) handleProviderToken(w http.ResponseWriter, r *http.Request, n *
 		detail(w, http.StatusForbidden, "Not a member of this node's household")
 		return
 	}
-	// A desktop agent is one member's computer: it gets only its signed-in owner's tokens. A
-	// shared node (a Pi) gets any member's (decision 2026-12-24-shared-sign-in).
-	if n.row != nil && n.row.desktop() && deviceOwner(n) != uid {
-		detail(w, http.StatusForbidden, "This computer can only use the sign-in of the member signed in on it")
+	// Only a node an admin set up (shared, recorded at provisioning; loop item #125) gets any
+	// member's tokens. Any other node, and a shared one reporting itself as a computer, gets only
+	// its owner's: what a node reports never widens this (decision 2026-12-24-shared-sign-in).
+	if row := n.row; row == nil || (!row.shared || row.desktop()) && (!row.ownerUserID.Valid || row.ownerUserID.Int64 != uid) {
+		msg := "This device can only use the sign-in of the member who set it up. An admin can set it up for everyone."
+		if row != nil && row.desktop() {
+			msg = "This computer can only use the sign-in of the member signed in on it"
+		}
+		detail(w, http.StatusForbidden, msg)
 		return
 	}
 	label := signInProviders[p].Label

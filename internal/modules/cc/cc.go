@@ -594,6 +594,10 @@ func (m *Module) Start(ctx context.Context) error {
 			return err
 		}
 	}
+	if err := m.backfillShared(ctx); err != nil {
+		// Those nodes stay owner-only (fail closed) until the next start tries again.
+		m.deps.Log.Warn("cc: shared nodes not backfilled", "err", err)
+	}
 	go m.convs.runSweeper(ctx, convSweep)
 	m.porch.mu.Lock()
 	m.porch.ctx = ctx // porch-feed sessions end with the module
