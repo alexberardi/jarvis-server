@@ -72,6 +72,13 @@ func TestSummarizeJobs(t *testing.T) {
 	if j := summarizeJobs(map[string]string{"live": "remote"}, nil)[0]; j.State != JobReady {
 		t.Errorf("remote: %+v", j)
 	}
+	// A local download for a label the cloud still answers ("Switch to this computer for now"):
+	// still ready, but the install rides along so the brain-down banner can show its progress.
+	j := summarizeJobs(map[string]string{"live": "remote"},
+		[]llmmod.SetupInstall{{ID: 3, Assign: []string{"live"}, State: "running", BytesDone: 1, BytesTotal: 10}})[0]
+	if j.State != JobReady || j.Install == nil || j.Install.ID != 3 {
+		t.Errorf("remote with a download: %+v", j)
+	}
 }
 
 func TestSetupStepFromJobs(t *testing.T) {

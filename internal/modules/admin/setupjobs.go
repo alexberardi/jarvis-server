@@ -97,6 +97,9 @@ func summarizeJobs(labels map[string]string, installs []llmmod.SetupInstall) []J
 		switch {
 		case slices.Contains(liveStates, ls):
 			s.State = JobReady
+			if active != nil { // a local replacement downloading (switch for now): its progress for the brain banner
+				s.Install = jobInstall(active)
+			}
 		case ls == "downloading": // an engine download (ffmpeg), which is no model install
 			s.State = JobDownloading
 		case active != nil:
