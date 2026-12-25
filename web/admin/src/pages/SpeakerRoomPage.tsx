@@ -32,7 +32,7 @@ function PickRoom({ household, node }: { household: string; node: string }) {
   })
   const done = useMutation({
     mutationFn: () => updateNode(node, { room, name: `${room} speaker` }),
-    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['node-liveness'] }); navigate('/nodes') },
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['node-liveness'] }); navigate(`/devices/speaker/${encodeURIComponent(node)}`) },
   })
   const list = rooms.data ?? []
 

@@ -117,6 +117,17 @@ func (m *Module) handleLEDPreview(w http.ResponseWriter, r *http.Request, u auth
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"status": "sent", "request_id": rid})
 }
 
+// handleTestSound is N5, a speaker's page's Test sound: the node plays a short chime that
+// starts quiet. It takes no body (any is ignored).
+func (m *Module) handleTestSound(w http.ResponseWriter, r *http.Request, u authn.User) {
+	if _, err := m.requireNodeAccess(r.Context(), u, r.PathValue("node_id"), authn.RoleMember, "Not authorized"); err != nil {
+		m.writeErr(w, err)
+		return
+	}
+	rid := m.bus.Command(r.PathValue("node_id"), "play_test_sound", map[string]any{})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"status": "sent", "request_id": rid})
+}
+
 func (m *Module) handleVerifyCommand(w http.ResponseWriter, r *http.Request, n *nodeCtx) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"valid": m.bus.VerifyCommand(r.PathValue("request_id"), n.ID)})
 }

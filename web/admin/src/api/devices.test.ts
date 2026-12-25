@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { apiClient } from './client'
-import { controlDevice, importDevices, requestDeviceJob, waitForSpeaker } from './devices'
+import { controlDevice, importDevices, requestDeviceJob, updateDeviceConfig, waitForSpeaker } from './devices'
 
-vi.mock('./client', () => ({ apiClient: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() } }))
+vi.mock('./client', () => ({ apiClient: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() } }))
 beforeEach(() => { vi.clearAllMocks(); vi.useFakeTimers() })
 afterEach(() => vi.useRealTimers())
 
@@ -79,4 +79,10 @@ it('says in words why a speaker could not join, and gives up when it stays quiet
   const quietSeen = expect(quiet).rejects.toThrow('The speaker went quiet')
   await vi.advanceTimersByTimeAsync(3 * 60 * 1000 + 2000)
   await quietSeen
+})
+
+it('switches the household to Home Assistant through PUT smart-home/config', async () => {
+  vi.mocked(apiClient.put).mockResolvedValue({ data: { device_manager: 'home_assistant' } })
+  expect(await updateDeviceConfig('h 1', { device_manager: 'home_assistant' })).toEqual({ device_manager: 'home_assistant' })
+  expect(apiClient.put).toHaveBeenCalledWith('/api/cc/api/v0/households/h%201/smart-home/config', { device_manager: 'home_assistant' }, expect.anything())
 })

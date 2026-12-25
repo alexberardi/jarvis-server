@@ -10,13 +10,13 @@ const MEMBER_PAGES = [
   { label: 'Chat', path: '/chat' },
   { label: 'Devices', path: '/devices' },
   { label: 'Cameras', path: '/cameras' },
-  { label: 'Nodes', path: '/nodes' },
   { label: 'Now playing', path: '/now-playing' },
   { label: 'Add-ons', path: '/addons' },
   { label: 'Other apps', path: '/connectors' },
   { label: 'Skills', path: '/skills' },
   { label: 'Inbox', path: '/inbox' },
-  { label: 'Tasks', path: '/tasks' },
+  { label: 'Jobs', path: '/tasks' },
+  { label: 'Errands', path: '/errands' },
   { label: 'Recent commands', path: '/recent' },
   { label: 'Routines', path: '/routines' },
   { label: 'Memories', path: '/memories' },
@@ -67,12 +67,14 @@ test.describe('superuser', () => {
   }
 
   test('old top-level admin paths forward to /admin', async ({ page }) => {
-    // /nodes is the household's own Nodes page now, so it isn't an old admin path.
+    // /nodes is the household's (Devices and rooms' Advanced), so it isn't an old admin path.
     const old = ADMIN_PAGES.map((a) => a.path.replace('/admin', '')).filter((p) => p !== '/nodes')
     for (const p of [...old, '/traces/abc', '/store/abc', '/nodes/abc/test']) {
       await page.goto(p + '?q=1')
       await expect(page, p).toHaveURL(new RegExp(`/admin${p}\\?q=1$`))
     }
+    await page.goto('/nodes')
+    await expect(page).toHaveURL(/\/devices\?advanced=devices$/)
     await page.goto('/services')
     await expect(page).toHaveURL(/\/admin\/connections$/)
     await page.goto('/admin/services')

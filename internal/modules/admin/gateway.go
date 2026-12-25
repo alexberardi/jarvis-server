@@ -192,6 +192,8 @@ var passRoutes = []passRoute{
 	ccUserRoute("GET /api/cc/api/v0/transcripts/recent"),
 	// The household's primary node for the picker's default (§3.3).
 	ccUserRoute("GET /api/cc/api/v0/households/{household_id}/smart-home/config"),
+	// Simple setup 5a: ticking Home Assistant sets the device manager; cc lets only household admins.
+	ccUserRoute("PUT /api/cc/api/v0/households/{household_id}/smart-home/config"),
 	// What jarvisd hears on its Wi-Fi for "Add to your home" (N12); cc checks membership.
 	ccUserRoute("GET /api/cc/api/v0/households/{household_id}/lan-devices"),
 	// Setting up a Jarvis speaker found there (Speaker 1-2); cc checks membership and only talks
@@ -345,6 +347,9 @@ var passRoutes = []passRoute{
 	// Add-ons: sign a device out (decision 2026-10-14). cc lets only the member who paired it,
 	// or an admin of its household, do it; a desktop agent gets no factory reset.
 	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/sign-out"),
+	// A speaker's page (simple setup 5b): play N5's test sound. cc checks the caller is a member
+	// of the node's household.
+	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/test-sound"),
 	// A node's page: reset its encryption key (decision 2026-12-06-k2-reset). cc lets only an
 	// admin of its household (a superuser for a node with none) do it, with the node's name typed.
 	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/k2/reset"),

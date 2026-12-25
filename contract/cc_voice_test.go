@@ -27,7 +27,8 @@ var voiceCommandResponse = Obj{
 			"suggestions": NullOr(ArrayOf(String)), "clarification_question": NullOr(String),
 		}),
 	}),
-	"request_information": NullOr(Obj{"voice_command": String, "conversation_id": NullOr(String)}),
+	"request_information": NullOr(Obj{"voice_command": String, "conversation_id": NullOr(String),
+		"content_filter": Optional(Eq("no_explicit"))}), // jarvisd addition: a child's turn only (N10)
 	"stop_reason":         NullOr(OneOf("complete", "tool_calls", "validation_required", "error", "not_for_me")),
 	"tool_calls": NullOr(ArrayOf(Obj{
 		"id": String, "type": Eq("function"), "function": Object, "failure_message": NullOr(String),

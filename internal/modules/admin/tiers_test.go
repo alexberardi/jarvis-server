@@ -101,6 +101,7 @@ var wantTiers = map[string]tier{
 	"PATCH /api/cc/api/v0/mobile/command-data/nodes/{node_id}/commands/{command_name}/records/{key}":  tierUser,
 	"GET /api/cc/api/v0/mobile/nodes/{node_id}/browser/matches":                                       tierUser,
 	"GET /api/cc/api/v0/households/{household_id}/smart-home/config":                                  tierUser,
+	"PUT /api/cc/api/v0/households/{household_id}/smart-home/config":                                  tierUser,
 	"GET /api/cc/api/v0/households/{household_id}/lan-devices":                                        tierUser,
 	"GET /api/cc/api/v0/households/{household_id}/lan-devices/speaker":                                tierUser,
 	"POST /api/cc/api/v0/households/{household_id}/lan-devices/speaker/provision":                     tierUser,
@@ -226,6 +227,8 @@ var wantTiers = map[string]tier{
 	"POST /api/cc/api/v0/nodes/pairings/deny":                                         tierUser,
 	// Add-ons: device sign-out (cc: the pairer or a household admin) and "this computer" (a hint).
 	"POST /api/cc/api/v0/nodes/{node_id}/sign-out": tierUser,
+	// A speaker's page (simple setup 5b): N5's test sound; cc checks household membership.
+	"POST /api/cc/api/v0/nodes/{node_id}/test-sound": tierUser,
 	// Reset a node's encryption key: cc checks household admin (decision 2026-12-06-k2-reset).
 	"POST /api/cc/api/v0/nodes/{node_id}/k2/reset": tierUser,
 	"GET /api/addons/this-device":                  tierUser,

@@ -137,6 +137,14 @@ func requestInfo(voiceCommand, convID string) *pyjson.Object {
 	return servertools.Obj("voice_command", voiceCommand, "conversation_id", convID)
 }
 
+// withContentFilter marks a child's turn (N10); other bodies keep their shape.
+func withContentFilter(info *pyjson.Object, res engineResult) *pyjson.Object {
+	if res.Child {
+		info.Set("content_filter", "no_explicit")
+	}
+	return info
+}
+
 func errorCommand(typ, msg string) *pyjson.Object {
 	return servertools.Obj("success", false, "command_name", nil, "parameters", nil,
 		"errors", servertools.Obj("type", typ, "message", msg, "missing_parameters", nil, "suggestions", nil, "clarification_question", nil))
@@ -233,6 +241,7 @@ func (m *Module) handleVoiceCommand(w http.ResponseWriter, r *http.Request, n *n
 		return
 	}
 	res := out.res
+	withContentFilter(info, res)
 	endBuild := tr.measure("build_response", "cc", nil)
 	var body *pyjson.Object
 	if res.Stop == stopError {
@@ -293,7 +302,7 @@ func (m *Module) handleVoiceStream(w http.ResponseWriter, r *http.Request, n *no
 	}
 	m.recordVoiceTrace(n, tr, in.ConversationID, "voice_command_stream", in.VoiceCommand, res.Message, start, nil)
 	msg := resultMessage(res)
-	httpx.WriteJSON(w, http.StatusAccepted, withKeepListening(voiceResponse(nil, requestInfo(in.VoiceCommand, in.ConversationID),
+	httpx.WriteJSON(w, http.StatusAccepted, withKeepListening(voiceResponse(nil, withContentFilter(requestInfo(in.VoiceCommand, in.ConversationID), res),
 		wireStop(res.Stop), toolCallsList(res.ToolCalls), validationObject(res.Validation), msg, nil, res.EndOfExchange), res))
 }
 
@@ -330,6 +339,7 @@ func (m *Module) handleContinue(w http.ResponseWriter, r *http.Request, n *nodeC
 			info, nil, nil, nil, nil, nil, nil))
 		return
 	}
+	withContentFilter(info, res)
 	msg, end := resultMessage(res), res.EndOfExchange
 	if res.IslandOnly {
 		// The node's island showed it: nothing to speak. The exchange stays open: the node

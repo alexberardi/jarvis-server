@@ -6,7 +6,7 @@ import AddDevicePage from './AddDevicePage'
 import { parseLANAddress } from '@/lib/lan'
 
 const api = vi.hoisted(() => ({ listLANDevices: vi.fn() }))
-const auth = vi.hoisted(() => ({ activeHouseholdId: 'h1', state: { user: { id: 1, is_superuser: true } } }))
+const auth = vi.hoisted(() => ({ activeHouseholdId: 'h1', state: { user: { id: 1 } } }))
 vi.mock('@/api/devices', async (orig) => ({ ...(await orig<typeof import('@/api/devices')>()), ...api }))
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => auth }))
 
@@ -15,7 +15,6 @@ const tv = { kind: 'tv', name: 'Living room TV', address: '192.168.1.30', port: 
 
 beforeEach(() => {
   vi.clearAllMocks()
-  auth.state.user.is_superuser = true
   api.listLANDevices.mockResolvedValue({ devices: [ha, tv] })
 })
 
@@ -47,9 +46,10 @@ it('lists what it found by name and kind, with addresses only under Advanced', a
   expect(screen.getByText(/192\.168\.1\.10:8123/)).not.toBeVisible()
 })
 
-it('ticks a find and a device added by hand, then offers each kind its add-on', async () => {
+it('ticks a find and a device added by hand, then leads each to its own board', async () => {
   view()
   fireEvent.click(await screen.findByRole('checkbox', { name: 'Add Home' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Add Living room TV' }))
   fireEvent.change(screen.getByLabelText('Address'), { target: { value: 'example.com' } })
   fireEvent.click(screen.getByRole('button', { name: 'Add to the list' }))
   expect(screen.getByText(/Type an address in your home/)).toBeVisible()
@@ -57,22 +57,20 @@ it('ticks a find and a device added by hand, then offers each kind its add-on', 
   fireEvent.change(screen.getByLabelText('What is it'), { target: { value: 'camera' } })
   fireEvent.click(screen.getByRole('button', { name: 'Add to the list' }))
   expect(screen.getByRole('checkbox', { name: 'Add Camera you added' })).toBeChecked()
-  fireEvent.click(screen.getByRole('button', { name: 'Continue (2)' }))
-  expect(screen.getByRole('heading', { name: 'Get their add-ons' })).toBeVisible()
-  const links = screen.getAllByRole('link', { name: 'Find its add-on' }).map((a) => a.getAttribute('href'))
-  expect(links).toEqual(['/admin/store?q=Home%20Assistant', '/admin/store?q=Camera'])
+  fireEvent.click(screen.getByRole('button', { name: 'Continue (3)' }))
+  expect(screen.getByRole('heading', { name: 'Set them up' })).toBeVisible()
+  expect(screen.getByText('Home Assistant, TV')).toBeVisible()
+  expect(screen.getByRole('link', { name: 'Set up' })).toHaveAttribute('href', '/devices/add/smart-home')
+  expect(screen.getByRole('link', { name: 'Set up Camera you added' })).toHaveAttribute('href', '/devices/add/camera')
+  expect(screen.queryByRole('link', { name: 'Find its add-on' })).toBeNull()
 })
 
-it('sends a member to their admin and a found speaker to its setup', async () => {
-  auth.state.user.is_superuser = false
-  api.listLANDevices.mockResolvedValue({ devices: [ha, { kind: 'speaker', name: 'Jarvis setup', address: '192.168.1.50', port: 8080, service: '_jarvis-setup._tcp' }] })
+it('sends a found speaker to its setup', async () => {
+  api.listLANDevices.mockResolvedValue({ devices: [{ kind: 'speaker', name: 'Jarvis setup', address: '192.168.1.50', port: 8080, service: '_jarvis-setup._tcp' }] })
   view()
-  fireEvent.click(await screen.findByRole('checkbox', { name: 'Add Home' }))
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Add Jarvis setup' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Continue (2)' }))
-  expect(screen.getByText('Ask your household admin to install its add-on.')).toBeVisible()
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Add Jarvis setup' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Continue (1)' }))
   expect(screen.getByRole('link', { name: 'Set it up' })).toHaveAttribute('href', '/devices/add/speaker?address=192.168.1.50&port=8080&name=Jarvis+setup')
-  expect(screen.queryByRole('link', { name: 'Find its add-on' })).toBeNull()
 })
 
 it('says so in a sentence when nothing is found, with the reason under Advanced', async () => {

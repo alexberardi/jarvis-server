@@ -59,9 +59,10 @@ type fakeHouseholds map[string]string
 func (f fakeHouseholds) HouseholdNames(context.Context) (map[string]string, error) { return f, nil }
 
 type fakeModels struct {
-	states   map[string]string
-	installs []llmmod.SetupInstall
-	problem  *llmmod.BrainProblem
+	states     map[string]string
+	installs   []llmmod.SetupInstall
+	problem    *llmmod.BrainProblem
+	switchBack string
 }
 
 func (f fakeModels) BrainProblem(context.Context) (llmmod.BrainProblem, bool) {
@@ -70,6 +71,8 @@ func (f fakeModels) BrainProblem(context.Context) (llmmod.BrainProblem, bool) {
 	}
 	return *f.problem, true
 }
+
+func (f fakeModels) BrainSwitchBack(context.Context) string { return f.switchBack }
 
 func (f fakeModels) LabelStates(context.Context) map[string]string { return f.states }
 func (f fakeModels) RecentInstalls(context.Context) []llmmod.SetupInstall {
@@ -496,6 +499,15 @@ func TestSetupState(t *testing.T) {
 	if bp, _ := out["brain_problem"].(map[string]any); bp["kind"] != "credit" || bp["company"] != "Anthropic" ||
 		bp["reason"] != "Claude says so." || out["live_ready"] != true {
 		t.Fatalf("brain problem: %v", out)
+	}
+	if _, ok := out["brain_switch_back"]; ok {
+		t.Fatalf("switch back with no switch: %v", out)
+	}
+	// "Switch to this computer for now": the offer to switch back rides along too.
+	e.m.Models = fakeModels{states: map[string]string{"live": "ready"}, switchBack: "remote"}
+	out = decode(t, send(e.mux, "GET", "/api/setup/state", "", root...))
+	if out["brain_switch_back"] != "remote" {
+		t.Fatalf("switch back: %v", out)
 	}
 
 	// No live model yet: not ready and not configured.

@@ -19,6 +19,14 @@ func TestLANDevices(t *testing.T) {
 		{Service: "_rtsp._tcp", Instance: "Doorbell", Addrs: []string{"192.168.1.40"}, Port: 554},
 		{Service: "_jarvis-setup._tcp", Instance: "Jarvis setup", Addrs: []string{"192.168.1.50"}, Port: 8080},
 		{Service: "_rtsp._tcp", Instance: "no address"},
+		// AirPlay and Cast also announce Macs, HomePods, Apple TVs and speakers: only the TVs are rows.
+		{Service: "_airplay._tcp", Instance: "Alexander’s MacBook Pro", Addrs: []string{"192.168.1.60"}, Port: 7000, TXT: []string{"model=MacBookPro18,3"}},
+		{Service: "_airplay._tcp", Instance: "Jarvis’s Mac mini", Addrs: []string{"192.168.1.61"}, Port: 7000, TXT: []string{"model=Macmini9,1"}},
+		{Service: "_airplay._tcp", Instance: "Kitchen", Addrs: []string{"192.168.1.62"}, Port: 7000, TXT: []string{"model=AudioAccessory5,1"}},
+		{Service: "_airplay._tcp", Instance: "Den", Addrs: []string{"192.168.1.63"}, Port: 7000, TXT: []string{"model=AppleTV11,1"}},
+		{Service: "_googlecast._tcp", Instance: "Google-Cast-Group-x", Addrs: []string{"192.168.1.64"}, Port: 32187, TXT: []string{"md=Google Cast Group", "fn=Downstairs"}},
+		{Service: "_googlecast._tcp", Instance: "Nest-Audio-x", Addrs: []string{"192.168.1.65"}, Port: 8009, TXT: []string{"md=Nest Audio", "fn=Bedroom speaker"}},
+		{Service: "_googlecast._tcp", Instance: "Google-Home-Mini-x", Addrs: []string{"192.168.1.66"}, Port: 8009, TXT: []string{"md=Google Home Mini", "fn=Office"}},
 	}
 	var browseErr error
 	e := newEnv(t, envOpts{configure: func(m *Module) {
@@ -30,7 +38,8 @@ func TestLANDevices(t *testing.T) {
 	got := e.do("GET", hhPath+"/lan-devices", nil, bearer(tok)).want(200).json()
 	devs := got["devices"].([]any)
 	want := []string{"home_assistant Home 192.168.1.10", "hue Philips Hue - 1A2B 192.168.1.20",
-		"tv Living room TV 192.168.1.30", "camera Doorbell 192.168.1.40", "speaker Jarvis setup 192.168.1.50"}
+		"tv Living room TV 192.168.1.30", "camera Doorbell 192.168.1.40", "speaker Jarvis setup 192.168.1.50",
+		"tv Den 192.168.1.63"}
 	if len(devs) != len(want) || got["error"] != nil {
 		t.Fatalf("got %v", got)
 	}

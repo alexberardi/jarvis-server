@@ -204,6 +204,11 @@ func (m *Module) processTurn(ctx context.Context, n *nodeCtx, in turnInput) (tur
 		speakerBlock = prompts.SignedOutComputerBlock
 	}
 	msgs = append(msgs, transientSys(speakerBlock))
+	// N10. A failed role lookup counts as a child: for this soft line that errs the safe way.
+	child := m.speakerIsChild(ctx, conv)
+	if child {
+		msgs = append(msgs, transientSys(prompts.ChildBlock))
+	}
 	// The exact time and the dates, fresh every turn (never from the frozen ambient bundle).
 	turnDates := dates.New(m.now(), conv.timezone)
 	msgs = append(msgs, transientSys(prompts.CalendarBlock(turnDates.Clock(), turnDates.Calendar())))
@@ -289,6 +294,7 @@ func (m *Module) processTurn(ctx context.Context, n *nodeCtx, in turnInput) (tur
 		res = engineResult{Stop: stopNotForMe}
 	}
 	res, out = m.afterComputerTurn(ctx, conv, in.VoiceCommand, res, out)
+	res.Child = child
 	if gate && res.Stop == stopNotForMe {
 		// A rejected follow-up leaves no trace: not committed, not counted, not transcribed.
 		res.KeepListening = m.ignoreFollowUp(ctx, conv)

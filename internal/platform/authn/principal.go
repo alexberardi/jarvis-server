@@ -88,7 +88,8 @@ const (
 	RoleAdmin     Role = "admin"
 	RoleOwner     Role = "owner"
 	// N10: a child and a guest rank below member, so a member-tier check refuses them unless it
-	// asks for RoleChild (a guest is refused everywhere until its scopes are enforced).
+	// asks for RoleChild. A guest is refused on every member-tier route; their voice turns at
+	// a node run only the tools their scopes cover (GuestScoper, cc's turn tool gate).
 	RoleChild Role = "child"
 	RoleGuest Role = "guest"
 )
@@ -127,4 +128,11 @@ type Membership struct {
 // module implements it, and a module that needs it (CC's pairing approval) type-asserts.
 type MembershipLister interface {
 	Memberships(ctx context.Context, userID int64) ([]Membership, error)
+}
+
+// GuestScoper reads a guest's scopes (N10): the capability tags their turns may use. It is
+// optional, beside Authority. guest is true for any guest membership of the household, live or
+// ended; an ended one has no scopes.
+type GuestScoper interface {
+	GuestScopes(ctx context.Context, userID int64, householdID string) (scopes []string, guest bool, err error)
 }

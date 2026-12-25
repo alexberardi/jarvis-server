@@ -3,15 +3,11 @@ import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { checkBrain, getBrainEstimate, getBrainProviders, type BrainCheck, type BrainDay } from '@/api/brain'
 import { Button, Input, Select } from '@/components/ui'
-import { useInstallAction } from '@/components/models/useInstallAction'
-import { jobDef, recommendedEntry, type ModelJobDef } from '@/components/setup/jobs'
-import { useCatalog, usePutLabels } from '@/hooks/useModelManager'
 import { errorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 import { CARDS, cardOf, cloudLabels, money, otherLabels, type CardId } from './brain'
 import KeyHelp from './KeyHelp'
-
-const LLM = jobDef('llm') as ModelJobDef
+import { useLocalBrain } from './useLocalBrain'
 
 /**
  * BrainPicker is the five brain cards (docs/SIMPLE-SETUP.md S3): Claude, ChatGPT and Gemini take
@@ -31,12 +27,9 @@ export default function BrainPicker({ current, onDone }: { current?: CardId; onD
   const [day, setDay] = useState<BrainDay | null>(null)
   const [editDay, setEditDay] = useState(false)
   const providers = useQuery({ queryKey: ['brain-providers'], queryFn: getBrainProviders, staleTime: 5 * 60_000 })
-  const catalog = useCatalog()
-  const put = usePutLabels()
-  const { install } = useInstallAction()
+  const { local, switchHere, put, loading } = useLocalBrain()
   const card = cardOf(pick)
   const preset = providers.data?.providers.find((p) => p.id === pick)
-  const local = recommendedEntry(LLM, catalog.data)
   const runsWell = local?.fit.verdict === 'fits'
   const ok = check?.ok ? check : null
   const estimate = useQuery({
@@ -68,15 +61,7 @@ export default function BrainPicker({ current, onDone }: { current?: CardId; onD
   async function save() {
     try {
       if (pick === 'local') {
-        if (!local) return
-        if (local.installed) {
-          await put.mutateAsync({ live: { engine: 'local', model: local.id }, background: { engine: 'shared' } })
-        } else {
-          // The install points live at the model when it lands; until then the current brain answers.
-          // Background is shared only once the install started, so a refused one keeps the old model.
-          if (!(await install({ catalog_id: local.id, assign: ['live'], with_mmproj: local.mmproj ? true : undefined }, 'the brain'))) return
-          await put.mutateAsync({ background: { engine: 'shared' } })
-        }
+        if (!(await switchHere())) return
       } else if (ok) {
         await put.mutateAsync(card.cloud ? cloudLabels(ok, model, key.trim(), preset?.context ?? 0) : otherLabels(ok, model))
       } else {
@@ -221,7 +206,7 @@ export default function BrainPicker({ current, onDone }: { current?: CardId; onD
             </>
           ) : (
             <p className="text-small text-text-muted">
-              {catalog.isLoading ? 'Checking this computer…' : "This computer can't run a brain of its own. Pick another card."}
+              {loading ? 'Checking this computer…' : "This computer can't run a brain of its own. Pick another card."}
             </p>
           ))}
 

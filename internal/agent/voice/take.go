@@ -16,7 +16,8 @@ type Take struct {
 	Preroll time.Duration // then this much audio is skipped while the reader starts
 	Secs    float64       // then this many seconds are recorded
 
-	sayOnly bool // Say's: the cue is all, and failing to say it is the error
+	sayOnly bool    // Say's: the cue is all, and failing to say it is the error
+	sound   []int16 // TestSound's: this chime (chimeRate) is played instead
 
 	ring *Ring           // Ring's: an alarm rings instead (ring.go)
 	rang chan RingAction // how the ring ended, sent before the take's result
@@ -85,7 +86,7 @@ func (p *Pipeline) takes() chan *takeReq {
 // take records t on the pipeline goroutine: the cue, the preroll skipped, then t.Secs of
 // audio. A microphone silent for 1 s fails the take.
 func (p *Pipeline) take(ctx context.Context, chunks <-chan []int16, t Take) ([]int16, error) {
-	if !t.sayOnly && t.ring == nil {
+	if !t.sayOnly && t.ring == nil && t.sound == nil {
 		p.Log.Info("voice: recording a take", "secs", t.Secs)
 	}
 	defer p.cue(CueIdle, 0)
@@ -96,6 +97,10 @@ func (p *Pipeline) take(ctx context.Context, chunks <-chan []int16, t Take) ([]i
 			t.rang <- a
 		}
 		return nil, err
+	}
+	if t.sound != nil {
+		p.cue(CueSpeaking, 0)
+		return nil, p.play(chimeRate, 1, t.sound)
 	}
 	if t.sayOnly {
 		p.cue(CueSpeaking, 0)

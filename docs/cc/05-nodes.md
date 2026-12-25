@@ -78,6 +78,7 @@ Auth: **N** = node `X-API-Key: node_id:node_key` (`deps.py:162-217`); **J** = us
 | POST | `/nodes/{id}/commands` | A | jarvis-admin `routes/nodes.ts:44`, which only sends `train_adapter`. So it is **effectively LoRA-only.** **CUT (D9)** | `api/node_commands.py:138` |
 | POST | `/nodes/{id}/node-config` | J (member) | mobile `nodeApi.ts:73` | `api/node_commands.py:156` |
 | POST | `/nodes/{id}/led/preview` | J (member) | mobile `nodeApi.ts:88` | `api/node_commands.py:189` |
+| POST | `/nodes/{id}/test-sound` | J (member) | web speaker page, N5 (no body; jarvisd only) | – |
 | POST | `/commands/{rid}/verify` | N | node `_verify_command` (`mqtt_tts_listener.py:128`) | `api/node_commands.py:222` |
 | POST | `/node/push-notification` | N | node agents and packages (public plugin API) | `api/node_commands.py:333` |
 | POST | `/node/llm/chat` | N | packages (public plugin API) | `api/node_commands.py:449` |
@@ -282,6 +283,7 @@ node: POST result to verb-specific sink (§3.6)
 | `enroll_voice` / `verify_voice` | `mobile_voice_profiles.py:216,272` | no | `/mobile/voice-profile-results/{rid}`, **unauthenticated** (`:295`) | mobile polls (doc 06) |
 | `update_node_config` | `/nodes/{id}/node-config` | no; the node strips identity, CC-URL and broker keys (`mqtt_tts_listener.py:1107-1110`) | none | fire-and-forget |
 | `preview_led_pattern` | `/nodes/{id}/led/preview` | no | none | fire-and-forget |
+| `play_test_sound` | `/nodes/{id}/test-sound` (jarvisd only) | no | none | fire-and-forget; the node plays a chime ramped up from 20% |
 | `measure_ambient_noise` | `ambient_noise.py:97` | **yes** | `/nodes/{id}/ambient-noise-measurements/{rid}/result` (N) | mobile polls; 300 s in-memory TTL |
 | `toggle_command` | `smart_home.py:157` (broadcast to the household) | no | none | – |
 | `invalidate_device_cache` | `smart_home.py:760` (broadcast) | no | none | – |

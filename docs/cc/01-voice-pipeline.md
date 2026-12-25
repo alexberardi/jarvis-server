@@ -476,6 +476,7 @@ LLM calls per turn, all on the **live slot**:
     - wake verification fails open in every case (including timeout, which allows ≤1.2s added latency)
 11. **The node's PCM reader cuts off after 8s idle between chunks** (`command_execution_service.py:432`). Go must not stall the body longer than that between sentences.
 12. **The node defaults to `22050` when the format headers are absent.** CC's fallback is `16000` (`main.py:1444`).
+13. **A child's turn (N10, jarvisd).** When the turn's speaker is a child of the household, the per-turn system blocks get `prompts.ChildBlock` ("keep every reply suitable for a child"), and the VoiceCommandResponse's `request_information` gets `content_filter: "no_explicit"` (blocking `/voice/command`, the 202 of `/voice/command/stream` and `/continue`); the node passes it to its commands so music asks its provider for non-explicit tracks. Other turns keep the legacy shape.
 
 ## 8. Oddities
 

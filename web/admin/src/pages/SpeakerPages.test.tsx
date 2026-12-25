@@ -35,7 +35,7 @@ function view(path: string) {
   return render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={[path]}><Routes>
     <Route path="/devices/add/speaker" element={<SpeakerFoundPage />} />
     <Route path="/devices/add/speaker/room" element={<SpeakerRoomPage />} />
-    <Route path="/nodes" element={<h1>Devices and rooms</h1>} />
+    <Route path="/devices/speaker/:id" element={<h1>The speaker&apos;s page</h1>} />
   </Routes></MemoryRouter></QueryClientProvider>)
 }
 
@@ -83,7 +83,7 @@ it('puts the speaker in a room, named after it', async () => {
   expect(done).toBeDisabled()
   fireEvent.click(await screen.findByRole('radio', { name: 'Office' }))
   fireEvent.click(done)
-  expect(await screen.findByRole('heading', { name: 'Devices and rooms' })).toBeVisible()
+  expect(await screen.findByRole('heading', { name: "The speaker's page" })).toBeVisible()
   expect(nodes.updateNode).toHaveBeenCalledWith('n1', { room: 'Office', name: 'Office speaker' })
 })
 
