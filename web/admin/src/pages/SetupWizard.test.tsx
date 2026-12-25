@@ -349,7 +349,7 @@ describe('first run (S4)', () => {
     expect(await screen.findByText(/none is added yet/)).toBeInTheDocument()
     expect(screen.getByText('Get Jarvis on your phone')).toBeInTheDocument()
     expect(await screen.findByText(/web search is off/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Change' })).toHaveAttribute('href', '/admin/settings/all?screen=privacy')
+    expect(screen.getByRole('link', { name: 'Change' })).toHaveAttribute('href', '/privacy')
     fireEvent.click(screen.getByRole('button', { name: 'Go to Jarvis' }))
 
     // Finished for every tab and browser (A10 F9), and nothing was downloaded.

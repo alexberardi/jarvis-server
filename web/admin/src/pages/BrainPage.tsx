@@ -18,6 +18,7 @@ import ModelCard from '@/components/models/ModelCard'
 import PromptEditorCard from '@/components/models/PromptEditorCard'
 import PromptProviderCard from '@/components/models/PromptProviderCard'
 import SpeechCard from '@/components/models/SpeechCard'
+import { ScreenSettings } from '@/components/settings/ScreenAdvanced'
 import { Banner, Button, Card, PageHeader, Switch, buttonStyles } from '@/components/ui'
 import JobChecklist from '@/components/setup/JobChecklist'
 import { isModelJob, jobDef, jobFor, jobStateText, underWay, voiceInfo, type JobId } from '@/components/setup/jobs'
@@ -36,7 +37,10 @@ const GROUPS = [
   { id: 'hardware', name: 'Hardware', line: 'Graphics cards, and which model runs on which.' },
   { id: 'engine', name: 'Engine settings', line: 'What each part runs on: a different model for working on its own, context size, GPU layers, extra flags.' },
   { id: 'prompts', name: 'Prompts', line: 'The instructions Jarvis is given, and how tools are called.' },
+  { id: 'settings', name: 'Every setting', line: 'Speech, pictures, downloads and the rest, one setting at a time.' },
 ] as const
+/** The settings screens this page holds; Settings search opens them with ?advanced= (S8). */
+const SCREENS = ['brain', 'brain.models']
 type Group = (typeof GROUPS)[number]['id']
 
 interface Row {
@@ -67,7 +71,8 @@ export default function BrainPage() {
   const [params, setParams] = useSearchParams()
   const [tokenReason, setTokenReason] = useState<string | null>(null)
   const [changing, setChanging] = useState(false)
-  const asked = params.get('tab')
+  const advanced = params.get('advanced') ?? ''
+  const asked = params.get('tab') ?? (SCREENS.includes(advanced) ? 'settings' : null)
   const askedJob = jobDef(params.get('job') ?? '')
   const filter = isModelJob(askedJob) ? askedJob : undefined
   const [open, setOpen] = useState(!!(asked || filter))
@@ -346,6 +351,11 @@ export default function BrainPage() {
         <PromptEditorCard />
       </div>
     ),
+    settings: (
+      <div className="space-y-3">
+        <ScreenSettings screens={SCREENS} q={SCREENS.includes(advanced) ? (params.get('q') ?? '').trim().toLowerCase() : ''} />
+      </div>
+    ),
   }
 
   return (
@@ -403,7 +413,7 @@ export default function BrainPage() {
             type="button"
             aria-expanded={open}
             onClick={() => {
-              if (open) setQuery({ tab: null, job: null })
+              if (open) setQuery({ tab: null, job: null, advanced: null, q: null })
               setOpen(!open)
             }}
             className="flex min-h-14 w-full items-center justify-between gap-3 text-left"

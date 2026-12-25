@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ClipboardList, Globe, MonitorPlay, Settings2, Workflow } from 'lucide-react'
+import { ClipboardList, Globe, MonitorPlay, Workflow } from 'lucide-react'
 import { ERRAND_KINDS, listTasks, stopTask, type Task } from '@/api/tasks'
-import { Advanced, Alert, Badge, Button, buttonStyles, Card, CardHeader, Dialog, EmptyState, ErrorState, List, PageHeader, SayItBox, SkeletonList, Tabs, toast } from '@/components/ui'
+import { Alert, Badge, Button, buttonStyles, Card, CardHeader, Dialog, EmptyState, ErrorState, List, PageHeader, SayItBox, SkeletonList, Tabs, toast } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
+import ScreenAdvanced from '@/components/settings/ScreenAdvanced'
 import { errorMessage } from '@/lib/errors'
 import { formatServerTime } from '@/lib/time'
 
@@ -21,7 +22,7 @@ const STOP = {
  * Admins also get the Household tab ("Yours; admins all"): every member's errands, named, with Watch.
  */
 export default function ErrandsPage() {
-  const { activeHouseholdId: hh, state } = useAuth()
+  const { activeHouseholdId: hh } = useAuth()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [scope, setScope] = useState<'mine' | 'household'>('mine')
@@ -170,13 +171,9 @@ export default function ErrandsPage() {
       ) : (
         body
       )}
-      {state.user?.is_superuser && (
-        <Advanced summary="Browser, computer and errand settings" className="mt-4">
-          <Link to="/admin/settings/all?screen=errands" className={buttonStyles({ size: 'sm', variant: 'ghost' })}>
-            <Settings2 size={16} aria-hidden /> Errand settings
-          </Link>
-        </Advanced>
-      )}
+      <div className="mt-4">
+        <ScreenAdvanced screens={['errands']} />
+      </div>
 
       <Dialog
         open={stopping !== null}

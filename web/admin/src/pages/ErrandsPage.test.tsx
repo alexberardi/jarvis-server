@@ -8,6 +8,14 @@ import type { Task } from '@/api/tasks'
 const api = vi.hoisted(() => ({ listTasks: vi.fn(), stopTask: vi.fn() }))
 vi.mock('@/api/tasks', async (orig) => ({ ...(await orig<typeof import('@/api/tasks')>()), ...api }))
 const auth = vi.hoisted(() => ({ superuser: false }))
+const settings = vi.hoisted(() => ({ getAllSettings: vi.fn() }))
+vi.mock('@/api/settings', async (orig) => ({ ...(await orig<typeof import('@/api/settings')>()), getAllSettings: settings.getAllSettings }))
+const settingOn = (key: string, screen: string) =>
+  settings.getAllSettings.mockResolvedValue({
+    services: [{ service_name: 'cc', display_name: 'Command center', success: true, error: null, latency_ms: 1,
+      settings: [{ key, value: 1, value_type: 'int', description: key, category: screen, screen }] }],
+    total_services: 1, successful_services: 1, failed_services: 0,
+  })
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ activeHouseholdId: 'h1', state: { user: { is_superuser: auth.superuser } } }) }))
 
 const task = (t: Partial<Task>): Task => ({
@@ -128,10 +136,12 @@ describe('ErrandsPage', () => {
     expect(screen.queryByText('Advanced')).not.toBeInTheDocument()
   })
 
-  it('an admin sees the errand settings link', async () => {
+  it("an admin's Advanced lists the errand settings in place", async () => {
     auth.superuser = true
+    settingOn('errands.browser_timeout', 'errands')
     api.listTasks.mockResolvedValue({ tasks: [], can_see_household: false })
     renderPage()
-    expect(await screen.findByRole('link', { name: 'Errand settings', hidden: true })).toHaveAttribute('href', '/admin/settings/all?screen=errands')
+    const fold = await screen.findByTestId('advanced-errands')
+    expect(await within(fold).findByText('Command center', { exact: false })).toBeInTheDocument()
   })
 })
