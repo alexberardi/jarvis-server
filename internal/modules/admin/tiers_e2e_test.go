@@ -43,7 +43,8 @@ func memberStackWith(t *testing.T, configure func(c *ccmod.Module)) (admin, auth
 	}
 	cfg := pconfig.Config{Home: t.TempDir(), Host: "127.0.0.1", Ports: ports}
 	a := &authmod.Module{RateLimit: authmod.RateLimit{Disabled: true}}
-	c := &ccmod.Module{Auth: a, Users: a, Nodes: a, AdminKey: tierCCAdminKey, MQTT: ccmod.MQTTOptions{Disabled: true}}
+	c := &ccmod.Module{Auth: a, Users: a, Nodes: a, AdminKey: tierCCAdminKey, MQTT: ccmod.MQTTOptions{Disabled: true},
+		HouseholdAdmins: a.HouseholdAdmins}
 	if configure != nil {
 		configure(c)
 	}
@@ -290,6 +291,17 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 		}
 		if code, out := call(t, method, u+h2+"/tasks/errand/wf_none/live", map[string]any{"op": "take_over"}, bearer(m1)...); code != 403 {
 			t.Fatalf("another household's live view (%s): %d %v", method, code, out)
+		}
+	}
+	// The home's Spotify account: only a household admin, no superuser needed, and only their own
+	// household's (409: the admin hasn't signed in to Spotify here).
+	for _, c := range []struct {
+		who, method, hh string
+		want            int
+	}{{"m1", "PUT", h1, 403}, {"m1", "DELETE", h1, 403}, {"a1", "PUT", h1, 409}, {"a1", "DELETE", h1, 204}, {"a1", "PUT", h2, 403}, {"a1", "DELETE", h2, 403}} {
+		u := base + "/api/cc/api/v0/mobile/household/" + c.hh + "/accounts/spotify/home"
+		if code, out := call(t, c.method, u, nil, bearer(users[c.who+"@example.com"])...); code != c.want {
+			t.Fatalf("%s %s the home's account in %s: %d %v, want %d", c.who, c.method, c.hh, code, out, c.want)
 		}
 	}
 	// Signal automations: any member of the household writes; another household's are refused.
@@ -605,6 +617,13 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 	}
 	if code, out := call(t, "PATCH", base+"/api/cc/api/v0/nodes/node-h2", map[string]any{"room": "Office"}, bearer(m1)...); code != 403 {
 		t.Errorf("foreign node placement: %d %v", code, out)
+	}
+	// Help me fix it (N8): a member reports their household's node to its admins, not another's.
+	if code, out := call(t, "POST", base+"/api/cc/api/v0/nodes/node-h1/problem-report", map[string]any{"light_on": false}, bearer(m1)...); code != 200 {
+		t.Errorf("own node problem report: %d %v", code, out)
+	}
+	if code, out := call(t, "POST", base+"/api/cc/api/v0/nodes/node-h2/problem-report", map[string]any{"light_on": false}, bearer(m1)...); code != 403 {
+		t.Errorf("foreign node problem report: %d %v", code, out)
 	}
 	// Speaker setup: the same, before jarvisd talks to any speaker.
 	for _, path := range []string{"/lan-devices/speaker?address=192.168.1.50&port=8080", "/lan-devices/speaker/status?address=192.168.1.50&port=8080&node_id=x"} {

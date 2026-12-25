@@ -1,7 +1,7 @@
 import { apiClient } from './client'
 
 /**
- * Accounts (docs/SIMPLE-SETUP.md N1): the caller's own sign-ins (Google, Microsoft) that every
+ * Accounts (docs/SIMPLE-SETUP.md N1, N11): the caller's own sign-ins (Google, Microsoft, Spotify) that every
  * add-on shares. jarvisd keeps the tokens and never sends them back.
  */
 export interface Account {
@@ -15,8 +15,16 @@ export interface Account {
   scopes: string[]
   /** An add-on now asks for more than the sign-in granted: sign in again. */
   needs_more: boolean
-  /** The redirect URL a household's own app registers. */
+  /** The redirect URL a household's own app registers (the OAuth relay's, for Spotify once it is set). */
   callback_url: string
+  /** PKCE alone: the household's own app needs only a client ID (Spotify). */
+  public: boolean
+  /** A shared speaker plays as the home's sign-in for someone who hasn't signed in (Spotify, N11). */
+  home_account: boolean
+  /** The caller's sign-in is the home's. */
+  home: boolean
+  /** The household has a home sign-in for this provider. */
+  home_set: boolean
 }
 
 const path = (hh: string) => `/api/cc/api/v0/mobile/household/${encodeURIComponent(hh)}/accounts`
@@ -32,6 +40,12 @@ export async function accountSignIn(hh: string, provider: string): Promise<strin
 
 export async function accountSignOut(hh: string, provider: string): Promise<void> {
   await apiClient.delete(`${path(hh)}/${encodeURIComponent(provider)}`)
+}
+
+/** accountSetHome makes the caller's own sign-in the home's (on), or leaves the home with none. Admins only. */
+export async function accountSetHome(hh: string, provider: string, on: boolean): Promise<void> {
+  const url = `${path(hh)}/${encodeURIComponent(provider)}/home`
+  await (on ? apiClient.put(url) : apiClient.delete(url))
 }
 
 /** A sign-in the provider finished, waiting for its member to link it (the callback stores nothing). */

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/alexberardi/jarvis-server/internal/devicetypes"
+	"github.com/alexberardi/jarvis-server/internal/platform/authn"
 	"github.com/alexberardi/jarvis-server/internal/platform/httpx"
 )
 
@@ -511,6 +512,16 @@ func (m *Module) handleDeleteDevice(w http.ResponseWriter, r *http.Request, a pr
 	if err != nil {
 		m.writeErr(w, err)
 		return
+	}
+	// N15: a house rule follows its device's id, so only a household admin removes a device one names.
+	if !a.admin && m.requireRole(ctx, a.user.ID, hh, authn.RoleAdmin) != nil {
+		if r, err := m.houseRuleNaming(ctx, hh, id); err != nil {
+			m.internalError(w, err)
+			return
+		} else if r != nil {
+			detail(w, http.StatusForbidden, fmt.Sprintf("Only a household admin can remove this device: the house rule %q names it.", r.Text))
+			return
+		}
 	}
 	// The owning node releases the device (e.g. HomeKit unpair) before the row goes.
 	if d.sourceOr() == "direct" && d.protocol.String != "" {

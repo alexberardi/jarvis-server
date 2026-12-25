@@ -210,6 +210,8 @@ var wantTiers = map[string]tier{
 	"GET /api/cc/api/v0/mobile/household/{household_id}/accounts":                            tierUser,
 	"POST /api/cc/api/v0/mobile/household/{household_id}/accounts/{provider}/sign-in":        tierUser,
 	"DELETE /api/cc/api/v0/mobile/household/{household_id}/accounts/{provider}":              tierUser,
+	"PUT /api/cc/api/v0/mobile/household/{household_id}/accounts/spotify/home":               tierUser, // cc: household admins only
+	"DELETE /api/cc/api/v0/mobile/household/{household_id}/accounts/spotify/home":            tierUser,
 	"GET /api/cc/api/v0/mobile/household/{household_id}/accounts/pending/{confirm}":          tierUser,
 	"POST /api/cc/api/v0/mobile/household/{household_id}/accounts/pending/{confirm}/confirm": tierUser,
 	"DELETE /api/cc/api/v0/mobile/household/{household_id}/accounts/pending/{confirm}":       tierUser,
@@ -217,6 +219,9 @@ var wantTiers = map[string]tier{
 	"GET /api/cc/api/v0/mobile/household/{household_id}/mcp-tokens":                          tierUser,
 	"POST /api/cc/api/v0/mobile/household/{household_id}/mcp-tokens":                         tierUser,
 	"DELETE /api/cc/api/v0/mobile/household/{household_id}/mcp-tokens/{id}":                  tierUser,
+	"GET /api/cc/api/v0/mobile/household/{household_id}/house-rules":                         tierUser,
+	"POST /api/cc/api/v0/mobile/household/{household_id}/house-rules":                        tierUser,
+	"DELETE /api/cc/api/v0/mobile/household/{household_id}/house-rules/{id}":                 tierUser,
 	"POST /api/cc/api/v0/mcp":           tierOpen,
 	"GET /api/cc/api/v0/mcp":            tierOpen,
 	"DELETE /api/cc/api/v0/mcp":         tierOpen,
@@ -234,6 +239,8 @@ var wantTiers = map[string]tier{
 	"POST /api/cc/api/v0/nodes/{node_id}/sign-out": tierUser,
 	// A speaker's page (simple setup 5b): N5's test sound; cc checks household membership.
 	"POST /api/cc/api/v0/nodes/{node_id}/test-sound": tierUser,
+	// Help me fix it (N8): any member of the node's household reports it to its admins (cc checks).
+	"POST /api/cc/api/v0/nodes/{node_id}/problem-report": tierUser,
 	// Reset a node's encryption key: cc checks household admin (decision 2026-12-06-k2-reset).
 	"POST /api/cc/api/v0/nodes/{node_id}/k2/reset": tierUser,
 	"GET /api/addons/this-device":                  tierUser,

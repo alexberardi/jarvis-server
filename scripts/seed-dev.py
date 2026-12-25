@@ -347,6 +347,7 @@ SEED_MARKERS = (
     ("cc_phone_contacts", "id LIKE '5eed0002-%'"),
     ("cc_boards", "id LIKE 'brd_5eed%'"),
     ("cc_skills", "id LIKE 'sk_5eed%'"),
+    ("cc_house_rules", "id LIKE 'hr_5eed%'"),
     ("cc_devices", "id LIKE '5eed0001-%'"),  # their readings go with them (ON DELETE CASCADE)
     ("cc_rooms", "id LIKE '5eed0000-%'"),
 )
@@ -647,6 +648,19 @@ def seed_nodes(cc_url: str, token: str, household_id: str, node_id: str, home: s
     return keys
 
 
+def quiet_living_node(db_path: str) -> None:
+    """Help me fix it (SIMPLE-SETUP.md N8): the living-room speaker went quiet three hours ago, so
+    the Nodes page shows its "is offline since … · Help me fix it" line. Runs after verify, whose
+    node key check stamps last_seen; an update, so a rerun redoes it."""
+    cx = open_db(db_path)
+    try:
+        cx.execute("UPDATE cc_nodes SET last_seen = ? WHERE node_id = ?",
+                   (ts(datetime.now(timezone.utc) - timedelta(hours=3)), LIVING_NODE_ID))
+    finally:
+        cx.close()
+    log("living-room node set offline (3 h ago)", 1)
+
+
 # ── Layer 3: content (direct SQLite, one transaction) ─────────────────────────
 def open_db(path: str) -> sqlite3.Connection:
     if not os.path.exists(path):
@@ -807,6 +821,23 @@ def seed_content(db_path: str, household_id: str, node_id: str, user_ids: dict[s
 
         if rich:
             counts.update(seed_rich(cx, household_id, node_id, primary, partner, rng, now))
+            # House rules (N15): as Jarvis would have read them on save (house_rules.go).
+            kai = user_ids.get("kai@jarvisautomation.io")
+            thermostat = '{"tools":["control_device"],"actions":["set_temperature","set_mode"]}'
+            door = '{"tools":["control_device"],"actions":["unlock"],"device":"front door"}'
+            rules = [
+                ("hr_5eed0001", "Never unlock the front door.", None, door, "can't unlock the front door"),
+                ("hr_5eed0002", "No music after 9 pm on school nights.", None, None,
+                 "It's about a time of day. Jarvis can't check this one before acting, so it's guidance only."),
+            ]
+            if kai:
+                rules.insert(1, ("hr_5eed0003", "Kai can't change the thermostat.", kai, thermostat,
+                                 "can't change the thermostat's temperature or mode"))
+            for i, (rid, text, person, limit, reading) in enumerate(rules):
+                insert(cx, """INSERT INTO cc_house_rules (id, household_id, text, person_id, limit_json, reading,
+                    created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING""",
+                       (rid, household_id, text, person, limit, reading, primary, ts(now - timedelta(days=30 - i))))
+            counts["house_rules"] = len(rules)
             counts.update(seed_charts(cx, household_id, room_ids, primary, rng, now))
         cx.execute("COMMIT")
     except BaseException:
@@ -1368,6 +1399,8 @@ def main() -> int:
         seed_content(db_path, household_id, args.node_id, ident["user_ids"],
                      random.Random(args.seed), rich=args.profile == "rich")
         ok = verify(auth_url, cc_url, args.password, keys, people)
+        if args.profile == "rich":
+            quiet_living_node(db_path)
     except SeedError as e:
         print(f"FAILED: {e}", file=sys.stderr)
         return 1

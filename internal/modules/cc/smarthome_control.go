@@ -208,6 +208,11 @@ func (m *Module) controlDevice(w http.ResponseWriter, r *http.Request, hh, actio
 		detail(w, http.StatusBadRequest, "Device is not controllable")
 		return
 	}
+	// N15: the app's and a speaker screen's controls are held to the house rules (uid 0: everyone's).
+	if status, msg := m.houseRuleToldOn(ctx, hh, userID, d, action); status != 0 {
+		detail(w, status, msg)
+		return
+	}
 	node, err := m.deviceInputNode(ctx, hh, d, userID, action, data)
 	if err != nil {
 		m.writeErr(w, err)
@@ -236,11 +241,9 @@ func (m *Module) controlDevice(w http.ResponseWriter, r *http.Request, hh, actio
 	httpx.WriteJSON(w, http.StatusOK, result)
 }
 
-// controlDeviceAction publishes an `action` for the node's control_device command and waits
-// for its result: the shared half of the app's POST …/devices/{id}/control and the
-// control_device server tool (device_tool.go). The answer is the legacy result shape; a
-// timeout is success false with errNodeTimeout, never an error (§7.3).
-func (m *Module) controlDeviceAction(ctx context.Context, node *nodeRow, d *deviceRow, action string, data map[string]any) map[string]any {
+// deviceActionContext is the context a node's control_device gets: the registered device, plus
+// the action's values.
+func deviceActionContext(d *deviceRow, data map[string]any) map[string]any {
 	actx := map[string]any{
 		"entity_id": d.entityID, "domain": d.domain, "name": d.name, "protocol": nullable(d.protocol),
 		"cloud_id": nullable(d.cloudID), "model": nullable(d.model), "local_ip": nullable(d.localIP),
@@ -253,6 +256,15 @@ func (m *Module) controlDeviceAction(ctx context.Context, node *nodeRow, d *devi
 			actx[k] = v
 		}
 	}
+	return actx
+}
+
+// controlDeviceAction publishes an `action` for the node's control_device command and waits
+// for its result: the shared half of the app's POST …/devices/{id}/control and the
+// control_device server tool (device_tool.go). The answer is the legacy result shape; a
+// timeout is success false with errNodeTimeout, never an error (§7.3).
+func (m *Module) controlDeviceAction(ctx context.Context, node *nodeRow, d *deviceRow, action string, data map[string]any) map[string]any {
+	actx := deviceActionContext(d, data)
 	wait := controlWait
 	if strings.HasPrefix(action, "pair") {
 		wait = controlPairWait

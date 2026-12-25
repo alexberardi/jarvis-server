@@ -47,7 +47,8 @@ func (r *autoReviewer) Review(ctx context.Context, hh string, a policy.Action) (
 	if m.LLM == nil {
 		return false, "", errors.New("no model")
 	}
-	instructions := strings.TrimSpace(m.settings.String(ctx, settingAutonomyInstructions, settings.Scope{HouseholdID: hh}))
+	instructions := strings.TrimSpace(m.settings.String(ctx, settingAutonomyInstructions, settings.Scope{HouseholdID: hh}) +
+		"\n" + m.houseRuleGuidanceText(ctx, hh))
 	prompt := policy.ReviewPrompt(instructions, a)
 	sum := sha256.Sum256([]byte(hh + "\x00" + prompt))
 	key := hex.EncodeToString(sum[:])

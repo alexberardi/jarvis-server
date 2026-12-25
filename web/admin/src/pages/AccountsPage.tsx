@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { KeyRound } from 'lucide-react'
-import { accountSignOut, cancelAccount, confirmAccount, getPendingAccount, listAccounts, type Account } from '@/api/accounts'
+import { accountSetHome, accountSignOut, cancelAccount, confirmAccount, getPendingAccount, listAccounts, type Account } from '@/api/accounts'
 import ScreenAdvanced from '@/components/settings/ScreenAdvanced'
 import { Button, Card, Dialog, ErrorState, List, ListItem, PageHeader, SkeletonList, toast } from '@/components/ui'
 import { useAccountSignIn } from '@/hooks/useAccountSignIn'
@@ -12,20 +12,23 @@ import { plainScopes } from '@/lib/scopes'
 
 function describe(a: Account): string {
   if (!a.ready && !a.signed_in) return 'Not set up yet'
-  if (!a.signed_in) return 'Not signed in'
+  if (!a.signed_in) return a.home_set ? "Not signed in · speakers use the home's account for you" : 'Not signed in'
   const what = plainScopes(a.scopes)
-  const who = [a.email || 'Signed in', what].filter(Boolean).join(' · ')
+  const who = [a.email || 'Signed in', what, a.home && "the home's account"].filter(Boolean).join(' · ')
   return a.needs_more ? `${who} · an add-on needs more access` : who
 }
 
 /**
- * AccountsPage is Accounts (docs/SIMPLE-SETUP.md N1): the caller's own Google and Microsoft
- * sign-ins, one each, shared by every add-on that asks for them. Each person connects their own.
- * The client IDs and the OAuth relay addresses are under Advanced (superusers).
+ * AccountsPage is Accounts (docs/SIMPLE-SETUP.md N1, N11): the caller's own Google, Microsoft and
+ * Spotify sign-ins, one each, shared by every add-on that asks for them. Each person connects their
+ * own; an admin can make their Spotify the home's, which shared speakers play as for anyone who
+ * hasn't signed in. The client IDs and the OAuth relay addresses are under Advanced (superusers).
  */
 export default function AccountsPage() {
-  const { activeHouseholdId: hh, state } = useAuth()
+  const { activeHouseholdId: hh, households, state } = useAuth()
   const superuser = Boolean(state.user?.is_superuser)
+  const role = households.find((h) => h.id === hh)?.role
+  const isAdmin = role === 'admin' || role === 'owner' // cc checks it again
   const qc = useQueryClient()
   const key = ['accounts', hh]
   const list = useQuery({ queryKey: key, queryFn: () => listAccounts(hh), retry: false })
@@ -74,6 +77,16 @@ export default function AccountsPage() {
     }
   }
 
+  async function setHome(a: Account, on: boolean) {
+    try {
+      await accountSetHome(hh, a.provider, on)
+      await reload()
+      toast(on ? `Speakers now use your ${a.label} for anyone who hasn't signed in` : `The home has no ${a.label} account now`)
+    } catch (err) {
+      toast.error(errorMessage(err, 'Could not change the home account'))
+    }
+  }
+
   async function signOut() {
     if (!leaving) return
     setBusy(true)
@@ -91,7 +104,8 @@ export default function AccountsPage() {
 
   const accounts = list.data ?? []
   const notReady = accounts.some((a) => !a.ready && !a.signed_in)
-  const callback = accounts[0]?.callback_url
+  const callback = accounts.find((a) => !a.public)?.callback_url
+  const spotify = accounts.find((a) => a.provider === 'spotify')
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
@@ -109,7 +123,15 @@ export default function AccountsPage() {
                 title={a.label}
                 description={describe(a)}
                 leading={<KeyRound size={18} aria-hidden />}
-                trailing={<AccountAction account={a} onSignIn={() => void signIn(a.provider)} onSignOut={() => setLeaving(a)} />}
+                trailing={
+                  <AccountAction
+                    account={a}
+                    isAdmin={isAdmin}
+                    onSignIn={() => void signIn(a.provider)}
+                    onSignOut={() => setLeaving(a)}
+                    onHome={(on) => void setHome(a, on)}
+                  />
+                }
               />
             ))}
           </List>
@@ -122,12 +144,29 @@ export default function AccountsPage() {
             : "A sign-in that isn't set up yet needs an admin to finish setting it up."}
         </p>
       )}
+      {spotify?.ready && !spotify.signed_in && (
+        <p className="text-small text-text-muted">
+          Spotify lets in only the people your home has added to its Spotify app, up to 25. If Spotify turns you away, ask
+          an admin to add you.
+        </p>
+      )}
       <ScreenAdvanced screens={['accounts']}>
-        {superuser && callback && (
-          <p className="text-small text-text-muted">
-            Using your own Google or Microsoft app? Register this redirect URL in it:{' '}
-            <code className="break-all text-text">{callback}</code>
-          </p>
+        {superuser && (callback || spotify) && (
+          <>
+            {callback && (
+              <p className="text-small text-text-muted">
+                Using your own Google or Microsoft app? Register this redirect URL in it:{' '}
+                <code className="break-all text-text">{callback}</code>
+              </p>
+            )}
+            {spotify && (
+              <p className="text-small text-text-muted">
+                Spotify needs your home's own app (developer.spotify.com): enter its client ID here, no secret. Register
+                this redirect URL in it: <code className="break-all text-text">{spotify.callback_url}</code>. Until Spotify
+                approves the app, add each person's Spotify email under its Users and Access, up to 25.
+              </p>
+            )}
+          </>
         )}
       </ScreenAdvanced>
 
@@ -170,10 +209,27 @@ export default function AccountsPage() {
   )
 }
 
-function AccountAction({ account: a, onSignIn, onSignOut }: { account: Account; onSignIn: () => void; onSignOut: () => void }) {
+function AccountAction({
+  account: a,
+  isAdmin,
+  onSignIn,
+  onSignOut,
+  onHome,
+}: {
+  account: Account
+  isAdmin: boolean
+  onSignIn: () => void
+  onSignOut: () => void
+  onHome: (on: boolean) => void
+}) {
   if (a.signed_in) {
     return (
       <>
+        {isAdmin && a.home_account && (
+          <Button size="sm" onClick={() => onHome(!a.home)}>
+            {a.home ? 'Stop using for the home' : 'Use for the home'}
+          </Button>
+        )}
         {a.needs_more && a.ready && (
           <Button size="sm" variant="primary" aria-label={`Sign in to ${a.label} again`} onClick={onSignIn}>
             Sign in again

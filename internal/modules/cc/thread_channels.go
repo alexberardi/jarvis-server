@@ -190,6 +190,10 @@ func (m *Module) runChannelChoice(ctx context.Context, l channels.Link, c channe
 			return "The device that card came from isn't in your household any more."
 		}
 		if err == nil {
+			// N15: a numbered reply is the member's tap, held to their house rules the same.
+			if status, msg := m.houseRuleTold(ctx, l.HouseholdID, uid, c.Command, houseRuleCallbackArgs(c.Callback, c.Data)); status != 0 {
+				return msg
+			}
 			nj.node = n
 			job, err = m.startNodeCallback(ctx, nj)
 			if errors.Is(err, errNodeUnreachable) {

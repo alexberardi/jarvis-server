@@ -1,6 +1,7 @@
 {
   "fallback": "Scripted model: no rule matched that.",
   "rules": [
+    {"match": "(?i)^Rule: Nobody changes the e2e thermostat", "reply": "{\"enforceable\": true, \"tools\": [\"control_device\"], \"actions\": [\"set_temperature\", \"set_mode\"], \"device\": \"\", \"reading\": \"can't change the thermostat's temperature or mode\", \"why_not\": \"\"}"},
     {"match": "(?i)make a skill for my e2e notes", "tool_calls": [{"name": "make_skill", "arguments": {"description": "when I tell you something for my e2e notes, remember it as a note and tell me it's noted"}}]},
     {"after_tool": "make_skill", "match": "\"status\":\\s*\"drafted\"", "reply": "I drafted the skill E2E notes. Try it or save it on the card."},
     {"after_tool": "make_skill", "reply": "Sorry, I couldn't draft that skill."},

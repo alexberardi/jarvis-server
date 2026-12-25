@@ -542,6 +542,21 @@ func (s *Service) execute(ctx context.Context, w *workflowRow, start int, prior 
 		if i == start && w.signal != nil && w.signal.Kind == signalConfirm {
 			rc.signal = w.signal
 		}
+		if s.HouseRule != nil {
+			var uid int64
+			if rc.userID != nil {
+				uid = *rc.userID
+			}
+			if msg := s.HouseRule(ctx, w.HouseholdID, uid, cmd, args); msg != "" {
+				s.log().Info("errands: step refused by a house rule", "index", i, "command", cmd)
+				results = append(results, Result{Command: cmd, Label: label, Error: msg})
+				if cards {
+					s.updateRanCard(ctx, w, results, "running", "")
+				}
+				agg := s.aggregateAndCompose(ctx, w.Goal, results)
+				return &agg, nil
+			}
+		}
 		if policy.BuysByName(cmd) && s.childRun(ctx, rc) {
 			s.log().Info("errands: a child's purchase step refused", "index", i, "command", cmd)
 			results = append(results, Result{Command: cmd, Label: label, Error: ChildPurchaseRefusal})

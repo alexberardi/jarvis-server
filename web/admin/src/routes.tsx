@@ -44,6 +44,7 @@ import LogsPage from '@/pages/LogsPage'
 import BrainPage from '@/pages/BrainPage'
 import NodesPage from '@/pages/NodesPage'
 import NodeTuningPage from '@/pages/NodeTuningPage'
+import NodeFixPage from '@/pages/NodeFixPage'
 import NodeTestPage from '@/pages/NodeTestPage'
 import NotFoundPage from '@/pages/NotFoundPage'
 import PhonePage from '@/pages/PhonePage'
@@ -171,6 +172,7 @@ export function shellRoutes() {
       <Route path="/now-playing" element={<NowPlayingPage />} />
       <Route path="/nodes/:id/data" element={<StoredDataPage />} />
       <Route path="/nodes/:id/tuning" element={<NodeTuningPage />} />
+      <Route path="/nodes/:id/fix" element={<NodeFixPage />} />
       {UiGalleryPage && (
         <Route
           path="/dev/ui"

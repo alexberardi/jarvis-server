@@ -61,3 +61,31 @@ jarvis-command-sdk 0.34.0: `AuthenticationConfig(provider="google", scopes=[…]
   today the sign-in returns to jarvisd's own callback (`/api/v0/accounts/oauth/callback`, what an own
   app registers); a Jarvis-owned app can't register every install's address, so it needs the relay to
   bounce to the install (the relay only bounces to the app scheme today) or to do the exchange itself.
+
+## Spotify (loop item #87, SIMPLE-SETUP N11)
+
+- **No Jarvis-owned app.** Spotify's developer policy has each home register its own app, so
+  `spotify` has no built-in client: sign-in answers that it isn't set up until an admin enters the
+  home's client ID under Accounts → Advanced. It is a public client (PKCE, no secret; there is no
+  `accounts.spotify.client_secret` setting). Spotify has no revoke endpoint and no id token: the row's
+  label is `/v1/me`'s email, else its display name. An unapproved Spotify app (development mode)
+  lets in only the people the home adds in its Spotify dashboard, at most 25; the screen says so.
+- **Redirect through the relay.** Spotify takes only HTTPS or loopback redirect URIs, which most
+  installs' own callback isn't. With `oauth.relay_url` set, a Spotify sign-in redirects to
+  `<relay>/oauth/bounce` with the smart-home relay state (`{"t": csrf, "r": <install>/api/v0/accounts/oauth/callback}`),
+  and the code exchange sends that same redirect URI. The callback takes the state back either as
+  sent or as the bare csrf key. **jarvis-relay must forward to an install's http(s) callback** (it
+  bounces only to the app scheme today, and that needs an allow-list or signed target, not an open
+  redirect): pending, not in this repo. Until it ships, an install with an HTTPS or loopback
+  address uses its own callback (relay unset).
+- **The home's account.** An admin marks their own Spotify sign-in as the home's
+  (`PUT …/accounts/spotify/home`; `DELETE` clears it; `cc_account_signins.home`, at most one per
+  household and provider). The mark lives on the row, so signing out, leaving the household or a
+  purge clears it with no extra step. An admin later made a plain member keeps the mark and can't
+  clear it themselves; another admin can, or they sign out. When a member hasn't signed in, `provider-token` on a
+  **shared** node (not a computer) hands out the home's token, marked `"account": "home"` (`"own"`
+  otherwise), so the package knows it is playing as the home. A personal node or a computer never
+  falls back: that would widen what it gets. A child or guest falls back too; filtering what they
+  hear is the package's job (#124).
+- **Playback** (switching go-librespot to the account that asked) is jarvis-cmd-spotify's (loop
+  item #137), and the phone's Spotify row is jarvis-node-mobile's (#138).

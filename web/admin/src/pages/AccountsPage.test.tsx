@@ -8,21 +8,21 @@ import { plainScopes } from '@/lib/scopes'
 import AccountsPage from './AccountsPage'
 
 const api = vi.hoisted(() => ({
-  listAccounts: vi.fn(), accountSignIn: vi.fn(), accountSignOut: vi.fn(), getPendingAccount: vi.fn(), confirmAccount: vi.fn(), cancelAccount: vi.fn(),
+  listAccounts: vi.fn(), accountSignIn: vi.fn(), accountSignOut: vi.fn(), accountSetHome: vi.fn(), getPendingAccount: vi.fn(), confirmAccount: vi.fn(), cancelAccount: vi.fn(),
 }))
 vi.mock('@/api/accounts', async (orig) => ({ ...(await orig<typeof import('@/api/accounts')>()), ...api }))
 const settings = vi.hoisted(() => ({ getAllSettings: vi.fn() }))
 vi.mock('@/api/settings', async (orig) => ({ ...(await orig<typeof import('@/api/settings')>()), ...settings }))
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }))
 vi.mock('@/components/ui', async (orig) => ({ ...(await orig<typeof import('@/components/ui')>()), toast }))
-const auth = vi.hoisted(() => ({ superuser: false }))
+const auth = vi.hoisted(() => ({ superuser: false, role: 'member' }))
 vi.mock('@/hooks/useAuth', () => ({
-  useAuth: () => ({ activeHouseholdId: 'h1', households: [{ id: 'h1', name: 'Home', role: 'member' }], state: { user: { id: 7, is_superuser: auth.superuser } } }),
+  useAuth: () => ({ activeHouseholdId: 'h1', households: [{ id: 'h1', name: 'Home', role: auth.role }], state: { user: { id: 7, is_superuser: auth.superuser } } }),
 }))
 
 const acct = (over: Record<string, unknown>) => ({
   provider: 'google', label: 'Google', ready: true, signed_in: false, email: '', scopes: [], needs_more: false,
-  callback_url: 'https://jarvis.example/cc/api/v0/accounts/oauth/callback', ...over,
+  callback_url: 'https://jarvis.example/cc/api/v0/accounts/oauth/callback', public: false, home_account: false, home: false, home_set: false, ...over,
 })
 
 const row = (key: string) => ({ key, screen: 'accounts', value: '', category: 'oauth', value_type: 'string', description: 'An OAuth address', from_db: false, is_secret: false, requires_reload: false })
@@ -55,6 +55,7 @@ describe('AccountsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     auth.superuser = false
+    auth.role = 'member'
     settings.getAllSettings.mockResolvedValue(allSettings)
     api.listAccounts.mockResolvedValue([
       acct({ signed_in: true, email: 'sam@gmail.com', scopes: ['openid', 'email', 'https://www.googleapis.com/auth/calendar'] }),
@@ -159,5 +160,47 @@ describe('AccountsPage', () => {
     fireEvent.click(await within(adv).findByRole('button', { name: /Command center/ }))
     expect(within(adv).getByText('oauth.relay_url')).toBeInTheDocument()
     expect(within(adv).getByText('oauth.external_url')).toBeInTheDocument()
+  })
+
+  const spotify = (over: Record<string, unknown>) =>
+    acct({ provider: 'spotify', label: 'Spotify', public: true, home_account: true, callback_url: 'https://relay.example/oauth/bounce', ...over })
+
+  it("tells a member without Spotify that speakers use the home's account, and Spotify's 25-person limit", async () => {
+    api.listAccounts.mockResolvedValue([spotify({ home_set: true })])
+    renderPage()
+    const row = await rowOf('Spotify')
+    expect(within(row).getByText("Not signed in · speakers use the home's account for you")).toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: 'Sign in to Spotify' })).toBeInTheDocument()
+    expect(screen.getByText(/only the people your home has added to its Spotify app, up to 25/)).toBeInTheDocument()
+    expect(within(row).queryByRole('button', { name: 'Use for the home' })).toBeNull()
+  })
+
+  it("lets an admin make their own Spotify the home's, and stop", async () => {
+    auth.role = 'admin'
+    api.accountSetHome.mockResolvedValue(undefined)
+    api.listAccounts
+      .mockResolvedValueOnce([spotify({ signed_in: true, email: 'Sam' })])
+      .mockResolvedValue([spotify({ signed_in: true, email: 'Sam', home: true, home_set: true })])
+    renderPage()
+    let row = await rowOf('Spotify')
+    expect(screen.queryByText(/up to 25/)).toBeNull() // signed in: Spotify let them in
+    fireEvent.click(within(row).getByRole('button', { name: 'Use for the home' }))
+    await waitFor(() => expect(api.accountSetHome).toHaveBeenCalledWith('h1', 'spotify', true))
+    expect(toast).toHaveBeenCalledWith("Speakers now use your Spotify for anyone who hasn't signed in")
+
+    await waitFor(async () => expect(within(await rowOf('Spotify')).getByText("Sam · the home's account")).toBeInTheDocument())
+    row = await rowOf('Spotify')
+    fireEvent.click(within(row).getByRole('button', { name: 'Stop using for the home' }))
+    await waitFor(() => expect(api.accountSetHome).toHaveBeenCalledWith('h1', 'spotify', false))
+  })
+
+  it("shows a superuser Spotify's redirect URL and client ID under Advanced", async () => {
+    auth.superuser = true
+    api.listAccounts.mockResolvedValue([acct({}), spotify({ ready: false })])
+    renderPage('/accounts?advanced=accounts')
+    const adv = await screen.findByTestId('advanced-accounts')
+    expect(await within(adv).findByText('https://relay.example/oauth/bounce')).toBeInTheDocument()
+    expect(within(adv).getByText(/client ID here, no secret/)).toBeInTheDocument()
+    expect(within(adv).getByText('https://jarvis.example/cc/api/v0/accounts/oauth/callback')).toBeInTheDocument()
   })
 })

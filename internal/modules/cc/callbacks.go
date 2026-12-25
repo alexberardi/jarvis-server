@@ -378,6 +378,11 @@ func (m *Module) handleCreateCallback(w http.ResponseWriter, r *http.Request, u 
 		return
 	}
 	nj.householdID, nj.node = n.householdID.String, n
+	// N15: a package's device buttons are held to the member's house rules too.
+	if status, msg := m.houseRuleTold(ctx, nj.householdID, u.ID, command, houseRuleCallbackArgs(callback, b.m["data"])); status != 0 {
+		detail(w, status, msg)
+		return
+	}
 	job, err := m.startNodeCallback(ctx, nj)
 	if err != nil && !errors.Is(err, errNodeUnreachable) { // unreachable: 201 with the failed job (D40 Q4)
 		m.internalError(w, err)

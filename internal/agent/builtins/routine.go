@@ -137,6 +137,13 @@ func (t *Routine) Call(ctx context.Context, name string, args map[string]any, re
 			errs[label] = "A routine can't run a routine"
 			continue
 		}
+		// Asked here too: an installed package's own control_device doesn't ask (N15).
+		if cc := t.cc(); cmd == controlDeviceSpec.Name && cc != nil {
+			if msg := houseRuleRefusal(ctx, cc, stepArgs, req); msg != "" {
+				errs[label] = msg
+				continue
+			}
+		}
 		out, handled := t.Tools.Call(ctx, cmd, stepArgs, req)
 		if !handled {
 			t.log().Warn("routine: step skipped, command not found", "command", cmd, "routine", slug)
@@ -197,6 +204,13 @@ func (t *Routine) Call(ctx context.Context, name string, args map[string]any, re
 		}}
 	}
 	return out, true
+}
+
+func (t *Routine) cc() *node.CC {
+	if t.CC == nil {
+		return nil
+	}
+	return t.CC()
 }
 
 func (t *Routine) log() *slog.Logger {

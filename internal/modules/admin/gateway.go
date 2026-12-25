@@ -262,6 +262,10 @@ var passRoutes = []passRoute{
 	// Household settings (Account page): cc lets any member read, only a household admin write.
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/settings"),
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/settings/{key...}"),
+	// House rules (N15): cc lets any member read, only a household admin add or remove.
+	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/house-rules"),
+	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/house-rules"),
+	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/house-rules/{id}"),
 	// The Household page's voice and time zone (mobile's Household settings): the persona
 	// starters and the zone in effect with where it came from; any member reads.
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/persona/presets"),
@@ -310,12 +314,16 @@ var passRoutes = []passRoute{
 	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/connectors/{id}/refresh"),
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/connectors/{id}/tools"),
 	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/connectors/{id}/sign-in"),
-	// Accounts (SIMPLE-SETUP.md N1): each member's own Google and Microsoft sign-ins, shared by
+	// Accounts (SIMPLE-SETUP.md N1): each member's own Google, Microsoft and Spotify sign-ins, shared by
 	// add-ons. The provider sends the browser back to the open callback (its state is the capability).
 	{pattern: "GET /api/cc/api/v0/accounts/oauth/callback", listener: pconfig.ListenerCC, strip: "/api/cc", tier: tierOpen},
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/accounts"),
 	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/accounts/{provider}/sign-in"),
 	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/accounts/{provider}"),
+	// The home's Spotify account (N11): cc takes it from a household admin only. Named, as in cc:
+	// {provider}/home would clash with pending/{confirm}.
+	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/accounts/spotify/home"),
+	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/accounts/spotify/home"),
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/accounts/pending/{confirm}"),
 	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/accounts/pending/{confirm}/confirm"),
 	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/accounts/pending/{confirm}"),
@@ -357,6 +365,9 @@ var passRoutes = []passRoute{
 	// A speaker's page (simple setup 5b): play N5's test sound. cc checks the caller is a member
 	// of the node's household.
 	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/test-sound"),
+	// Help me fix it (N8): send an offline device's report to its household's admins. cc lets any
+	// member of the node's household, once an hour per device.
+	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/problem-report"),
 	// A node's page: reset its encryption key (decision 2026-12-06-k2-reset). cc lets only an
 	// admin of its household (a superuser for a node with none) do it, with the node's name typed.
 	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/k2/reset"),

@@ -4,6 +4,7 @@ import { getHouseholdSettings, putHouseholdSetting } from '@/api/household'
 import { Alert, Button, Card, CardHeader, Switch, toast } from '@/components/ui'
 import { fieldControl } from '@/components/ui/fieldStyles'
 import { useAuth } from '@/hooks/useAuth'
+import HouseRules from './HouseRules'
 import { errorMessage } from '@/lib/errors'
 
 /**
@@ -86,7 +87,7 @@ interface Props {
   description?: string
   /** Which switches, in this order. */
   keys: string[]
-  /** Show the rules Jarvis checks before acting on its own. */
+  /** Show the house rules list (N15) above the switches. */
   rules?: boolean
 }
 
@@ -107,21 +108,14 @@ export default function HouseholdSettings({ id, title, description, keys, rules 
     queryFn: () => getHouseholdSettings(hh),
     enabled: !!hh,
   })
-  // The rules box holds an edit until it is saved; untouched, it shows the stored text.
-  const [draft, setDraft] = useState<string | null>(null)
   const write = useMutation({
-    mutationFn: ({ key, value }: { key: string; value: boolean | string }) => putHouseholdSetting(hh, key, value),
+    mutationFn: ({ key, value }: { key: string; value: boolean }) => putHouseholdSetting(hh, key, value),
     onSuccess: (_, { key, value }) => {
       qc.setQueryData<Record<string, unknown>>(queryKey, (old) => ({ ...old, [key]: value }))
-      if (key === INSTRUCTIONS_KEY) setDraft(null)
       toast.success('Saved')
     },
     onError: (err) => toast.error(errorMessage(err, 'Could not save the setting')),
   })
-
-  const stored = typeof data?.[INSTRUCTIONS_KEY] === 'string' ? (data[INSTRUCTIONS_KEY] as string) : ''
-  const instructions = draft ?? stored
-  const over = instructions.length - INSTRUCTIONS_MAX
 
   if (!hh) return null
   return (
@@ -136,6 +130,7 @@ export default function HouseholdSettings({ id, title, description, keys, rules 
           {errorMessage(error, 'Reload the page to try again.')}
         </Alert>
       )}
+      {rules && <HouseRules hh={hh} canEdit={canEdit} />}
       <ul className="space-y-4">
         {keys.flatMap((k) => SWITCHES.filter((s) => s.key === k)).map((s) => (
           <li key={s.key}>
@@ -150,47 +145,71 @@ export default function HouseholdSettings({ id, title, description, keys, rules 
           </li>
         ))}
       </ul>
-      {rules && (
-        <form
-          className="mt-6 border-t border-border pt-5"
-          onSubmit={(e) => {
-            e.preventDefault()
-            write.mutate({ key: INSTRUCTIONS_KEY, value: instructions.trim() })
-          }}
-        >
-          <label htmlFor="hh-autonomy-instructions" className="block text-body text-text">
-            Rules for acting on its own
-          </label>
-          <p id="hh-autonomy-instructions-help" className="mb-3 text-small text-text-muted">
-            Before an errand step or a &ldquo;Just do it&rdquo; trigger runs without asking, Jarvis checks it against
-            these and against what was asked. Anything that goes against them asks first.
-          </p>
-          <textarea
-            id="hh-autonomy-instructions"
-            rows={4}
-            className={`${fieldControl} h-auto py-2`}
-            value={instructions}
-            placeholder="Never spend money without asking. Never contact my boss. No music after 9 PM."
-            aria-describedby={canEdit ? 'hh-autonomy-instructions-help hh-autonomy-instructions-count' : 'hh-autonomy-instructions-help'}
-            aria-invalid={over > 0 || undefined}
-            readOnly={!canEdit}
-            disabled={isLoading || !!error}
-            onChange={(e) => setDraft(e.target.value)}
-          />
-          {canEdit && (
-            <div className="mt-2 flex items-center justify-between gap-3">
-              <p id="hh-autonomy-instructions-count" className={`text-small tabular-nums ${over > 0 ? 'text-danger' : 'text-text-muted'}`}>
-                {over > 0
-                  ? `${over} ${over === 1 ? 'character' : 'characters'} over the ${INSTRUCTIONS_MAX} limit`
-                  : `${instructions.length} / ${INSTRUCTIONS_MAX}`}
-              </p>
-              <Button type="submit" disabled={draft === null || draft === stored || over > 0 || write.isPending}>
-                Save rules
-              </Button>
-            </div>
-          )}
-        </form>
-      )}
     </Card>
+  )
+}
+
+/**
+ * AutonomyInstructions is the free-text instructions auto-review reads before an errand step or a
+ * "Just do it" trigger runs on its own, beside the house rules: Your home's Advanced fold.
+ */
+export function AutonomyInstructions({ hh, canEdit }: { hh: string; canEdit: boolean }) {
+  const qc = useQueryClient()
+  const queryKey = ['household-settings', hh]
+  const { data, isLoading, error } = useQuery({ queryKey, queryFn: () => getHouseholdSettings(hh), enabled: !!hh })
+  // The box holds an edit until it is saved; untouched, it shows the stored text.
+  const [draft, setDraft] = useState<string | null>(null)
+  const write = useMutation({
+    mutationFn: ({ key, value }: { key: string; value: string }) => putHouseholdSetting(hh, key, value),
+    onSuccess: (_, { key, value }) => {
+      qc.setQueryData<Record<string, unknown>>(queryKey, (old) => ({ ...old, [key]: value }))
+      setDraft(null)
+      toast.success('Saved')
+    },
+    onError: (err) => toast.error(errorMessage(err, 'Could not save the setting')),
+  })
+  const stored = typeof data?.[INSTRUCTIONS_KEY] === 'string' ? (data[INSTRUCTIONS_KEY] as string) : ''
+  const instructions = draft ?? stored
+  const over = instructions.length - INSTRUCTIONS_MAX
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        write.mutate({ key: INSTRUCTIONS_KEY, value: instructions.trim() })
+      }}
+    >
+      <label htmlFor="hh-autonomy-instructions" className="block text-body text-text">
+        Instructions for working on its own
+      </label>
+      <p id="hh-autonomy-instructions-help" className="mb-3 text-small text-text-muted">
+        Before an errand step or a &ldquo;Just do it&rdquo; trigger runs without asking, Jarvis checks it against
+        these, the house rules and what was asked. Anything that goes against them asks first.
+      </p>
+      <textarea
+        id="hh-autonomy-instructions"
+        rows={4}
+        className={`${fieldControl} h-auto py-2`}
+        value={instructions}
+        placeholder="Never spend money without asking. Never contact my boss. No music after 9 PM."
+        aria-describedby={canEdit ? 'hh-autonomy-instructions-help hh-autonomy-instructions-count' : 'hh-autonomy-instructions-help'}
+        aria-invalid={over > 0 || undefined}
+        readOnly={!canEdit}
+        disabled={isLoading || !!error}
+        onChange={(e) => setDraft(e.target.value)}
+      />
+      {canEdit && (
+        <div className="mt-2 flex items-center justify-between gap-3">
+          <p id="hh-autonomy-instructions-count" className={`text-small tabular-nums ${over > 0 ? 'text-danger' : 'text-text-muted'}`}>
+            {over > 0
+              ? `${over} ${over === 1 ? 'character' : 'characters'} over the ${INSTRUCTIONS_MAX} limit`
+              : `${instructions.length} / ${INSTRUCTIONS_MAX}`}
+          </p>
+          <Button type="submit" disabled={draft === null || draft === stored || over > 0 || write.isPending}>
+            Save
+          </Button>
+        </div>
+      )}
+    </form>
   )
 }

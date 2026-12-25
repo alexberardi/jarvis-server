@@ -105,16 +105,7 @@ func resolveDevice(devs []*deviceRow, entityID, name string) (*deviceRow, string
 		}
 		return nil, "No device named. Pass device_name or entity_id."
 	}
-	var exact, part []*deviceRow
-	for _, d := range devs {
-		dn := normName(d.name)
-		switch {
-		case dn == n:
-			exact = append(exact, d)
-		case dn != "" && (strings.Contains(dn, n) || strings.Contains(n, dn)):
-			part = append(part, d)
-		}
-	}
+	exact, part := devicesNamed(devs, n)
 	if len(exact) == 1 {
 		return exact[0], ""
 	}
@@ -133,6 +124,20 @@ func resolveDevice(devs []*deviceRow, entityID, name string) (*deviceRow, string
 		names = append(names, d.name)
 	}
 	return nil, "Several devices match '" + name + "': " + strings.Join(names, ", ") + ". Which one?"
+}
+
+// devicesNamed splits the devices a normalized name means into exact and partial matches.
+func devicesNamed(devs []*deviceRow, n string) (exact, part []*deviceRow) {
+	for _, d := range devs {
+		dn := normName(d.name)
+		switch {
+		case dn == n:
+			exact = append(exact, d)
+		case dn != "" && (strings.Contains(dn, n) || strings.Contains(n, dn)):
+			part = append(part, d)
+		}
+	}
+	return exact, part
 }
 
 // normName lowercases and collapses whitespace for name matching.
