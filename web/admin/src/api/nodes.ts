@@ -171,3 +171,11 @@ export async function updateNode(nodeId: string, body: NodePlacement): Promise<N
   const { data } = await apiClient.patch<NodeLiveness>(`/api/cc/api/v0/nodes/${encodeURIComponent(nodeId)}`, body)
   return data
 }
+
+/**
+ * playTestSound plays N5's test sound on a speaker (POST /api/v0/nodes/{id}/test-sound, any member
+ * of its household): a short chime that starts quiet and rises to the speaker's volume.
+ */
+export async function playTestSound(nodeId: string): Promise<void> {
+  await apiClient.post(`/api/cc/api/v0/nodes/${encodeURIComponent(nodeId)}/test-sound`)
+}

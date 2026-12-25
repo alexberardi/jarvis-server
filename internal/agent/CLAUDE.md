@@ -177,7 +177,8 @@ internal/agent/
                       Agent1), Pulse routing through pactl, the reconnect loop, bluetooth.json
   pinode/             a Pi node's extra command verbs (go-pi-node.md §3.14): update_node_config
                       (trust-anchor filter, live apply, agent.json), preview_led_pattern,
-                      measure_ambient_noise (through voice.Live; stats golden-tested vs numpy)
+                      measure_ambient_noise (through voice.Live; stats golden-tested vs numpy),
+                      play_test_sound (N5: voice.Mic.TestSound, a chime ramped up from 20%)
   tray/               the status icon and its menu (DESIGN.md §15): the menu as data (tray.go),
                       the shield icon + macOS template (icon.go), StatusNotifierItem + dbusmenu
                       over godbus (sni_linux.go), NSStatusItem over purego in the island's AppKit

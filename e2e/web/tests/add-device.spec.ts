@@ -201,8 +201,8 @@ test('a found speaker gets its Wi-Fi, then its room', async ({ asUser }) => {
   await capture(page, 'speaker-room')
   await page.getByRole('button', { name: 'Done' }).click()
 
-  await expect(page).toHaveURL(/\/nodes$/)
-  const card = page.getByTestId(`node-${id}`)
-  await expect(card.getByRole('heading', { name: 'Kitchen speaker' })).toBeVisible()
-  await expect(card.getByText('Room: Kitchen')).toBeVisible()
+  // Done opens the new speaker's own page, where its test sound is (N5).
+  await expect(page).toHaveURL(new RegExp(`/devices/speaker/${id}$`))
+  await expect(page.getByRole('heading', { name: 'Kitchen speaker' })).toBeVisible()
+  await expect(page.getByText('Kitchen', { exact: true })).toBeVisible()
 })

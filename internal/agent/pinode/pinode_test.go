@@ -358,6 +358,23 @@ func TestPreviewWithoutAHatIsANoOp(t *testing.T) {
 	run(t, n, newFakeCC(), "preview_led_pattern", map[string]any{"pattern": "thinking"})
 }
 
+// --- play_test_sound ---
+
+type fakeSound struct{ played int }
+
+func (f *fakeSound) TestSound(context.Context) error { f.played++; return nil }
+
+func TestPlayTestSound(t *testing.T) {
+	n := New(initial(), "", quiet)
+	run(t, n, newFakeCC(), "play_test_sound", map[string]any{}) // no pipeline: a no-op
+	s := &fakeSound{}
+	n.Sound = s
+	run(t, n, newFakeCC(), "play_test_sound", map[string]any{})
+	if s.played != 1 {
+		t.Fatalf("played %d times", s.played)
+	}
+}
+
 // --- measure_ambient_noise ---
 
 func TestAmbientMatchesThePythonNode(t *testing.T) {

@@ -283,6 +283,18 @@ func TestCCMQTTCatalogue(t *testing.T) {
 		}
 	})
 
+	t.Run("play_test_sound", func(t *testing.T) {
+		if !Jarvisd() {
+			t.Skip("contract: the test sound (N5) is jarvisd-only (no legacy equivalent); set " + EnvImpl + "=jarvisd")
+		}
+		r := tg.Post(t, CommandCenter, "/api/v0/nodes/"+nid+"/test-sound", nil, u.H()).
+			Expect(http.StatusOK, Obj{"status": Eq("sent"), "request_id": UUID}).Object()
+		v := ExpectMQTT(t, c.Next(t, mqttWait, commandMsg(nid, "play_test_sound")), commandShape("play_test_sound", Obj{}))
+		if details(v)["request_id"] != r["request_id"] {
+			t.Fatalf("request_id mismatch")
+		}
+	})
+
 	t.Run("ambient_noise_and_verify", func(t *testing.T) {
 		path := "/api/v0/nodes/" + nid + "/ambient-noise-measurements"
 		r := tg.Post(t, CommandCenter, path, map[string]any{"duration_seconds": 30}, u.H()).

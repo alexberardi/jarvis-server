@@ -33,10 +33,10 @@ export function RoomField({ householdId, value, onChange, disabled }: {
 interface Props { nodeId: string; householdId: string; name: string; room: string }
 
 /** NodePlacement renames a node and moves it to another room. It works while the node is offline. */
-export default function NodePlacement(props: Props) {
+export default function NodePlacement({ label = 'Rename or move', ...props }: Props & { label?: string }) {
   const [open, setOpen] = useState(false)
   return <>
-    <Button size="sm" onClick={() => setOpen(true)}>Rename or move</Button>
+    <Button size="sm" onClick={() => setOpen(true)}>{label}</Button>
     {open && <Editor {...props} onClose={() => setOpen(false)} />}
   </>
 }

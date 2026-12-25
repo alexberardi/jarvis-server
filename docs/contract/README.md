@@ -490,7 +490,7 @@ the 410 `Stage recipe expired` (72 h), staples delete-by-name (needs duplicate r
   since 2026-10-07; the rows below plus `TestCCMQTTRows` (see the coverage table). History:
   `TestCCMQTTCatalogue` with the fake node in
   `cc_mqtt.go`. Covered rows of docs/cc/05 §2.4: **1** `commands` (verbs `callback`,
-  `update_node_config`, `preview_led_pattern`, `measure_ambient_noise`, `action`, `routine`),
+  `update_node_config`, `preview_led_pattern`, `play_test_sound` (jarvisd-only, N5), `measure_ambient_noise`, `action`, `routine`),
   **2** `settings/request` (with and without `include_values`), **3** `k2/provision`, **4**
   `factory-reset` (the DELETE path, no `task_id`), **6** `routines/sync`, **13**
   `bluetooth-disconnect`, **14** `bluetooth-discoverable`, **20** `command-data/{op}` (op

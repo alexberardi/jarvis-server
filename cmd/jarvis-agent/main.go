@@ -958,6 +958,9 @@ func runAgent(ctx context.Context, args []string) error {
 		var state func() pinode.State
 		var pn *pinode.Node
 		nodeConfig, state = wirePiNode(r, vf, hf, f.mf, hd, live, audio, sp, log, &pn)
+		if voice.Supported {
+			pn.Sound = mic // play_test_sound (N5)
+		}
 		pn.Desktop = p.desktop
 		pn.ReadOnly = overriddenNodeConfig(explicitFlags)
 		if p.desktop {

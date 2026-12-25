@@ -46,7 +46,9 @@ test('member discovers, names, pairs and removes a device through a desktop node
       node!.stdout!.once('data', () => { clearTimeout(timer); resolve() })
     })
     await page.goto('/devices')
-    await expect(page.getByRole('heading', { name: 'Devices', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Devices and rooms', exact: true })).toBeVisible()
+    // Discovery is technical: it lives under Advanced (SIMPLE-SETUP 5b).
+    await page.getByText('Advanced', { exact: true }).click()
     await page.getByRole('button', { name: 'Add devices', exact: true }).click()
     await page.getByLabel('Scan using').selectOption(id)
     await page.getByRole('button', { name: 'Scan for devices' }).click()

@@ -1,11 +1,15 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import DevicesPage from './DevicesPage'
 
 const api = vi.hoisted(() => ({ getDeviceConfig: vi.fn(), listDevices: vi.fn(), listDeviceRooms: vi.fn(), requestDeviceJob: vi.fn(), importDevices: vi.fn(), updateDevice: vi.fn(), removeDevice: vi.fn(), getDeviceState: vi.fn(), controlDevice: vi.fn() }))
-const auth = vi.hoisted(() => ({ activeHouseholdId: 'h1', state: { user: { id: 1, is_superuser: false } } }))
+const auth = vi.hoisted(() => ({ activeHouseholdId: 'h1', state: { user: { id: 1, is_superuser: false } }, households: [] }))
+const chat = vi.hoisted(() => ({ listChatNodes: vi.fn() }))
+vi.mock('@/api/chat', async (orig) => ({ ...(await orig<typeof import('@/api/chat')>()), ...chat }))
+// The household's node cards (Advanced) have their own tests: this page only places them.
+vi.mock('@/components/nodes/HouseholdNodes', () => ({ HouseholdNodes: () => <p>Speakers and computers</p> }))
 vi.mock('@/api/devices', async (orig) => ({ ...(await orig<typeof import('@/api/devices')>()), ...api }))
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => auth }))
 vi.mock('@/api/boards', async (orig) => ({ ...(await orig<typeof import('@/api/boards')>()), listBoards: async () => ({ boards: [], last_board_id: 'favorites' }) }))
@@ -18,6 +22,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   auth.activeHouseholdId = 'h1'
   api.getDeviceConfig.mockResolvedValue(config)
+  chat.listChatNodes.mockResolvedValue([])
   api.listDevices.mockResolvedValue([lamp])
   api.listDeviceRooms.mockResolvedValue([{ id: 'r1', name: 'Study' }])
   api.getDeviceState.mockResolvedValue({ state: {}, ui_hints: {}, error: null })
@@ -34,13 +39,34 @@ function view() {
   return { ...result, refresh: () => result.rerender(content()) }
 }
 
-it('lists and searches saved devices without scanning on page load', async () => {
+it('lists saved devices by room without scanning on page load', async () => {
   view()
   expect(await screen.findByRole('button', { name: 'Manage Desk lamp' })).toBeVisible()
-  expect(screen.getByText(/Study · light · demo/)).toBeVisible()
+  expect(within(screen.getByRole('region', { name: 'Study' })).getByText('Desk lamp')).toBeVisible()
   expect(api.requestDeviceJob).not.toHaveBeenCalled()
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'missing' } })
-  expect(screen.getByText('No matching devices')).toBeVisible()
+})
+
+const node = (over: object) => ({ node_id: 'k1', room: 'kitchen', household_id: 'h1', online: true, last_seen: null, last_seen_version: null, is_busy: false, name: 'Kitchen speaker', ...over })
+
+it('puts speakers and devices together by room, with a No room yet group and offline as a sentence', async () => {
+  chat.listChatNodes.mockResolvedValue([
+    node({}),
+    node({ node_id: 's1', room: 'study', name: 'Study speaker', online: false, last_seen: '2026-12-24T09:12:00Z' }),
+    node({ node_id: 'pc', room: 'desktop', node_kind: 'desktop', name: 'Office computer' }),
+  ])
+  api.listDevices.mockResolvedValue([lamp, { ...lamp, id: 'd2', name: 'Fan', room_id: null, room_name: null }])
+  view()
+  const study = await screen.findByRole('region', { name: 'Study' })
+  expect(within(study).getByRole('link', { name: /Study speaker/ })).toHaveAttribute('href', '/devices/speaker/s1')
+  expect(within(study).getByText('Desk lamp')).toBeVisible()
+  expect(within(screen.getByRole('region', { name: 'kitchen' })).getByRole('link', { name: /Kitchen speaker/ })).toBeVisible()
+  const none = screen.getByRole('region', { name: 'No room yet' })
+  expect(within(none).getByText(/2 devices: give them a room/)).toBeVisible()
+  expect(within(none).getByText('Office computer')).toBeVisible()
+  expect(within(none).getByText('Fan')).toBeVisible()
+  // The last group is No room yet.
+  expect(screen.getAllByRole('region').at(-1)).toBe(none)
+  expect(screen.getByText(/Study speaker is offline since/)).toBeVisible()
 })
 
 it('refreshes the registry when discovery finds a device added by another client', async () => {
