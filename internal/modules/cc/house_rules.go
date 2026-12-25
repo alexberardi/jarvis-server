@@ -41,12 +41,13 @@ const (
 // action argument) and to Device when they are set. Device is the rule's device word; DeviceIDs
 // are the registered devices it named when the rule was saved, so a rule follows its device
 // through a rename. The word still holds a device it names that isn't registered (a speaker's
-// own) or was added later. DeviceIDs nil: saved before ids were kept (houseRules fills them in).
+// own) or was added later. No DeviceIDs: the word named no registered device yet, or the rule was
+// saved before ids were kept; houseRules looks again on each read and saves any it finds.
 type houseLimit struct {
 	Tools     []string `json:"tools"`
 	Actions   []string `json:"actions,omitempty"`
 	Device    string   `json:"device,omitempty"`
-	DeviceIDs []string `json:"device_ids"`
+	DeviceIDs []string `json:"device_ids,omitempty"`
 }
 
 type houseRule struct {
@@ -326,7 +327,7 @@ func (m *Module) houseRules(ctx context.Context, hh string) ([]houseRule, error)
 	}
 	rows.Close()
 	for i := range out {
-		if l := out[i].Limit; l != nil && l.Device != "" && l.DeviceIDs == nil {
+		if l := out[i].Limit; l != nil && l.Device != "" && len(l.DeviceIDs) == 0 {
 			m.saveHouseRuleDeviceIDs(ctx, hh, out[i].ID, l)
 		}
 	}
@@ -352,7 +353,7 @@ func (m *Module) houseRuleDeviceIDs(ctx context.Context, hh, word string) ([]str
 // the word names now. On failure the word still holds them; the next read tries again.
 func (m *Module) saveHouseRuleDeviceIDs(ctx context.Context, hh, id string, l *houseLimit) {
 	ids, err := m.houseRuleDeviceIDs(ctx, hh, l.Device)
-	if err == nil {
+	if err == nil && len(ids) > 0 {
 		l.DeviceIDs = ids
 		j, _ := json.Marshal(l)
 		_, err = m.deps.DB.Write.ExecContext(ctx, `UPDATE cc_house_rules SET limit_json = ? WHERE id = ?`, string(j), id)

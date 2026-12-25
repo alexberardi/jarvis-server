@@ -19,10 +19,15 @@ the model. The build's calls:
     (`POST /nodes/{id}/actions` with `control_device`), for the member signed in, and a speaker
     screen's (`POST /node/devices/{id}/control`), for everyone's rules: 403 with the rule's text.
     The action route takes the device from the registry by entity id (404 when unknown), so a
-    made-up name can't pass, and the node gets the registry's identity fields;
+    made-up name can't pass, and the node gets the registry's identity fields. Both routes check
+    the device they loaded, active or not (a device taken out of the list still takes them);
   - a tapped button or proposal card that runs a package's `control_device` callback
-    (`POST /callbacks`), for whoever taps it. A callback whose action can't be told is held by any
-    limit on its device;
+    (`POST /callbacks`), and a numbered reply to that card from a linked chat account, for whoever
+    taps or replies (a held reply answers with the rule's text and sends nothing). A callback named
+    after an action (`unlock`) is read as that action whatever its data says, since the node runs
+    the callback named. Another callback's `data.action` is read as what it does: it comes from the
+    card the package sent, and the node can't be asked. One with no action is held by any limit on
+    its device;
   - routines. Run now is held to the member who tapped it: command-center leaves the held
     `control_device` steps out and says why, and a Simple routine's calls are checked in the
     engine. The node also gets `house_rules_user_id`, used for this check only: the run still
@@ -58,6 +63,15 @@ the model. The build's calls:
   against the call's `device_name` and `entity_id` and against the device `resolveDevice` picks
   (or every device it was choosing between), with `_` and `.` read as spaces, so "door" or
   `lock.front_door` can't get past "front door".
+- **A rule follows its device** (the user's call, 2026-12-25). On save, the device word is also
+  stored as the ids of the registered devices it names (`limit_json.device_ids`, active or not),
+  and a call on one of those ids is held whatever the device is called now. So renaming or moving
+  a device never lifts or changes a rule, and the rule's reading shows the device's current name
+  ("Sam: can't open the garage (Big Door)."). The word still holds a device it names that isn't
+  registered (a speaker's own) or one added later. A rule saved by its word alone, before ids were
+  kept, is moved onto ids the next time the rules are read. Only a household admin removes a
+  device a rule names (403 with the rule's text for anyone else); other devices stay removable by
+  every member. Rules don't name rooms or groups, so there are no room or group ids to keep.
 - **Only what Jarvis can check exactly is enforced.** The tools are the server's tool registry;
   a rule about a time of day, a node-only tool (music on a node) or anything vague stays
   **guidance**: auto-review reads it next to `autonomy.instructions`, and the list says "guidance
