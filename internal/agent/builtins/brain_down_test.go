@@ -178,3 +178,27 @@ func TestControlDeviceAsksTheHouseRules(t *testing.T) {
 		t.Fatalf("an allowed quick route didn't run: %v %v", out, ok)
 	}
 }
+
+// N15: a run with no user of its own (Run now) asks for whoever tapped it, and a step an installed
+// package's control_device would serve is asked about too.
+func TestRoutineStepsAskForWhoTappedRunNow(t *testing.T) {
+	f := &fakeCC{refuse: "Not done."}
+	cc := f.start(t)
+	ran := &ranTools{}
+	routine := &Routine{Tools: ran, CC: func() *node.CC { return cc }}
+	def := map[string]any{"steps": []any{map[string]any{"command": "control_device", "label": "light",
+		"args": map[string]any{"device_name": "kitchen light", "action": "turn_on"}}}}
+	out, _ := routine.Call(context.Background(), "routine", map[string]any{"routine_name": "x", "routine_definition": def}, node.Request{HouseRulesUserID: uid(8)})
+	if out["success"] != false || len(ran.names) != 0 || f.last("/api/v0/node/house-rules/check")["user_id"] != 8.0 {
+		t.Fatalf("held step: %v, ran %v, asked %v", out, ran.names, f.last("/api/v0/node/house-rules/check"))
+	}
+}
+
+// ranTools stands for a package's commands: it runs anything.
+type ranTools struct{ names []string }
+
+func (*ranTools) Available(context.Context) []node.ToolDef { return nil }
+func (r *ranTools) Call(_ context.Context, name string, _ map[string]any, _ node.Request) (map[string]any, bool) {
+	r.names = append(r.names, name)
+	return map[string]any{"success": true}, true
+}

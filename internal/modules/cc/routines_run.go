@@ -9,12 +9,14 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/computer"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/errands"
+	"github.com/alexberardi/jarvis-server/internal/modules/llm/pyjson"
 	"github.com/alexberardi/jarvis-server/internal/platform/httpx"
 	"github.com/alexberardi/jarvis-server/internal/platform/queue"
 	"github.com/alexberardi/jarvis-server/internal/platform/scheduler"
@@ -24,7 +26,8 @@ import (
 // Run-now and scheduled execution (execute_routine_on_node, routine_scheduler.py). Changes
 // from legacy:
 //   - the `routine` command carries the full node-native definition under "routine" (D24),
-//     and no `trusted` (D4); no user_id is ever sent (D41);
+//     and no `trusted` (D4); no user_id is ever sent (D41): house_rules_user_id says who
+//     tapped Run now, for the house rules (N15) and nothing else;
 //   - the result arrives through the Bus's in-process slot, not a /tmp file, and the wait is
 //     ~60 s (D40 08.Q7); a late result is dropped;
 //   - an overlapping run of the same routine is skipped with a note (D40 08.Q10);
@@ -80,39 +83,72 @@ func pyIntOr0(v any) int64 {
 }
 
 // runRoutine publishes the routine to the node and waits for its result. notify posts the one
-// completion card a detached (scheduled) run owes the household, on every terminal state.
-func (m *Module) runRoutine(ctx context.Context, rt *routineRow, nodeID string, notify bool) routineResult {
-	res := m.runRoutineOnce(ctx, rt, nodeID)
+// completion card a detached (scheduled) run owes the household, on every terminal state. by is
+// the member who tapped Run now, whose house rules hold the run's device steps (0: a schedule).
+func (m *Module) runRoutine(ctx context.Context, rt *routineRow, nodeID string, by int64, notify bool) routineResult {
+	res := m.runRoutineOnce(ctx, rt, nodeID, by)
 	if notify {
 		m.notifyRoutine(ctx, rt, res)
 	}
 	return res
 }
 
-func (m *Module) runRoutineOnce(ctx context.Context, rt *routineRow, nodeID string) routineResult {
+func (m *Module) runRoutineOnce(ctx context.Context, rt *routineRow, nodeID string, by int64) routineResult {
 	if !m.rt.acquire(rt.id) {
 		note := fmt.Sprintf("'%s' is already running.", rt.name)
 		return routineResult{Status: "failed", Message: note, Error: note}
 	}
 	defer m.rt.release(rt.id)
 	if rt.mode == "simple" {
-		return m.runSimpleRoutine(ctx, rt, nodeID)
+		return m.runSimpleRoutine(ctx, rt, nodeID, by)
 	}
 	// run_workflow steps run here (a saved workflow replays on a computer, piece 31); the node
 	// gets the rest, and nothing when there is no rest.
 	wfSteps, nodeRT := rt.splitWorkflowSteps()
 	if len(wfSteps) == 0 {
-		return m.publishRoutine(ctx, rt, nodeID)
+		return m.publishRoutine(ctx, rt, nodeID, by)
 	}
 	res := m.runRoutineWorkflows(ctx, rt, nodeID, wfSteps)
 	if nodeRT == nil {
 		return res
 	}
-	return combineRoutine(res, m.publishRoutine(ctx, nodeRT, nodeID))
+	return combineRoutine(res, m.publishRoutine(ctx, nodeRT, nodeID, by))
 }
 
-// publishRoutine sends the routine to the node and waits for its result.
-func (m *Module) publishRoutine(ctx context.Context, rt *routineRow, nodeID string) routineResult {
+// publishRoutine sends the routine to the node, without the steps a house rule holds (N15), and
+// waits for its result. The steps are checked here as well as on the node, so an older node or a
+// package's own control_device can't run them.
+func (m *Module) publishRoutine(ctx context.Context, rt *routineRow, nodeID string, by int64) routineResult {
+	held, rest := m.heldSteps(ctx, rt, by)
+	msg := strings.Join(slices.Compact(slices.Clone(held)), " ") // once per rule
+	switch {
+	case len(held) == 0:
+		return m.sendRoutine(ctx, rt, nodeID, by)
+	case rest == nil:
+		return routineResult{Status: "failed", Failed: int64(len(held)), Message: msg}
+	}
+	return combineRoutine(routineResult{Failed: int64(len(held)), Message: msg}, m.sendRoutine(ctx, rest, nodeID, by))
+}
+
+// heldSteps is what to say for each control_device step a house rule holds for by, and the
+// routine with only the other steps (nil: none left).
+func (m *Module) heldSteps(ctx context.Context, rt *routineRow, by int64) (held []string, rest *routineRow) {
+	_, rest = rt.splitSteps(func(s map[string]any) bool {
+		if stepCommand(s) != houseRuleDeviceTool {
+			return false
+		}
+		args, _ := toPy(flattenArgs(s["args"])).(*pyjson.Object)
+		_, msg := m.houseRuleTold(ctx, rt.householdID, by, houseRuleDeviceTool, args)
+		if msg != "" {
+			held = append(held, msg)
+		}
+		return msg != ""
+	})
+	return held, rest
+}
+
+// sendRoutine publishes the routine and waits for the node's result.
+func (m *Module) sendRoutine(ctx context.Context, rt *routineRow, nodeID string, by int64) routineResult {
 	if !m.bus.Available() {
 		m.deps.Log.Error("cc: run routine: MQTT not available", "routine", rt.slug, "node", nodeID)
 		return routineResult{Status: "failed", Error: ErrNoBroker.Error()}
@@ -122,13 +158,17 @@ func (m *Module) publishRoutine(ctx context.Context, rt *routineRow, nodeID stri
 	rid := uuid4()
 	m.bus.Expect(rid, nodeID)
 	defer m.bus.Drop(rid)
-	m.bus.CommandWithID(nodeID, "routine", map[string]any{
+	details := map[string]any{
 		"routine_name":     rt.slug,
 		"reply_request_id": rid,
 		"tool_call_id":     uuid4(),
 		"voice_command":    "routine: " + rt.slug,
 		"routine":          rt.node(), // D24: the node runs this, not its possibly stale copy
-	}, rid)
+	}
+	if by != 0 {
+		details["house_rules_user_id"] = by
+	}
+	m.bus.CommandWithID(nodeID, "routine", details, rid)
 	m.deps.Log.Info("cc: routine published", "routine", rt.slug, "node", nodeID, "request_id", rid)
 
 	wctx, cancel := context.WithTimeout(ctx, routineWait)
@@ -232,7 +272,7 @@ func (m *Module) handleRunRoutineNow(w http.ResponseWriter, r *http.Request) {
 		m.internalError(w, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, m.runRoutine(ctx, rt, target, false).response())
+	httpx.WriteJSON(w, http.StatusOK, m.runRoutine(ctx, rt, target, auth.user.ID, false).response())
 }
 
 // --- the scheduler side (D27) ---
@@ -385,7 +425,7 @@ func (m *Module) runRoutineFire(ctx context.Context, job queue.Job) ([]byte, err
 		return nil, nil
 	}
 	m.deps.Log.Info("cc: firing scheduled routine", "routine", rt.slug, "node", target, "due", f.ScheduledAt)
-	res := m.runRoutine(ctx, rt, target, true)
+	res := m.runRoutine(ctx, rt, target, 0, true)
 	return json.Marshal(res.response())
 }
 
@@ -402,9 +442,19 @@ func (m *Module) routineTargetUp(ctx context.Context, hh, nodeID string, now tim
 // omitted when zero (schedule.last_fired_at, which mobile parses).
 func pyAware(t time.Time) string { return pyNaive(t) + "+00:00" }
 
-// splitWorkflowSteps separates a routine's run_workflow steps from the rest: nodeRT is the
-// routine with only the rest (nil when nothing is left for the node).
+func stepCommand(s map[string]any) string {
+	c, _ := s["command"].(string)
+	return strings.TrimSpace(c)
+}
+
+// splitWorkflowSteps separates a routine's run_workflow steps from the rest.
 func (r *routineRow) splitWorkflowSteps() (wf []map[string]any, nodeRT *routineRow) {
+	return r.splitSteps(func(s map[string]any) bool { return stepCommand(s) == toolRunWorkflow })
+}
+
+// splitSteps separates the steps take picks from the rest: nodeRT is the routine with only the
+// rest (nil when nothing is left for the node).
+func (r *routineRow) splitSteps(take func(map[string]any) bool) (taken []map[string]any, nodeRT *routineRow) {
 	var steps []map[string]any
 	dec := json.NewDecoder(strings.NewReader(r.steps))
 	dec.UseNumber()
@@ -413,25 +463,25 @@ func (r *routineRow) splitWorkflowSteps() (wf []map[string]any, nodeRT *routineR
 	}
 	var rest []map[string]any
 	for _, s := range steps {
-		if c, _ := s["command"].(string); strings.TrimSpace(c) == toolRunWorkflow {
-			wf = append(wf, s)
+		if take(s) {
+			taken = append(taken, s)
 		} else {
 			rest = append(rest, s)
 		}
 	}
-	if len(wf) == 0 {
+	if len(taken) == 0 {
 		return nil, r
 	}
 	if len(rest) == 0 {
-		return wf, nil
+		return taken, nil
 	}
 	b, err := json.Marshal(rest)
 	if err != nil {
-		return wf, nil
+		return taken, nil
 	}
 	cp := *r
 	cp.steps = string(b)
-	return wf, &cp
+	return taken, &cp
 }
 
 // runRoutineWorkflows starts the routine's run_workflow steps: each replays a workflow shared

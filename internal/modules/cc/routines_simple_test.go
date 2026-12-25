@@ -72,7 +72,7 @@ func TestSimpleRoutineStopsServerBatchAtPendingAction(t *testing.T) {
 	}
 	ce.eng.push(engineReply{toolCalls: batch})
 	ce.eng.say("Done. <exchange_complete/>")
-	got := ce.m.runSimpleRoutine(context.Background(), &routineRow{id: "pending", householdID: voiceHH, utterance: "Perform both actions"}, ce.node.id)
+	got := ce.m.runSimpleRoutine(context.Background(), &routineRow{id: "pending", householdID: voiceHH, utterance: "Perform both actions"}, ce.node.id, 0)
 	if calls != 1 || got.Status != "failed" || got.Passed != 0 {
 		t.Fatalf("calls=%d result=%+v", calls, got)
 	}
@@ -110,7 +110,7 @@ func TestSimpleRoutineUnattendedOutcomes(t *testing.T) {
 				ce.eng.push(engineReply{toolCalls: []map[string]any{{"id": "call_weather", "type": "function", "function": map[string]any{"name": "get_weather", "arguments": `{"city":"Boston"}`}}}})
 			}
 			ce.eng.push(engineReply{toolCalls: []map[string]any{{"id": "call_question", "type": "function", "function": map[string]any{"name": "request_validation", "arguments": `{"question":"Which room?","parameter_name":"room"}`}}}})
-			got := ce.m.runSimpleRoutine(context.Background(), &routineRow{id: "simple", mode: "simple", householdID: voiceHH, utterance: "Tell me the weather and turn on the lights"}, ce.node.id)
+			got := ce.m.runSimpleRoutine(context.Background(), &routineRow{id: "simple", mode: "simple", householdID: voiceHH, utterance: "Tell me the weather and turn on the lights"}, ce.node.id, 0)
 			if got.Status != tc.status {
 				t.Fatalf("result=%+v", got)
 			}
@@ -138,7 +138,7 @@ func TestSimpleRoutineContinuesAfterIslandTool(t *testing.T) {
 		ce.eng.push(engineReply{toolCalls: []map[string]any{{"id": fmt.Sprintf("call_%d", i), "type": "function", "function": map[string]any{"name": "get_weather", "arguments": string(args)}}}})
 	}
 	ce.eng.say("Both forecasts are ready. <exchange_complete/>")
-	got := ce.m.runSimpleRoutine(context.Background(), &routineRow{id: "compound", householdID: voiceHH, utterance: "Get Boston's weather and then Denver's"}, ce.node.id)
+	got := ce.m.runSimpleRoutine(context.Background(), &routineRow{id: "compound", householdID: voiceHH, utterance: "Get Boston's weather and then Denver's"}, ce.node.id, 0)
 	if got.Status != "success" || got.Passed != 2 || len(ce.pub.commands("tool_call")) != 2 {
 		t.Fatalf("stopped early: %+v", got)
 	}
@@ -158,7 +158,7 @@ func TestSimpleRoutinePendingToolCannotClaimSuccess(t *testing.T) {
 			}
 			ce.eng.push(engineReply{toolCalls: []map[string]any{{"id": "question", "type": "function", "function": map[string]any{"name": "get_weather", "arguments": `{"city":"Boston"}`}}}})
 			ce.eng.say("Which room would you like?")
-			got := ce.m.runSimpleRoutine(context.Background(), &routineRow{id: "question", householdID: voiceHH, utterance: "Get the forecast"}, ce.node.id)
+			got := ce.m.runSimpleRoutine(context.Background(), &routineRow{id: "question", householdID: voiceHH, utterance: "Get the forecast"}, ce.node.id, 0)
 			if got.Status == "success" || !strings.Contains(fmt.Sprint(got.Message), "follow-up") {
 				t.Fatalf("question declared complete: %+v", got)
 			}

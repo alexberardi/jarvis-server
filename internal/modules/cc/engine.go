@@ -449,9 +449,13 @@ func (m *Module) runEngine(ctx context.Context, in engineInput) (engineResult, [
 			// 2d. N10: a child can't buy things; a guest runs only what their scopes cover.
 			m.refuseCalls(ctx, conv, calls, confirmRefused)
 			// 2e. N15: a house rule's limit for this speaker (or everyone) stops the call before it runs.
+			ruleFor := conv.speakerID
+			if run := simpleRun(ctx); run != nil && run.by != 0 {
+				ruleFor = run.by // a Simple routine has no speaker: whoever tapped Run now
+			}
 			for i := range calls {
 				if confirmRefused[i] == nil {
-					if msg := m.houseRuleBlock(ctx, conv.householdID, conv.speakerID, calls[i].Function.Name, argsObject(calls[i].Function.Arguments)); msg != "" {
+					if msg := m.houseRuleBlock(ctx, conv.householdID, ruleFor, calls[i].Function.Name, argsObject(calls[i].Function.Arguments)); msg != "" {
 						confirmRefused[i] = servertools.Obj("success", false, "error", msg)
 					}
 				}

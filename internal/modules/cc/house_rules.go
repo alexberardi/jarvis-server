@@ -53,21 +53,56 @@ type houseRule struct {
 	Reading  string
 }
 
+// houseTarget is what a call acts on: the names it could mean (its own words, and each device's
+// name and entity id) and those devices' domains.
+type houseTarget struct{ names, domains []string }
+
 // appliesTo reports whether the rule limits this person's call. An unidentified speaker (uid 0)
-// is held only to rules for everyone.
-// named is what the call names and the devices it may act on (houseRuleDevices); a device word
-// matches when it is in any one of them.
-func (r houseRule) appliesTo(uid int64, tool string, args *pyjson.Object, named func() []string) bool {
+// is held only to rules for everyone. target is read only when the rule needs it.
+func (r houseRule) appliesTo(uid int64, tool string, args *pyjson.Object, target func() houseTarget) bool {
 	if r.Limit == nil || (r.PersonID != 0 && r.PersonID != uid) || !slices.Contains(r.Limit.Tools, tool) {
 		return false
 	}
-	if len(r.Limit.Actions) > 0 && !slices.Contains(r.Limit.Actions, strings.ToLower(strings.TrimSpace(argStr(args, "action")))) {
+	if tool != houseRuleDeviceTool {
+		return true
+	}
+	if !r.Limit.holdsAction(strings.ToLower(strings.TrimSpace(argStr(args, "action"))), target) {
 		return false
 	}
-	if d := deviceWords(r.Limit.Device); d != "" && !slices.ContainsFunc(named(), func(s string) bool { return strings.Contains(s, d) }) {
-		return false
+	d := deviceWords(r.Limit.Device)
+	return d == "" || slices.ContainsFunc(target().names, func(s string) bool { return strings.Contains(s, d) })
+}
+
+// holdsAction reports whether an action does something the limit forbids. The app's buttons and
+// packages send more actions than a rule names, so an action is also held as what it does to the
+// device: a toggle turns a light on or off, a position opens or closes a cover. An action that
+// isn't given can't be told apart, so any limit holds it.
+func (l houseLimit) holdsAction(action string, target func() houseTarget) bool {
+	if len(l.Actions) == 0 || action == "" || slices.Contains(l.Actions, action) {
+		return true
 	}
-	return true
+	names := func(as ...string) bool {
+		return slices.ContainsFunc(as, func(a string) bool { return slices.Contains(l.Actions, a) })
+	}
+	on := func(domain string) bool { return slices.Contains(target().domains, domain) }
+	switch {
+	case action == "turn_on":
+		return names("open_cover") && on("cover") || names("set_mode") && on("climate")
+	case action == "turn_off":
+		return names("close_cover") && on("cover") || names("set_mode") && on("climate")
+	case action == "toggle":
+		return names("turn_on", "turn_off") || names("open_cover", "close_cover") && on("cover") ||
+			names("lock", "unlock") && on("lock") || names("set_mode") && on("climate")
+	case action == "set_position":
+		return names("open_cover", "close_cover")
+	case action == "open" || strings.HasPrefix(action, "open_"):
+		return names("open_cover")
+	case action == "close" || strings.HasPrefix(action, "close_"):
+		return names("close_cover")
+	case strings.HasPrefix(action, "start_"): // a dishwasher's start_eco
+		return names("start")
+	}
+	return false
 }
 
 func argStr(args *pyjson.Object, k string) string {
@@ -87,12 +122,12 @@ func deviceWords(s string) string {
 // houseRuleDevices is the call's own device_name and entity_id, plus every device the tool may
 // act on: the one resolveDevice picks, or, when it can't pick, all the name matches it chose
 // between (a call that could mean the held device is refused).
-func (m *Module) houseRuleDevices(ctx context.Context, hh string, args *pyjson.Object) ([]string, error) {
+func (m *Module) houseRuleDevices(ctx context.Context, hh string, args *pyjson.Object) (houseTarget, error) {
 	entity, name := argStr(args, "entity_id"), argStr(args, "device_name")
-	out := []string{deviceWords(name), deviceWords(entity)}
+	out := houseTarget{names: []string{deviceWords(name), deviceWords(entity)}}
 	devs, err := m.queryDevices(ctx, `d.household_id = ? AND COALESCE(d.is_active, 1) = 1`, hh)
 	if err != nil {
-		return nil, err
+		return out, err
 	}
 	cands := []*deviceRow{}
 	if d, _ := resolveDevice(devs, entity, name); d != nil {
@@ -102,7 +137,8 @@ func (m *Module) houseRuleDevices(ctx context.Context, hh string, args *pyjson.O
 		cands = append(exact, part...)
 	}
 	for _, d := range cands {
-		out = append(out, deviceWords(d.name), deviceWords(d.entityID))
+		out.names = append(out.names, deviceWords(d.name), deviceWords(d.entityID))
+		out.domains = append(out.domains, d.domain)
 	}
 	return out, nil
 }
@@ -135,10 +171,10 @@ func (m *Module) houseRuleHeld(ctx context.Context, hh string, uid int64, tool s
 		m.deps.Log.Warn("cc: house rules unavailable; the call is refused", "household", hh, "tool", tool, "err", err)
 		return nil, err
 	}
-	var named []string
+	var named houseTarget
 	var namedErr error
 	looked := false
-	devices := func() []string {
+	devices := func() houseTarget {
 		if !looked {
 			looked = true
 			named, namedErr = m.houseRuleDevices(ctx, hh, args)
@@ -157,6 +193,38 @@ func (m *Module) houseRuleHeld(ctx context.Context, hh string, uid int64, tool s
 		}
 	}
 	return nil, nil
+}
+
+// houseRuleTold is the status and refusal a person's own tap gets (an app button, a card); 0 runs it.
+func (m *Module) houseRuleTold(ctx context.Context, hh string, uid int64, tool string, args *pyjson.Object) (int, string) {
+	r, err := m.houseRuleHeld(ctx, hh, uid, tool, args)
+	switch {
+	case err != nil:
+		return http.StatusServiceUnavailable, houseRuleUnchecked
+	case r != nil:
+		return http.StatusForbidden, fmt.Sprintf("Not done: it's against a house rule, %q", r.Text)
+	}
+	return 0, ""
+}
+
+// houseRuleCallbackArgs is a package command's @callback as the rules read it: its data, with the
+// callback's name as the action when that is one (an "unlock" callback); a callback whose action
+// can't be told is held by any limit on its device.
+func houseRuleCallbackArgs(callback string, data any) *pyjson.Object {
+	args := pyjson.NewObject()
+	if o, _ := toPy(data).(*pyjson.Object); o != nil {
+		for _, k := range o.Keys() {
+			v, _ := o.Get(k)
+			args.Set(k, v)
+		}
+	}
+	if argStr(args, "action") == "" && slices.Contains(deviceActions, callback) {
+		args.Set("action", callback)
+	}
+	if argStr(args, "device_name") == "" {
+		args.Set("device_name", argStr(args, "name"))
+	}
+	return args
 }
 
 // houseRuleDeviceArgs is control_device's arguments for an action on one registered device.
@@ -259,12 +327,13 @@ func (m *Module) houseRuleCatalog() []houseTool {
 	return out
 }
 
-// deviceActions are control_device's action values (device_tool.go's enum).
+// deviceActions are the actions a rule can name: control_device's own (device_tool.go's enum) and
+// the app's buttons'. holdsAction covers the other actions the app can send.
 var deviceActions = []string{"turn_on", "turn_off", "play", "pause", "volume_up", "volume_down", "next", "previous",
-	"lock", "unlock", "set_temperature", "set_mode", "set_brightness", "set_color"}
+	"lock", "unlock", "set_temperature", "set_mode", "set_brightness", "set_color", "open_cover", "close_cover", "start", "stop"}
 
 const houseRuleSystem = `You read one house rule for Jarvis, a home assistant, into a limit Jarvis checks before it uses a tool.
-A limit stops calls to the listed tools. For control_device narrow it to the actions the rule forbids ("change the thermostat" is set_temperature and set_mode; "never unlock the front door" is unlock only: a limit needn't cover what the rule allows). device is a word in one device's own name, only when the rule names one specific device ("front door", "garage"); a kind of device ("thermostat", "lights") is not a device word: leave it empty and use actions.
+A limit stops calls to the listed tools. For control_device narrow it to the actions the rule forbids ("change the thermostat" is set_temperature and set_mode; "never unlock the front door" is unlock only; "can't open the garage" is open_cover: a limit needn't cover what the rule allows). device is a word in one device's own name, only when the rule names one specific device ("front door", "garage"); a kind of device ("thermostat", "lights") is not a device word: leave it empty and use actions.
 Who the rule is for is already handled: Jarvis holds only that person to the limit, so a rule naming a person is fine.
 The limit only stops things. If the rule is about a time of day, how to talk, what to remember, or anything the tools below can't stop exactly, answer no tools and say why in why_not, in one plain sentence under 15 words with no tool names. Never stretch a vague rule to block more than it says.
 reading is how you read the rule, as a short plain sentence starting lowercase with no name, such as "can't change the thermostat's temperature or mode". No tool names, no jargon.`
@@ -287,7 +356,8 @@ func houseRulePrompt(text, person string, catalog []houseTool) string {
 }
 
 // parseHouseRuleAnswer keeps only what Jarvis can check: tools in the catalog, control_device
-// actions it knows. No tools left is guidance only (nil limit).
+// actions it knows. No tools left is guidance only (nil limit), and so is an action it doesn't
+// know: dropping it would leave a limit on more (or less) than the rule says.
 func parseHouseRuleAnswer(content string, catalog []houseTool) (*houseLimit, string, error) {
 	var a struct {
 		Tools, Actions  []string
@@ -311,14 +381,19 @@ func parseHouseRuleAnswer(content string, catalog []houseTool) (*houseLimit, str
 			lim.Tools = append(lim.Tools, t)
 		}
 	}
-	if slices.Equal(lim.Tools, []string{houseRuleDeviceTool}) {
+	if !slices.Contains(lim.Tools, houseRuleDeviceTool) {
+		lim.Device = "" // actions and a device word narrow control_device only
+	} else if len(a.Actions) > 0 || lim.Device != "" {
 		for _, x := range a.Actions {
-			if slices.Contains(deviceActions, x) && !slices.Contains(lim.Actions, x) {
+			if !slices.Contains(deviceActions, x) {
+				return guidance()
+			}
+			if !slices.Contains(lim.Actions, x) {
 				lim.Actions = append(lim.Actions, x)
 			}
 		}
-	} else {
-		lim.Device = "" // a device word narrows control_device only
+		// The rule is about what a device does, so it says nothing about the other tools.
+		lim.Tools = []string{houseRuleDeviceTool}
 	}
 	if len(lim.Tools) == 0 || strings.TrimSpace(a.Reading) == "" {
 		return guidance()

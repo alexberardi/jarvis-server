@@ -209,11 +209,8 @@ func (m *Module) controlDevice(w http.ResponseWriter, r *http.Request, hh, actio
 		return
 	}
 	// N15: the app's and a speaker screen's controls are held to the house rules (uid 0: everyone's).
-	if rule, err := m.houseRuleHeld(ctx, hh, userID, houseRuleDeviceTool, houseRuleDeviceArgs(d, action)); err != nil {
-		detail(w, http.StatusServiceUnavailable, "Jarvis couldn't check the house rules just now. Try again in a moment.")
-		return
-	} else if rule != nil {
-		detail(w, http.StatusForbidden, fmt.Sprintf("Not done: it's against a house rule, %q", rule.Text))
+	if status, msg := m.houseRuleTold(ctx, hh, userID, houseRuleDeviceTool, houseRuleDeviceArgs(d, action)); status != 0 {
+		detail(w, status, msg)
 		return
 	}
 	node, err := m.deviceInputNode(ctx, hh, d, userID, action, data)
@@ -244,11 +241,9 @@ func (m *Module) controlDevice(w http.ResponseWriter, r *http.Request, hh, actio
 	httpx.WriteJSON(w, http.StatusOK, result)
 }
 
-// controlDeviceAction publishes an `action` for the node's control_device command and waits
-// for its result: the shared half of the app's POST …/devices/{id}/control and the
-// control_device server tool (device_tool.go). The answer is the legacy result shape; a
-// timeout is success false with errNodeTimeout, never an error (§7.3).
-func (m *Module) controlDeviceAction(ctx context.Context, node *nodeRow, d *deviceRow, action string, data map[string]any) map[string]any {
+// deviceActionContext is the context a node's control_device gets: the registered device, plus
+// the action's values.
+func deviceActionContext(d *deviceRow, data map[string]any) map[string]any {
 	actx := map[string]any{
 		"entity_id": d.entityID, "domain": d.domain, "name": d.name, "protocol": nullable(d.protocol),
 		"cloud_id": nullable(d.cloudID), "model": nullable(d.model), "local_ip": nullable(d.localIP),
@@ -261,6 +256,15 @@ func (m *Module) controlDeviceAction(ctx context.Context, node *nodeRow, d *devi
 			actx[k] = v
 		}
 	}
+	return actx
+}
+
+// controlDeviceAction publishes an `action` for the node's control_device command and waits
+// for its result: the shared half of the app's POST …/devices/{id}/control and the
+// control_device server tool (device_tool.go). The answer is the legacy result shape; a
+// timeout is success false with errNodeTimeout, never an error (§7.3).
+func (m *Module) controlDeviceAction(ctx context.Context, node *nodeRow, d *deviceRow, action string, data map[string]any) map[string]any {
+	actx := deviceActionContext(d, data)
 	wait := controlWait
 	if strings.HasPrefix(action, "pair") {
 		wait = controlPairWait

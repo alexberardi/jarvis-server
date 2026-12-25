@@ -10,23 +10,51 @@ the model. The build's calls:
   a model guess on an access rule, and auth has no member list cc can read.
 - **The model reads a rule once, when it's saved** (`cc_house_rules.limit_json`): which tools, and
   for `control_device`, which actions and which device word. Enforcement doesn't use the model.
-  These paths check the limits before acting, and a failed lookup refuses:
+  These paths check the limits before acting, and a failed lookup refuses. The user's call
+  (2026-12-25): a rule holds on every way a member can control a device through Jarvis.
   - live voice and chat turns (engine step 2e) and MCP token calls, for the speaker or token's member;
-  - errand steps and signal automations, for their member;
-  - the app's device controls (`POST …/devices/{id}/control`, the member signed in) and a
-    speaker screen's (`POST /node/devices/{id}/control`, rules for everyone), refused with 403
-    and the rule's text;
+  - errand steps and signal automations, for their member, and an automation's "Do it" card, for
+    whoever taps it (the card stays for someone who may);
+  - the app's device controls (`POST …/devices/{id}/control`) and its generic action route
+    (`POST /nodes/{id}/actions` with `control_device`), for the member signed in, and a speaker
+    screen's (`POST /node/devices/{id}/control`), for everyone's rules: 403 with the rule's text.
+    The action route takes the device from the registry by entity id (404 when unknown), so a
+    made-up name can't pass, and the node gets the registry's identity fields;
+  - a tapped button or proposal card that runs a package's `control_device` callback
+    (`POST /callbacks`), for whoever taps it. A callback whose action can't be told is held by any
+    limit on its device;
+  - routines. Run now is held to the member who tapped it: command-center leaves the held
+    `control_device` steps out and says why, and a Simple routine's calls are checked in the
+    engine. The node also gets `house_rules_user_id`, used for this check only: the run still
+    has no user (D41). A scheduled run has no member, so only rules for everyone hold it;
   - `control_device` run on a speaker's own device families: its quick routes ("turn on the
-    TV") and its routine steps ask `POST /node/house-rules/check` first, for the request's
-    member or the recognised speaker. A held quick route doesn't run there; the request goes
-    to command-center, whose turn says which rule stopped it.
+    TV") and its routine steps (an installed package's `control_device` too) ask
+    `POST /node/house-rules/check` first, for the request's member or the recognised speaker. A
+    held quick route doesn't run there; the request goes to command-center, whose turn says
+    which rule stopped it.
 
-  Not held: a speaker talking to a command-center older than the check (404: it has no house
-  rules); an installed package's own `control_device` command on a speaker, which serves calls
-  before the built-in one; and anything outside Jarvis (a wall switch, a device's own app).
+  Not held:
+  - a scheduled routine, by a rule for one person (it has no member), even one that person made;
+  - a saved workflow that a routine or the app's Run starts: it drives a computer, and a rule
+    can't see that what it clicks is a device;
+  - a speaker's trigger phrases and quick routes on agent software older than the check, and an
+    installed package's own quick routes on a speaker;
+  - anything outside Jarvis (a wall switch, a device's own app).
+
   Rules can't name a speaker's other tools (music, timers): those stay guidance, below.
 
-  A device word holds the device the call would act on, however it's named: it's matched
+- **An action is held as what it does.** A rule names `control_device`'s actions or `open_cover`,
+  `close_cover`, `start`, `stop`. The app and packages send others, so (`holdsAction`): `toggle`
+  is held by a rule on turning on or off (on a cover, opening or closing; on a lock, locking or
+  unlocking); `set_position` by a rule on opening or closing; `open…`, `close…` and `start_…` by
+  `open_cover`, `close_cover` and `start`; `turn_on` and `turn_off` on a cover by opening and
+  closing, and on a thermostat by a rule on its mode. Any other action is held only by a rule
+  that names it or has no actions. Values aren't read: "never turn off the lamp" doesn't hold a
+  brightness of 0, and "never turn off the thermostat" doesn't hold its mode set to off.
+- **An action Jarvis doesn't know makes the rule guidance.** Dropping it would leave a limit with
+  no actions, which holds every device action. A limit narrowed to an action or a device is on
+  `control_device` only.
+- **A device word holds the device the call acts on,** however the call names it: it's matched
   against the call's `device_name` and `entity_id` and against the device `resolveDevice` picks
   (or every device it was choosing between), with `_` and `.` read as spaces, so "door" or
   `lock.front_door` can't get past "front door".

@@ -64,6 +64,10 @@ func wireRoutineVerb(r *node.Runner, tools node.Toolset, log *slog.Logger) {
 			req := node.Request{}
 			req.ToolCallID, _ = det["tool_call_id"].(string)
 			req.VoiceCommand, _ = det["voice_command"].(string)
+			if f, ok := det["house_rules_user_id"].(float64); ok { // who tapped Run now (N15)
+				by := int64(f)
+				req.HouseRulesUserID = &by
+			}
 			cctx, cancel := context.WithTimeout(ctx, builtins.RoutineTimeout)
 			out, handled := tools.Call(cctx, "routine", args, req)
 			cancel()

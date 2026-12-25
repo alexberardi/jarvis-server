@@ -43,6 +43,25 @@ func (m *Module) handleNodeAction(w http.ResponseWriter, r *http.Request, u auth
 	if actx == nil {
 		actx = map[string]any{}
 	}
+	// N15: a device action is held to the member's house rules, on the registered device: the
+	// request names it by entity id, and its other identity fields are never the client's.
+	if cmd == houseRuleDeviceTool {
+		entity, _ := actx["entity_id"].(string)
+		devs, err := m.queryDevices(ctx, `d.household_id = ? AND d.entity_id = ?`, n.householdID.String, entity)
+		if err != nil {
+			m.internalError(w, err)
+			return
+		}
+		if len(devs) == 0 {
+			detail(w, http.StatusNotFound, "Device not found")
+			return
+		}
+		if status, msg := m.houseRuleTold(ctx, n.householdID.String, u.ID, cmd, houseRuleDeviceArgs(devs[0], action)); status != 0 {
+			detail(w, status, msg)
+			return
+		}
+		actx = deviceActionContext(devs[0], actx)
+	}
 	wctx, cancel := context.WithTimeout(ctx, actionWait)
 	defer cancel()
 	rid, res, err := m.bus.CommandAwait(wctx, id, "action", map[string]any{

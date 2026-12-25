@@ -2,6 +2,8 @@ package cc
 
 import (
 	"context"
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -91,9 +93,21 @@ func TestHouseRuleForEveryoneHoldsUnknownSpeaker(t *testing.T) {
 
 func TestParseHouseRuleAnswer(t *testing.T) {
 	cat := []houseTool{{Name: "control_device"}, {Name: "quick_search"}}
-	lim, reading, err := parseHouseRuleAnswer(`{"tools": ["control_device", "made_up"], "actions": ["set_temperature", "explode"], "device": "", "reading": "can't change the thermostat.", "why_not": ""}`, cat)
+	lim, reading, err := parseHouseRuleAnswer(`{"tools": ["control_device", "made_up"], "actions": ["set_temperature"], "device": "", "reading": "can't change the thermostat.", "why_not": ""}`, cat)
 	if err != nil || lim == nil || len(lim.Tools) != 1 || len(lim.Actions) != 1 || reading != "can't change the thermostat" {
 		t.Fatalf("enforceable: %+v %q %v", lim, reading, err)
+	}
+	// An action Jarvis doesn't know is guidance: dropped, the limit would hold every action.
+	for _, actions := range []string{`["open_the_thing"]`, `["set_temperature", "explode"]`} {
+		lim, reading, _ := parseHouseRuleAnswer(`{"tools": ["control_device"], "actions": `+actions+`, "device": "", "reading": "can't open the garage", "why_not": ""}`, cat)
+		if lim != nil || !strings.Contains(reading, "guidance only") {
+			t.Fatalf("unknown action in %s: %+v %q", actions, lim, reading)
+		}
+	}
+	// Narrowed to an action, a limit is about devices only, whatever other tool the model lists.
+	lim, _, _ = parseHouseRuleAnswer(`{"tools": ["quick_search", "control_device"], "actions": ["open_cover"], "device": "Garage", "reading": "can't open the garage", "why_not": ""}`, cat)
+	if lim == nil || !slices.Equal(lim.Tools, []string{"control_device"}) || !slices.Equal(lim.Actions, []string{"open_cover"}) || lim.Device != "garage" {
+		t.Fatalf("narrowed beside another tool: %+v", lim)
 	}
 	// Only tools Jarvis knows: none left is guidance, never a guess.
 	lim, reading, _ = parseHouseRuleAnswer(`{"tools": ["play_music"], "actions": [], "device": "", "reading": "no music", "why_not": ""}`, cat)
@@ -266,4 +280,224 @@ func TestHouseRuleHoldsAppAndSpeakerControls(t *testing.T) {
 		}
 	}
 	e.do("POST", "/api/v0/node/house-rules/check", map[string]any{"args": map[string]any{}}, n.h()).want(400)
+}
+
+// ruleHome is a home (hh1) with node n1, members Alex (7) and Sam (8), and one device of each kind.
+type ruleHome struct {
+	*env
+	n         testNode
+	alex, sam string
+}
+
+func newRuleHome(t *testing.T) *ruleHome {
+	oldControl, oldAction := controlWait, actionWait
+	controlWait, actionWait = 50*time.Millisecond, 50*time.Millisecond
+	t.Cleanup(func() { controlWait, actionWait = oldControl, oldAction })
+	e := newEnv(t)
+	h := &ruleHome{env: e, n: e.createNode("n1", "hh1"), alex: e.auth.addUser(7, "hh1", authn.RoleMember), sam: e.auth.addUser(8, "hh1", authn.RoleMember)}
+	e.importDevices(h.alex,
+		map[string]any{"entity_id": "climate.hall", "name": "Thermostat", "domain": "climate"},
+		map[string]any{"entity_id": "light.porch", "name": "Porch Light", "domain": "light", "protocol": "lifx"},
+		map[string]any{"entity_id": "light.kitchen", "name": "Kitchen Light", "domain": "light", "protocol": "lifx"},
+		map[string]any{"entity_id": "cover.garage", "name": "Garage Door", "domain": "cover"},
+	)
+	return h
+}
+
+func (h *ruleHome) rule(id string, person any, text, limit string) {
+	h.t.Helper()
+	if _, err := h.m.deps.DB.Write.Exec(`INSERT INTO cc_house_rules
+		(id, household_id, text, person_id, limit_json, reading, created_by, created_at) VALUES (?, 'hh1', ?, ?, ?, 'x', 7, '2026-12-24T00:00:00Z')`,
+		id, text, person, limit); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+// N15: the app's generic action route holds a member to their rules on the registered device: a
+// made-up name doesn't get past them, and the node gets the registry's identity, not the client's.
+func TestHouseRuleHoldsNodeActions(t *testing.T) {
+	h := newRuleHome(t)
+	h.rule("hr_a", 8, "Sam can't change the thermostat.", `{"tools":["control_device"],"actions":["set_temperature"],"device":"thermostat"}`)
+	c := h.dialNode(h.n)
+	c.subscribe("jarvis/nodes/n1/commands")
+	const path = "/api/v0/nodes/n1/actions"
+	heat := func(name, entity string) map[string]any {
+		return map[string]any{"command_name": "control_device", "action_name": "set_temperature",
+			"context": map[string]any{"entity_id": entity, "name": name, "local_ip": "10.9.9.9", "temperature": 75}}
+	}
+	const held = `Not done: it's against a house rule, "Sam can't change the thermostat."`
+	h.do("POST", path, heat("Thermostat", "climate.hall"), bearer(h.sam)).detail(403, held)
+	h.do("POST", path, heat("Kitchen Light", "climate.hall"), bearer(h.sam)).detail(403, held)
+	h.do("POST", path, heat("Thermostat", "climate.made_up"), bearer(h.sam)).detail(404, "Device not found")
+
+	details := func() map[string]any {
+		var cmds []map[string]any
+		if err := json.Unmarshal(c.next().Payload, &cmds); err != nil || len(cmds) != 1 {
+			t.Fatalf("commands %v %v", cmds, err)
+		}
+		return cmds[0]["details"].(map[string]any)
+	}
+	// The first command the node gets is Alex's: nothing of Sam's was sent.
+	h.do("POST", path, heat("Anything", "climate.hall"), bearer(h.alex)).want(200)
+	d := details()
+	ctx := d["context"].(map[string]any)
+	if d["user_id"] != 7.0 || ctx["name"] != "Thermostat" || ctx["local_ip"] != nil || ctx["temperature"] != 75.0 {
+		t.Fatalf("Alex's action: %v", d)
+	}
+	h.do("POST", path, map[string]any{"command_name": "movies", "action_name": "send", "context": map[string]any{"k": "v"}}, bearer(h.sam)).want(200)
+	if d = details(); d["command_name"] != "movies" || d["context"].(map[string]any)["k"] != "v" {
+		t.Fatalf("another command's button: %v", d)
+	}
+}
+
+// N15: the app's Toggle, Open and Close buttons are held as what they do to the device.
+func TestHouseRuleHoldsAppButtons(t *testing.T) {
+	h := newRuleHome(t)
+	h.rule("hr_a", nil, "Never turn off the porch light.", `{"tools":["control_device"],"actions":["turn_off"],"device":"porch light"}`)
+	h.rule("hr_b", 8, "Sam can't open the garage.", `{"tools":["control_device"],"actions":["open_cover"],"device":"garage"}`)
+	h.rule("hr_c", 8, "Sam can't change the thermostat.", `{"tools":["control_device"],"actions":["set_temperature","set_mode"]}`)
+	for _, c := range []struct {
+		entity, action, who string
+		held                bool
+	}{
+		{"light.porch", "toggle", h.sam, true},
+		{"light.porch", "toggle", h.alex, true},
+		{"light.porch", "turn_on", h.sam, false},
+		{"light.kitchen", "toggle", h.sam, false},
+		{"light.kitchen", "turn_off", h.sam, false},
+		{"cover.garage", "open_cover", h.sam, true},
+		{"cover.garage", "toggle", h.sam, true},
+		{"cover.garage", "set_position", h.sam, true},
+		{"cover.garage", "turn_on", h.sam, true},
+		{"cover.garage", "close_cover", h.sam, false},
+		{"cover.garage", "open_cover", h.alex, false},
+		{"climate.hall", "turn_off", h.sam, true},
+		{"climate.hall", "turn_off", h.alex, false},
+	} {
+		path := hhPath + "/devices/" + h.deviceByEntity(h.alex, c.entity)["id"].(string) + "/control"
+		want := 200
+		if c.held {
+			want = 403
+		}
+		if r := h.do("POST", path, map[string]any{"action": c.action}, bearer(c.who)); r.status != want {
+			t.Errorf("%s %s (sam %v): %d %s, want %d", c.action, c.entity, c.who == h.sam, r.status, r.body, want)
+		}
+	}
+}
+
+// N15: a tapped card or notification button that runs a package's control_device callback is held
+// for whoever taps it.
+func TestHouseRuleHoldsDeviceCallbacks(t *testing.T) {
+	ce := newCBEnv(t)
+	ce.onlineNode("n1", cbHH)
+	alex := ce.auth.addUser(7, cbHH, authn.RoleMember)
+	if _, err := ce.d.Write.Exec(`INSERT INTO cc_house_rules (id, household_id, text, person_id, limit_json, reading, created_by, created_at)
+		VALUES ('hr_a', ?, 'No unlocking.', 5, '{"tools":["control_device"],"actions":["unlock"],"device":"front door"}', 'x', 7, '2026-12-24T00:00:00Z')`, cbHH); err != nil {
+		t.Fatal(err)
+	}
+	tap := func(callback, name, tok string) *resp {
+		return ce.do("POST", "/api/v0/callbacks", map[string]any{"command_name": "control_device", "callback_name": callback,
+			"data": map[string]any{"device_name": name}, "target_node_id": "n1"}, bearer(tok))
+	}
+	tap("unlock", "Front Door", ce.member).detail(403, `Not done: it's against a house rule, "No unlocking."`)
+	tap("confirm", "Front Door", ce.member).want(403) // which action it runs can't be told
+	tap("lock", "Front Door", ce.member).want(201)
+	tap("unlock", "Back Gate", ce.member).want(201)
+	tap("unlock", "Front Door", alex).want(201)
+}
+
+// N15: an automation's "Do it" card is held for whoever taps it, and stays for someone who may.
+func TestHouseRuleHoldsAutomationCard(t *testing.T) {
+	se := newSigEnv(t)
+	n := se.createNode("n1", sigHH)
+	agent := &fakeNodeAgent{report: nodeReport(), tool: func(string, map[string]any) map[string]any { return map[string]any{"success": true} }}
+	se.runNode(n, agent)
+	if _, err := se.d.Write.Exec(`INSERT INTO cc_house_rules (id, household_id, text, person_id, limit_json, reading, created_by, created_at)
+		VALUES ('hr_a', ?, 'No unlocking.', 8, '{"tools":["control_device"],"actions":["unlock"]}', 'x', 7, '2026-12-24T00:00:00Z')`, sigHH); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if !se.m.emitAutomationCard(ctx, sigHH, nil, "n1", "control_device", map[string]any{"device_name": "front door", "action": "unlock"}, "Someone's home", "Unlock the door") {
+		t.Fatal("no card")
+	}
+	data := se.items()[0].Metadata["interactive_elements"].([]any)[0].(map[string]any)["data"].(map[string]any)
+	h, _ := se.m.SignalCallback(automationCommand, "execute")
+	sam, alex := int64(8), int64(7)
+	if res := h(ctx, SignalCallbackContext{HouseholdID: sigHH, UserID: &sam, Data: data}); res.Success || !strings.Contains(res.Error, "No unlocking.") || agent.called("tool:control_device") {
+		t.Fatalf("Sam's tap: %+v, ran %v", res, agent.called("tool:control_device"))
+	}
+	if res := h(ctx, SignalCallbackContext{HouseholdID: sigHH, UserID: &alex, Data: data}); !res.Success || !agent.called("tool:control_device") {
+		t.Fatalf("Alex's tap: %+v", res)
+	}
+}
+
+// N15: Run now holds the routine's device steps to whoever tapped it. The node gets the other
+// steps, and who tapped as house_rules_user_id only (D41: a run has no user).
+func TestHouseRuleHoldsRunNow(t *testing.T) {
+	e := newRoutineEnv(t)
+	sam := e.auth.addUser(8, rhh, authn.RoleMember)
+	if _, err := e.d.Write.Exec(`INSERT INTO cc_house_rules (id, household_id, text, person_id, limit_json, reading, created_by, created_at)
+		VALUES ('hr_a', ?, 'No heating.', 8, '{"tools":["control_device"],"actions":["set_temperature"]}', 'x', 1, '2026-12-24T00:00:00Z')`, rhh); err != nil {
+		t.Fatal(err)
+	}
+	n := e.createNode("n1", rhh)
+	c := e.dialNode(n)
+	c.subscribe("jarvis/nodes/n1/commands")
+	heat := map[string]any{"command": "control_device", "label": "heat", "args": []any{
+		map[string]any{"key": "device_name", "value": "thermostat"}, map[string]any{"key": "action", "value": "set_temperature"}, map[string]any{"key": "value", "value": "75"}}}
+	weather := map[string]any{"command": "get_weather", "label": "weather", "args": []any{}}
+	both := e.create("Heat to 75", map[string]any{"steps": []any{heat, weather}})
+	only := e.create("Just heat", map[string]any{"steps": []any{heat}})
+	run := func(rt map[string]any, tok string) chan *resp {
+		ch := make(chan *resp, 1)
+		go func() {
+			ch <- e.do("POST", e.path("/"+rt["id"].(string)+"/run-now"), map[string]any{"node_id": "n1"}, bearer(tok))
+		}()
+		return ch
+	}
+	const held = `Not done: it's against a house rule, "No heating."`
+
+	if got := (<-run(only, sam)).want(200).json(); got["status"] != "failed" || got["message"] != held {
+		t.Fatalf("Sam's heat-only run: %v", got)
+	}
+	ch := run(both, sam)
+	d := e.answerRoutine(c, n, map[string]any{"success": true, "passed": 1, "failed": 0, "message": "Sunny."})
+	if steps, _ := json.Marshal(d["routine"]); strings.Contains(string(steps), "control_device") || !strings.Contains(string(steps), "get_weather") ||
+		d["house_rules_user_id"] != 8.0 || d["user_id"] != nil {
+		t.Fatalf("Sam's run sent %v", d)
+	}
+	if got := (<-ch).want(200).json(); got["status"] != "partial" || got["failed"] != 1.0 || got["message"] != held+" Sunny." {
+		t.Fatalf("Sam's run: %v", got)
+	}
+	ch = run(both, e.owner)
+	d = e.answerRoutine(c, n, map[string]any{"success": true, "passed": 2, "failed": 0, "message": "Done."})
+	if steps, _ := json.Marshal(d["routine"]); !strings.Contains(string(steps), "control_device") || d["house_rules_user_id"] != 1.0 {
+		t.Fatalf("the owner's run sent %v", d)
+	}
+	(<-ch).want(200)
+}
+
+// N15: a Simple routine's Run now is held to whoever tapped it, still with no user on the run.
+func TestHouseRuleHoldsSimpleRunNow(t *testing.T) {
+	for _, c := range []struct {
+		who  int64
+		held bool
+	}{{8, true}, {7, false}} {
+		ce := newChatEnv(t, prompts.Qwen3_5_9B)
+		tok := ce.auth.addUser(c.who, voiceHH, authn.RoleOwner)
+		addHouseRule(t, ce.env, "hr_s", 8, "Sam can't get the weather.", `{"tools":["get_weather"]}`)
+		if _, err := ce.d.Write.Exec(`UPDATE cc_nodes SET capabilities = '{"simple_routines":true}' WHERE node_id = ?`, ce.node.id); err != nil {
+			t.Fatal(err)
+		}
+		base := "/api/v0/households/" + voiceHH + "/routines"
+		r := ce.do("POST", base, routineBody("Weather", map[string]any{"mode": "simple", "utterance": "Tell me the weather", "steps": []any{}}), bearer(tok)).want(201).json()
+		ce.pub.toolReply = `{"output":{"success":true}}`
+		ce.eng.push(engineReply{toolCalls: []map[string]any{{"id": "c1", "type": "function", "function": map[string]any{"name": "get_weather", "arguments": `{"city":"Boston"}`}}}})
+		ce.eng.say("Finished. <exchange_complete/>")
+		ce.do("POST", base+"/"+r["id"].(string)+"/run-now", map[string]any{"node_id": ce.node.id}, bearer(tok)).want(200)
+		calls := ce.pub.commands("tool_call")
+		if (len(calls) == 0) != c.held || (len(calls) > 0 && calls[0]["user_id"] != nil) {
+			t.Fatalf("user %d: the node got %v", c.who, calls)
+		}
+	}
 }
