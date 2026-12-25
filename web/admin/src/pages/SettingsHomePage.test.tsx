@@ -25,6 +25,7 @@ const data = {
         setting('setup.step', 'setup', 'none', 'The wizard step reached'),
         setting('attention.quiet_hours', 'attention', 'home.notifications', 'Quiet hours for push'),
         setting('phone.inbound.enabled', 'phone_calls', 'phone_line', 'Answer calls'),
+        setting('oauth.external_url', 'oauth', 'accounts', 'Public base URL for sign-ins'),
       ],
     },
     {
@@ -60,12 +61,12 @@ describe('SettingsHomePage', () => {
     renderHome()
     expect(screen.getByRole('heading', { name: 'Settings', level: 1 })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Jarvis's brain/ })).toHaveAttribute('href', '/admin/brain')
-    expect(screen.getByRole('link', { name: /People/ })).toHaveAttribute('href', '/admin/users')
+    expect(screen.getByRole('link', { name: /People/ })).toHaveAttribute('href', '/people')
     expect(screen.getByRole('link', { name: /Privacy/ })).toHaveAttribute('href', '/privacy')
     expect(screen.getByRole('link', { name: /Your home/ })).toHaveAttribute('href', '/household')
     expect(screen.getByRole('link', { name: /Notifications/ })).toHaveAttribute('href', '/household#notifications')
     expect(screen.getByRole('link', { name: /Use Jarvis in other apps/ })).toHaveAttribute('href', '/connectors')
-    expect(screen.getByRole('link', { name: /Accounts/ })).toHaveAttribute('href', '/admin/settings/all?screen=accounts')
+    expect(screen.getByRole('link', { name: /Accounts/ })).toHaveAttribute('href', '/accounts')
     expect(screen.getByRole('link', { name: /Updates and health/ })).toHaveAttribute('href', '/admin/update')
     expect(screen.queryByText(/relay\.url/)).toBeNull()
   })
@@ -83,6 +84,13 @@ describe('SettingsHomePage', () => {
     fireEvent.change(screen.getByLabelText('Search settings'), { target: { value: 'phone.inbound' } })
     const raw = await screen.findByRole('list', { name: 'Matching settings' })
     expect(within(raw).getByRole('link')).toHaveAttribute('href', '/admin/settings/all?q=phone.inbound.enabled')
+  })
+
+  it('opens an OAuth setting hit on Accounts with Advanced unfolded', async () => {
+    renderHome()
+    fireEvent.change(screen.getByLabelText('Search settings'), { target: { value: 'oauth.external' } })
+    const results = await screen.findByRole('list', { name: 'Matching settings' })
+    expect(within(results).getByRole('link')).toHaveAttribute('href', '/accounts?advanced=accounts&q=oauth.external_url')
   })
 
   it('finds a setting by its key and names its screen', async () => {

@@ -11,13 +11,13 @@ vi.mock('@/hooks/useInbox', () => ({ useInboxAlerts: () => ({ data: 0 }) }))
 vi.mock('@/hooks/useBoards', () => ({ useBoards: () => ({ data: undefined }) }))
 vi.mock('./BrainBanner', () => ({ default: () => null }))
 
-function renderShell() {
+function renderShell(isSuperuser = true) {
   localStorage.setItem('jarvis-admin-theme', 'light')
   localStorage.setItem('jarvis-admin:access_token', 'a')
   localStorage.setItem('jarvis-admin:refresh_token', 'r')
   localStorage.setItem(
     'jarvis-admin:user',
-    JSON.stringify({ id: 1, email: 'op@example.com', is_superuser: true, must_change_password: false }),
+    JSON.stringify({ id: 1, email: 'op@example.com', is_superuser: isSuperuser, must_change_password: false }),
   )
   render(
     <ThemeProvider>
@@ -99,5 +99,13 @@ describe('navigation drawer (below md)', () => {
     expect(current).toHaveAttribute('aria-current', 'page')
     expect(current).toHaveClass('bg-primary-soft', 'text-primary')
     expect(screen.getByRole('link', { name: 'Logs' })).not.toHaveClass('bg-primary-soft')
+  })
+})
+
+describe('member navigation', () => {
+  it('links a member to their Accounts page, and hides the Admin group', () => {
+    renderShell(false)
+    expect(screen.getByRole('link', { name: 'Accounts' })).toHaveAttribute('href', '/accounts')
+    expect(screen.queryByRole('link', { name: 'Logs' })).toBeNull()
   })
 })

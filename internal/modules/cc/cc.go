@@ -256,6 +256,9 @@ type Module struct {
 	// brainSaid is when the brain outage speakers last told about began (brain_down.go).
 	brainMu   sync.Mutex
 	brainSaid time.Time
+	// reportSent is when each member last reported each node (problem_report.go), by node and user.
+	reportMu   sync.Mutex
+	reportSent map[string]time.Time
 	// wakes arbitrates one wake heard by several nodes (arbitration.go); wakeAfter is its
 	// timer (tests replace it).
 	wakes     *wakeArbiter
@@ -442,6 +445,7 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	// Device sign-out and "this computer" (signout.go, thisdevice.go).
 	mux.HandleFunc("PATCH "+v0+"/nodes/{node_id}", m.user(m.handleUpdateNode))
 	mux.HandleFunc("POST "+v0+"/nodes/{node_id}/sign-out", m.user(m.handleSignOutNode))
+	mux.HandleFunc("POST "+v0+"/nodes/{node_id}/problem-report", m.user(m.handleProblemReport))
 	mux.HandleFunc("POST "+v0+"/node/sign-out", m.node(m.handleSelfSignOut))
 	mux.HandleFunc("GET "+v0+"/nodes/this-device", m.user(m.handleThisDevice))
 	mux.HandleFunc("POST "+v0+"/nodes/factory-reset/{task_id}/status", m.handleFactoryResetStatus)
@@ -594,6 +598,10 @@ func (m *Module) Start(ctx context.Context) error {
 		if err := m.broker.Start(ctx); err != nil {
 			return err
 		}
+	}
+	if err := m.backfillShared(ctx); err != nil {
+		// Those nodes stay owner-only (fail closed) until the next start tries again.
+		m.deps.Log.Warn("cc: shared nodes not backfilled", "err", err)
 	}
 	go m.convs.runSweeper(ctx, convSweep)
 	m.porch.mu.Lock()

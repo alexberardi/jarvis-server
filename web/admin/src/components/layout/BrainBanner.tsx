@@ -20,7 +20,10 @@ export default function BrainBanner() {
   const back = data?.brain_switch_back;
   if (p) {
     // Switched for now but the model is still downloading: its progress instead of the button.
-    const job = back ? data?.jobs?.find((j) => j.job === "llm" && j.state === "downloading") : undefined;
+    // The job stays "ready" while the cloud label still answers, so look for its install, not its state.
+    const job = back
+      ? data?.jobs?.find((j) => j.job === "llm" && (j.state === "downloading" || ["queued", "running"].includes(j.install?.state ?? "")))
+      : undefined;
     return <ProblemBanner p={p} downloading={job?.install} switching={!!job} />;
   }
   return back ? <SwitchBackBanner back={back} /> : null;

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -150,11 +151,24 @@ func TestAccountSignIn(t *testing.T) {
 	g.mu.Lock()
 	g.challenge = q.Get("code_challenge")
 	g.mu.Unlock()
-	page := e.do("GET", "/api/v0/accounts/oauth/callback?code=code-1&state="+url.QueryEscape(q.Get("state")), nil, nil).want(200)
-	if !strings.Contains(string(page.body), "Signed in") {
-		t.Fatalf("page = %s", page.body)
+	// The callback stores nothing: it sends the browser to Accounts to confirm the link there.
+	loc := finishAccountSignIn(t, e, g, au.String())
+	confirm := loc.Query().Get("confirm")
+	if loc.Path != "/accounts" || confirm == "" || confirm == q.Get("state") {
+		t.Fatalf("callback sent the browser to %s", loc)
+	}
+	if _, err := e.m.accountRow(ctx, "hh-1", 7, "google"); !errors.Is(err, errNotSignedIn) {
+		t.Fatalf("stored before the member confirmed: %v", err)
 	}
 	e.do("GET", "/api/v0/accounts/oauth/callback?code=code-1&state="+url.QueryEscape(q.Get("state")), nil, nil).want(400)
+	pending := path + "/pending/" + confirm
+	if p := e.do("GET", pending, nil, bearer("tok-7")).want(200).json(); p["provider"] != "google" || p["label"] != "Google" ||
+		p["email"] != "jordan@example.com" || p["user"] != "user7@example.com" || p["household"] != "Household hh-1" {
+		t.Fatalf("pending = %v", p)
+	}
+	e.do("GET", "/api/v0/mobile/household/hh-2/accounts/pending/"+confirm, nil, bearer("tok-7")).want(403) // not their household
+	e.do("POST", pending+"/confirm", nil, bearer("tok-7")).want(204)
+	e.do("POST", pending+"/confirm", nil, bearer("tok-7")).want(404) // once
 
 	// Stored encrypted, listed without tokens, only for its owner.
 	var enc string
@@ -329,6 +343,11 @@ func TestAccountSignInRemovedMember(t *testing.T) {
 	g.mu.Unlock()
 	e.auth.removeMember(7, "hh-1")
 	e.do("GET", "/api/v0/accounts/oauth/callback?code=code-1&state="+url.QueryEscape(au.Query().Get("state")), nil, nil).want(403)
+	// Removed between the callback and the confirm: refused.
+	e.auth.addUser(8, "hh-1", "member")
+	loc := finishAccountSignIn(t, e, g, startAccountSignIn(t, e, "tok-8", nil))
+	e.auth.removeMember(8, "hh-1")
+	e.do("POST", "/api/v0/mobile/household/hh-1/accounts/pending/"+loc.Query().Get("confirm")+"/confirm", nil, bearer("tok-8")).want(403)
 	var c int
 	e.d.Read.QueryRow(`SELECT COUNT(*) FROM cc_account_signins`).Scan(&c)
 	g.mu.Lock()
@@ -352,4 +371,125 @@ func TestAccountSignInPendingCap(t *testing.T) {
 	}
 	e.do("POST", path, nil, bearer("tok-7")).detail(429, "Too many sign-ins started. Finish one, or try again in 10 minutes.")
 	e.do("POST", path, nil, bearer("tok-8")).want(200) // per member
+}
+
+// setOwnGoogleApp sets the household's own Google app, the one fakeGoogle accepts.
+func setOwnGoogleApp(t *testing.T, e *env) {
+	t.Helper()
+	for k, v := range map[string]string{"accounts.google.client_id": "own-id", "accounts.google.client_secret": "own-secret"} {
+		if err := e.m.Settings().Set(context.Background(), k, v, settings.Scope{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// startAccountSignIn starts a Google sign-in in hh-1 as tok; it returns the authorize URL.
+func startAccountSignIn(t *testing.T, e *env, tok string, body any) string {
+	t.Helper()
+	return e.do("POST", "/api/v0/mobile/household/hh-1/accounts/google/sign-in", body, bearer(tok)).want(200).json()["authorize_url"].(string)
+}
+
+// finishAccountSignIn plays the provider sending a browser back with code-1, in whoever's
+// browser opened authorizeURL; it returns where jarvisd sent that browser next.
+func finishAccountSignIn(t *testing.T, e *env, g *fakeGoogle, authorizeURL string) *url.URL {
+	t.Helper()
+	au, err := url.Parse(authorizeURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.mu.Lock()
+	g.challenge = au.Query().Get("code_challenge")
+	g.mu.Unlock()
+	rec := httptest.NewRecorder()
+	e.m.handleAccountCallback(rec, httptest.NewRequest("GET", accountCallbackPath+"?code=code-1&state="+url.QueryEscape(au.Query().Get("state")), nil))
+	if rec.Code != http.StatusFound {
+		t.Fatalf("callback = %d %s", rec.Code, rec.Body)
+	}
+	loc, err := url.Parse(rec.Header().Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return loc
+}
+
+func (g *fakeGoogle) revokedList() string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return strings.Join(g.revoked, ",")
+}
+
+func accountRows(t *testing.T, e *env) int {
+	t.Helper()
+	var c int
+	if err := e.d.Read.QueryRow(`SELECT COUNT(*) FROM cc_account_signins`).Scan(&c); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// Login CSRF (loop item #114): member 7's sign-in link, finished in someone else's browser, never
+// lands under member 7. Another user presenting the confirm is refused, and the tokens are revoked.
+func TestAccountSignInConfirmOtherUser(t *testing.T) {
+	e := newEnv(t, envOpts{noMQTT: true})
+	e.auth.addUser(7, "hh-1", "member")
+	e.auth.addUser(8, "hh-1", "member")
+	e.auth.addUser(9, "hh-2", "member")
+	g := newFakeGoogle(t)
+	setOwnGoogleApp(t, e)
+
+	// A member of the same household confirms it: refused, revoked, gone for 7 too.
+	c1 := finishAccountSignIn(t, e, g, startAccountSignIn(t, e, "tok-7", nil)).Query().Get("confirm")
+	e.do("POST", "/api/v0/mobile/household/hh-1/accounts/pending/"+c1+"/confirm", nil, bearer("tok-8")).
+		detail(403, "Someone else started this sign-in, so it wasn't linked to you. Start your own from Accounts.")
+	if accountRows(t, e) != 0 || g.revokedList() != "rt-1" {
+		t.Fatalf("rows = %d, revoked = %s", accountRows(t, e), g.revokedList())
+	}
+	e.do("POST", "/api/v0/mobile/household/hh-1/accounts/pending/"+c1+"/confirm", nil, bearer("tok-7")).want(404)
+
+	// Someone in another household only looks at it: refused the same way, never shown.
+	c2 := finishAccountSignIn(t, e, g, startAccountSignIn(t, e, "tok-7", nil)).Query().Get("confirm")
+	if b := e.do("GET", "/api/v0/mobile/household/hh-2/accounts/pending/"+c2, nil, bearer("tok-9")).want(403).body; strings.Contains(string(b), "jordan") {
+		t.Fatalf("shown to another user: %s", b)
+	}
+	e.do("GET", "/api/v0/mobile/household/hh-1/accounts/pending/"+c2, nil, bearer("tok-7")).want(404)
+	if accountRows(t, e) != 0 || g.revokedList() != "rt-1,rt-1" {
+		t.Fatalf("rows = %d, revoked = %s", accountRows(t, e), g.revokedList())
+	}
+
+	// Cancelled by its member: dropped and revoked.
+	c3 := finishAccountSignIn(t, e, g, startAccountSignIn(t, e, "tok-7", nil)).Query().Get("confirm")
+	e.do("DELETE", "/api/v0/mobile/household/hh-1/accounts/pending/"+c3, nil, bearer("tok-7")).want(204)
+	e.do("POST", "/api/v0/mobile/household/hh-1/accounts/pending/"+c3+"/confirm", nil, bearer("tok-7")).want(404)
+	if accountRows(t, e) != 0 || g.revokedList() != "rt-1,rt-1,rt-1" {
+		t.Fatalf("rows = %d, revoked = %s", accountRows(t, e), g.revokedList())
+	}
+}
+
+// An exchanged sign-in nobody confirms expires: nothing is stored and its tokens are revoked.
+// From the app, the callback hands the confirm to the app's own page.
+func TestAccountSignInPendingExpires(t *testing.T) {
+	e := newEnv(t, envOpts{noMQTT: true})
+	e.auth.addUser(7, "hh-1", "member")
+	g := newFakeGoogle(t)
+	setOwnGoogleApp(t, e)
+	loc := finishAccountSignIn(t, e, g, startAccountSignIn(t, e, "tok-7", map[string]any{"app": true}))
+	confirm := loc.Query().Get("confirm")
+	if loc.Scheme+"://"+loc.Host != authCompleteURI || loc.Query().Get("provider") != "google" || confirm == "" {
+		t.Fatalf("app sent to %s", loc)
+	}
+	e.advance(accountConfirmTTL + time.Second)
+	startAccountSignIn(t, e, "tok-7", nil) // starting another sweeps the expired one
+	if g.revokedList() != "rt-1" {
+		t.Fatalf("revoked = %s", g.revokedList())
+	}
+	e.do("POST", "/api/v0/mobile/household/hh-1/accounts/pending/"+confirm+"/confirm", nil, bearer("tok-7")).
+		detail(404, "That sign-in has expired. Start it again from Accounts.")
+
+	// Expired, and tried before anything swept it: refused and revoked all the same.
+	confirm = finishAccountSignIn(t, e, g, startAccountSignIn(t, e, "tok-7", nil)).Query().Get("confirm")
+	e.advance(accountConfirmTTL + time.Second)
+	e.do("POST", "/api/v0/mobile/household/hh-1/accounts/pending/"+confirm+"/confirm", nil, bearer("tok-7")).want(404)
+	if accountRows(t, e) != 0 || g.revokedList() != "rt-1,rt-1" {
+		t.Fatalf("rows = %d, revoked = %s", accountRows(t, e), g.revokedList())
+	}
 }

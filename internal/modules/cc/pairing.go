@@ -308,7 +308,7 @@ func (m *Module) handlePollPairing(w http.ResponseWriter, r *http.Request) {
 	// (a lost answer) replaces the token, so at most one is ever valid. Once the node has
 	// registered, the pairing is done.
 	room, name := p.room, p.nodeName
-	raw, nodeID, expires, err := m.mintProvisioningToken(r.Context(), p.household, &room, &name, p.nodeID, &p.approvedBy)
+	raw, nodeID, expires, err := m.mintProvisioningToken(r.Context(), p.household, &room, &name, p.nodeID, &p.approvedBy, false) // someone's computer: never shared, even an admin's
 	var se *statusErr
 	if errors.As(err, &se) && se.status == http.StatusBadRequest {
 		s.removeLocked(p.id)

@@ -32,6 +32,7 @@ import RoutinesPage from '@/pages/RoutinesPage'
 import DashboardPage from '@/pages/DashboardPage'
 import HomeRedirect from '@/pages/HomeRedirect'
 import HouseholdPage from '@/pages/HouseholdPage'
+import PeoplePage from '@/pages/PeoplePage'
 import CallDetailsPage from '@/pages/CallDetailsPage'
 import NowPlayingPage from '@/pages/NowPlayingPage'
 import StoredDataPage from '@/pages/StoredDataPage'
@@ -42,10 +43,12 @@ import LogsPage from '@/pages/LogsPage'
 import BrainPage from '@/pages/BrainPage'
 import NodesPage from '@/pages/NodesPage'
 import NodeTuningPage from '@/pages/NodeTuningPage'
+import NodeFixPage from '@/pages/NodeFixPage'
 import NodeTestPage from '@/pages/NodeTestPage'
 import NotFoundPage from '@/pages/NotFoundPage'
 import PhonePage from '@/pages/PhonePage'
 import PrivacyPage from '@/pages/PrivacyPage'
+import AccountsPage from '@/pages/AccountsPage'
 import RecordingsPage from '@/pages/RecordingsPage'
 import AutonomyPage from '@/pages/AutonomyPage'
 import TasksPage from '@/pages/TasksPage'
@@ -137,6 +140,7 @@ export function shellRoutes() {
       {/* Access tokens are part of Use Jarvis in other apps (SIMPLE-SETUP). */}
       <Route path="/access-tokens" element={<Navigate to="/connectors#access-tokens" replace />} />
       <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/accounts" element={<AccountsPage />} />
       <Route path="/skills" element={<SkillsPage />} />
       <Route path="/phonebook" element={<PhonebookPage />} />
       <Route path="/recent" element={<RecentCommandsPage />} />
@@ -152,6 +156,7 @@ export function shellRoutes() {
       <Route path="/recordings" element={<RecordingsPage />} />
       <Route path="/account" element={<AccountPage />} />
       <Route path="/household" element={<HouseholdPage />} />
+      <Route path="/people" element={<PeoplePage />} />
       <Route path="/tasks" element={<TasksPage />} />
       <Route path="/tasks/errand/:id/live" element={<LiveViewPage />} />
       <Route path="/autonomy" element={<AutonomyPage />} />
@@ -161,6 +166,7 @@ export function shellRoutes() {
       <Route path="/now-playing" element={<NowPlayingPage />} />
       <Route path="/nodes/:id/data" element={<StoredDataPage />} />
       <Route path="/nodes/:id/tuning" element={<NodeTuningPage />} />
+      <Route path="/nodes/:id/fix" element={<NodeFixPage />} />
       {UiGalleryPage && (
         <Route
           path="/dev/ui"

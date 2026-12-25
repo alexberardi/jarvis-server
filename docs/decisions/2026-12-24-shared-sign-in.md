@@ -13,20 +13,43 @@ jarvis-command-sdk 0.34.0: `AuthenticationConfig(provider="google", scopes=[…]
 - **Scopes.** jarvisd can't read a package's auth metadata (it is encrypted on the node), so each node
   reports what its installed packages ask of each provider (`PUT /api/v0/node/provider-scopes`, the
   whole set each time, by package, replacing the last). Scopes aren't secret. A member's sign-in asks
-  for the provider's base scopes plus what the household's shared nodes (a Pi) and the member's own
-  desktop agents report: another member's computer can't widen it. The accounts list says
-  `needs_more` when a granted sign-in lacks one of them, so the screen can ask once more.
+  for the provider's base scopes plus what the household's shared nodes and the member's own nodes
+  report: another member's node can't widen it. The accounts list says `needs_more` when a granted
+  sign-in lacks one of them, so the screen can ask once more, and `package_scopes`
+  (`[{scope, package}]`) says which add-on wants which permission.
+- **Shared nodes (loop item #125).** A node is shared only when an admin (or the admin key) set it
+  up: `POST /provisioning/token` or the speaker add by a household admin or the admin key, or
+  `POST /admin/nodes`. The token records it (`cc_provisioning_tokens.shared`) and register copies it
+  to `cc_nodes.shared`; nothing else writes it, so a heartbeat or `/nodes/register` reporting
+  `node_kind` or `install_mode` can't change it. A computer paired through the pairing flow is never
+  shared, even when an admin approves it. Any other node (a Pi or speaker a plain member set up, or
+  a computer that reports itself as a Pi) uses only its owner's sign-in and widens only its owner's
+  scopes, until an admin sets it up again. A shared node that reports itself as a computer is held
+  to its owner too (what a node reports can only narrow). Nodes registered before this: computers
+  not shared, nodes the admin key made shared, the rest shared when their owner is a household
+  admin (decided at start from auth, owner-only until then).
 - **Hand-off.** The node asks `GET /api/v0/node/provider-token/{provider}?user_id=` for the person the
   command runs for, who must be a member of the node's household. It gets a fresh access token, never
   the refresh token: 404 when they haven't signed in, 409 when the provider no longer accepts the
-  sign-in. A desktop agent is one member's computer: it gets only its signed-in owner's tokens, and
-  none when nobody is signed in on it. **A shared node (a Pi) can get any member's**, since it runs
+  sign-in. A node that isn't shared (above), such as a desktop agent, gets only its owner's tokens,
+  and none when it has no owner. **A shared node (a Pi an admin set up) can get any member's**, since it runs
   commands for whoever speaks; a stolen Pi key therefore reaches every member's access tokens for the
   scopes they granted (never the refresh tokens). Accepted for now (security review, 2026-12-24).
 - **Lifecycle.** A sign-in that finishes after its member left the household is revoked, not
   stored. Purges (the member leaving, the household or the account deleted) revoke the deleted
   tokens with the provider once the transaction commits, best effort. At most five sign-ins per
   member are under way at once.
+- **Confirming the link (login CSRF, loop item #114).** The callback is open (its state is the
+  capability), so a member could send their sign-in link to someone else, whose Google or Microsoft
+  tokens would land under the sender. The callback therefore stores nothing: it exchanges the code,
+  keeps the tokens in memory under a fresh confirm id for five minutes, and sends only that browser on
+  (the web app's `/accounts?confirm=<id>`, host-relative; the app's `jarvis://auth-complete?provider=&confirm=`).
+  The member links it from their own Jarvis session: `GET …/accounts/pending/{confirm}` shows "Link
+  <email> to <user> in <household>?", `POST …/pending/{confirm}/confirm` stores it after checking the
+  caller is the member who started it and still a member of that household, `DELETE` cancels it.
+  Another user presenting the id, an expired one and a cancelled one are dropped and revoked. An
+  expired one nobody presents is revoked when its member next starts a sign-in (in memory only: a
+  restart forgets it unrevoked).
 - **Which app.** The household's own client ID and secret (settings `accounts.<provider>.client_id`
   and `.client_secret`, Accounts → Advanced) win; otherwise Jarvis Automation's app, built into
   jarvisd. Until those apps are registered and verified (the user's to start; it takes weeks),

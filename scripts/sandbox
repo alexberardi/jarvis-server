@@ -528,7 +528,7 @@ setup_voice() {
   rm -f "$DIR/.warm.wav" "$DIR/.warm.json"
 }
 
-# role_emails prints SBX_EMAIL_ADMIN, _POWER and _MEMBER: the first member of the superuser's
+# role_emails prints SBX_EMAIL_ADMIN, _POWER, _MEMBER, _CHILD and _GUEST: the first member of the superuser's
 # household with that role (admin: other than the superuser), as the household lists them.
 role_emails() {
   local auth hh
@@ -539,7 +539,7 @@ role_emails() {
   curl -sf "$auth/households/$hh/members" -H "Authorization: Bearer $TOKEN" | SBX_EMAIL=test@jarvisautomation.io python3 -c '
 import json, os, sys
 members = json.load(sys.stdin)
-for role, var in (("admin", "ADMIN"), ("power_user", "POWER"), ("member", "MEMBER")):
+for role, var in (("admin", "ADMIN"), ("power_user", "POWER"), ("member", "MEMBER"), ("child", "CHILD"), ("guest", "GUEST")):
     m = next((m for m in members if m.get("role") == role and m.get("email") != os.environ["SBX_EMAIL"]), None)
     if m:
         print("export SBX_EMAIL_" + var + "=" + m["email"])' || true

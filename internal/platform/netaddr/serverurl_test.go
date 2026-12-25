@@ -18,6 +18,7 @@ func TestServerURLs(t *testing.T) {
 	cases := []struct {
 		name, host, remote, proto string
 		prefix                    string // the mount prefix on the config port
+		gateway                   bool   // came in-process through the admin web app's gateway
 		tls                       bool
 		lan                       func() string
 		cfg                       config.Config
@@ -62,6 +63,17 @@ func TestServerURLs(t *testing.T) {
 		// Loopback on a single-port server: the LAN address, the config port and /cc.
 		{name: "loopback single port", host: "localhost:7700", prefix: "/cc", lan: lan, cfg: singlePort,
 			wantCC: "http://10.0.0.20:17700/cc", wantConfig: "http://10.0.0.20:17700"},
+		// #127: through the admin web app's gateway Host is the admin listener, which serves no
+		// node routes; the node gets the cc listener on the same host.
+		{name: "gateway lan ip", host: "192.168.1.5:17710", gateway: true, lan: lan, cfg: cfg,
+			wantCC: "http://192.168.1.5:17703", wantConfig: "http://192.168.1.5:17700"},
+		{name: "gateway single port", host: "192.168.1.5:17700", gateway: true, lan: lan, cfg: singlePort,
+			wantCC: "http://192.168.1.5:17700/cc", wantConfig: "http://192.168.1.5:17700"},
+		{name: "gateway no port", host: "admin.example.io", gateway: true, lan: lan, cfg: cfg,
+			wantCC: "http://10.0.0.20:17703"},
+		{name: "gateway no port without LAN", host: "admin.example.io", gateway: true, lan: none, cfg: cfg},
+		{name: "gateway localhost", host: "localhost:17710", gateway: true, lan: lan, cfg: cfg,
+			wantCC: "http://10.0.0.20:17703", wantConfig: "http://10.0.0.20:17700"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -69,6 +81,9 @@ func TestServerURLs(t *testing.T) {
 			r.Host = c.host
 			if c.prefix != "" {
 				r = httpx.WithMountPrefix(r, c.prefix)
+			}
+			if c.gateway {
+				r.Header.Set(httpx.GatewayPrefixHeader, "/api/cc")
 			}
 			if c.remote != "" {
 				r.RemoteAddr = c.remote

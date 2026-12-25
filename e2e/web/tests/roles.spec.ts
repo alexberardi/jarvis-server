@@ -22,7 +22,9 @@ const MEMBER_PAGES = [
   { label: 'Memories', path: '/memories' },
   { label: 'Phonebook', path: '/phonebook' },
   { label: 'Your home', path: '/household' },
+  { label: 'People', path: '/people' },
   { label: 'Privacy', path: '/privacy' },
+  { label: 'Accounts', path: '/accounts' },
   { label: 'Autonomy', path: '/autonomy' },
   // The Boards group: Favorites always, then the household's boards.
   { label: 'Favorites', path: '/boards/favorites' },

@@ -444,6 +444,9 @@ func (e *env) do(method, path string, body any, h hdr) *resp {
 	for k, v := range h {
 		req.Header.Set(k, v)
 	}
+	if v := h["Host"]; v != "" {
+		req.Host = v // Header.Set("Host") alone is ignored by the client
+	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		e.t.Fatal(err)

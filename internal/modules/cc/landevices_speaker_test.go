@@ -78,6 +78,19 @@ func TestSpeakerSetup(t *testing.T) {
 	}
 	mu.Unlock()
 
+	// #127: from the web app the request comes through the admin gateway with the admin
+	// listener's Host; the speaker still gets cc's listener, not the admin port (which 401s).
+	gw := bearer(tok)
+	gw["Host"], gw["X-Jarvis-Gateway-Prefix"] = "192.168.1.5:17710", "/api/cc"
+	p = e.do("POST", hhPath+"/lan-devices/speaker/provision", map[string]any{
+		"address": host, "port": port, "wifi_ssid": "MapleHome", "wifi_password": "hunter22"}, gw).want(200).json()
+	nodeID, _ = p["node_id"].(string)
+	mu.Lock()
+	if sent["command_center_url"] != "http://192.168.1.5:7703" {
+		t.Fatalf("through the gateway the speaker got command_center_url %q, want cc's listener", sent["command_center_url"])
+	}
+	mu.Unlock()
+
 	// Status is the speaker's until the node registers, then PROVISIONED from jarvisd's own records.
 	st := q[len(hhPath+"/lan-devices/speaker"):]
 	statusPath := hhPath + "/lan-devices/speaker/status" + st + "&node_id=" + nodeID

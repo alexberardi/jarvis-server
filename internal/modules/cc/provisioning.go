@@ -63,13 +63,18 @@ func (m *Module) handleProvisioningToken(w http.ResponseWriter, r *http.Request)
 	if !auth.admin {
 		createdBy = &auth.user.ID
 	}
+	shared, err := m.mintsShared(ctx, auth, hh)
+	if err != nil {
+		m.writeErr(w, err)
+		return
+	}
 	opt := func(s string, has bool) *string {
 		if !has {
 			return nil
 		}
 		return &s
 	}
-	raw, nodeID, expires, err := m.mintProvisioningToken(ctx, hh, opt(room, hasRoom), opt(name, hasName), nodeID, createdBy)
+	raw, nodeID, expires, err := m.mintProvisioningToken(ctx, hh, opt(room, hasRoom), opt(name, hasName), nodeID, createdBy, shared)
 	if err != nil {
 		m.writeErr(w, err)
 		return
@@ -93,11 +98,69 @@ func (m *Module) addNodeURLs(r *http.Request, out map[string]any) {
 	}
 }
 
+// mintsShared reports whether a node set up with a token auth mints for hh serves every member's
+// sign-in: only when an admin (or the admin key) sets it up (loop item #125, decision
+// 2026-12-24-shared-sign-in). A node a member set up uses only that member's sign-ins.
+func (m *Module) mintsShared(ctx context.Context, auth provAuth, hh string) (bool, error) {
+	if auth.admin {
+		return true, nil
+	}
+	role, member, err := m.Auth.HouseholdRole(ctx, auth.user.ID, hh)
+	return member && roleRank(role) >= roleRank(authn.RoleAdmin), err
+}
+
+// backfillShared decides shared for nodes registered before it existed (and legacy imports),
+// which are NULL (owner-only) until then: a computer is not shared; a node with no owner (the
+// admin key, legacy) is; any other is when its owner is a household admin, the way its token
+// would have been minted. An owner who left the household: not shared.
+func (m *Module) backfillShared(ctx context.Context) error {
+	if _, err := m.deps.DB.Write.ExecContext(ctx, `UPDATE cc_nodes SET shared = CASE
+			WHEN COALESCE(node_kind, '') = 'desktop' OR COALESCE(install_mode, '') = 'desktop-agent' THEN 0
+			WHEN owner_user_id IS NULL THEN 1 END
+		WHERE shared IS NULL`); err != nil {
+		return err
+	}
+	type pending struct {
+		id, hh string
+		owner  int64
+	}
+	var todo []pending
+	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT node_id, COALESCE(household_id, ''), owner_user_id
+		FROM cc_nodes WHERE shared IS NULL`)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var p pending
+		if err := rows.Scan(&p.id, &p.hh, &p.owner); err != nil {
+			rows.Close()
+			return err
+		}
+		todo = append(todo, p)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, p := range todo {
+		role, member, err := m.Auth.HouseholdRole(ctx, p.owner, p.hh)
+		if err != nil {
+			return err
+		}
+		shared := member && roleRank(role) >= roleRank(authn.RoleAdmin)
+		if _, err := m.deps.DB.Write.ExecContext(ctx, `UPDATE cc_nodes SET shared = ? WHERE node_id = ? AND shared IS NULL`, shared, p.id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // mintProvisioningToken stores a single-use provisioning token for one household and returns
 // it with its node id and expiry. A non-empty nodeID refreshes that id's token (any unconsumed one is
 // replaced) unless the node already registered; empty mints a new id. room and name are nil
-// when unset. createdBy is the minting user, nil for the admin key.
-func (m *Module) mintProvisioningToken(ctx context.Context, hh string, room, name *string, nodeID string, createdBy *int64) (string, string, time.Time, error) {
+// when unset. createdBy is the minting user, nil for the admin key. shared goes to the node it
+// registers (mintsShared); only this and register write it.
+func (m *Module) mintProvisioningToken(ctx context.Context, hh string, room, name *string, nodeID string, createdBy *int64, shared bool) (string, string, time.Time, error) {
 	now := m.now()
 	raw := "prov_" + tokenURLSafe(32)
 	expires := now.Add(provisioningTTL)
@@ -128,9 +191,9 @@ func (m *Module) mintProvisioningToken(ctx context.Context, hh string, room, nam
 			nodeID = uuid4()
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO cc_provisioning_tokens
-			(id, token_hash, node_id, household_id, room, name, created_by_user_id, expires_at, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			uuid4(), hashToken(raw), nodeID, hh, str(room), str(name), by, dbTime(expires), dbTime(now))
+			(id, token_hash, node_id, household_id, room, name, created_by_user_id, expires_at, created_at, shared)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			uuid4(), hashToken(raw), nodeID, hh, str(room), str(name), by, dbTime(expires), dbTime(now), shared)
 		return err
 	})
 	if err != nil {
@@ -160,9 +223,10 @@ func (m *Module) handleRegister(w http.ResponseWriter, r *http.Request) {
 	var tokenID, hh string
 	var tokRoom, tokName sql.NullString
 	var tokBy sql.NullInt64
-	err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT id, household_id, room, name, created_by_user_id FROM cc_provisioning_tokens
+	var shared bool
+	err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT id, household_id, room, name, created_by_user_id, shared FROM cc_provisioning_tokens
 		WHERE node_id = ? AND token_hash = ? AND consumed_at IS NULL AND expires_at > ?`,
-		nodeID, hashToken(tok), dbTime(m.now())).Scan(&tokenID, &hh, &tokRoom, &tokName, &tokBy)
+		nodeID, hashToken(tok), dbTime(m.now())).Scan(&tokenID, &hh, &tokRoom, &tokName, &tokBy, &shared)
 	if errors.Is(err, sql.ErrNoRows) {
 		detail(w, http.StatusUnauthorized, "Invalid or expired provisioning token")
 		return
@@ -200,7 +264,7 @@ func (m *Module) handleRegister(w http.ResponseWriter, r *http.Request) {
 		if tokBy.Valid {
 			owner = &tokBy.Int64
 		}
-		if err := m.insertNode(ctx, tx, nodeID, room, "default", "brief", hh, owner); err != nil {
+		if err := m.insertNode(ctx, tx, nodeID, room, "default", "brief", hh, owner, shared); err != nil {
 			return err
 		}
 		if err := setNodeIdentity(ctx, tx, nodeID, deviceID, kind); err != nil {
