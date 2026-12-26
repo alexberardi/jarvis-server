@@ -22,8 +22,8 @@ const signInCodeTTL = 5 * time.Minute
 const badSignInCode = "Invalid or expired sign-in code"
 
 // handleMintSignInCode is POST /auth/signin-codes. It answers the code, its expiry, the link
-// the QR carries (jarvis://signin?server=<config URL>&code=<code>; server is left out when
-// this request doesn't show it) and that QR as an SVG. A new code replaces the user's unused
+// the QR carries (jarvis://signin?server=<config URL>&code=<code>, see signInServer) and that
+// QR as an SVG. A new code replaces the user's unused
 // ones, so only the QR on screen works.
 func (m *Module) handleMintSignInCode(w http.ResponseWriter, r *http.Request, u *user) {
 	ctx := r.Context()
@@ -44,11 +44,8 @@ func (m *Module) handleMintSignInCode(w http.ResponseWriter, r *http.Request, u 
 		return
 	}
 	q := url.Values{}
-	// shortcut: behind a tunnel with no port in Host the config URL is unknown and server is
-	// left out (the phone uses the server it already knows); use the config row's public URL
-	// once the phone needs it off-LAN.
-	if _, cfgURL := netaddr.ServerURLs(r, m.deps.Config, func() string { return netaddr.LANAddr(m.deps.Config.MDNSInterfaces) }); cfgURL != "" {
-		q.Set("server", cfgURL)
+	if server := m.signInServer(r); server != "" {
+		q.Set("server", server)
 	}
 	q.Set("code", code)
 	link := "jarvis://signin?" + q.Encode()
@@ -60,6 +57,32 @@ func (m *Module) handleMintSignInCode(w http.ResponseWriter, r *http.Request, u 
 	httpx.WriteJSON(w, http.StatusCreated, map[string]any{
 		"code": code, "expires_at": exp.Format(time.RFC3339), "url": link, "qr_svg": qrterm.SVG(qr),
 	})
+}
+
+// signInServer is the config-service URL the phone redeems the code against: the config row's
+// public URL when the operator set one (reachable on and off the LAN), else the one the request
+// shows (a Host with a port), else the config listener on this host's LAN address. A link
+// without one makes the phone redeem on whatever server it already knew, which answers
+// "expired" for a code it never minted (#192). "" only when none is known.
+func (m *Module) signInServer(r *http.Request) string {
+	if m.ConfigPublicURL != nil {
+		if u := m.ConfigPublicURL(r.Context()); u != "" {
+			return u
+		}
+	}
+	lan := m.lanAddr
+	if lan == nil {
+		lan = func() string { return netaddr.LANAddr(m.deps.Config.MDNSInterfaces) }
+	}
+	if _, cfgURL := netaddr.ServerURLs(r, m.deps.Config, lan); cfgURL != "" {
+		return cfgURL
+	}
+	// A tunnel's Host names no port, and the tunnel reaches only the admin app.
+	if addr := lan(); addr != "" {
+		_, cfgURL := netaddr.ListenerURLs(addr, m.deps.Config)
+		return cfgURL
+	}
+	return ""
 }
 
 // handleRedeemSignInCode is POST /auth/signin-codes/redeem {code}: the login response for the

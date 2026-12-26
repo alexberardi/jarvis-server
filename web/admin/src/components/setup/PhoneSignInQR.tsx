@@ -19,10 +19,15 @@ export default function PhoneSignInQR() {
   const q = useQuery({
     queryKey: ['signin-code'],
     queryFn: createSigninCode,
-    staleTime: 0,
+    // One code per view (#192): every mint deletes the caller's unused codes, so a remount, a
+    // second QR or a reconnect that minted again would kill the code a phone just scanned. The
+    // code stays fresh until its renewal is due, but goes once no QR shows it: a phone may have
+    // used it, and codes are one use, so the next QR opened mints its own.
+    staleTime: (query) => nextRefresh(query.state.data as SigninCode | undefined),
     gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     refetchInterval: (query) => nextRefresh(query.state.data),
   })
 

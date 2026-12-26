@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/alexberardi/jarvis-server/internal/platform/httpx"
 )
 
 // TestSignInCodes is N2 (docs/SIMPLE-SETUP.md): a signed-in user mints a short-lived code, the
@@ -125,4 +127,43 @@ func TestSignInCodeDiesWithSessions(t *testing.T) {
 	code = mint(r["access_token"].(string))
 	e.expect(204, "", "POST", "/auth/logout", map[string]any{"refresh_token": r["refresh_token"], "all_devices": true}, nil)
 	e.expect(401, "Invalid or expired sign-in code", "POST", "/auth/signin-codes/redeem", map[string]any{"code": code}, nil)
+}
+
+// Item #192: the admin web app reached through a tunnel (Host with no port). The link must name
+// a server, or the phone redeems on whatever server it knew and reports the code expired: the
+// config row's public URL when the operator set one, else the config listener on the LAN.
+func TestSignInCodeLinkThroughTunnel(t *testing.T) {
+	mint := func(e *env, gateway bool) string {
+		u := e.register()
+		r := httptest.NewRequest("POST", "/auth/signin-codes", nil)
+		r.Host = "admin-staging.example.io"
+		r.RemoteAddr = "192.0.2.1:1234"
+		if gateway {
+			r.Header.Set(httpx.GatewayPrefixHeader, "/api")
+		}
+		r.Header.Set("Authorization", "Bearer "+u.access)
+		rec := httptest.NewRecorder()
+		e.h.ServeHTTP(rec, r)
+		var m struct{ URL string }
+		if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil || rec.Code != 201 {
+			t.Fatalf("%d %s", rec.Code, rec.Body)
+		}
+		link, err := url.Parse(m.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return link.Query().Get("server")
+	}
+	lan := func(m *Module) { m.lanAddr = func() string { return "10.0.0.107" } }
+	public := func(m *Module) {
+		m.ConfigPublicURL = func(context.Context) string { return "https://config.example.io" }
+	}
+	for _, gw := range []bool{false, true} {
+		if got := mint(newEnv(t, lan, public), gw); got != "https://config.example.io" {
+			t.Errorf("gateway=%v, public URL set: server=%q", gw, got)
+		}
+		if got := mint(newEnv(t, lan), gw); got != "http://10.0.0.107:7700" {
+			t.Errorf("gateway=%v, no public URL: server=%q, want the LAN config URL", gw, got)
+		}
+	}
 }

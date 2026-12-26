@@ -43,13 +43,13 @@ func ServerURLs(r *http.Request, cfg config.Config, lan func() string) (ccURL, c
 	}
 	if r.Header.Get(httpx.GatewayPrefixHeader) != "" && !isLoopbackHost(host) {
 		if port != "" {
-			return listenerURLs(host, cfg)
+			return ListenerURLs(host, cfg)
 		}
 		// Behind a proxy only the phone knows: cc on the LAN for a node; the config URL stays
-		// unknown, as below (sign-in's QR then leaves the phone's own server alone).
+		// unknown, as below (sign-in falls back to the LAN address itself).
 		if lan != nil {
 			if addr := lan(); addr != "" {
-				ccURL, _ = listenerURLs(addr, cfg)
+				ccURL, _ = ListenerURLs(addr, cfg)
 			}
 		}
 		return ccURL, ""
@@ -72,12 +72,12 @@ func ServerURLs(r *http.Request, cfg config.Config, lan func() string) (ccURL, c
 	if addr == "" {
 		return "", ""
 	}
-	return listenerURLs(addr, cfg)
+	return ListenerURLs(addr, cfg)
 }
 
-// listenerURLs is the cc and config listeners' plain-http URLs on addr (in single-port mode,
+// ListenerURLs is the cc and config listeners' plain-http URLs on addr (in single-port mode,
 // the config port and cc's prefix).
-func listenerURLs(addr string, cfg config.Config) (ccURL, configURL string) {
+func ListenerURLs(addr string, cfg config.Config) (ccURL, configURL string) {
 	configURL = "http://" + net.JoinHostPort(addr, strconv.Itoa(listenerPort(cfg, config.ListenerConfig)))
 	if cfg.SinglePort {
 		return configURL + config.Paths[config.ListenerCC], configURL

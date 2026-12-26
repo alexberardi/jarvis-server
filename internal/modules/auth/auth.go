@@ -110,8 +110,12 @@ type Module struct {
 	// (setuptoken.go), with the file holding it ("" without a data directory), so the
 	// operator can be shown it. Set it before serving.
 	OnSetupToken func(token, path string)
+	// ConfigPublicURL is the config service's public base URL ("" when unset), the server a
+	// sign-in QR names (signin.go). Nil: none.
+	ConfigPublicURL func(ctx context.Context) string
 
 	deps     module.Deps
+	lanAddr  func() string // tests: this host's LAN address (default netaddr.LANAddr)
 	settings *settings.Service
 	client   *http.Client
 	limiter  *rateLimiter
