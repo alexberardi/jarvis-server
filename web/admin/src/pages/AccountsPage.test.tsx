@@ -168,7 +168,7 @@ describe('AccountsPage', () => {
   it('shows the 409 not-set-up answer and reloads the list', async () => {
     const win = { opener: {}, location: { href: '' }, close: vi.fn(), closed: false }
     vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window)
-    const detail = "Microsoft sign-in isn't set up yet. An admin can set it up under Accounts."
+    const detail = "Microsoft sign-in isn't set up yet. An admin can set it up under Accounts > Advanced."
     api.accountSignIn.mockRejectedValue(
       new AxiosError('conflict', '409', undefined, undefined, { status: 409, data: { detail, code: 'account_provider_not_set_up' } } as AxiosResponse),
     )
