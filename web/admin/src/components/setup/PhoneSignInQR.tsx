@@ -4,6 +4,8 @@ import { Button, Skeleton } from '@/components/ui'
 
 // A new code a little before the old one runs out, so the one on screen always works.
 const EARLY_MS = 15_000
+// The server's code life (signInCodeTTL).
+const CODE_LIFE_MS = 5 * 60_000
 
 /** nextRefresh is how long to keep a code on screen: until shortly before it expires, at least 5 s. */
 function nextRefresh(code: SigninCode | undefined, now = Date.now()): number {
@@ -19,10 +21,14 @@ export default function PhoneSignInQR() {
   const q = useQuery({
     queryKey: ['signin-code'],
     queryFn: createSigninCode,
-    staleTime: 0,
-    gcTime: 0,
+    // One code per view (#192): every mint deletes the caller's unused codes, so a remount, a
+    // second QR or a reconnect that minted again would kill the code a phone just scanned. The
+    // code stays fresh until its renewal is due, and cached for its life across remounts.
+    staleTime: (query) => nextRefresh(query.state.data as SigninCode | undefined),
+    gcTime: CODE_LIFE_MS,
     retry: false,
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     refetchInterval: (query) => nextRefresh(query.state.data),
   })
 

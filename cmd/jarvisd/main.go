@@ -267,6 +267,19 @@ func modules(env config.Env) []module.Module {
 	admin.Exposure = exposure(served, env)
 	// A4: logs (AD9), connections (AD7: registry + app clients).
 	admin.Logs, admin.Registry, admin.Apps = logs, cfgm, auth
+	// The sign-in QR names the config service's public URL when one is set (#192).
+	auth.ConfigPublicURL = func(ctx context.Context) string {
+		svcs, err := cfgm.Services(ctx)
+		if err != nil {
+			return ""
+		}
+		for _, s := range svcs {
+			if s.Name == configmod.ServiceNames[config.ListenerConfig] {
+				return s.PublicURL
+			}
+		}
+		return ""
+	}
 	return mods
 }
 
