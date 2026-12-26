@@ -61,7 +61,7 @@ type signInProvider struct {
 }
 
 // Jarvis Automation's own Google and Microsoft app IDs, set at link time (-ldflags -X); empty here so no ID
-// is in the source. scripts/sandbox --builtin-signin-id links a fake one to show the built-in state (item 197).
+// is in the source. A test build links fake ones with -X ...cc.builtinGoogleClientID=<fake> to show the built-in state (item 197).
 var builtinGoogleClientID, builtinMicrosoftClientID string
 
 // signInProviders are the built-in providers, by the name packages declare.
