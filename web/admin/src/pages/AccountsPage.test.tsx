@@ -84,7 +84,7 @@ describe('AccountsPage', () => {
     renderPage()
     const ms = await rowOf('Microsoft')
     expect(within(ms).getByText('Not signed in')).toBeInTheDocument()
-    fireEvent.click(within(ms).getByRole('button', { name: 'Sign in to Microsoft' }))
+    fireEvent.click(within(ms).getByRole('button', { name: 'Continue with Microsoft' }))
     await waitFor(() => expect(win.location.href).toBe('https://accounts.google.com/o/oauth2/v2/auth?x=1'))
     expect(api.accountSignIn).toHaveBeenCalledWith('h1', 'microsoft')
     expect(win.opener).toBeNull()
@@ -98,24 +98,29 @@ describe('AccountsPage', () => {
     expect(within(google).getByRole('button', { name: 'Sign in to Google again' })).toBeInTheDocument()
   })
 
-  it('asks a member to get an admin to set up a provider, with no button', async () => {
+  it('says Google sign-in is coming soon to a member, with no button', async () => {
     api.listAccounts.mockResolvedValue([acct({ ready: false })])
     renderPage()
     const google = await rowOf('Google')
-    expect(within(google).getByText('Ask an admin to set up Google sign-in')).toBeInTheDocument()
+    expect(within(google).getByText('Google sign-in is coming soon')).toBeInTheDocument()
     expect(within(google).queryByRole('button')).toBeNull()
     expect(screen.queryByTestId('advanced-accounts')).toBeNull() // a member has nothing under Advanced
   })
 
-  it("lets an admin set up Google: steps, the redirect URL, client ID and secret, saved to the household's settings", async () => {
+  it("never shows an admin a client ID form on the Google row: their own app is under Advanced, saved to the household's settings", async () => {
     auth.role = 'admin'
     household.putHouseholdSetting.mockResolvedValue(undefined)
-    api.listAccounts.mockResolvedValue([acct({ ready: false })])
+    api.listAccounts.mockResolvedValue([acct({ ready: false }), acct({ provider: 'microsoft', label: 'Microsoft', ready: false })])
     renderPage()
     const google = await rowOf('Google')
-    expect(within(google).getByText('Not set up yet')).toBeInTheDocument()
-    fireEvent.click(within(google).getByRole('button', { name: 'Set up Google sign-in' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Set up Google sign-in' })
+    expect(within(google).getByText('Google sign-in is coming soon')).toBeInTheDocument()
+    expect(within(google).queryByRole('button')).toBeNull()
+    expect(within(await rowOf('Microsoft')).getByText('Microsoft sign-in is coming soon')).toBeInTheDocument()
+    const adv = screen.getByTestId('advanced-accounts')
+    expect(within(adv).getByText('https://jarvis.example/cc/api/v0/accounts/oauth/callback')).toBeInTheDocument()
+    expect(within(adv).getByRole('button', { name: 'Use your own Microsoft app' })).toBeInTheDocument()
+    fireEvent.click(within(adv).getByRole('button', { name: 'Use your own Google app' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Use your own Google app' })
     expect(within(dialog).getByRole('link', { name: /Google Cloud credentials/ })).toHaveAttribute('href', 'https://console.cloud.google.com/apis/credentials')
     expect(within(dialog).getByTestId('setup-redirect')).toHaveTextContent('https://jarvis.example/cc/api/v0/accounts/oauth/callback')
     const save = within(dialog).getByRole('button', { name: 'Save' })
@@ -127,8 +132,8 @@ describe('AccountsPage', () => {
     await waitFor(() => expect(household.putHouseholdSetting).toHaveBeenCalledWith('h1', 'accounts.google.client_id', 'fake-id'))
     expect(household.putHouseholdSetting).toHaveBeenCalledWith('h1', 'accounts.google.client_secret', 'fake-secret')
     expect(settings.updateSetting).not.toHaveBeenCalled()
-    expect(await within(await rowOf('Google')).findByRole('button', { name: 'Sign in to Google' })).toBeInTheDocument()
-    expect(screen.queryByRole('dialog', { name: 'Set up Google sign-in' })).toBeNull()
+    expect(await within(await rowOf('Google')).findByRole('button', { name: 'Continue with Google' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Use your own Google app' })).toBeNull()
   })
 
   it('sets up Spotify with a client ID alone, through the admin settings API for a superuser who is not a household admin', async () => {
@@ -151,24 +156,24 @@ describe('AccountsPage', () => {
     household.putHouseholdSetting.mockRejectedValue(new Error('nope'))
     api.listAccounts.mockResolvedValue([acct({ provider: 'microsoft', label: 'Microsoft', ready: false })])
     renderPage()
-    fireEvent.click(within(await rowOf('Microsoft')).getByRole('button', { name: 'Set up Microsoft sign-in' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Set up Microsoft sign-in' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Use your own Microsoft app' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Use your own Microsoft app' })
     fireEvent.change(within(dialog).getByLabelText('Client ID'), { target: { value: 'id' } })
     fireEvent.change(within(dialog).getByLabelText('Client secret'), { target: { value: 'secret' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(toast.error).toHaveBeenCalled())
-    expect(screen.getByRole('dialog', { name: 'Set up Microsoft sign-in' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Use your own Microsoft app' })).toBeInTheDocument()
   })
 
   it('shows the 409 not-set-up answer and reloads the list', async () => {
     const win = { opener: {}, location: { href: '' }, close: vi.fn(), closed: false }
     vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window)
-    const detail = "Microsoft sign-in isn't set up yet. An admin can set it up under Accounts."
+    const detail = "Microsoft sign-in isn't set up yet. An admin can set it up under Accounts > Advanced."
     api.accountSignIn.mockRejectedValue(
       new AxiosError('conflict', '409', undefined, undefined, { status: 409, data: { detail, code: 'account_provider_not_set_up' } } as AxiosResponse),
     )
     renderPage()
-    fireEvent.click(within(await rowOf('Microsoft')).getByRole('button', { name: 'Sign in to Microsoft' }))
+    fireEvent.click(within(await rowOf('Microsoft')).getByRole('button', { name: 'Continue with Microsoft' }))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(detail))
     expect(win.close).toHaveBeenCalled()
     await waitFor(() => expect(api.listAccounts).toHaveBeenCalledTimes(2))

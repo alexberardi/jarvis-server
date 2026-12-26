@@ -60,16 +60,20 @@ type signInProvider struct {
 	HomeAccount bool
 }
 
+// Jarvis Automation's own Google and Microsoft app IDs, set at link time (-ldflags -X); empty here so no ID
+// is in the source. A test build links fake ones with -X ...cc.builtinGoogleClientID=<fake> to show the built-in state (item 197).
+var builtinGoogleClientID, builtinMicrosoftClientID string
+
 // signInProviders are the built-in providers, by the name packages declare.
 var signInProviders = map[string]signInProvider{
-	"google": {Label: "Google",
+	"google": {Label: "Google", ClientID: builtinGoogleClientID,
 		Endpoint: oauth2.Endpoint{AuthURL: "https://accounts.google.com/o/oauth2/v2/auth", TokenURL: "https://oauth2.googleapis.com/token",
 			AuthStyle: oauth2.AuthStyleInParams}, // one style: no retry that resends a refresh token
 		RevokeURL: "https://oauth2.googleapis.com/revoke",
 		Scopes:    []string{"openid", "email"},
 		Params: []oauth2.AuthCodeOption{oauth2.AccessTypeOffline, oauth2.ApprovalForce,
 			oauth2.SetAuthURLParam("include_granted_scopes", "true")}},
-	"microsoft": {Label: "Microsoft",
+	"microsoft": {Label: "Microsoft", ClientID: builtinMicrosoftClientID,
 		Endpoint: oauth2.Endpoint{AuthURL: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
 			TokenURL:  "https://login.microsoftonline.com/common/oauth2/v2.0/token",
 			AuthStyle: oauth2.AuthStyleInParams}, // one style: no retry that resends a refresh token,
@@ -335,7 +339,11 @@ func (m *Module) handleAccountSignIn(w http.ResponseWriter, r *http.Request, u a
 	prov := signInProviders[p]
 	id, secret := m.accountClient(ctx, hh, p)
 	if id == "" {
-		detailCode(w, http.StatusConflict, prov.Label+" sign-in isn't set up yet. An admin can set it up under Accounts.",
+		where := "Accounts > Advanced" // Google and Microsoft: the home's own app is the Advanced option (item 197)
+		if prov.Public {
+			where = "Accounts"
+		}
+		detailCode(w, http.StatusConflict, prov.Label+" sign-in isn't set up yet. An admin can set it up under "+where+".",
 			"account_provider_not_set_up")
 		return
 	}

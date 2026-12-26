@@ -13,6 +13,8 @@ import { errorMessage } from '@/lib/errors'
 import { plainScopes } from '@/lib/scopes'
 
 function describe(a: Account, canSetUp: boolean): string {
+  // Google and Microsoft sign in with Jarvis Automation's app; until it's approved there is nothing to press (S6).
+  if (!a.ready && !a.signed_in && !a.public) return `${a.label} sign-in is coming soon`
   if (!a.ready && !a.signed_in) return canSetUp ? 'Not set up yet' : `Ask an admin to set up ${a.label} sign-in`
   if (!a.signed_in) return a.home_set ? "Not signed in · speakers use the home's account for you" : 'Not signed in'
   const what = plainScopes(a.scopes)
@@ -24,9 +26,11 @@ function describe(a: Account, canSetUp: boolean): string {
  * AccountsPage is Accounts (docs/SIMPLE-SETUP.md N1, N11): the caller's own Google, Microsoft and
  * Spotify sign-ins, one each, shared by every add-on that asks for them. Each person connects their
  * own; an admin can make their Spotify the home's, which shared speakers play as for anyone who
- * hasn't signed in. An admin sets up a sign-in that isn't ready with Set up (the home's own app,
- * written as the household's accounts.<p>.client_id/secret); the raw keys and the OAuth relay
- * addresses stay under Advanced (superusers).
+ * hasn't signed in. Google and Microsoft show Continue with Google/Microsoft (Jarvis Automation's
+ * app, S6) or "coming soon", never a client ID form: an admin's own app for them is under Advanced
+ * (Use your own Google app). Spotify, which has no Jarvis app, keeps Set up on its row. Both write
+ * the household's accounts.<p>.client_id/secret; the raw keys and the OAuth relay addresses stay
+ * under Advanced (superusers).
  */
 export default function AccountsPage() {
   const { activeHouseholdId: hh, households, state } = useAuth()
@@ -109,7 +113,8 @@ export default function AccountsPage() {
   }
 
   const accounts = list.data ?? []
-  const callback = accounts.find((a) => !a.public)?.callback_url
+  const own = accounts.filter((a) => !a.public)
+  const callback = own[0]?.callback_url
   const spotify = accounts.find((a) => a.provider === 'spotify')
 
   return (
@@ -151,15 +156,25 @@ export default function AccountsPage() {
         </p>
       )}
       <ScreenAdvanced screens={['accounts']}>
-        {superuser && (callback || spotify) && (
+        {/* one child: ScreenAdvanced hides itself only when there is none */}
+        {canSetUp && (callback || spotify) && (
           <>
             {callback && (
-              <p className="text-small text-text-muted">
-                Using your own Google or Microsoft app? Register this redirect URL in it:{' '}
-                <code className="break-all text-text">{callback}</code>
-              </p>
+              <>
+                <p className="text-small text-text-muted">
+                  Using your own Google or Microsoft app? Register this redirect URL in it:{' '}
+                  <code className="break-all text-text">{callback}</code>
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {own.map((a) => (
+                    <Button key={a.provider} size="sm" onClick={() => setSettingUp(a)}>
+                      Use your own {a.label} app
+                    </Button>
+                  ))}
+                </div>
+              </>
             )}
-            {spotify && (
+            {superuser && spotify && (
               <p className="text-small text-text-muted">
                 Spotify needs your home's own app (developer.spotify.com): enter its client ID here, no secret. Register
                 this redirect URL in it: <code className="break-all text-text">{spotify.callback_url}</code>. Until Spotify
@@ -261,11 +276,18 @@ function AccountAction({
     )
   }
   if (!a.ready) {
-    return canSetUp ? (
+    return canSetUp && a.public ? (
       <Button size="sm" variant="primary" aria-label={`Set up ${a.label} sign-in`} onClick={onSetUp}>
         Set up
       </Button>
     ) : null
+  }
+  if (!a.public) {
+    return (
+      <Button size="sm" variant="primary" onClick={onSignIn}>
+        Continue with {a.label}
+      </Button>
+    )
   }
   return (
     <Button size="sm" variant="primary" aria-label={`Sign in to ${a.label}`} onClick={onSignIn}>
@@ -330,8 +352,8 @@ function SetUpDialog({
       open
       onClose={() => !saving && onClose()}
       dismissible={!saving}
-      title={`Set up ${a.label} sign-in`}
-      description={`Your home signs in with its own ${a.label} app. It takes a few minutes, once.`}
+      title={a.public ? `Set up ${a.label} sign-in` : `Use your own ${a.label} app`}
+      description={`Your home signs in with its own ${a.label} app${a.public ? '' : " instead of Jarvis Automation's"}. It takes a few minutes, once.`}
       footer={
         <>
           <Button disabled={saving} onClick={onClose}>

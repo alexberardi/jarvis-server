@@ -110,7 +110,7 @@ func TestAccountSignIn(t *testing.T) {
 		t.Fatalf("accounts = %v", list)
 	}
 	e.do("POST", path+"/google/sign-in", nil, bearer("tok-7")).
-		detail(409, "Google sign-in isn't set up yet. An admin can set it up under Accounts.")
+		detail(409, "Google sign-in isn't set up yet. An admin can set it up under Accounts > Advanced.")
 	e.do("POST", path+"/yahoo/sign-in", nil, bearer("tok-7")).detail(404, "No such sign-in provider")
 	e.do("POST", path+"/google/sign-in", nil, bearer("tok-9")).want(403)
 
@@ -491,5 +491,45 @@ func TestAccountSignInPendingExpires(t *testing.T) {
 	e.do("POST", "/api/v0/mobile/household/hh-1/accounts/pending/"+confirm+"/confirm", nil, bearer("tok-7")).want(404)
 	if accountRows(t, e) != 0 || g.revokedList() != "rt-1,rt-1" {
 		t.Fatalf("rows = %d, revoked = %s", accountRows(t, e), g.revokedList())
+	}
+}
+
+// Item 197: Jarvis Automation's built-in app (linked in with -ldflags -X) makes Google and Microsoft
+// ready for a plain member with no household setting, and signs in with its ID; a home's own app wins.
+func TestAccountSignInBuiltinApp(t *testing.T) {
+	for _, p := range []string{"google", "microsoft"} {
+		old := signInProviders[p]
+		prov := old
+		prov.ClientID = "builtin-" + p + "-id"
+		signInProviders[p] = prov
+		t.Cleanup(func() { signInProviders[p] = old })
+	}
+	e := newEnv(t, envOpts{noMQTT: true})
+	e.auth.addUser(7, "hh-1", "member")
+	path := "/api/v0/mobile/household/hh-1/accounts"
+	ready := map[string]any{}
+	for _, a := range e.do("GET", path, nil, bearer("tok-7")).want(200).json()["accounts"].([]any) {
+		ready[a.(map[string]any)["provider"].(string)] = a.(map[string]any)["ready"]
+	}
+	if ready["google"] != true || ready["microsoft"] != true || ready["spotify"] != false {
+		t.Fatalf("ready = %v", ready)
+	}
+	clientID := func(p string) string {
+		u, err := url.Parse(e.do("POST", path+"/"+p+"/sign-in", nil, bearer("tok-7")).want(200).json()["authorize_url"].(string))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u.Query().Get("client_id")
+	}
+	for _, p := range []string{"google", "microsoft"} {
+		if got := clientID(p); got != "builtin-"+p+"-id" {
+			t.Fatalf("%s client_id = %q", p, got)
+		}
+	}
+	if err := e.m.Settings().Set(context.Background(), "accounts.google.client_id", "own-id", settings.Scope{HouseholdID: "hh-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := clientID("google"); got != "own-id" {
+		t.Fatalf("own app: client_id = %q", got)
 	}
 }
