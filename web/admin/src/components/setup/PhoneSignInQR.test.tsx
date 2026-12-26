@@ -17,7 +17,7 @@ vi.mock('@/api/auth', async (orig) => ({
 // #192: each mint replaces the caller's unused codes, so minting again while a code is on
 // screen kills the one the phone scanned. One Say hi view mints once.
 describe('PhoneSignInQR', () => {
-  it('mints once across re-renders, remounts and a second QR', async () => {
+  it('mints once across re-renders and a second QR, and again once no QR is shown', async () => {
     const qc = new QueryClient()
     const ui = (n: number) => (
       <QueryClientProvider client={qc}>
@@ -26,12 +26,18 @@ describe('PhoneSignInQR', () => {
         ))}
       </QueryClientProvider>
     )
-    const first = render(ui(1))
+    const view = render(ui(1))
     await screen.findByAltText('Sign-in code for the Jarvis app')
-    first.rerender(ui(1))
-    first.unmount()
-    render(ui(2))
+    view.rerender(ui(1))
+    view.rerender(ui(2))
     expect(await screen.findAllByAltText('Sign-in code for the Jarvis app')).toHaveLength(2)
     expect(createSigninCode).toHaveBeenCalledTimes(1)
+
+    // A phone may have used the code; the next QR opened (dashboard, Connect) must not reuse it.
+    view.unmount()
+    await new Promise((r) => setTimeout(r, 10))
+    render(ui(1))
+    await screen.findByAltText('Sign-in code for the Jarvis app')
+    expect(createSigninCode).toHaveBeenCalledTimes(2)
   })
 })
