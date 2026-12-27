@@ -72,7 +72,7 @@ function label(name: string): LabelStatus {
   }
 }
 
-function setting(key: string, value: boolean): SettingResponse {
+function setting(key: string, value: boolean | string): SettingResponse {
   return {
     key,
     value,
@@ -284,6 +284,7 @@ beforeEach(() => {
           setting('memory.extraction_enabled', true),
           setting('ambient_context.enabled', false),
           setting('pantry.enabled', false),
+          setting('oauth.relay_url', ''),
         ],
       },
       { service_name: 'admin', success: true, error: null, latency_ms: 1, settings: [setting('updates.enabled', false)] },
@@ -355,12 +356,29 @@ describe('first run (S4)', () => {
     // Finished for every tab and browser (A10 F9), and nothing was downloaded.
     expect(await screen.findByText('dashboard page')).toBeInTheDocument()
     expect(settings.updateSetting).toHaveBeenCalledWith('admin', 'setup.completed', true)
+    // Google and Microsoft sign-in through the project's relay, as the privacy line said.
+    expect(settings.updateSetting).toHaveBeenCalledWith('cc', 'oauth.relay_url', 'https://relay.jarvisautomation.io')
     expect(sessionStorage.getItem(STEP_STORAGE_KEY)).toBeNull()
     expect(api.startInstall).not.toHaveBeenCalled()
   })
 
   // A10 rehearsal: a refused setup (a .local email → 422) blanked the whole form and showed
   // nothing, because the wizard unmounted while the auth call was in flight.
+  it('finishing keeps a relay already set for Google and Microsoft sign-in', async () => {
+    const all = await settings.getAllSettings()
+    const cc = all.services[0]
+    settings.getAllSettings.mockResolvedValue({
+      ...all,
+      services: [{ ...cc, settings: cc.settings.map((s) => (s.key === 'oauth.relay_url' ? { ...s, value: 'https://relay.example.lan' } : s)) }, ...all.services.slice(1)],
+    })
+    atStep('hi')
+    renderWizard()
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to Jarvis' }))
+    expect(await screen.findByText('dashboard page')).toBeInTheDocument()
+    expect(settings.updateSetting).toHaveBeenCalledWith('admin', 'setup.completed', true)
+    expect(settings.updateSetting).not.toHaveBeenCalledWith('cc', 'oauth.relay_url', expect.anything())
+  })
+
   it('keeps the You form and shows why setup was refused', async () => {
     setSetupToken('tok')
     auth.setup.mockRejectedValueOnce(

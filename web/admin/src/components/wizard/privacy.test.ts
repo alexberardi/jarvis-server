@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ServiceSettingsResult } from '@/types/settings'
-import { DEFAULT_RELAY_URL, PRIVACY_TOGGLES, privacyChanges, readPrivacy, relayChange } from './privacy'
+import { DEFAULT_RELAY_URL, PRIVACY_TOGGLES, privacyChanges, readPrivacy, relayChange, SIGNIN_RELAY } from './privacy'
 
 describe('relayChange', () => {
   it('turns push on with the project relay', () => {
@@ -14,6 +14,21 @@ describe('relayChange', () => {
   })
   it('writes nothing when off stays off', () => {
     expect(relayChange('', false)).toBeNull()
+  })
+})
+
+describe('relayChange for Google and Microsoft sign-in', () => {
+  it('turns sign-in on with the project relay', () => {
+    expect(relayChange('', true, SIGNIN_RELAY)).toEqual({ service: 'cc', key: 'oauth.relay_url', value: DEFAULT_RELAY_URL })
+  })
+  it('keeps a configured relay when already on', () => {
+    expect(relayChange('https://relay.example.lan', true, SIGNIN_RELAY)).toBeNull()
+  })
+  it('clears the relay when turned off', () => {
+    expect(relayChange('https://relay.example.lan', false, SIGNIN_RELAY)).toEqual({ service: 'cc', key: 'oauth.relay_url', value: '' })
+  })
+  it('writes nothing when off stays off', () => {
+    expect(relayChange('', false, SIGNIN_RELAY)).toBeNull()
   })
 })
 

@@ -52,9 +52,21 @@ test('the wizard sets up an empty install', async ({ freshPage }) => {
   await step('Say hi to Jarvis')
   await expect(page.getByText('Get Jarvis on your phone')).toBeVisible()
   await expect(page.getByText(/web search is (on|off)/)).toBeVisible()
+  await expect(page.getByText(/Google and Microsoft sign-ins go through Jarvis's relay/)).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('setup-say-hi.png'), fullPage: true })
   await click('Go to Jarvis')
   await expect(page).toHaveURL(/\/admin\/dashboard$/)
   await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible()
+
+  // Item 210: finishing filled in the sign-in relay: Privacy's switch is on, and Accounts offers
+  // the built-in Google app (jarvisd checks the relay has /oauth/token).
+  await page.goto(`${admin}/privacy`)
+  await expect(page.getByRole('switch', { name: 'Sign in with Google and Microsoft' })).toBeChecked()
+  await page.screenshot({ path: test.info().outputPath('privacy-after-setup.png'), fullPage: true })
+  await page.goto(`${admin}/accounts`)
+  const google = page.getByRole('list', { name: 'Your accounts' }).getByRole('listitem').filter({ hasText: 'Google' })
+  await expect(google.getByRole('button', { name: 'Continue with Google' })).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('accounts-after-setup.png'), fullPage: true })
 
   // The install is set up: no superuser needed, nothing was downloaded, the token is spent.
   const after = await call('GET', `${admin}/api/setup/state`)

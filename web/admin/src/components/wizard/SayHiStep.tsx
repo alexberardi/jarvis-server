@@ -84,7 +84,7 @@ function PrivacyLine() {
   return (
     <p className="text-small text-text-muted">
       <span className="font-semibold text-text">Privacy:</span> web search is {search ? 'on' : 'off'}. {away}
-      Everything else stays on this computer.{' '}
+      Google and Microsoft sign-ins go through Jarvis's relay. Everything else stays on this computer.{' '}
       <Link to="/privacy" className="text-primary underline underline-offset-2">
         Change
       </Link>
