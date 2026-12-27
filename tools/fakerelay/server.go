@@ -2,10 +2,12 @@ package main
 
 import (
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -22,6 +24,13 @@ import (
 //	GET  /control/pushes     {"pushes": [...]} oldest first; ?token=, ?household_id=, ?title= filter
 //	DELETE /control/pushes   forget them
 //	POST /control/fail       {"status": 503, "count": 1}: the next count sends answer that status
+//
+// and a scripted OAuth relay (item 201) for the built-in Google sign-in:
+//
+//	GET  /oauth/bounce       ?code&state: sends the browser on to the state's "r" with code and state
+//	POST /oauth/token        ?provider=; form grant_type authorization_code (code, code_verifier,
+//	                         redirect_uri) or refresh_token: a token naming e2e-google@example.com.
+//	                         A client_secret is refused: the real relay adds its own.
 type Server struct {
 	Log io.Writer // every recorded push, one JSON object per line; nil = none
 
@@ -59,6 +68,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.register(w, r)
 	case r.URL.Path == "/v1/send" && r.Method == http.MethodPost:
 		s.send(w, r)
+	case r.URL.Path == "/oauth/bounce" && r.Method == http.MethodGet:
+		bounce(w, r)
+	case r.URL.Path == "/oauth/token" && r.Method == http.MethodPost:
+		oauthToken(w, r)
+	case r.URL.Path == "/oauth/token":
+		writeError(w, http.StatusMethodNotAllowed, "POST only")
 	case r.URL.Path == "/control/pushes" && r.Method == http.MethodGet:
 		s.list(w, r)
 	case r.URL.Path == "/control/pushes" && r.Method == http.MethodDelete:
@@ -180,4 +195,32 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"detail": msg})
+}
+
+func bounce(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	var st struct{ R string }
+	b, err := base64.RawURLEncoding.DecodeString(q.Get("state"))
+	if err != nil || json.Unmarshal(b, &st) != nil || !strings.HasPrefix(st.R, "http") {
+		writeError(w, http.StatusBadRequest, "state has no return URL")
+		return
+	}
+	http.Redirect(w, r, st.R+"?"+url.Values{"code": {q.Get("code")}, "state": {q.Get("state")}}.Encode(), http.StatusFound)
+}
+
+func oauthToken(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil || r.URL.Query().Get("provider") == "" || r.PostForm.Has("client_secret") {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
+		return
+	}
+	idToken := "e30." + base64.RawURLEncoding.EncodeToString([]byte(`{"email":"e2e-google@example.com"}`)) + ".sig"
+	switch {
+	case r.PostForm.Get("grant_type") == "authorization_code" && r.PostForm.Get("code") != "" && r.PostForm.Get("code_verifier") != "":
+		writeJSON(w, http.StatusOK, map[string]any{"access_token": "fake-at", "token_type": "Bearer", "refresh_token": "fake-rt",
+			"expires_in": 3600, "id_token": idToken, "scope": "openid email"})
+	case r.PostForm.Get("grant_type") == "refresh_token" && r.PostForm.Get("refresh_token") != "":
+		writeJSON(w, http.StatusOK, map[string]any{"access_token": "fake-at-2", "token_type": "Bearer", "expires_in": 3600})
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_grant"})
+	}
 }

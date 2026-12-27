@@ -52,7 +52,9 @@ type signInProvider struct {
 	// Public: PKCE alone, no client secret (Spotify: each home registers its own app, N11).
 	Public bool
 	// Relay: with oauth.relay_url set, the provider redirects to the relay, which bounces the
-	// browser to this install's callback (Spotify takes only HTTPS or loopback redirect URIs).
+	// browser to this install's callback (Spotify takes only HTTPS or loopback redirect URIs). A
+	// provider that isn't Public relays only its built-in client, which also exchanges and refreshes
+	// through the relay (relayExchange): the relay holds that client's secret, no home does.
 	Relay bool
 	// ProfileURL names who signed in when the token has no id token: its "email", else "display_name".
 	ProfileURL string
@@ -60,9 +62,16 @@ type signInProvider struct {
 	HomeAccount bool
 }
 
-// Jarvis Automation's own Google and Microsoft app IDs, set at link time (-ldflags -X); empty here so no ID
-// is in the source. A test build links fake ones with -X ...cc.builtinGoogleClientID=<fake> to show the built-in state (item 197).
-var builtinGoogleClientID, builtinMicrosoftClientID string
+// Jarvis Automation's own Google and Microsoft app IDs. Google's web client ID is public (its secret
+// is the relay's, item 201); Microsoft's is set at link time (-ldflags -X), empty until registered. A
+// test build can link fake ones with -X ...cc.builtinGoogleClientID=<fake> (item 197).
+var (
+	builtinGoogleClientID    = "683175564329-fk73ukp0g9jl8h7aiecgr8gjr62u2q4c.apps.googleusercontent.com"
+	builtinMicrosoftClientID string
+)
+
+// relayProbeTTL is how long relayExchangeLive trusts its last look at the relay.
+const relayProbeTTL = 5 * time.Minute
 
 // signInProviders are the built-in providers, by the name packages declare.
 var signInProviders = map[string]signInProvider{
@@ -72,7 +81,8 @@ var signInProviders = map[string]signInProvider{
 		RevokeURL: "https://oauth2.googleapis.com/revoke",
 		Scopes:    []string{"openid", "email"},
 		Params: []oauth2.AuthCodeOption{oauth2.AccessTypeOffline, oauth2.ApprovalForce,
-			oauth2.SetAuthURLParam("include_granted_scopes", "true")}},
+			oauth2.SetAuthURLParam("include_granted_scopes", "true")},
+		Relay: true},
 	"microsoft": {Label: "Microsoft", ClientID: builtinMicrosoftClientID,
 		Endpoint: oauth2.Endpoint{AuthURL: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
 			TokenURL:  "https://login.microsoftonline.com/common/oauth2/v2.0/token",
@@ -122,7 +132,57 @@ func (m *Module) accountClient(ctx context.Context, hh, p string) (id, secret st
 		}
 		return id, strings.TrimSpace(m.settings.String(ctx, accountClientSecretKey(p), sc))
 	}
-	return signInProviders[p].ClientID, signInProviders[p].ClientSecret
+	prov := signInProviders[p]
+	if relayExchange(p, prov.ClientID) && !m.relayExchangeLive(ctx) {
+		return "", "" // the built-in client works only through the relay's exchange: coming soon until it does
+	}
+	return prov.ClientID, prov.ClientSecret
+}
+
+// relayExchange: client id of p is a built-in client whose code exchange and refresh go through
+// the relay (POST <relay>/oauth/token?provider=p), which holds its secret.
+func relayExchange(p, id string) bool {
+	prov := signInProviders[p]
+	return prov.Relay && !prov.Public && id != "" && id == prov.ClientID
+}
+
+// oauthRelay is oauth.relay_url without a trailing slash, or "".
+func (m *Module) oauthRelay(ctx context.Context) string {
+	return strings.TrimRight(strings.TrimSpace(m.settings.String(ctx, settingOAuthRelayURL, settings.Scope{})), "/")
+}
+
+type relayProbe struct {
+	live  bool
+	until time.Time
+}
+
+// relayExchangeLive: the relay at oauth.relay_url has /oauth/token (a GET answers anything but a
+// 404 or a 5xx), looked at once per relayProbeTTL. Until it does, Google stays coming soon.
+func (m *Module) relayExchangeLive(ctx context.Context) bool {
+	relay := m.oauthRelay(ctx)
+	if relay == "" {
+		return false
+	}
+	if v, ok := m.relayProbe.Load(relay); ok && m.now().Before(v.(relayProbe).until) {
+		return v.(relayProbe).live
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	live := false
+	if req, err := http.NewRequestWithContext(ctx, http.MethodGet, relay+"/oauth/token", nil); err == nil {
+		if res, err := m.connectorClient().HTTP.Do(req); err == nil {
+			res.Body.Close()
+			live = res.StatusCode != http.StatusNotFound && res.StatusCode < 500
+		}
+	}
+	m.relayProbe.Store(relay, relayProbe{live: live, until: m.now().Add(relayProbeTTL)})
+	return live
+}
+
+// isGmailScope: Google verifies Gmail scopes only after a paid CASA assessment, so the built-in
+// client never asks them (email keeps IMAP or an own app).
+func isGmailScope(s string) bool {
+	return s == "https://mail.google.com/" || strings.HasPrefix(s, "https://www.googleapis.com/auth/gmail.")
 }
 
 // accountTokens is what secret_enc holds: the app the member signed in with and its tokens.
@@ -132,8 +192,13 @@ type accountTokens struct {
 	Token        *oauth2.Token `json:"token"`
 }
 
-func (t accountTokens) config(p string) *oauth2.Config {
-	return &oauth2.Config{ClientID: t.ClientID, ClientSecret: t.ClientSecret, Endpoint: signInProviders[p].Endpoint}
+// config is t's OAuth config; relay (oauthRelay) takes the token endpoint of a relayExchange client.
+func (t accountTokens) config(p, relay string) *oauth2.Config {
+	e := signInProviders[p].Endpoint
+	if relay != "" && relayExchange(p, t.ClientID) { // provider in the query: a refresh can't add body fields
+		e.TokenURL = relay + "/oauth/token?provider=" + url.QueryEscape(p)
+	}
+	return &oauth2.Config{ClientID: t.ClientID, ClientSecret: t.ClientSecret, Endpoint: e}
 }
 
 // accountSignIn is a sign-in under way, keyed by its state. Once the code is exchanged
@@ -281,7 +346,7 @@ func (m *Module) handleListAccounts(w http.ResponseWriter, r *http.Request, u au
 	for _, p := range signInOrder {
 		prov := signInProviders[p]
 		id, _ := m.accountClient(ctx, hh, p)
-		redirect, _ := m.accountRedirect(ctx, r, p)
+		redirect, _ := m.accountRedirect(ctx, r, p, "")
 		a := map[string]any{"provider": p, "label": prov.Label, "ready": id != "", "signed_in": false,
 			"email": "", "scopes": []string{}, "needs_more": false, "callback_url": redirect, // what an own app registers
 			"public": prov.Public, "home_account": prov.HomeAccount, "home": false, "home_set": false}
@@ -308,7 +373,9 @@ func (m *Module) handleListAccounts(w http.ResponseWriter, r *http.Request, u au
 		default:
 			granted := strings.Fields(row.scopes)
 			a["signed_in"], a["email"], a["scopes"], a["home"] = true, row.email, granted, row.home
-			a["needs_more"] = slices.ContainsFunc(ps, func(s packageScope) bool { return !slices.Contains(granted, s.Scope) })
+			a["needs_more"] = slices.ContainsFunc(ps, func(s packageScope) bool {
+				return !slices.Contains(granted, s.Scope) && !(relayExchange(p, id) && isGmailScope(s.Scope))
+			})
 		}
 		out = append(out, a)
 	}
@@ -352,7 +419,9 @@ func (m *Module) handleAccountSignIn(w http.ResponseWriter, r *http.Request, u a
 		m.internalError(w, err)
 		return
 	}
-	scopes := slices.Concat(prov.Scopes, slices.DeleteFunc(want, func(s string) bool { return slices.Contains(prov.Scopes, s) }))
+	scopes := slices.Concat(prov.Scopes, slices.DeleteFunc(want, func(s string) bool {
+		return slices.Contains(prov.Scopes, s) || (relayExchange(p, id) && isGmailScope(s))
+	}))
 	now := m.now()
 	pending := 0
 	// shortcut: an expired exchanged sign-in is revoked only when its member next starts one or
@@ -369,12 +438,12 @@ func (m *Module) handleAccountSignIn(w http.ResponseWriter, r *http.Request, u a
 		detail(w, http.StatusTooManyRequests, "Too many sign-ins started. Finish one, or try again in 10 minutes.")
 		return
 	}
-	redirect, relayed := m.accountRedirect(ctx, r, p)
+	redirect, relayed := m.accountRedirect(ctx, r, p, id)
 	state, verifier := tokenURLSafe(32), oauth2.GenerateVerifier()
 	tokens := accountTokens{ClientID: id, ClientSecret: secret}
 	m.accountSignIns.Store(state, &accountSignIn{hh: hh, provider: p, uid: u.ID, tokens: tokens, scopes: strings.Join(scopes, " "),
 		verifier: verifier, redirect: redirect, app: body.App, expires: now.Add(connectorSignInTTL)})
-	cfg := tokens.config(p)
+	cfg := tokens.config(p, "")
 	cfg.RedirectURL, cfg.Scopes = redirect, scopes
 	opts := append([]oauth2.AuthCodeOption{oauth2.S256ChallengeOption(verifier)}, prov.Params...)
 	sent := state
@@ -384,12 +453,13 @@ func (m *Module) handleAccountSignIn(w http.ResponseWriter, r *http.Request, u a
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"authorize_url": cfg.AuthCodeURL(sent, opts...)})
 }
 
-// accountRedirect is the redirect URI p's sign-in uses: the OAuth relay's bounce for a Relay
-// provider when the relay is set (relayed), else jarvisd's own callback.
-func (m *Module) accountRedirect(ctx context.Context, r *http.Request, p string) (string, bool) {
-	if signInProviders[p].Relay {
-		if relay := strings.TrimSpace(m.settings.String(ctx, settingOAuthRelayURL, settings.Scope{})); relay != "" {
-			return strings.TrimRight(relay, "/") + "/oauth/bounce", true
+// accountRedirect is the redirect URI p's sign-in with client id uses: the OAuth relay's bounce
+// for a Relay provider (a Public one, or its built-in client) when the relay is set (relayed),
+// else jarvisd's own callback.
+func (m *Module) accountRedirect(ctx context.Context, r *http.Request, p, id string) (string, bool) {
+	if prov := signInProviders[p]; prov.Relay && (prov.Public || relayExchange(p, id)) {
+		if relay := m.oauthRelay(ctx); relay != "" {
+			return relay + "/oauth/bounce", true
 		}
 	}
 	return m.callerBase(ctx, r) + accountCallbackPath, false
@@ -438,7 +508,7 @@ func (m *Module) handleAccountCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), connectorTimeout)
 	defer cancel()
-	cfg := s.tokens.config(s.provider)
+	cfg := s.tokens.config(s.provider, m.oauthRelay(ctx))
 	cfg.RedirectURL = s.redirect
 	tok, err := cfg.Exchange(m.connectorClient().TokenContext(ctx), q.Get("code"), oauth2.VerifierOption(s.verifier))
 	if err != nil {
@@ -901,7 +971,7 @@ func (m *Module) accountToken(ctx context.Context, hh string, uid int64, p strin
 	}
 	ctx, cancel := context.WithTimeout(ctx, connectorTimeout)
 	defer cancel()
-	tok, err := t.config(p).TokenSource(m.connectorClient().TokenContext(ctx), t.Token).Token()
+	tok, err := t.config(p, m.oauthRelay(ctx)).TokenSource(m.connectorClient().TokenContext(ctx), t.Token).Token()
 	if err != nil {
 		m.deps.Log.Warn("cc: account token refresh failed", "provider", p, "err", err)
 		return nil, "", errSignInExpired

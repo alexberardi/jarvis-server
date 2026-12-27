@@ -1,0 +1,175 @@
+package cc
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/alexberardi/jarvis-server/internal/platform/settings"
+)
+
+// fakeTokenRelay is jarvis-relay's exchange (item 201): POST /oauth/token?provider=… with the
+// built-in client's code (and PKCE verifier) or refresh token; it adds the secret jarvisd never holds.
+type fakeTokenRelay struct {
+	mu        sync.Mutex
+	challenge string
+	requests  []url.Values // each request's form, plus "provider" from the query
+}
+
+func newFakeTokenRelay(t *testing.T, live bool) (*fakeTokenRelay, *httptest.Server) {
+	t.Helper()
+	f := &fakeTokenRelay{}
+	mux := http.NewServeMux()
+	if live { // a GET answers 405: the probe sees the endpoint
+		mux.HandleFunc("POST /oauth/token", func(w http.ResponseWriter, r *http.Request) {
+			_ = r.ParseForm()
+			form := url.Values{}
+			for k, v := range r.PostForm {
+				form[k] = v
+			}
+			form.Set("provider", r.URL.Query().Get("provider"))
+			f.mu.Lock()
+			f.requests = append(f.requests, form)
+			challenge := f.challenge
+			f.mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			sum := sha256.Sum256([]byte(form.Get("code_verifier")))
+			switch {
+			case form.Get("grant_type") == "authorization_code" && form.Get("code") == "code-1" &&
+				base64.RawURLEncoding.EncodeToString(sum[:]) == challenge:
+				idToken := "e30." + base64.RawURLEncoding.EncodeToString([]byte(`{"email":"jordan@example.com"}`)) + ".sig"
+				_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at-1", "token_type": "Bearer", "refresh_token": "rt-1",
+					"expires_in": 1, "id_token": idToken, "scope": "openid email https://www.googleapis.com/auth/calendar.readonly"})
+			case form.Get("grant_type") == "refresh_token" && form.Get("refresh_token") == "rt-1":
+				_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at-2", "token_type": "Bearer", "expires_in": 3600})
+			default:
+				w.WriteHeader(400)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": "invalid_grant"})
+			}
+		})
+	}
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return f, srv
+}
+
+// Item 201: Google's built-in client signs in through the relay: ready only once the relay has
+// /oauth/token, redirected to the relay's bounce with the home's return URL in the state, PKCE,
+// no Gmail scopes, and the exchange and refresh go to the relay, never with a secret. A home's own
+// app still wins and goes straight to Google.
+func TestAccountSignInGoogleRelay(t *testing.T) {
+	e := newEnv(t, envOpts{noMQTT: true})
+	e.auth.addUser(7, "hh-1", "member")
+	n1 := e.createNode("node-1", "hh-1")
+	g := newFakeGoogle(t) // own-id only: a built-in request reaching Google fails as invalid_client
+	ctx := context.Background()
+	path := "/api/v0/mobile/household/hh-1/accounts"
+	google := func() map[string]any {
+		return e.do("GET", path, nil, bearer("tok-7")).want(200).json()["accounts"].([]any)[0].(map[string]any)
+	}
+	setRelay := func(u string) {
+		if err := e.m.Settings().Set(ctx, settingOAuthRelayURL, u, settings.Scope{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// No relay, or one without /oauth/token yet: coming soon.
+	if a := google(); a["ready"] != false {
+		t.Fatalf("no relay: %v", a)
+	}
+	_, dead := newFakeTokenRelay(t, false)
+	setRelay(dead.URL)
+	if a := google(); a["ready"] != false {
+		t.Fatalf("relay without /oauth/token: %v", a)
+	}
+	e.do("POST", path+"/google/sign-in", nil, bearer("tok-7")).want(409)
+
+	relay, srv := newFakeTokenRelay(t, true)
+	setRelay(srv.URL + "/")
+	if a := google(); a["ready"] != true || !strings.HasSuffix(a["callback_url"].(string), accountCallbackPath) {
+		t.Fatalf("live relay: %v", a) // callback_url stays what an own app registers
+	}
+
+	e.do("PUT", "/api/v0/node/provider-scopes", map[string]any{"providers": map[string]any{"google": []string{
+		"https://www.googleapis.com/auth/calendar.readonly", "https://www.googleapis.com/auth/gmail.readonly", "https://mail.google.com/"}}}, n1.h()).want(204)
+	au, err := url.Parse(e.do("POST", path+"/google/sign-in", nil, bearer("tok-7")).want(200).json()["authorize_url"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := au.Query()
+	if q.Get("client_id") != builtinGoogleClientID || q.Get("redirect_uri") != srv.URL+"/oauth/bounce" ||
+		q.Get("scope") != "openid email https://www.googleapis.com/auth/calendar.readonly" || q.Get("code_challenge_method") != "S256" {
+		t.Fatalf("authorize url = %s", au)
+	}
+	var st struct{ T, R string }
+	if b, err := base64.RawURLEncoding.DecodeString(q.Get("state")); err != nil || json.Unmarshal(b, &st) != nil ||
+		st.T == "" || st.R != e.srv.URL+accountCallbackPath {
+		t.Fatalf("state = %s (%+v)", q.Get("state"), st)
+	}
+	relay.mu.Lock()
+	relay.challenge = q.Get("code_challenge")
+	relay.mu.Unlock()
+
+	// The relay bounces the browser back with the state as sent; jarvisd exchanges through the relay.
+	rec := httptest.NewRecorder()
+	e.m.handleAccountCallback(rec, httptest.NewRequest("GET", accountCallbackPath+"?code=code-1&state="+url.QueryEscape(q.Get("state")), nil))
+	loc, _ := url.Parse(rec.Header().Get("Location"))
+	if rec.Code != http.StatusFound || loc.Query().Get("confirm") == "" {
+		t.Fatalf("callback = %d %s, location %s", rec.Code, rec.Body, loc)
+	}
+	e.do("POST", path+"/pending/"+loc.Query().Get("confirm")+"/confirm", nil, bearer("tok-7")).want(204)
+	if a := google(); a["signed_in"] != true || a["email"] != "jordan@example.com" || a["needs_more"] != false {
+		t.Fatalf("signed in = %v", a) // Gmail isn't asked of the built-in client, so it doesn't nag
+	}
+
+	// The first token expires at once: the hand-off refreshes it through the relay.
+	if b := string(e.do("GET", "/api/v0/node/provider-token/google?user_id=7", nil, n1.h()).want(200).body); !strings.Contains(b, `"access_token":"at-2"`) {
+		t.Fatalf("hand-off = %s", b)
+	}
+	relay.mu.Lock()
+	if len(relay.requests) != 2 {
+		t.Fatalf("relay requests = %v", relay.requests)
+	}
+	ex, rf := relay.requests[0], relay.requests[1]
+	relay.mu.Unlock()
+	if ex.Get("provider") != "google" || ex.Get("code") != "code-1" || ex.Get("code_verifier") == "" ||
+		ex.Get("redirect_uri") != srv.URL+"/oauth/bounce" || ex.Get("client_id") != builtinGoogleClientID || ex.Has("client_secret") {
+		t.Fatalf("exchange = %v", ex)
+	}
+	if rf.Get("provider") != "google" || rf.Get("grant_type") != "refresh_token" || rf.Get("refresh_token") != "rt-1" || rf.Has("client_secret") {
+		t.Fatalf("refresh = %v", rf)
+	}
+	g.mu.Lock()
+	if len(g.grants) != 0 {
+		t.Fatalf("Google's token endpoint was called: %v", g.grants)
+	}
+	g.mu.Unlock()
+
+	// A home's own app wins: jarvisd's own callback, Gmail asked, straight to Google.
+	for k, v := range map[string]string{"accounts.google.client_id": "own-id", "accounts.google.client_secret": "own-secret"} {
+		if err := e.m.Settings().Set(ctx, k, v, settings.Scope{HouseholdID: "hh-1"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	au, _ = url.Parse(e.do("POST", path+"/google/sign-in", nil, bearer("tok-7")).want(200).json()["authorize_url"].(string))
+	q = au.Query()
+	if q.Get("client_id") != "own-id" || q.Get("redirect_uri") != e.srv.URL+accountCallbackPath || !strings.Contains(q.Get("scope"), "gmail.readonly") {
+		t.Fatalf("own app authorize url = %s", au)
+	}
+	g.mu.Lock()
+	g.challenge = q.Get("code_challenge")
+	g.mu.Unlock()
+	finishAccountSignIn(t, e, g, au.String())
+	g.mu.Lock()
+	if strings.Join(g.grants, ",") != "authorization_code" {
+		t.Fatalf("own app token requests = %v", g.grants)
+	}
+	g.mu.Unlock()
+}
