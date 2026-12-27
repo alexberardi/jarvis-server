@@ -110,12 +110,20 @@ export function privacyChanges(current: PrivacyValues, chosen: PrivacyValues): {
 /** The project's push relay (the legacy installer's default), offered when push is turned on. */
 export const DEFAULT_RELAY_URL = 'https://relay.jarvisautomation.io'
 
+/** The settings that hold a relay address: push (notifications) and Google/Microsoft sign-in (cc). */
+export const PUSH_RELAY = { service: 'notifications', key: 'relay.url' }
+export const SIGNIN_RELAY = { service: 'cc', key: 'oauth.relay_url' }
+
 /**
- * relayChange is the notifications relay.url write for the push toggle, or null when nothing
- * changes. Turning it on keeps a relay already configured (e.g. a self-hosted one) and otherwise
- * uses the project's; turning it off clears it.
+ * relayChange is the relay address write for a relay switch (push by default), or null when
+ * nothing changes. Turning it on keeps a relay already configured (e.g. a self-hosted one) and
+ * otherwise uses the project's; turning it off clears it.
  */
-export function relayChange(current: string, on: boolean): { service: string; key: string; value: string } | null {
+export function relayChange(
+  current: string,
+  on: boolean,
+  setting: { service: string; key: string } = PUSH_RELAY,
+): { service: string; key: string; value: string } | null {
   if (on === (current !== '')) return null
-  return { service: 'notifications', key: 'relay.url', value: on ? DEFAULT_RELAY_URL : '' }
+  return { ...setting, value: on ? DEFAULT_RELAY_URL : '' }
 }

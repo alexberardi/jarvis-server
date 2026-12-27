@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { updateSetting } from '@/api/settings'
 import HouseholdSettings from '@/components/account/HouseholdSettings'
 import ScreenAdvanced from '@/components/settings/ScreenAdvanced'
-import { relayChange } from '@/components/wizard/privacy'
+import { PUSH_RELAY, SIGNIN_RELAY, relayChange } from '@/components/wizard/privacy'
 import { Card, PageHeader, Switch, toast } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
 import { useAllSettings } from '@/hooks/useSettings'
@@ -20,23 +20,38 @@ export default function PrivacyPage() {
       <PageHeader title="Privacy" description="What Jarvis remembers about your home, and what it sends outside it." />
       <HouseholdSettings id="privacy-remembers" title="What Jarvis remembers" keys={['memory.enabled', 'memory.extraction_enabled']} />
       <HouseholdSettings id="privacy-shares" title="What Jarvis shares" keys={['web_search.enabled', 'pantry.enabled']} />
-      {state.user?.is_superuser && <PushCard />}
+      {state.user?.is_superuser && (
+        <>
+          <RelayCard
+            setting={PUSH_RELAY}
+            id="privacy-push"
+            label="Notifications on phones"
+            description="Each notification's title and text pass through a push service to Apple or Google, so phones get them. Off, notifications wait in the app's inbox."
+          />
+          <RelayCard
+            setting={SIGNIN_RELAY}
+            id="privacy-signin"
+            label="Sign in with Google and Microsoft"
+            description="The sign-in goes through Jarvis Automation's relay, which swaps the code for the account's tokens. The relay keeps nothing."
+          />
+        </>
+      )}
       <ScreenAdvanced screens={['privacy']} />
     </div>
   )
 }
 
-/** Push through the relay (install-wide, so superusers only): the wizard's switch (relayChange). */
-function PushCard() {
+/** A switch for a relay address (install-wide, so superusers only): on uses the project's relay (relayChange). */
+function RelayCard({ setting, id, label, description }: { setting: typeof PUSH_RELAY; id: string; label: string; description: string }) {
   const qc = useQueryClient()
   const { data } = useAllSettings()
   const [saving, setSaving] = useState(false)
-  const raw = data?.services.find((s) => s.service_name === 'notifications')?.settings.find((s) => s.key === 'relay.url')?.value
+  const raw = data?.services.find((s) => s.service_name === setting.service)?.settings.find((s) => s.key === setting.key)?.value
   if (raw === undefined) return null
   const relay = typeof raw === 'string' ? raw : ''
 
   async function flip(on: boolean) {
-    const c = relayChange(relay, on)
+    const c = relayChange(relay, on, setting)
     if (!c) return
     setSaving(true)
     try {
@@ -53,9 +68,9 @@ function PushCard() {
   return (
     <Card>
       <Switch
-        id="privacy-push"
-        label="Notifications on phones"
-        description="Each notification's title and text pass through a push service to Apple or Google, so phones get them. Off, notifications wait in the app's inbox."
+        id={id}
+        label={label}
+        description={description}
         checked={relay !== ''}
         disabled={saving}
         onCheckedChange={(on) => void flip(on)}

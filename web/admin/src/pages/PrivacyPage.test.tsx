@@ -24,7 +24,7 @@ const row = (key: string, screen: string, value: unknown = false) => ({
 const data = {
   services: [
     { service_name: 'cc', display_name: 'Command center', success: true, error: null, latency_ms: 1,
-      settings: [row('web_scraping.allow_external', 'privacy'), row('goals.enabled', 'home.rules')] },
+      settings: [row('web_scraping.allow_external', 'privacy'), row('goals.enabled', 'home.rules'), row('oauth.relay_url', 'accounts', '')] },
     { service_name: 'notifications', display_name: 'Notifications', success: true, error: null, latency_ms: 1,
       settings: [row('relay.url', 'privacy', '')] },
   ],
@@ -72,6 +72,13 @@ describe('PrivacyPage', () => {
     expect(screen.queryByText(/relay\.jarvisautomation\.io/)).toBeNull() // no address outside Advanced
   })
 
+  it('turns Google and Microsoft sign-in on through the relay', async () => {
+    renderPage()
+    fireEvent.click(await screen.findByRole('switch', { name: 'Sign in with Google and Microsoft' }))
+    await vi.waitFor(() => expect(api.updateSetting).toHaveBeenCalledWith('cc', 'oauth.relay_url', 'https://relay.jarvisautomation.io'))
+    expect(api.updateSetting).not.toHaveBeenCalledWith('notifications', 'relay.url', expect.anything())
+  })
+
   it("keeps Advanced folded, with only Privacy's settings", async () => {
     renderPage()
     const advanced = screen.getByTestId('advanced-privacy')
@@ -95,6 +102,7 @@ describe('PrivacyPage', () => {
     renderPage()
     expect(await screen.findByRole('switch', { name: 'Web search' })).toBeInTheDocument()
     expect(screen.queryByRole('switch', { name: 'Notifications on phones' })).toBeNull()
+    expect(screen.queryByRole('switch', { name: 'Sign in with Google and Microsoft' })).toBeNull()
     expect(screen.queryByTestId('advanced-privacy')).toBeNull()
     expect(api.getAllSettings).not.toHaveBeenCalled()
   })
