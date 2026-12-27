@@ -44,8 +44,8 @@ function ApproveForm({ households }: { households: PairingHousehold[] }) {
     })
 
   return (
-    <form onSubmit={onApprove} className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(9rem,11rem)_1fr_1fr_1fr_auto] lg:items-end">
+    <form onSubmit={onApprove} className="@container space-y-3">
+      <div className="grid gap-3 @lg:grid-cols-2 @4xl:grid-cols-[minmax(9rem,11rem)_1fr_1fr_1fr_auto] @4xl:items-end">
         <Input
           label="Code shown on the computer"
           className="font-mono tracking-widest uppercase"
@@ -66,7 +66,7 @@ function ApproveForm({ households }: { households: PairingHousehold[] }) {
         <RoomField householdId={household} value={room} onChange={setRoom} disabled={busy} />
         <Input label="Name (optional)" value={name} onChange={(e) => setName(e.target.value)} maxLength={64}
           placeholder="The computer's own name" disabled={busy} />
-        <div className="flex gap-2 sm:col-span-2 sm:justify-end lg:col-span-1">
+        <div className="flex gap-2 @lg:col-span-2 @lg:justify-end @4xl:col-span-1">
           <Button icon={<X size={16} aria-hidden />} onClick={onDeny} disabled={busy || !typed} loading={deny.isPending}>
             Deny
           </Button>

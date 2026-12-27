@@ -95,6 +95,9 @@ func TestSetupStepFromJobs(t *testing.T) {
 	if s := setupStep(false, "hi", missing); s != "hi" {
 		t.Errorf("saved hi: %q", s)
 	}
+	if s := setupStep(false, "agent", missing); s != "agent" {
+		t.Errorf("saved agent: %q", s)
+	}
 	// The twelve-step wizard's ids (S4 replaced them): ignored, derived again.
 	for _, old := range []string{"hardware", "llm", "memory", "privacy", "computer", "models"} {
 		if s := setupStep(false, old, missing); s != "brain" {
