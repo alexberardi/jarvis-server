@@ -170,5 +170,31 @@ test.describe('the OAuth relay is live', () => {
       await page.screenshot({ path: test.info().outputPath(`accounts-${p.key}-relay-after.png`), fullPage: true })
     })
   }
+
+  // Item 205: a work tenant that blocks unverified apps refuses consent; Microsoft sends an error and no code, and the
+  // relay passes Microsoft's words back to this install instead of failing.
+  test('a Microsoft refusal through the relay shows Microsoft\'s words and leaves the account not signed in', async ({ asUser }) => {
+    const page = await asUser(await newUser('acctrelaymsno'))
+    await page.context().route('https://login.microsoftonline.com/**', (r) => {
+      const authorize = new URL(r.request().url())
+      const back = new URL(authorize.searchParams.get('redirect_uri')!)
+      back.searchParams.set('error', 'access_denied')
+      back.searchParams.set('error_description', 'AADSTS65001: The user or administrator has not consented to use the application.')
+      back.searchParams.set('state', authorize.searchParams.get('state')!)
+      return r.fulfill({ status: 302, headers: { location: back.toString() } })
+    })
+    await page.goto('/accounts')
+    const row = page.getByRole('list', { name: 'Your accounts' }).getByRole('listitem').filter({ hasText: 'Microsoft' })
+    const popup = page.waitForEvent('popup')
+    await row.getByRole('button', { name: 'Continue with Microsoft' }).click()
+    const win = await popup
+    await expect(win.getByText('Microsoft said: AADSTS65001: The user or administrator has not consented')).toBeVisible()
+    await expect(win.getByText('Some work or school accounts need their IT admin to approve Jarvis Automation first.')).toBeVisible()
+    await win.screenshot({ path: test.info().outputPath('accounts-microsoft-relay-refused.png') })
+    await win.close()
+
+    await page.reload()
+    await expect(row).toContainText('Not signed in')
+  })
 })
 
