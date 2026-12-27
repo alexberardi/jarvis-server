@@ -195,7 +195,10 @@ describe('AccountsPage', () => {
   })
 
   it('offers the add-ons that use the account just signed in, installed ones as On', async () => {
-    api.getPendingAccount.mockResolvedValue({ provider: 'microsoft', label: 'Microsoft', email: 'sam@outlook.com', user: 'sam@home.example', household: 'Home' })
+    auth.superuser = true
+    api.getPendingAccount.mockResolvedValueOnce({ provider: 'microsoft', label: 'Microsoft', email: 'sam@outlook.com', user: 'sam@home.example', household: 'Home' })
+    // once linked the sign-in is no longer waiting: a refetch of it would toast "expired"
+    api.getPendingAccount.mockRejectedValue(new AxiosError('gone', '404', undefined, undefined, { status: 404, data: { code: 'not_found' } } as AxiosResponse))
     api.confirmAccount.mockResolvedValue(undefined)
     api.listAccounts.mockResolvedValue([
       acct({ provider: 'microsoft', label: 'Microsoft', signed_in: true, package_scopes: [{ scope: 'Mail.Read', package: 'get_email' }] }),
@@ -216,11 +219,26 @@ describe('AccountsPage', () => {
     expect(within(within(offer).getByText('Email').closest('li')!).getByText('On')).toBeInTheDocument()
     fireEvent.click(within(offer).getByRole('button', { name: 'Install Calendar' }))
     expect(screen.getByText('install Calendar get_calendar_events')).toBeInTheDocument()
+    expect(toast.error).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
     expect(screen.queryByRole('list', { name: 'Use your Microsoft account with' })).toBeNull()
   })
 
+  it('offers a member nothing: the web Store is for superusers, members get it in the app', async () => {
+    api.getPendingAccount.mockResolvedValue({ provider: 'google', label: 'Google', email: 'sam@gmail.com', user: 'sam@home.example', household: 'Home' })
+    api.confirmAccount.mockResolvedValue(undefined)
+    api.listAccounts.mockResolvedValue([acct({ provider: 'google', label: 'Google', signed_in: true })])
+    store.browseStore.mockResolvedValue([{ command_name: 'c', display_name: 'Calendar', description: '', author: null, latest_version: '1', categories: [], verified: true, sign_ins: [{ provider: 'google' }] }])
+    renderPage('/accounts?confirm=c1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Link' }))
+    await waitFor(() => expect(api.confirmAccount).toHaveBeenCalled())
+    await waitFor(() => expect(api.listAccounts).toHaveBeenCalledTimes(2))
+    expect(screen.queryByText('Use your Google account with:')).toBeNull()
+    expect(store.browseStore).not.toHaveBeenCalled()
+  })
+
   it('offers nothing after a sign-in when the store cannot be read', async () => {
+    auth.superuser = true
     api.getPendingAccount.mockResolvedValue({ provider: 'google', label: 'Google', email: 'sam@gmail.com', user: 'sam@home.example', household: 'Home' })
     api.confirmAccount.mockResolvedValue(undefined)
     store.browseStore.mockRejectedValue(new AxiosError('forbidden', '403', undefined, undefined, { status: 403, data: { code: 'pantry_disabled' } } as AxiosResponse))

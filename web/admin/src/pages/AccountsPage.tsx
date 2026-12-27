@@ -46,7 +46,8 @@ export default function AccountsPage() {
   const [leaving, setLeaving] = useState<Account | null>(null)
   const [busy, setBusy] = useState(false)
   const [settingUp, setSettingUp] = useState<Account | null>(null)
-  const reload = () => qc.invalidateQueries({ queryKey: key })
+  // exact: not the pending sign-in under it, which a refetch after its Link would call expired
+  const reload = () => qc.invalidateQueries({ queryKey: key, exact: true })
   const signIn = useAccountSignIn(hh, () => void reload())
 
   // A sign-in comes back here with ?confirm=: nothing is stored until this member links it, so a
@@ -56,6 +57,7 @@ export default function AccountsPage() {
   const pending = useQuery({ queryKey: ['accounts', hh, 'pending', confirm], queryFn: () => getPendingAccount(hh, confirm!), enabled: Boolean(confirm), retry: false })
   const [linking, setLinking] = useState(false)
   // The provider just signed in with: a sign-in alone does nothing, so offer the add-ons that use it.
+  // Superusers only: the admin gateway serves the Store to them alone; members get it in the app (#213).
   const [offer, setOffer] = useState<string | null>(null)
   const doneConfirming = () =>
     setParams(
@@ -155,7 +157,7 @@ export default function AccountsPage() {
           </List>
         )}
       </Card>
-      {offered && <UseWithOffer householdId={hh} account={offered} onClose={() => setOffer(null)} />}
+      {superuser && offered && <UseWithOffer householdId={hh} account={offered} onClose={() => setOffer(null)} />}
       {spotify?.ready && !spotify.signed_in && (
         <p className="text-small text-text-muted">
           Spotify lets in only the people your home has added to its Spotify app, up to 25. If Spotify turns you away, ask
