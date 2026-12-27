@@ -138,8 +138,11 @@ type Module struct {
 	STT    STT
 	TTS    TTS
 	Notify Notifier
-	Inbox  InboxReader // the boards inbox tile (boards_inbox.go)
-	Names  NameResolver
+	// RelayJWT is the household's JWT from the relay at base (notifications' RelayJWT; refresh
+	// registers again). The relay's /oauth/token wants it (account sign-ins). Nil sends none.
+	RelayJWT func(ctx context.Context, base, household string, refresh bool) (string, error)
+	Inbox    InboxReader // the boards inbox tile (boards_inbox.go)
+	Names    NameResolver
 	// Memory and Attention are 5c hooks (nil until those modules exist).
 	Memory    MemoryProfile
 	Attention AttentionGate // nil: Register wires the 5c broker (attention.go)

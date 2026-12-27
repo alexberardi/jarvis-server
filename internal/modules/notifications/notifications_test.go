@@ -1061,3 +1061,39 @@ func TestUnreadInbox(t *testing.T) {
 		t.Fatalf("another household: %d %+v", total, items)
 	}
 }
+
+// Item 209: RelayJWT caches per relay and household (the sign-in relay may not be the push relay),
+// refresh registers again, and the pinned push JWT never leaks to another relay.
+func TestRelayJWTPerRelay(t *testing.T) {
+	a, b := newRelay(t), newRelay(t)
+	e := setup(t, func(m *Module) { m.RelayHouseholdJWT = "pinned" })
+	get := func(rl *relay, hh string, refresh bool) string {
+		t.Helper()
+		j, err := e.m.RelayJWT(e.ctx, rl.srv.URL+"/", hh, refresh)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return j
+	}
+	if j := get(a, "hh1", false); j != "jwt-hh1-1" {
+		t.Fatalf("a hh1 = %s", j)
+	}
+	if j := get(b, "hh1", false); j != "jwt-hh1-1" || b.registers.Load() != 1 {
+		t.Fatalf("b hh1 = %s", j)
+	}
+	if j := get(a, "hh2", false); j != "jwt-hh2-2" {
+		t.Fatalf("a hh2 = %s", j)
+	}
+	if j := get(a, "hh1", false); j != "jwt-hh1-1" || a.registers.Load() != 2 {
+		t.Fatalf("a hh1 cached = %s, registers %d", j, a.registers.Load())
+	}
+	if j := get(a, "hh1", true); j != "jwt-hh1-3" {
+		t.Fatalf("a hh1 refreshed = %s", j)
+	}
+	if j := get(b, "hh1", false); j != "jwt-hh1-1" {
+		t.Fatalf("b hh1 after a's refresh = %s", j)
+	}
+	if _, err := e.m.RelayJWT(e.ctx, "http://127.0.0.1:1", "hh1", false); err == nil {
+		t.Fatal("unreachable relay gave a JWT")
+	}
+}

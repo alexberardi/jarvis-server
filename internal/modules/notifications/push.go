@@ -350,30 +350,15 @@ type relayClient struct {
 	pinnedJWT string
 	http      *http.Client
 
-	mu      sync.Mutex
-	cache   map[string]string // household id → JWT (process-local, like before)
-	cacheOf string            // the relay the cached JWTs came from
-}
-
-// base returns the relay in effect, dropping cached JWTs when it changed (they were issued by
-// another relay).
-func (c *relayClient) base(ctx context.Context) string {
-	u := c.url(ctx)
-	c.mu.Lock()
-	if u != c.cacheOf {
-		c.cache, c.cacheOf = map[string]string{}, u
-	}
-	c.mu.Unlock()
-	return u
+	mu    sync.Mutex
+	cache map[string]string // relay base + "\x00" + household id → JWT (process-local, like before)
 }
 
 func (c *relayClient) jwt(ctx context.Context, base, household string, refresh bool) (string, error) {
+	key := base + "\x00" + household // keyed by relay too: one relay's JWT is no good at another
 	if !refresh {
-		if c.pinnedJWT != "" {
-			return c.pinnedJWT, nil
-		}
 		c.mu.Lock()
-		j := c.cache[household]
+		j := c.cache[key]
 		c.mu.Unlock()
 		if j != "" {
 			return j, nil
@@ -402,7 +387,7 @@ func (c *relayClient) jwt(ctx context.Context, base, household string, refresh b
 		return "", fmt.Errorf("relay register: bad response: %v", err)
 	}
 	c.mu.Lock()
-	c.cache[household] = out.JWT
+	c.cache[key] = out.JWT
 	c.mu.Unlock()
 	return out.JWT, nil
 }
@@ -436,11 +421,14 @@ func (c *relayClient) deliver(ctx context.Context, tokens []string, p pushJob) (
 		}
 		return out
 	}
-	base := c.base(ctx)
+	base := c.url(ctx)
 	if base == "" {
 		return all("skipped", ""), nil
 	}
-	jwt, err := c.jwt(ctx, base, p.HouseholdID, false)
+	jwt, err := c.pinnedJWT, error(nil) // the pinned JWT is the push relay's only
+	if jwt == "" {
+		jwt, err = c.jwt(ctx, base, p.HouseholdID, false)
+	}
 	if err != nil {
 		// Legacy reported "skipped" and dropped the push; here it is a retried failure.
 		return all("error", "relay_register_failed"), fmt.Errorf("relay: no JWT for household %s: %w", p.HouseholdID, err)
@@ -568,4 +556,11 @@ func (m *Module) handleNotifyBatch(w http.ResponseWriter, r *http.Request) {
 		out = append(out, d)
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+// RelayJWT is household's JWT from the relay at base (POST base/v1/register), cached per relay
+// and household; refresh registers again (after the relay answered 401). Other modules calling a
+// relay endpoint that wants it (cc's account sign-ins, /oauth/token) share push's cache.
+func (m *Module) RelayJWT(ctx context.Context, base, household string, refresh bool) (string, error) {
+	return m.relay.jwt(ctx, strings.TrimRight(base, "/"), household, refresh)
 }

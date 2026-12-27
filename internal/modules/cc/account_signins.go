@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -198,8 +199,56 @@ func (t accountTokens) config(p, relay string) *oauth2.Config {
 	e := signInProviders[p].Endpoint
 	if relay != "" && relayExchange(p, t.ClientID) { // provider in the query: a refresh can't add body fields
 		e.TokenURL = relay + "/oauth/token?provider=" + url.QueryEscape(p)
+		e.AuthStyle = oauth2.AuthStyleInParams // never a Basic header: the relay's Authorization is the household JWT
 	}
 	return &oauth2.Config{ClientID: t.ClientID, ClientSecret: t.ClientSecret, Endpoint: e}
+}
+
+// accountTokenContext carries the HTTP client for t's token calls: for a relayExchange client, one that
+// sends the household's relay JWT (and refreshes it once on a 401).
+func (m *Module) accountTokenContext(ctx context.Context, p, hh string, t accountTokens) context.Context {
+	c := m.connectorClient()
+	if relay := m.oauthRelay(ctx); relay != "" && relayExchange(p, t.ClientID) && m.RelayJWT != nil {
+		next := c.HTTP.Transport
+		c.HTTP.Transport = relayJWTTransport{next: next, hh: hh,
+			jwt: func(ctx context.Context, refresh bool) (string, error) { return m.RelayJWT(ctx, relay, hh, refresh) }}
+	}
+	return c.TokenContext(ctx)
+}
+
+// relayJWTTransport adds the household's relay JWT to each request, like push's /v1/send.
+type relayJWTTransport struct {
+	next http.RoundTripper
+	hh   string
+	jwt  func(ctx context.Context, refresh bool) (string, error)
+}
+
+func (t relayJWTTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	send := func(r *http.Request, refresh bool) (*http.Response, error) {
+		j, err := t.jwt(r.Context(), refresh)
+		if err != nil {
+			if r.Body != nil {
+				r.Body.Close()
+			}
+			return nil, fmt.Errorf("relay JWT: %w", err)
+		}
+		r = r.Clone(r.Context())
+		r.Header.Set("Authorization", "Bearer "+j)
+		r.Header.Set("X-Household-Id", t.hh)
+		return t.next.RoundTrip(r)
+	}
+	res, err := send(req, false)
+	if err != nil || res.StatusCode != http.StatusUnauthorized || req.GetBody == nil {
+		return res, err
+	}
+	body, err := req.GetBody() // the cached JWT went stale: register again and retry once
+	if err != nil {
+		return res, nil
+	}
+	res.Body.Close()
+	retry := req.Clone(req.Context())
+	retry.Body = body
+	return send(retry, true)
 }
 
 // accountSignIn is a sign-in under way, keyed by its state. Once the code is exchanged
@@ -527,7 +576,7 @@ func (m *Module) handleAccountCallback(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	cfg := s.tokens.config(s.provider, m.oauthRelay(ctx))
 	cfg.RedirectURL = s.redirect
-	tok, err := cfg.Exchange(m.connectorClient().TokenContext(ctx), q.Get("code"), oauth2.VerifierOption(s.verifier))
+	tok, err := cfg.Exchange(m.accountTokenContext(ctx, s.provider, s.hh, s.tokens), q.Get("code"), oauth2.VerifierOption(s.verifier))
 	if err != nil {
 		m.deps.Log.Warn("cc: account sign-in didn't finish", "provider", s.provider, "err", err)
 		finish(http.StatusOK, "The "+label+" sign-in didn't finish. Try again from Accounts.", "")
@@ -988,7 +1037,7 @@ func (m *Module) accountToken(ctx context.Context, hh string, uid int64, p strin
 	}
 	ctx, cancel := context.WithTimeout(ctx, connectorTimeout)
 	defer cancel()
-	tok, err := t.config(p, m.oauthRelay(ctx)).TokenSource(m.connectorClient().TokenContext(ctx), t.Token).Token()
+	tok, err := t.config(p, m.oauthRelay(ctx)).TokenSource(m.accountTokenContext(ctx, p, hh, t), t.Token).Token()
 	if err != nil {
 		m.deps.Log.Warn("cc: account token refresh failed", "provider", p, "err", err)
 		return nil, "", errSignInExpired

@@ -1,10 +1,13 @@
 package cc
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -20,15 +23,69 @@ import (
 type fakeTokenRelay struct {
 	mu        sync.Mutex
 	challenge string
-	requests  []url.Values // each request's form, plus "provider" from the query
+	requests  []url.Values // each accepted request's form, plus "provider" from the query
+	// Item 209: /oauth/token wants the household JWT /v1/register issued, like push's /v1/send.
+	valid        string   // the JWT /oauth/token accepts (the last one issued)
+	registers    int      // /v1/register calls
+	registerFail bool     // /v1/register answers 500 (the relay can't register the household)
+	auth         []string // every /oauth/token call's "Authorization|X-Household-Id"
+}
+
+// jwts is jarvisd's RelayJWT against f (notifications' cache in miniature): cached per household,
+// refresh registers again.
+func (f *fakeTokenRelay) jwts() func(ctx context.Context, base, hh string, refresh bool) (string, error) {
+	var mu sync.Mutex
+	cache := map[string]string{}
+	return func(ctx context.Context, base, hh string, refresh bool) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if j := cache[hh]; j != "" && !refresh {
+			return j, nil
+		}
+		b, _ := json.Marshal(map[string]string{"household_id": hh})
+		res, err := http.Post(base+"/v1/register", "application/json", bytes.NewReader(b))
+		if err != nil {
+			return "", err
+		}
+		defer res.Body.Close()
+		var out struct{ JWT string }
+		if res.StatusCode != 200 || json.NewDecoder(res.Body).Decode(&out) != nil {
+			return "", fmt.Errorf("register: HTTP %d", res.StatusCode)
+		}
+		cache[hh] = out.JWT
+		return out.JWT, nil
+	}
 }
 
 func newFakeTokenRelay(t *testing.T, live bool) (*fakeTokenRelay, *httptest.Server) {
 	t.Helper()
 	f := &fakeTokenRelay{}
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/register", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			HouseholdID string `json:"household_id"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.registerFail {
+			w.WriteHeader(500)
+			return
+		}
+		f.registers++
+		f.valid = fmt.Sprintf("jwt-%s-%d", b.HouseholdID, f.registers)
+		_ = json.NewEncoder(w).Encode(map[string]string{"jwt": f.valid})
+	})
 	if live { // a GET answers 405: the probe sees the endpoint
 		mux.HandleFunc("POST /oauth/token", func(w http.ResponseWriter, r *http.Request) {
+			f.mu.Lock()
+			f.auth = append(f.auth, r.Header.Get("Authorization")+"|"+r.Header.Get("X-Household-Id"))
+			ok := f.valid != "" && r.Header.Get("Authorization") == "Bearer "+f.valid && r.Header.Get("X-Household-Id") != ""
+			f.mu.Unlock()
+			if !ok {
+				w.WriteHeader(401)
+				return
+			}
 			_ = r.ParseForm()
 			form := url.Values{}
 			for k, v := range r.PostForm {
@@ -92,6 +149,7 @@ func TestAccountSignInGoogleRelay(t *testing.T) {
 	e.do("POST", path+"/google/sign-in", nil, bearer("tok-7")).want(409)
 
 	relay, srv := newFakeTokenRelay(t, true)
+	e.m.RelayJWT = relay.jwts()
 	setRelay(srv.URL + "/")
 	if a := google(); a["ready"] != true || !strings.HasSuffix(a["callback_url"].(string), accountCallbackPath) {
 		t.Fatalf("live relay: %v", a) // callback_url stays what an own app registers
@@ -128,6 +186,9 @@ func TestAccountSignInGoogleRelay(t *testing.T) {
 	if a := google(); a["signed_in"] != true || a["email"] != "jordan@example.com" || a["needs_more"] != false {
 		t.Fatalf("signed in = %v", a) // Gmail isn't asked of the built-in client, so it doesn't nag
 	}
+	relay.mu.Lock()
+	relay.valid = "rotated" // the relay no longer takes jarvisd's cached JWT
+	relay.mu.Unlock()
 
 	// The first token expires at once: the hand-off refreshes it through the relay.
 	if b := string(e.do("GET", "/api/v0/node/provider-token/google?user_id=7", nil, n1.h()).want(200).body); !strings.Contains(b, `"access_token":"at-2"`) {
@@ -138,6 +199,10 @@ func TestAccountSignInGoogleRelay(t *testing.T) {
 		t.Fatalf("relay requests = %v", relay.requests)
 	}
 	ex, rf := relay.requests[0], relay.requests[1]
+	// Item 209: each token call carries the household JWT; the stale one got a 401, one register, one retry.
+	if strings.Join(relay.auth, ",") != "Bearer jwt-hh-1-1|hh-1,Bearer jwt-hh-1-1|hh-1,Bearer jwt-hh-1-2|hh-1" || relay.registers != 2 {
+		t.Fatalf("relay auth = %v, registers %d", relay.auth, relay.registers)
+	}
 	relay.mu.Unlock()
 	if ex.Get("provider") != "google" || ex.Get("code") != "code-1" || ex.Get("code_verifier") == "" ||
 		ex.Get("redirect_uri") != srv.URL+"/oauth/bounce" || ex.Get("client_id") != builtinGoogleClientID || ex.Has("client_secret") {
@@ -168,10 +233,15 @@ func TestAccountSignInGoogleRelay(t *testing.T) {
 	g.mu.Unlock()
 	finishAccountSignIn(t, e, g, au.String())
 	g.mu.Lock()
-	if strings.Join(g.grants, ",") != "authorization_code" {
-		t.Fatalf("own app token requests = %v", g.grants)
+	if strings.Join(g.grants, ",") != "authorization_code" || strings.Contains(strings.Join(g.auth, ","), "Bearer") {
+		t.Fatalf("own app token requests = %v, auth %v", g.grants, g.auth) // never the relay JWT
 	}
 	g.mu.Unlock()
+	relay.mu.Lock()
+	if len(relay.auth) != 3 {
+		t.Fatalf("own app reached the relay: %v", relay.auth)
+	}
+	relay.mu.Unlock()
 }
 
 // Item 202: Microsoft's built-in Jarvis app (Entra, authority common) signs in through the relay like
@@ -190,6 +260,7 @@ func TestAccountSignInMicrosoftRelay(t *testing.T) {
 		t.Fatalf("no relay: %v", a)
 	}
 	relay, srv := newFakeTokenRelay(t, true)
+	e.m.RelayJWT = relay.jwts()
 	if err := e.m.Settings().Set(ctx, settingOAuthRelayURL, srv.URL, settings.Scope{}); err != nil {
 		t.Fatal(err)
 	}
@@ -209,8 +280,22 @@ func TestAccountSignInMicrosoftRelay(t *testing.T) {
 	}
 	relay.mu.Lock()
 	relay.challenge = q.Get("code_challenge")
+	relay.registerFail = true // item 209: no household JWT, so the exchange can't happen
 	relay.mu.Unlock()
 	rec := httptest.NewRecorder()
+	e.m.handleAccountCallback(rec, httptest.NewRequest("GET", accountCallbackPath+"?code=code-1&state="+url.QueryEscape(q.Get("state")), nil))
+	if !strings.Contains(rec.Body.String(), "The Microsoft sign-in didn&#39;t finish. Try again from Accounts.") {
+		t.Fatalf("no JWT: callback = %d %s", rec.Code, rec.Body)
+	}
+	relay.mu.Lock()
+	relay.registerFail = false
+	relay.mu.Unlock()
+	au, _ = url.Parse(e.do("POST", path+"/microsoft/sign-in", nil, bearer("tok-7")).want(200).json()["authorize_url"].(string))
+	q = au.Query()
+	relay.mu.Lock()
+	relay.challenge = q.Get("code_challenge")
+	relay.mu.Unlock()
+	rec = httptest.NewRecorder()
 	e.m.handleAccountCallback(rec, httptest.NewRequest("GET", accountCallbackPath+"?code=code-1&state="+url.QueryEscape(q.Get("state")), nil))
 	loc, _ := url.Parse(rec.Header().Get("Location"))
 	if rec.Code != http.StatusFound || loc.Query().Get("confirm") == "" {
@@ -220,13 +305,24 @@ func TestAccountSignInMicrosoftRelay(t *testing.T) {
 	if a := microsoft(); a["signed_in"] != true || a["email"] != "jordan@example.com" {
 		t.Fatalf("signed in = %v", a)
 	}
+	// The relay drops the JWT and can't issue another: the refresh fails as an expired sign-in.
+	relay.mu.Lock()
+	relay.valid, relay.registerFail = "rotated", true
+	relay.mu.Unlock()
+	if _, _, err := e.m.accountToken(ctx, "hh-1", 7, "microsoft"); !errors.Is(err, errSignInExpired) {
+		t.Fatalf("refresh without a JWT: %v", err)
+	}
+	relay.mu.Lock()
+	relay.registerFail = false
+	relay.mu.Unlock()
 	if b := string(e.do("GET", "/api/v0/node/provider-token/microsoft?user_id=7", nil, n1.h()).want(200).body); !strings.Contains(b, `"access_token":"at-2"`) {
 		t.Fatalf("hand-off = %s", b)
 	}
 	relay.mu.Lock()
 	reqs := relay.requests
 	relay.mu.Unlock()
-	if len(reqs) != 2 || reqs[0].Get("provider") != "microsoft" || reqs[0].Has("client_secret") ||
+	if len(reqs) != 2 || strings.Join(relay.auth, ",") != "Bearer jwt-hh-1-1|hh-1,Bearer jwt-hh-1-1|hh-1,Bearer jwt-hh-1-1|hh-1,Bearer jwt-hh-1-2|hh-1" ||
+		reqs[0].Get("provider") != "microsoft" || reqs[0].Has("client_secret") ||
 		reqs[1].Get("provider") != "microsoft" || reqs[1].Get("grant_type") != "refresh_token" || reqs[1].Has("client_secret") {
 		t.Fatalf("relay requests = %v", reqs)
 	}
@@ -248,7 +344,8 @@ func TestAccountSignInMicrosoftRelay(t *testing.T) {
 func TestAccountSignInRefusedShowsProviderError(t *testing.T) {
 	e := newEnv(t, envOpts{noMQTT: true})
 	e.auth.addUser(7, "hh-1", "member")
-	_, srv := newFakeTokenRelay(t, true)
+	relay, srv := newFakeTokenRelay(t, true)
+	e.m.RelayJWT = relay.jwts()
 	if err := e.m.Settings().Set(context.Background(), settingOAuthRelayURL, srv.URL, settings.Scope{}); err != nil {
 		t.Fatal(err)
 	}
