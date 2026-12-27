@@ -1092,7 +1092,7 @@ func TestCameraWHEP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pc, err := webrtc.NewPeerConnection(webrtc.Configuration{})
+	pc, err := cameratest.NewPeerConnection(webrtc.Configuration{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1170,7 +1170,7 @@ func TestCameraWHEPReportsTheSpeaker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pc, err := webrtc.NewPeerConnection(webrtc.Configuration{})
+	pc, err := cameratest.NewPeerConnection(webrtc.Configuration{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -28,7 +28,7 @@ func StartLiveWebRTC(answer Answerer, idleAfter time.Duration, log *slog.Logger,
 	if err := me.RegisterDefaultCodecs(); err != nil {
 		return nil, err
 	}
-	pc, err := webrtc.NewAPI(webrtc.WithMediaEngine(me)).NewPeerConnection(webrtc.Configuration{})
+	pc, err := newWebRTCAPI(me).NewPeerConnection(webrtc.Configuration{})
 	if err != nil {
 		return nil, err
 	}

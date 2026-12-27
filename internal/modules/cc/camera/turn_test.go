@@ -19,7 +19,7 @@ func TestAnswerGathersARelayCandidateFromTURN(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(live.Close)
-	pc, err := webrtc.NewPeerConnection(webrtc.Configuration{})
+	pc, err := cameratest.NewPeerConnection(webrtc.Configuration{})
 	if err != nil {
 		t.Fatal(err)
 	}
