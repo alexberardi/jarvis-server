@@ -15,6 +15,9 @@ const settings = vi.hoisted(() => ({ getAllSettings: vi.fn(), updateSetting: vi.
 vi.mock('@/api/settings', async (orig) => ({ ...(await orig<typeof import('@/api/settings')>()), ...settings }))
 const household = vi.hoisted(() => ({ putHouseholdSetting: vi.fn() }))
 vi.mock('@/api/household', async (orig) => ({ ...(await orig<typeof import('@/api/household')>()), ...household }))
+const store = vi.hoisted(() => ({ browseStore: vi.fn() }))
+vi.mock('@/api/store', async (orig) => ({ ...(await orig<typeof import('@/api/store')>()), ...store }))
+vi.mock('@/components/store/InstallDialog', () => ({ default: ({ names, label }: { names: string[]; label: string }) => <div role="dialog">install {label} {names.join()}</div> }))
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }))
 vi.mock('@/components/ui', async (orig) => ({ ...(await orig<typeof import('@/components/ui')>()), toast }))
 const auth = vi.hoisted(() => ({ superuser: false, role: 'member' }))
@@ -189,6 +192,43 @@ describe('AccountsPage', () => {
     await waitFor(() => expect(api.confirmAccount).toHaveBeenCalledWith('h1', 'c1'))
     expect(toast).toHaveBeenCalledWith('Signed in with Google')
     await waitFor(() => expect(screen.queryByText(/^Link sam@gmail.com/)).toBeNull())
+  })
+
+  it('offers the add-ons that use the account just signed in, installed ones as On', async () => {
+    api.getPendingAccount.mockResolvedValue({ provider: 'microsoft', label: 'Microsoft', email: 'sam@outlook.com', user: 'sam@home.example', household: 'Home' })
+    api.confirmAccount.mockResolvedValue(undefined)
+    api.listAccounts.mockResolvedValue([
+      acct({ provider: 'microsoft', label: 'Microsoft', signed_in: true, package_scopes: [{ scope: 'Mail.Read', package: 'get_email' }] }),
+    ])
+    const pkg = (command_name: string, display_name: string, sign_ins: { provider: string }[]) =>
+      ({ command_name, display_name, description: `${display_name} things`, author: null, latest_version: '1.0.0', categories: [], verified: true, sign_ins })
+    store.browseStore.mockResolvedValue([
+      pkg('get_calendar_events', 'Calendar', [{ provider: 'microsoft' }, { provider: 'google' }]),
+      pkg('get_email', 'Email', [{ provider: 'microsoft' }]),
+      pkg('get_news', 'News', []), // a store that ignores ?provider=
+    ])
+    renderPage('/accounts?confirm=c1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Link' }))
+    const offer = await screen.findByRole('list', { name: 'Use your Microsoft account with' })
+    expect(store.browseStore).toHaveBeenCalledWith('h1', '', undefined, 'microsoft')
+    expect(screen.getByText('Use your Microsoft account with:')).toBeInTheDocument()
+    expect(within(offer).queryByText('News')).toBeNull()
+    expect(within(within(offer).getByText('Email').closest('li')!).getByText('On')).toBeInTheDocument()
+    fireEvent.click(within(offer).getByRole('button', { name: 'Install Calendar' }))
+    expect(screen.getByText('install Calendar get_calendar_events')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
+    expect(screen.queryByRole('list', { name: 'Use your Microsoft account with' })).toBeNull()
+  })
+
+  it('offers nothing after a sign-in when the store cannot be read', async () => {
+    api.getPendingAccount.mockResolvedValue({ provider: 'google', label: 'Google', email: 'sam@gmail.com', user: 'sam@home.example', household: 'Home' })
+    api.confirmAccount.mockResolvedValue(undefined)
+    store.browseStore.mockRejectedValue(new AxiosError('forbidden', '403', undefined, undefined, { status: 403, data: { code: 'pantry_disabled' } } as AxiosResponse))
+    renderPage('/accounts?confirm=c1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Link' }))
+    await waitFor(() => expect(store.browseStore).toHaveBeenCalled())
+    expect(screen.queryByText('Use your Google account with:')).toBeNull()
+    expect(toast.error).not.toHaveBeenCalled()
   })
 
   it('cancels a finished sign-in the member does not recognise', async () => {

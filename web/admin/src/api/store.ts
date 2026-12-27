@@ -15,6 +15,8 @@ export interface StorePackage {
   latest_version: string
   categories: string[]
   verified: boolean
+  /** The shared sign-ins the package uses (jarvis_package.yaml sign_ins); setting is for the app to apply. */
+  sign_ins?: { provider: string; setting?: { key: string; value: string } }[]
 }
 
 /** StoreDetail is Pantry's detail for a package; git_tag (its latest version's commit) only for an install. */
@@ -65,10 +67,13 @@ export const BUNDLE_KEY = 'pantry.default_bundle'
 const pantry = (householdId: string) =>
   `/api/cc/api/v0/households/${encodeURIComponent(householdId)}/pantry/commands`
 
-/** storeId picks one of the household's stores; without it cc uses the default (the first). */
-export async function browseStore(householdId: string, q: string, storeId?: string): Promise<StorePackage[]> {
+/**
+ * storeId picks one of the household's stores; without it cc uses the default (the first).
+ * provider lists only the packages that use that sign-in (Pantry's ?provider=).
+ */
+export async function browseStore(householdId: string, q: string, storeId?: string, provider?: string): Promise<StorePackage[]> {
   const { data } = await apiClient.get<{ commands: StorePackage[] }>(pantry(householdId), {
-    params: { q: q || undefined, per_page: 100, pantry_store_id: storeId },
+    params: { q: q || undefined, per_page: 100, pantry_store_id: storeId, provider },
   })
   return data.commands ?? []
 }

@@ -26,11 +26,11 @@ func TestPantryStoreReads(t *testing.T) {
 	const base = "/api/v0/households/hh1/pantry/commands"
 
 	// The list is Pantry's, with only the known query parameters passed on.
-	b := e.do("GET", base+"?q=news&page=2&evil=1", nil, bearer(member)).want(200).json()
+	b := e.do("GET", base+"?q=news&page=2&provider=microsoft&evil=1", nil, bearer(member)).want(200).json()
 	if b["total"] != float64(1) {
 		t.Fatal(b)
 	}
-	if got := pantry.lastAsked(); got != "?page=2&q=news" {
+	if got := pantry.lastAsked(); got != "?page=2&provider=microsoft&q=news" {
 		t.Fatal(got)
 	}
 
