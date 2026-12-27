@@ -49,13 +49,12 @@ test('the wizard sets up an empty install', async ({ freshPage }) => {
   await page.getByLabel('Town').fill('Springfield, IL')
   await click('Next')
 
-  // What Jarvis can do (item 220): web search and the reader proxy start off, the rest on,
-  // the Pantry and the Google/Microsoft sign-in relay among them.
+  // What Jarvis can do (item 223): all 9 switches start on, web search and the reader proxy too;
+  // people turn off what they don't want.
   await step('What Jarvis can do')
   const sw = (name: string) => page.getByRole('switch', { name })
-  await expect(sw('Web search')).not.toBeChecked()
-  await expect(sw('Reading help for web pages')).not.toBeChecked()
-  for (const name of ['Add-on store (Pantry)', 'Sign in with Google and Microsoft', 'Check for updates', 'Memories', 'Learn from conversations', 'Knows what is going on', 'Voice recognition'])
+  await expect(page.getByRole('switch')).toHaveCount(9)
+  for (const name of ['Web search', 'Reading help for web pages', 'Add-on store (Pantry)', 'Sign in with Google and Microsoft', 'Check for updates', 'Memories', 'Learn from conversations', 'Knows what is going on', 'Voice recognition'])
     await expect(sw(name)).toBeChecked()
   await page.screenshot({ path: test.info().outputPath('setup-what-jarvis-can-do.png'), fullPage: true })
   await click('Next')
