@@ -198,15 +198,27 @@ func TestOAuthBounceAndToken(t *testing.T) {
 	if code, _ := do(t, "GET", hs.URL+"/oauth/token", nil, nil); code != 405 {
 		t.Fatalf("probe = %d", code) // anything but 404: jarvisd sees the exchange
 	}
-	post := func(q string, form url.Values) int {
-		res, err := http.PostForm(hs.URL+"/oauth/token"+q, form)
+	_, reg := do(t, "POST", hs.URL+"/v1/register", nil, map[string]string{"household_id": "hh1"})
+	jwt := "Bearer " + reg["jwt"].(string)
+	postAs := func(auth, q string, form url.Values) int {
+		req, _ := http.NewRequest("POST", hs.URL+"/oauth/token"+q, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Authorization", auth)
+		req.Header.Set("X-Household-Id", "hh1")
+		res, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
 		res.Body.Close()
 		return res.StatusCode
 	}
+	post := func(q string, form url.Values) int { return postAs(jwt, q, form) }
 	ex := url.Values{"grant_type": {"authorization_code"}, "code": {"c1"}, "code_verifier": {"v"}, "client_id": {"x"}}
+	for _, auth := range []string{"", "Bearer nope"} { // item 209: the household JWT, like /v1/send
+		if got := postAs(auth, "?provider=google", ex); got != 401 {
+			t.Fatalf("exchange with auth %q = %d", auth, got)
+		}
+	}
 	if got := post("?provider=google", ex); got != 200 {
 		t.Fatalf("exchange = %d", got)
 	}

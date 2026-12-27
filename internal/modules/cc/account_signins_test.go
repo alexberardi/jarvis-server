@@ -26,6 +26,7 @@ type fakeGoogle struct {
 	mu        sync.Mutex
 	challenge string
 	grants    []string
+	auth      []string // each token call's Authorization header
 	revoked   []string
 	failNext  bool // the next refresh is refused (a revoked sign-in)
 }
@@ -46,6 +47,7 @@ func newFakeGoogle(t *testing.T) *fakeGoogle {
 		g.mu.Lock()
 		defer g.mu.Unlock()
 		g.grants = append(g.grants, r.Form.Get("grant_type"))
+		g.auth = append(g.auth, r.Header.Get("Authorization"))
 		if id, secret := r.Form.Get("client_id"), r.Form.Get("client_secret"); id != "own-id" || secret != "own-secret" {
 			writeJSON(w, 401, map[string]any{"error": "invalid_client"})
 			return

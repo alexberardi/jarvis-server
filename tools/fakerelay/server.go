@@ -71,7 +71,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/oauth/bounce" && r.Method == http.MethodGet:
 		bounce(w, r)
 	case r.URL.Path == "/oauth/token" && r.Method == http.MethodPost:
-		oauthToken(w, r)
+		s.oauthToken(w, r)
 	case r.URL.Path == "/oauth/token":
 		writeError(w, http.StatusMethodNotAllowed, "POST only")
 	case r.URL.Path == "/control/pushes" && r.Method == http.MethodGet:
@@ -214,7 +214,17 @@ func bounce(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, st.R+"?"+back.Encode(), http.StatusFound)
 }
 
-func oauthToken(w http.ResponseWriter, r *http.Request) {
+// oauthToken wants the household JWT from /v1/register, like send (item 209, jarvis-relay #10).
+func (s *Server) oauthToken(w http.ResponseWriter, r *http.Request) {
+	hh := r.Header.Get("X-Household-Id")
+	jwt, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	s.mu.Lock()
+	ok := hh != "" && jwt != "" && s.jwts[hh] == jwt
+	s.mu.Unlock()
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "no valid JWT for this household")
+		return
+	}
 	if err := r.ParseForm(); err != nil || r.URL.Query().Get("provider") == "" || r.PostForm.Has("client_secret") {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
 		return
