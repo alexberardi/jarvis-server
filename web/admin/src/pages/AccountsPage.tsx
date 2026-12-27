@@ -4,9 +4,11 @@ import { useSearchParams } from 'react-router-dom'
 import { Check, Copy, ExternalLink, KeyRound } from 'lucide-react'
 import { accountSetHome, accountSignOut, cancelAccount, confirmAccount, getPendingAccount, listAccounts, type Account } from '@/api/accounts'
 import { putHouseholdSetting } from '@/api/household'
+import { browseStore, type StorePackage } from '@/api/store'
+import InstallDialog from '@/components/store/InstallDialog'
 import { updateSetting } from '@/api/settings'
 import ScreenAdvanced from '@/components/settings/ScreenAdvanced'
-import { Button, Card, Dialog, ErrorState, Input, List, ListItem, PageHeader, SkeletonList, toast } from '@/components/ui'
+import { Badge, Button, Card, Dialog, ErrorState, Input, List, ListItem, PageHeader, SkeletonList, toast } from '@/components/ui'
 import { useAccountSignIn } from '@/hooks/useAccountSignIn'
 import { useAuth } from '@/hooks/useAuth'
 import { errorMessage } from '@/lib/errors'
@@ -44,7 +46,8 @@ export default function AccountsPage() {
   const [leaving, setLeaving] = useState<Account | null>(null)
   const [busy, setBusy] = useState(false)
   const [settingUp, setSettingUp] = useState<Account | null>(null)
-  const reload = () => qc.invalidateQueries({ queryKey: key })
+  // exact: not the pending sign-in under it, which a refetch after its Link would call expired
+  const reload = () => qc.invalidateQueries({ queryKey: key, exact: true })
   const signIn = useAccountSignIn(hh, () => void reload())
 
   // A sign-in comes back here with ?confirm=: nothing is stored until this member links it, so a
@@ -53,6 +56,9 @@ export default function AccountsPage() {
   const confirm = params.get('confirm')
   const pending = useQuery({ queryKey: ['accounts', hh, 'pending', confirm], queryFn: () => getPendingAccount(hh, confirm!), enabled: Boolean(confirm), retry: false })
   const [linking, setLinking] = useState(false)
+  // The provider just signed in with: a sign-in alone does nothing, so offer the add-ons that use it.
+  // Superusers only: the admin gateway serves the Store to them alone; members get it in the app (#213).
+  const [offer, setOffer] = useState<string | null>(null)
   const doneConfirming = () =>
     setParams(
       (p) => {
@@ -75,6 +81,7 @@ export default function AccountsPage() {
       if (yes) {
         await confirmAccount(hh, confirm)
         toast(`Signed in with ${pending.data.label}`)
+        setOffer(pending.data.provider)
         await reload()
       } else {
         await cancelAccount(hh, confirm)
@@ -116,6 +123,7 @@ export default function AccountsPage() {
   const own = accounts.filter((a) => !a.public)
   const callback = own[0]?.callback_url
   const spotify = accounts.find((a) => a.provider === 'spotify')
+  const offered = offer ? accounts.find((a) => a.provider === offer) : undefined
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
@@ -149,6 +157,7 @@ export default function AccountsPage() {
           </List>
         )}
       </Card>
+      {superuser && offered && <UseWithOffer householdId={hh} account={offered} onClose={() => setOffer(null)} />}
       {spotify?.ready && !spotify.signed_in && (
         <p className="text-small text-text-muted">
           Spotify lets in only the people your home has added to its Spotify app, up to 25. If Spotify turns you away, ask
@@ -236,6 +245,56 @@ export default function AccountsPage() {
         }
       />
     </div>
+  )
+}
+
+/**
+ * UseWithOffer lists the Pantry add-ons that use a sign-in just made, each with Install, or On when
+ * this member's add-ons already use it. Nothing shows when there are none or the Pantry can't be
+ * read: the sign-in itself went through. The web sets no package setting (Calendar picks the one
+ * sign-in itself; the app sets it when there are two).
+ */
+function UseWithOffer({ householdId, account, onClose }: { householdId: string; account: Account; onClose: () => void }) {
+  const list = useQuery({
+    queryKey: ['store', householdId, 'provider', account.provider],
+    queryFn: () => browseStore(householdId, '', undefined, account.provider),
+    retry: false,
+  })
+  const [installing, setInstalling] = useState<StorePackage | null>(null)
+  // Pantry filters by ?provider=; checked again here in case a store ignores it.
+  const pkgs = (list.data ?? []).filter((p) => p.sign_ins?.some((s) => s.provider === account.provider))
+  if (pkgs.length === 0) return null
+  const on = new Set(account.package_scopes.map((s) => s.package))
+  return (
+    <Card flush>
+      <p className="px-4 pt-3 font-medium text-text">Use your {account.label} account with:</p>
+      <List label={`Use your ${account.label} account with`}>
+        {pkgs.map((p) => (
+          <ListItem
+            key={p.command_name}
+            title={p.display_name}
+            description={p.description}
+            trailing={
+              on.has(p.command_name) ? (
+                <Badge tone="success">On</Badge>
+              ) : (
+                <Button size="sm" variant="primary" aria-label={`Install ${p.display_name}`} onClick={() => setInstalling(p)}>
+                  Install
+                </Button>
+              )
+            }
+          />
+        ))}
+      </List>
+      <div className="flex justify-end px-4 pb-3">
+        <Button size="sm" onClick={onClose}>
+          Not now
+        </Button>
+      </div>
+      {installing && (
+        <InstallDialog names={[installing.command_name]} label={installing.display_name} householdId={householdId} onClose={() => setInstalling(null)} />
+      )}
+    </Card>
   )
 }
 

@@ -21,7 +21,7 @@ func (m *Module) registerPantryStore(mux *http.ServeMux) {
 }
 
 // pantryStoreQuery is what the browse passes on to Pantry's GET /v1/commands.
-var pantryStoreQuery = []string{"q", "category", "sort", "page", "per_page"}
+var pantryStoreQuery = []string{"q", "category", "sort", "page", "per_page", "provider"}
 
 // pantryStoreGate checks the caller is a member and the household has the Pantry on, and
 // resolves the store to browse: ?pantry_store_id= when the client picked one (only a store in

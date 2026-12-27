@@ -3,7 +3,9 @@
 // coming soon, with no button for anyone and never a client ID form (item 197); Spotify gives an admin Set up (item 190) and tells a member to ask
 // an admin. Settings home opens the page, and a search for an OAuth setting opens it with Advanced unfolded;
 // a member gets no Advanced.
-import { joinHousehold, newUser, setSetting } from '../helpers/api'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { call, householdOf, joinHousehold, must, newUser, setSetting, tokenOf } from '../helpers/api'
 import { env, stateFile } from '../helpers/env'
 import { expect, sidebar, test } from '../helpers/fixtures'
 
@@ -128,13 +130,89 @@ const relayed = [
     clientID: 'bc90f307-cd29-45f0-b5ac-a7a3dca5c68a', email: 'e2e-microsoft@example.com', link: /^Link e2e-microsoft@example\.com to / },
 ] as const
 
+// Item 212: after the Link, the page offers the add-ons that use the account, from the household's Pantry
+// (this fake, which filters on ?provider= as Pantry does by the package's jarvis_package.yaml sign_ins).
+const STORE = [
+  { command_name: 'e2e_calendar', display_name: 'Calendar', description: 'Your calendar events', author: 'e2e', latest_version: '1.0.0', categories: [], verified: true,
+    sign_ins: [{ provider: 'microsoft', setting: { key: 'CALENDAR_TYPE', value: 'microsoft' } }, { provider: 'google', setting: { key: 'CALENDAR_TYPE', value: 'google' } }] },
+  { command_name: 'e2e_news', display_name: 'News', description: 'Headlines', author: 'e2e', latest_version: '1.0.0', categories: [], verified: true },
+]
+
 test.describe('the OAuth relay is live', () => {
-  test.beforeAll(() => setSetting(env('SBX_CC'), 'oauth.relay_url', env('SBX_FAKERELAY')))
-  test.afterAll(() => setSetting(env('SBX_CC'), 'oauth.relay_url', ''))
+  let pantry: http.Server
+  const asked: string[] = []
+  test.beforeAll(async () => {
+    await setSetting(env('SBX_CC'), 'oauth.relay_url', env('SBX_FAKERELAY'))
+    pantry = http.createServer((req, res) => {
+      const u = new URL(req.url ?? '/', 'http://x')
+      const provider = u.searchParams.get('provider')
+      if (provider) asked.push(provider)
+      const commands = STORE.filter((c) => !provider || c.sign_ins?.some((s) => s.provider === provider))
+      res.writeHead(u.pathname === '/v1/commands' ? 200 : 404, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify(u.pathname === '/v1/commands' ? { commands, total: commands.length, page: 1, per_page: 100 } : { detail: 'Not found' }))
+    })
+    await new Promise<void>((ok) => pantry.listen(0, '127.0.0.1', ok))
+  })
+  test.afterAll(async () => {
+    await setSetting(env('SBX_CC'), 'oauth.relay_url', '')
+    pantry.close()
+  })
+  const usePantry = async (hh: string) => {
+    const stores = [{ id: 'e2e0e2e0-0000-4000-8000-000000000212', url: `http://127.0.0.1:${(pantry.address() as AddressInfo).port}`, name: 'E2E Pantry' }]
+    await must('PUT', `${env('SBX_CC')}/settings/pantry.stores?household_id=${hh}`, { token: tokenOf('superuser'), body: { value: stores } })
+    await must('PUT', `${env('SBX_CC')}/settings/pantry.enabled?household_id=${hh}`, { token: tokenOf('superuser'), body: { value: true } })
+  }
+
+  // Item 212: a sign-in alone does nothing, so once a superuser links Microsoft the page offers the household's Pantry
+  // add-ons that declare it (sign_ins), each with Install. Members get this offer in the app instead.
+  test.describe('superuser', () => {
+    test.use({ storageState: stateFile('superuser') })
+    let hh = ''
+    test.afterAll(async () => {
+      if (!hh) return
+      await call('DELETE', `${env('SBX_ADMIN')}/api/cc/api/v0/mobile/household/${hh}/accounts/microsoft`, { token: tokenOf('superuser') })
+      await must('PUT', `${env('SBX_CC')}/settings/pantry.enabled?household_id=${hh}`, { token: tokenOf('superuser'), body: { value: false } })
+    })
+
+    test('after linking Microsoft, the page offers Calendar to install', async ({ page }) => {
+      hh = await householdOf(tokenOf('superuser'))
+      await usePantry(hh)
+      await page.context().route('https://login.microsoftonline.com/**', (r) => {
+        const authorize = new URL(r.request().url())
+        const back = new URL(authorize.searchParams.get('redirect_uri')!)
+        back.searchParams.set('code', 'e2e-code')
+        back.searchParams.set('state', authorize.searchParams.get('state')!)
+        return r.fulfill({ status: 302, headers: { location: back.toString() } })
+      })
+      await page.goto('/accounts')
+      const popup = page.waitForEvent('popup')
+      await page.getByRole('button', { name: 'Continue with Microsoft' }).click()
+      const win = await popup
+      await win.waitForURL(/\/accounts\?confirm=/)
+      const link = win.getByRole('dialog', { name: /^Link e2e-microsoft@example\.com to / })
+      await link.getByRole('button', { name: 'Link' }).click()
+      await expect(link).toHaveCount(0)
+      await expect(win.getByText('Use your Microsoft account with:')).toBeVisible()
+      const offer = win.getByRole('list', { name: 'Use your Microsoft account with' })
+      await expect(offer.getByRole('listitem')).toHaveCount(1)
+      await expect(offer.getByRole('button', { name: 'Install Calendar' })).toBeVisible()
+      expect(asked).toContain('microsoft')
+      await expect(win.getByText('That sign-in has expired', { exact: false })).toHaveCount(0)
+      await win.waitForTimeout(400) // the Link dialog's fade-out, for the screenshot
+      await win.screenshot({ path: test.info().outputPath('accounts-microsoft-use-with.png'), fullPage: true })
+      await offer.getByRole('button', { name: 'Install Calendar' }).click()
+      await expect(win.getByRole('dialog', { name: 'Install Calendar' })).toBeVisible()
+      await win.waitForTimeout(400) // the dialog's fade-in, for the screenshot
+      await win.screenshot({ path: test.info().outputPath('accounts-microsoft-use-with-install.png'), fullPage: true })
+      await win.close()
+    })
+  })
 
   for (const p of relayed) {
     test(`Continue with ${p.name} signs in with the built-in app through the relay`, async ({ asUser }) => {
-      const page = await asUser(await newUser(p.user))
+      const user = await newUser(p.user)
+      await usePantry(user.householdId)
+      const page = await asUser(user)
       let authorize: URL | undefined
       await page.context().route(p.route, (r) => {
         authorize = new URL(r.request().url())
@@ -163,6 +241,8 @@ test.describe('the OAuth relay is live', () => {
       await win.screenshot({ path: test.info().outputPath(`accounts-${p.key}-relay-link.png`) })
       await dialog.getByRole('button', { name: 'Link' }).click()
       await expect(dialog).toHaveCount(0)
+      // Item 212: the web Store is the superuser's, so a member is offered no add-ons here (the app offers them).
+      await expect(win.getByText(`Use your ${p.name} account with:`)).toHaveCount(0)
       await win.close()
 
       await page.reload()
