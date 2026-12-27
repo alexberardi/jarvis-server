@@ -61,6 +61,24 @@ jarvis-command-sdk 0.34.0: `AuthenticationConfig(provider="google", scopes=[…]
   today the sign-in returns to jarvisd's own callback (`/api/v0/accounts/oauth/callback`, what an own
   app registers); a Jarvis-owned app can't register every install's address, so it needs the relay to
   bounce to the install (the relay only bounces to the app scheme today) or to do the exchange itself.
+- **Google through the relay (user decision 12-27, loop item #201).** Jarvis Automation's Google web
+  client (`683175564329-fk73…apps.googleusercontent.com`, in the source: a client ID is public) is
+  built in, with `Relay: true`. jarvis-relay holds its secret (Fly secrets `GOOGLE_CLIENT_ID` /
+  `GOOGLE_CLIENT_SECRET`); no home ever does. With the built-in client the sign-in redirects to
+  `<oauth.relay_url>/oauth/bounce` with the relay state (`{"t", "r"}`, `r` the install's callback on
+  the address the member came from), PKCE S256 (the verifier stays in jarvisd), and no Gmail scopes
+  (Google verifies them only after a paid CASA assessment; email keeps IMAP or an own app, and
+  `needs_more` doesn't ask for them). A home's own Google app (Advanced) wins and goes straight to
+  Google on jarvisd's own callback, as before. **The relay's exchange** (what jarvis-relay must serve):
+  `POST <relay>/oauth/token?provider=google`, a form exactly as Google's token endpoint takes it but
+  without `client_secret` (`client_id`, `grant_type=authorization_code` with `code`, `code_verifier`,
+  `redirect_uri`; or `grant_type=refresh_token` with `refresh_token`). The relay adds the secret, posts
+  it to Google and answers with Google's response as is (status and JSON). `provider` is in the query
+  because a refresh (golang.org/x/oauth2's TokenSource) can't add body fields. **Coming soon until
+  then:** Google is ready only when `oauth.relay_url` is set and a `GET <relay>/oauth/token` answers
+  anything but a 404 or a 5xx (a POST-only route's 405 counts), looked at once per 5 minutes; the
+  relay doesn't serve it yet, so Google stays coming soon. tools/fakerelay plays this relay in the
+  e2e suite.
 
 ## Spotify (loop item #87, SIMPLE-SETUP N11)
 

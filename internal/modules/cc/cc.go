@@ -321,6 +321,7 @@ type Module struct {
 	// accountSignIns, accountRefresh: the same for shared Google and Microsoft sign-ins
 	// (account_signins.go).
 	accountSignIns, accountRefresh sync.Map
+	relayProbe                     sync.Map // oauth.relay_url → relayProbe (relayExchangeLive)
 	// mcpSessions: each MCP token's assembled toolset, by token id; mcpFails: failed MCP sign-ins
 	// per address; mcpFiles: documents behind download links (mcp_server.go, mcp_tokens.go).
 	mcpSessions sync.Map

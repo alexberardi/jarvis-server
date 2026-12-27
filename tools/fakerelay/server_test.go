@@ -2,9 +2,11 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -169,5 +171,44 @@ func TestControlCanFailTheRelay(t *testing.T) {
 	_, out := do(t, "GET", hs.URL+"/control/pushes", nil, nil)
 	if ps, _ := out["pushes"].([]any); len(ps) != 1 {
 		t.Errorf("only the delivered send is recorded: %v", out)
+	}
+}
+
+func TestOAuthBounceAndToken(t *testing.T) {
+	_, hs, _ := newServer(t)
+	state := base64.RawURLEncoding.EncodeToString([]byte(`{"t": "csrf", "r": "http://home.example/api/v0/accounts/oauth/callback"}`))
+	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := c.Get(hs.URL + "/oauth/bounce?code=c1&state=" + state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if loc := res.Header.Get("Location"); res.StatusCode != 302 || loc != "http://home.example/api/v0/accounts/oauth/callback?code=c1&state="+state {
+		t.Fatalf("bounce = %d %s", res.StatusCode, loc)
+	}
+	if code, _ := do(t, "GET", hs.URL+"/oauth/token", nil, nil); code != 405 {
+		t.Fatalf("probe = %d", code) // anything but 404: jarvisd sees the exchange
+	}
+	post := func(q string, form url.Values) int {
+		res, err := http.PostForm(hs.URL+"/oauth/token"+q, form)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	ex := url.Values{"grant_type": {"authorization_code"}, "code": {"c1"}, "code_verifier": {"v"}, "client_id": {"x"}}
+	if got := post("?provider=google", ex); got != 200 {
+		t.Fatalf("exchange = %d", got)
+	}
+	if got := post("", ex); got != 400 {
+		t.Fatalf("no provider = %d", got)
+	}
+	ex.Set("client_secret", "s")
+	if got := post("?provider=google", ex); got != 400 {
+		t.Fatalf("with a secret = %d", got)
+	}
+	if got := post("?provider=google", url.Values{"grant_type": {"refresh_token"}, "refresh_token": {"r"}}); got != 200 {
+		t.Fatalf("refresh = %d", got)
 	}
 }
