@@ -61,9 +61,9 @@ What "intimidating" meant in the 2026-12-24 survey of today's screens:
   (user 12-27) lists each capability as a plain switch with one easy line: under "Uses the internet", web
   search, reading help for web pages (the reader proxy), check for updates, the add-on store (Pantry) and sign
   in with Google and Microsoft (the relay); under "Stays on this computer", memories, learn from conversations,
-  knows what is going on (ambient context) and voice recognition. Web search and the reader proxy start off
-  (they see what the household looks up and reads); the rest start on, so the Accounts add-on offer works out
-  of the box. A value already stored is kept. The switches are `components/wizard/privacy.ts`, and the Privacy
+  knows what is going on (ambient context) and voice recognition. Every switch starts on (item 223,
+  user 12-27: most people wouldn't know what to turn off), web search and the reader proxy too; turn off what
+  you don't want, here with one tap or later on Privacy. A value already stored is kept. The switches are `components/wizard/privacy.ts`, and the Privacy
   page keeps them afterwards. The checks and hardware detection run silently and appear only when something is
   wrong, in plain words with a fix. Voice and memory models download in the background. Voice recognition and
   cameras move to a **Get more out of Jarvis** checklist on the home page, and the desktop agent stays there too

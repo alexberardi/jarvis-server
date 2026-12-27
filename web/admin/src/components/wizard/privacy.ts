@@ -3,10 +3,10 @@
  * feature that sends data off this machine or keeps personal data on it, with one plain line on
  * what it does for you and a longer one on what leaves the box.
  *
- * First run starts web search and the reader proxy off (they see what your household looks up
- * and reads) and everything else on (firstRunOn); the step shows every switch before Next writes
- * them. Values are the install-wide defaults (`PUT /api/settings/{service}/{key}`); households can
- * still change their own from Privacy or the app.
+ * First run starts every switch on (item 223: most people wouldn't know what to turn off), and
+ * people turn off what they don't want; the step shows every switch before Next writes them.
+ * Values are the install-wide defaults (`PUT /api/settings/{service}/{key}`); households can still
+ * change their own from Privacy or the app.
  */
 import type { ServiceSettingsResult, SettingResponse } from '@/types/settings'
 
@@ -19,8 +19,6 @@ export interface PrivacyToggle {
   /** What leaves the box (offBox) or what is kept on it (local). */
   what: string
   offBox: boolean
-  /** Where What Jarvis can do starts it when nothing is stored yet. */
-  firstRunOn: boolean
 }
 
 export const PRIVACY_TOGGLES: PrivacyToggle[] = [
@@ -31,7 +29,6 @@ export const PRIVACY_TOGGLES: PrivacyToggle[] = [
     plain: 'Looks things up on the internet when you ask about news, facts or places.',
     what: 'What you ask Jarvis to look up is sent to a web search engine, and the pages it reads are fetched from the internet.',
     offBox: true,
-    firstRunOn: false,
   },
   {
     service: 'cc',
@@ -40,7 +37,6 @@ export const PRIVACY_TOGGLES: PrivacyToggle[] = [
     plain: "Opens web pages Jarvis can't open by itself through an outside service, which sees those pages.",
     what: "When a page can't be opened directly, its address is sent to r.jina.ai, a third-party service, which then sees what pages your household reads.",
     offBox: true,
-    firstRunOn: false,
   },
   {
     service: 'admin',
@@ -49,7 +45,6 @@ export const PRIVACY_TOGGLES: PrivacyToggle[] = [
     plain: 'Checks now and then for a newer Jarvis. Nothing installs by itself.',
     what: 'jarvisd asks GitHub for the list of releases, so GitHub sees your IP address. Nothing installs by itself.',
     offBox: true,
-    firstRunOn: true,
   },
   {
     service: 'cc',
@@ -58,7 +53,6 @@ export const PRIVACY_TOGGLES: PrivacyToggle[] = [
     plain: 'Lets you add extra skills to Jarvis, like a calendar or music, from the Pantry.',
     what: 'The app, your nodes and jarvisd contact the Pantry (pantry-api.jarvisautomation.io unless you point it elsewhere) to browse and download add-on commands, so it sees your IP address and what you install.',
     offBox: true,
-    firstRunOn: true,
   },
   {
     service: 'cc',
@@ -67,7 +61,6 @@ export const PRIVACY_TOGGLES: PrivacyToggle[] = [
     plain: "Remembers things you ask it to, like someone's birthday.",
     what: 'Facts Jarvis is told to remember about your household, used to answer later.',
     offBox: false,
-    firstRunOn: true,
   },
   {
     service: 'cc',
@@ -76,7 +69,6 @@ export const PRIVACY_TOGGLES: PrivacyToggle[] = [
     plain: 'Picks up useful things from what you tell it, and remembers them.',
     what: "A recognised speaker's recent voice turns are kept for a few days and turned into memories.",
     offBox: false,
-    firstRunOn: true,
   },
   {
     service: 'cc',
@@ -85,7 +77,6 @@ export const PRIVACY_TOGGLES: PrivacyToggle[] = [
     plain: "Uses the time, the weather, your calendar and who's home to give better answers.",
     what: 'The time, weather, calendar and household signals Jarvis already holds are added to each request, and recognised voices mark who is home.',
     offBox: false,
-    firstRunOn: true,
   },
   {
     service: 'stt',
@@ -94,7 +85,6 @@ export const PRIVACY_TOGGLES: PrivacyToggle[] = [
     plain: 'Knows who is talking by their voice, once each person teaches it.',
     what: 'Voiceprints of the people who enrol, used to know who is speaking.',
     offBox: false,
-    firstRunOn: true,
   },
 ]
 
@@ -126,13 +116,13 @@ export function readPrivacy(services: ServiceSettingsResult[] | undefined): Priv
 
 /**
  * firstRunPrivacy is where What Jarvis can do starts each switch: a value already stored (Back
- * from Say hi, or set before) is kept, anything else starts at firstRunOn.
+ * from Say hi, or set before) is kept, anything else starts on.
  */
 export function firstRunPrivacy(services: ServiceSettingsResult[] | undefined): PrivacyValues {
   const out: PrivacyValues = {}
   for (const t of PRIVACY_TOGGLES) {
     const row = settingRow(services, t)
-    if (row) out[privacyId(t)] = row.from_db ? isOn(row) : t.firstRunOn
+    if (row) out[privacyId(t)] = row.from_db ? isOn(row) : true
   }
   return out
 }

@@ -354,13 +354,12 @@ describe('first run (S4)', () => {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
     if (zone) expect(household.putHouseholdSetting).toHaveBeenCalledWith('hh1', 'household.timezone', zone)
 
-    // What Jarvis can do: web search and the reader proxy start off, the rest on (the Pantry and
-    // the sign-in relay too); Next writes only what changed, here with Learn from conversations
-    // turned off.
+    // What Jarvis can do (item 223): every switch starts on, web search and the reader proxy too;
+    // Next writes only what changed, here with Learn from conversations turned off.
     expect(await screen.findByRole('heading', { name: 'What Jarvis can do' })).toBeInTheDocument()
     expect(settings.updateSetting).toHaveBeenCalledWith('admin', 'setup.step', 'can')
-    expect(screen.getByRole('switch', { name: /Web search/ })).not.toBeChecked()
-    expect(screen.getByRole('switch', { name: /Reading help for web pages/ })).not.toBeChecked()
+    expect(screen.getByRole('switch', { name: /Web search/ })).toBeChecked()
+    expect(screen.getByRole('switch', { name: /Reading help for web pages/ })).toBeChecked()
     expect(screen.getByRole('switch', { name: /Add-on store \(Pantry\)/ })).toBeChecked()
     expect(screen.getByRole('switch', { name: /Sign in with Google and Microsoft/ })).toBeChecked()
     expect(screen.getByRole('switch', { name: /Check for updates/ })).toBeChecked()
@@ -378,6 +377,8 @@ describe('first run (S4)', () => {
     // Say hi: no device yet says so with the way to add one; no privacy line any more.
     expect(await screen.findByRole('heading', { name: 'Say hi to Jarvis' })).toBeInTheDocument()
     for (const [svc, key, value] of [
+      ['cc', 'web_search.enabled', true],
+      ['cc', 'web_scraping.allow_external', true],
       ['cc', 'pantry.enabled', true],
       ['cc', 'ambient_context.enabled', true],
       ['cc', 'memory.extraction_enabled', false],
@@ -385,7 +386,6 @@ describe('first run (S4)', () => {
       ['cc', 'oauth.relay_url', 'https://relay.jarvisautomation.io'],
     ] as const)
       expect(settings.updateSetting).toHaveBeenCalledWith(svc, key, value)
-    expect(settings.updateSetting).not.toHaveBeenCalledWith('cc', 'web_search.enabled', expect.anything())
     expect(settings.updateSetting).not.toHaveBeenCalledWith('cc', 'memory.enabled', expect.anything())
     expect(await screen.findByText(/none is added yet/)).toBeInTheDocument()
     expect(screen.getByText('Get Jarvis on your phone')).toBeInTheDocument()
