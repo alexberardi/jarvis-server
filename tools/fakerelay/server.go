@@ -205,7 +205,13 @@ func bounce(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "state has no return URL")
 		return
 	}
-	http.Redirect(w, r, st.R+"?"+url.Values{"code": {q.Get("code")}, "state": {q.Get("state")}}.Encode(), http.StatusFound)
+	back := url.Values{}
+	for _, k := range []string{"code", "error", "error_description", "state"} { // only those present: a refusal has no code
+		if q.Has(k) {
+			back.Set(k, q.Get(k))
+		}
+	}
+	http.Redirect(w, r, st.R+"?"+back.Encode(), http.StatusFound)
 }
 
 func oauthToken(w http.ResponseWriter, r *http.Request) {

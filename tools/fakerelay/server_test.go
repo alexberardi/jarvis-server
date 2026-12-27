@@ -186,6 +186,15 @@ func TestOAuthBounceAndToken(t *testing.T) {
 	if loc := res.Header.Get("Location"); res.StatusCode != 302 || loc != "http://home.example/api/v0/accounts/oauth/callback?code=c1&state="+state {
 		t.Fatalf("bounce = %d %s", res.StatusCode, loc)
 	}
+	// A provider's refusal comes back with its error and words, and no empty code (item 205).
+	res, err = c.Get(hs.URL + "/oauth/bounce?error=access_denied&error_description=AADSTS65001%3A+not+consented&state=" + state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if loc := res.Header.Get("Location"); res.StatusCode != 302 || loc != "http://home.example/api/v0/accounts/oauth/callback?error=access_denied&error_description=AADSTS65001%3A+not+consented&state="+state {
+		t.Fatalf("refused bounce = %d %s", res.StatusCode, loc)
+	}
 	if code, _ := do(t, "GET", hs.URL+"/oauth/token", nil, nil); code != 405 {
 		t.Fatalf("probe = %d", code) // anything but 404: jarvisd sees the exchange
 	}
