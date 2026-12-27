@@ -494,9 +494,9 @@ func TestAccountSignInPendingExpires(t *testing.T) {
 	}
 }
 
-// Item 197: Jarvis Automation's built-in app makes Microsoft ready for a plain member with no household
-// setting, and signs in with its ID; a home's own app wins. Google's built-in app also needs the relay
-// (item 201, TestAccountSignInGoogleRelay): without one it isn't ready, and the home's own app still works.
+// Item 197: a built-in Jarvis app (Google's, Microsoft's) needs the relay (items 201, 202,
+// TestAccountSignInGoogleRelay, TestAccountSignInMicrosoftRelay): without one it isn't ready, and the
+// home's own app still works.
 func TestAccountSignInBuiltinApp(t *testing.T) {
 	for _, p := range []string{"google", "microsoft"} {
 		old := signInProviders[p]
@@ -512,24 +512,17 @@ func TestAccountSignInBuiltinApp(t *testing.T) {
 	for _, a := range e.do("GET", path, nil, bearer("tok-7")).want(200).json()["accounts"].([]any) {
 		ready[a.(map[string]any)["provider"].(string)] = a.(map[string]any)["ready"]
 	}
-	if ready["google"] != false || ready["microsoft"] != true || ready["spotify"] != false {
+	if ready["google"] != false || ready["microsoft"] != false || ready["spotify"] != false {
 		t.Fatalf("ready = %v", ready)
 	}
-	clientID := func(p string) string {
-		u, err := url.Parse(e.do("POST", path+"/"+p+"/sign-in", nil, bearer("tok-7")).want(200).json()["authorize_url"].(string))
-		if err != nil {
+	for _, p := range []string{"google", "microsoft"} {
+		e.do("POST", path+"/"+p+"/sign-in", nil, bearer("tok-7")).want(409)
+		if err := e.m.Settings().Set(context.Background(), "accounts."+p+".client_id", "own-id", settings.Scope{HouseholdID: "hh-1"}); err != nil {
 			t.Fatal(err)
 		}
-		return u.Query().Get("client_id")
-	}
-	if got := clientID("microsoft"); got != "builtin-microsoft-id" {
-		t.Fatalf("microsoft client_id = %q", got)
-	}
-	e.do("POST", path+"/google/sign-in", nil, bearer("tok-7")).want(409)
-	if err := e.m.Settings().Set(context.Background(), "accounts.google.client_id", "own-id", settings.Scope{HouseholdID: "hh-1"}); err != nil {
-		t.Fatal(err)
-	}
-	if got := clientID("google"); got != "own-id" {
-		t.Fatalf("own app: client_id = %q", got)
+		u, err := url.Parse(e.do("POST", path+"/"+p+"/sign-in", nil, bearer("tok-7")).want(200).json()["authorize_url"].(string))
+		if err != nil || u.Query().Get("client_id") != "own-id" {
+			t.Fatalf("%s own app: %v %v", p, u, err)
+		}
 	}
 }

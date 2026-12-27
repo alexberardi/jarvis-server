@@ -75,10 +75,23 @@ jarvis-command-sdk 0.34.0: `AuthenticationConfig(provider="google", scopes=[…]
   `redirect_uri`; or `grant_type=refresh_token` with `refresh_token`). The relay adds the secret, posts
   it to Google and answers with Google's response as is (status and JSON). `provider` is in the query
   because a refresh (golang.org/x/oauth2's TokenSource) can't add body fields. **Coming soon until
-  then:** Google is ready only when `oauth.relay_url` is set and a `GET <relay>/oauth/token` answers
+  then:** Google is ready only when `oauth.relay_url` is set and a `GET <relay>/oauth/token?provider=google` answers
   anything but a 404 or a 5xx (a POST-only route's 405 counts), looked at once per 5 minutes; the
   relay doesn't serve it yet, so Google stays coming soon. tools/fakerelay plays this relay in the
   e2e suite.
+- **Microsoft through the relay (user decision 12-27, loop item #202).** The same path as Google, so
+  Microsoft is a confidential client, not the public one proposed above. Jarvis Automation's Entra app
+  (`bc90f307-cd29-45f0-b5ac-a7a3dca5c68a`, multi-tenant and personal accounts, authority `common`,
+  Web redirect `https://jarvis-relay.fly.dev/oauth/bounce`) is built in with `Relay: true`; the relay
+  holds its secret (Fly secrets `MICROSOFT_CLIENT_ID` / `MICROSOFT_CLIENT_SECRET`) and serves
+  `POST <relay>/oauth/token?provider=microsoft` against `login.microsoftonline.com/common`. Sign-in
+  asks `openid profile email offline_access User.Read`; Calendars.ReadWrite, Mail.ReadWrite and
+  Mail.Send come from what the add-ons report, as Google's scopes do. The readiness probe names the
+  provider (`GET <relay>/oauth/token?provider=<p>`, one per provider), so a relay that answers 404 for a
+  provider it can't exchange keeps that one coming soon. The publisher is unverified for now: some
+  work tenants block such apps, so a refused consent shows the provider's `error_description` (on the
+  page, and as `error` on the app's `jarvis://auth-complete`) with a line that a work or school
+  account may need its IT admin's approval.
 
 ## Spotify (loop item #87, SIMPLE-SETUP N11)
 

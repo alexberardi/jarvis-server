@@ -173,3 +173,101 @@ func TestAccountSignInGoogleRelay(t *testing.T) {
 	}
 	g.mu.Unlock()
 }
+
+// Item 202: Microsoft's built-in Jarvis app (Entra, authority common) signs in through the relay like
+// Google's: coming soon without it, the relay's bounce with PKCE and no secret, the exchange and refresh at
+// <relay>/oauth/token?provider=microsoft. A home's own app goes straight to Microsoft.
+func TestAccountSignInMicrosoftRelay(t *testing.T) {
+	e := newEnv(t, envOpts{noMQTT: true})
+	e.auth.addUser(7, "hh-1", "member")
+	n1 := e.createNode("node-1", "hh-1")
+	ctx := context.Background()
+	path := "/api/v0/mobile/household/hh-1/accounts"
+	microsoft := func() map[string]any {
+		return e.do("GET", path, nil, bearer("tok-7")).want(200).json()["accounts"].([]any)[1].(map[string]any)
+	}
+	if a := microsoft(); a["provider"] != "microsoft" || a["ready"] != false {
+		t.Fatalf("no relay: %v", a)
+	}
+	relay, srv := newFakeTokenRelay(t, true)
+	if err := e.m.Settings().Set(ctx, settingOAuthRelayURL, srv.URL, settings.Scope{}); err != nil {
+		t.Fatal(err)
+	}
+	if a := microsoft(); a["ready"] != true {
+		t.Fatalf("live relay: %v", a)
+	}
+	e.do("PUT", "/api/v0/node/provider-scopes", map[string]any{"providers": map[string]any{"microsoft": []string{"Calendars.ReadWrite", "Mail.Send"}}}, n1.h()).want(204)
+	au, err := url.Parse(e.do("POST", path+"/microsoft/sign-in", nil, bearer("tok-7")).want(200).json()["authorize_url"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := au.Query()
+	if au.Host != "login.microsoftonline.com" || !strings.HasPrefix(au.Path, "/common/") || q.Get("client_id") != "bc90f307-cd29-45f0-b5ac-a7a3dca5c68a" ||
+		q.Get("redirect_uri") != srv.URL+"/oauth/bounce" || q.Get("code_challenge_method") != "S256" || q.Has("client_secret") ||
+		q.Get("scope") != "openid profile email offline_access User.Read Calendars.ReadWrite Mail.Send" || q.Get("prompt") != "select_account" {
+		t.Fatalf("authorize url = %s", au)
+	}
+	relay.mu.Lock()
+	relay.challenge = q.Get("code_challenge")
+	relay.mu.Unlock()
+	rec := httptest.NewRecorder()
+	e.m.handleAccountCallback(rec, httptest.NewRequest("GET", accountCallbackPath+"?code=code-1&state="+url.QueryEscape(q.Get("state")), nil))
+	loc, _ := url.Parse(rec.Header().Get("Location"))
+	if rec.Code != http.StatusFound || loc.Query().Get("confirm") == "" {
+		t.Fatalf("callback = %d %s, location %s", rec.Code, rec.Body, loc)
+	}
+	e.do("POST", path+"/pending/"+loc.Query().Get("confirm")+"/confirm", nil, bearer("tok-7")).want(204)
+	if a := microsoft(); a["signed_in"] != true || a["email"] != "jordan@example.com" {
+		t.Fatalf("signed in = %v", a)
+	}
+	if b := string(e.do("GET", "/api/v0/node/provider-token/microsoft?user_id=7", nil, n1.h()).want(200).body); !strings.Contains(b, `"access_token":"at-2"`) {
+		t.Fatalf("hand-off = %s", b)
+	}
+	relay.mu.Lock()
+	reqs := relay.requests
+	relay.mu.Unlock()
+	if len(reqs) != 2 || reqs[0].Get("provider") != "microsoft" || reqs[0].Has("client_secret") ||
+		reqs[1].Get("provider") != "microsoft" || reqs[1].Get("grant_type") != "refresh_token" || reqs[1].Has("client_secret") {
+		t.Fatalf("relay requests = %v", reqs)
+	}
+
+	// A home's own app wins: jarvisd's own callback, no relay.
+	for k, v := range map[string]string{"accounts.microsoft.client_id": "own-id", "accounts.microsoft.client_secret": "own-secret"} {
+		if err := e.m.Settings().Set(ctx, k, v, settings.Scope{HouseholdID: "hh-1"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	au, _ = url.Parse(e.do("POST", path+"/microsoft/sign-in", nil, bearer("tok-7")).want(200).json()["authorize_url"].(string))
+	if q := au.Query(); q.Get("client_id") != "own-id" || q.Get("redirect_uri") != e.srv.URL+accountCallbackPath {
+		t.Fatalf("own app authorize url = %s", au)
+	}
+}
+
+// Item 202: a refused consent (a work tenant that blocks unverified apps) shows the provider's own
+// words, on the page and to the app.
+func TestAccountSignInRefusedShowsProviderError(t *testing.T) {
+	e := newEnv(t, envOpts{noMQTT: true})
+	e.auth.addUser(7, "hh-1", "member")
+	_, srv := newFakeTokenRelay(t, true)
+	if err := e.m.Settings().Set(context.Background(), settingOAuthRelayURL, srv.URL, settings.Scope{}); err != nil {
+		t.Fatal(err)
+	}
+	const desc = "AADSTS90094: An administrator of Contoso has set a policy that prevents you from granting <Jarvis>."
+	for _, app := range []bool{false, true} {
+		au, _ := url.Parse(e.do("POST", "/api/v0/mobile/household/hh-1/accounts/microsoft/sign-in", map[string]any{"app": app}, bearer("tok-7")).want(200).json()["authorize_url"].(string))
+		rec := httptest.NewRecorder()
+		e.m.handleAccountCallback(rec, httptest.NewRequest("GET", accountCallbackPath+"?"+url.Values{"error": {"access_denied"},
+			"error_description": {desc}, "state": {au.Query().Get("state")}}.Encode(), nil))
+		if app {
+			loc, _ := url.Parse(rec.Header().Get("Location"))
+			if rec.Code != http.StatusFound || loc.Query().Get("provider") != "microsoft" || loc.Query().Get("error") != desc {
+				t.Fatalf("app: %d %s", rec.Code, loc)
+			}
+			continue
+		}
+		if b := rec.Body.String(); !strings.Contains(b, "AADSTS90094: An administrator of Contoso has set a policy that prevents you from granting &lt;Jarvis&gt;.") ||
+			!strings.Contains(b, "work or school") {
+			t.Fatalf("page = %s", b)
+		}
+	}
+}
