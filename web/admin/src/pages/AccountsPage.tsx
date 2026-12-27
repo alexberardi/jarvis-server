@@ -157,7 +157,7 @@ export default function AccountsPage() {
           </List>
         )}
       </Card>
-      {superuser && offered && <UseWithOffer householdId={hh} account={offered} onClose={() => setOffer(null)} />}
+      {superuser && offered && <UseWithOffer householdId={hh} isAdmin={isAdmin} account={offered} onClose={() => setOffer(null)} />}
       {spotify?.ready && !spotify.signed_in && (
         <p className="text-small text-text-muted">
           Spotify lets in only the people your home has added to its Spotify app, up to 25. If Spotify turns you away, ask
@@ -255,7 +255,17 @@ export default function AccountsPage() {
  * be read otherwise: the sign-in itself went through. The web sets no package setting (Calendar picks the one
  * sign-in itself; the app sets it when there are two).
  */
-function UseWithOffer({ householdId, account, onClose }: { householdId: string; account: Account; onClose: () => void }) {
+function UseWithOffer({
+  householdId,
+  isAdmin,
+  account,
+  onClose,
+}: {
+  householdId: string
+  isAdmin: boolean
+  account: Account
+  onClose: () => void
+}) {
   const list = useQuery({
     queryKey: ['store', householdId, 'provider', account.provider],
     queryFn: () => browseStore(householdId, '', undefined, account.provider),
@@ -269,7 +279,10 @@ function UseWithOffer({ householdId, account, onClose }: { householdId: string; 
   async function turnOnPantry() {
     setTurningOn(true)
     try {
-      await putHouseholdSetting(householdId, 'pantry.enabled', true)
+      // As SetUpDialog: a superuser who isn't a household admin writes through the admin settings API.
+      await (isAdmin
+        ? putHouseholdSetting(householdId, 'pantry.enabled', true)
+        : updateSetting('cc', 'pantry.enabled', true, householdId))
       await list.refetch()
     } catch (err) {
       toast.error(errorMessage(err, "Couldn't turn on the Pantry"))
