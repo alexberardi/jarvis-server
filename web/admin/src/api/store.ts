@@ -1,4 +1,10 @@
+import { isAxiosError } from 'axios'
 import { apiClient } from './client'
+
+/** pantryOff: cc's 403 for a household with the Pantry switched off. */
+export function pantryOff(err: unknown): boolean {
+  return isAxiosError(err) && (err.response?.data as { code?: string } | undefined)?.code === 'pantry_disabled'
+}
 
 /**
  * The admin Store page (decision 2026-10-30-admin-store-page): a household's Pantry, read through

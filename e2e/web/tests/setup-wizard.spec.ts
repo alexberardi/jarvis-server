@@ -23,7 +23,7 @@ test('the wizard sets up an empty install', async ({ freshPage }) => {
   const step = (name: string) => expect(page.getByRole('heading', { name }).first()).toBeVisible()
   const click = (name: string) => page.getByRole('button', { name, exact: true }).last().click()
 
-  // S4: You → Jarvis's brain → Your home → Get the Jarvis agent → Say hi.
+  // S4: You → Jarvis's brain → Your home → What Jarvis can do → Get the Jarvis agent → Say hi.
   await step("Welcome. Let's set up Jarvis.")
   // The token came with the link: the form does not ask for it.
   await expect(page.getByLabel('Setup token')).toHaveCount(0)
@@ -49,6 +49,17 @@ test('the wizard sets up an empty install', async ({ freshPage }) => {
   await page.getByLabel('Town').fill('Springfield, IL')
   await click('Next')
 
+  // What Jarvis can do (item 220): web search and the reader proxy start off, the rest on,
+  // the Pantry and the Google/Microsoft sign-in relay among them.
+  await step('What Jarvis can do')
+  const sw = (name: string) => page.getByRole('switch', { name })
+  await expect(sw('Web search')).not.toBeChecked()
+  await expect(sw('Reading help for web pages')).not.toBeChecked()
+  for (const name of ['Add-on store (Pantry)', 'Sign in with Google and Microsoft', 'Check for updates', 'Memories', 'Learn from conversations', 'Knows what is going on', 'Voice recognition'])
+    await expect(sw(name)).toBeChecked()
+  await page.screenshot({ path: test.info().outputPath('setup-what-jarvis-can-do.png'), fullPage: true })
+  await click('Next')
+
   // Get the Jarvis agent (item 221): this computer's download, the pairing form; Later moves on.
   await step('Get the Jarvis agent')
   await expect(page.getByRole('button', { name: /^Download for / })).toBeVisible()
@@ -66,11 +77,10 @@ test('the wizard sets up an empty install', async ({ freshPage }) => {
   await page.screenshot({ path: test.info().outputPath('setup-agent-paired.png'), fullPage: true })
   await click('Next')
 
-  // Say hi: the chat, the phone and the privacy line; Go to Jarvis finishes setup.
+  // Say hi: the chat and the phone (no privacy line: the step before asked); Go to Jarvis finishes.
   await step('Say hi to Jarvis')
   await expect(page.getByText('Get Jarvis on your phone')).toBeVisible()
-  await expect(page.getByText(/web search is (on|off)/)).toBeVisible()
-  await expect(page.getByText(/Google and Microsoft sign-ins go through Jarvis's relay/)).toBeVisible()
+  await expect(page.getByText(/web search is (on|off)/)).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath('setup-say-hi.png'), fullPage: true })
   await click('Go to Jarvis')
   await expect(page).toHaveURL(/\/admin\/dashboard$/)
@@ -80,10 +90,16 @@ test('the wizard sets up an empty install', async ({ freshPage }) => {
   await expect(computer.getByText('Done', { exact: true })).toBeAttached()
   await page.screenshot({ path: test.info().outputPath('home-after-agent.png'), fullPage: true })
 
-  // Item 210: finishing filled in the sign-in relay: Privacy's switch is on, and Accounts offers
+  // What Jarvis can do turned the sign-in relay on: Privacy's switch is on, and Accounts offers
   // the built-in Google app (jarvisd checks the relay has /oauth/token).
   await page.goto(`${admin}/privacy`)
   await expect(page.getByRole('switch', { name: 'Sign in with Google and Microsoft' })).toBeChecked()
+  // The Pantry is on for the household (Privacy keeps the switch), so its browse is not refused.
+  await expect(page.getByRole('switch', { name: /Pantry/ })).toBeChecked()
+  const token = await page.evaluate(() => localStorage.getItem('jarvis-admin:access_token') ?? '')
+  const hh = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).household_id as string
+  const browse = await call('GET', `${admin}/api/cc/api/v0/households/${hh}/pantry/commands?per_page=1`, { token })
+  expect(browse.status, 'pantry.enabled is on after first run').not.toBe(403)
   await page.screenshot({ path: test.info().outputPath('privacy-after-setup.png'), fullPage: true })
   await page.goto(`${admin}/accounts`)
   const google = page.getByRole('list', { name: 'Your accounts' }).getByRole('listitem').filter({ hasText: 'Google' })
@@ -93,9 +109,7 @@ test('the wizard sets up an empty install', async ({ freshPage }) => {
   // The install is set up: no superuser needed, nothing was downloaded, the token is spent.
   const after = await call('GET', `${admin}/api/setup/state`)
   expect(after.body.needs_superuser).toBe(false)
-  const installs = await call('GET', `${admin}/api/llm/v1/models/installs`, {
-    token: await page.evaluate(() => localStorage.getItem('jarvis-admin:access_token') ?? ''),
-  })
+  const installs = await call('GET', `${admin}/api/llm/v1/models/installs`, { token })
   expect(installs.status).toBe(200)
   expect(JSON.stringify(installs.body)).not.toMatch(/"state":\s*"(queued|downloading|running)"/)
   const again = await call('POST', `${admin}/api/auth/setup`, {

@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { isAxiosError } from 'axios'
 import { Download, Package, PackageOpen, Search } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { browseStore } from '@/api/store'
+import { browseStore, pantryOff } from '@/api/store'
 import type { StorePackage } from '@/api/store'
 import InstallDialog from '@/components/store/InstallDialog'
 import StorePicker from '@/components/store/StorePicker'
@@ -13,11 +12,6 @@ import { useAuth } from '@/hooks/useAuth'
 import { useBundle } from '@/hooks/useBundle'
 import { usePantryStore } from '@/hooks/usePantryStore'
 import { errorMessage } from '@/lib/errors'
-
-/** pantryOff: cc's 403 for a household with the Pantry switched off. */
-function pantryOff(err: unknown): boolean {
-  return isAxiosError(err) && (err.response?.data as { code?: string } | undefined)?.code === 'pantry_disabled'
-}
 
 /**
  * StorePage is the Pantry for the active household (decision 2026-10-30-admin-store-page): browse,

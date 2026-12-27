@@ -157,10 +157,10 @@ test.describe('the OAuth relay is live', () => {
     await setSetting(env('SBX_CC'), 'oauth.relay_url', '')
     pantry.close()
   })
-  const usePantry = async (hh: string) => {
+  const usePantry = async (hh: string, on = true) => {
     const stores = [{ id: 'e2e0e2e0-0000-4000-8000-000000000212', url: `http://127.0.0.1:${(pantry.address() as AddressInfo).port}`, name: 'E2E Pantry' }]
     await must('PUT', `${env('SBX_CC')}/settings/pantry.stores?household_id=${hh}`, { token: tokenOf('superuser'), body: { value: stores } })
-    await must('PUT', `${env('SBX_CC')}/settings/pantry.enabled?household_id=${hh}`, { token: tokenOf('superuser'), body: { value: true } })
+    await must('PUT', `${env('SBX_CC')}/settings/pantry.enabled?household_id=${hh}`, { token: tokenOf('superuser'), body: { value: on } })
   }
 
   // Item 212: a sign-in alone does nothing, so once a superuser links Microsoft the page offers the household's Pantry
@@ -174,9 +174,10 @@ test.describe('the OAuth relay is live', () => {
       await must('PUT', `${env('SBX_CC')}/settings/pantry.enabled?household_id=${hh}`, { token: tokenOf('superuser'), body: { value: false } })
     })
 
+    // Item 220: with the household's Pantry off the offer says so, and Turn on Pantry brings it.
     test('after linking Microsoft, the page offers Calendar to install', async ({ page }) => {
       hh = await householdOf(tokenOf('superuser'))
-      await usePantry(hh)
+      await usePantry(hh, false)
       await page.context().route('https://login.microsoftonline.com/**', (r) => {
         const authorize = new URL(r.request().url())
         const back = new URL(authorize.searchParams.get('redirect_uri')!)
@@ -192,13 +193,16 @@ test.describe('the OAuth relay is live', () => {
       const link = win.getByRole('dialog', { name: /^Link e2e-microsoft@example\.com to / })
       await link.getByRole('button', { name: 'Link' }).click()
       await expect(link).toHaveCount(0)
+      await expect(win.getByText(/The Pantry add-on store is off/)).toBeVisible()
+      await win.waitForTimeout(400) // the Link dialog's fade-out, for the screenshot
+      await win.screenshot({ path: test.info().outputPath('accounts-microsoft-pantry-off.png'), fullPage: true })
+      await win.getByRole('button', { name: 'Turn on Pantry' }).click()
       await expect(win.getByText('Use your Microsoft account with:')).toBeVisible()
       const offer = win.getByRole('list', { name: 'Use your Microsoft account with' })
       await expect(offer.getByRole('listitem')).toHaveCount(1)
       await expect(offer.getByRole('button', { name: 'Install Calendar' })).toBeVisible()
       expect(asked).toContain('microsoft')
       await expect(win.getByText('That sign-in has expired', { exact: false })).toHaveCount(0)
-      await win.waitForTimeout(400) // the Link dialog's fade-out, for the screenshot
       await win.screenshot({ path: test.info().outputPath('accounts-microsoft-use-with.png'), fullPage: true })
       await offer.getByRole('button', { name: 'Install Calendar' }).click()
       await expect(win.getByRole('dialog', { name: 'Install Calendar' })).toBeVisible()

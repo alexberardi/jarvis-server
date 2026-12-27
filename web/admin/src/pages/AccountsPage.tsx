@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import { Check, Copy, ExternalLink, KeyRound } from 'lucide-react'
 import { accountSetHome, accountSignOut, cancelAccount, confirmAccount, getPendingAccount, listAccounts, type Account } from '@/api/accounts'
 import { putHouseholdSetting } from '@/api/household'
-import { browseStore, type StorePackage } from '@/api/store'
+import { browseStore, pantryOff, type StorePackage } from '@/api/store'
 import InstallDialog from '@/components/store/InstallDialog'
 import { updateSetting } from '@/api/settings'
 import ScreenAdvanced from '@/components/settings/ScreenAdvanced'
@@ -157,7 +157,7 @@ export default function AccountsPage() {
           </List>
         )}
       </Card>
-      {superuser && offered && <UseWithOffer householdId={hh} account={offered} onClose={() => setOffer(null)} />}
+      {superuser && offered && <UseWithOffer householdId={hh} isAdmin={isAdmin} account={offered} onClose={() => setOffer(null)} />}
       {spotify?.ready && !spotify.signed_in && (
         <p className="text-small text-text-muted">
           Spotify lets in only the people your home has added to its Spotify app, up to 25. If Spotify turns you away, ask
@@ -250,19 +250,64 @@ export default function AccountsPage() {
 
 /**
  * UseWithOffer lists the Pantry add-ons that use a sign-in just made, each with Install, or On when
- * this member's add-ons already use it. Nothing shows when there are none or the Pantry can't be
- * read: the sign-in itself went through. The web sets no package setting (Calendar picks the one
+ * this member's add-ons already use it. With the household's Pantry off it says so, with Turn on
+ * Pantry (the household switch Privacy has). Nothing shows when there are none or the Pantry can't
+ * be read otherwise: the sign-in itself went through. The web sets no package setting (Calendar picks the one
  * sign-in itself; the app sets it when there are two).
  */
-function UseWithOffer({ householdId, account, onClose }: { householdId: string; account: Account; onClose: () => void }) {
+function UseWithOffer({
+  householdId,
+  isAdmin,
+  account,
+  onClose,
+}: {
+  householdId: string
+  isAdmin: boolean
+  account: Account
+  onClose: () => void
+}) {
   const list = useQuery({
     queryKey: ['store', householdId, 'provider', account.provider],
     queryFn: () => browseStore(householdId, '', undefined, account.provider),
     retry: false,
   })
   const [installing, setInstalling] = useState<StorePackage | null>(null)
+  const [turningOn, setTurningOn] = useState(false)
   // Pantry filters by ?provider=; checked again here in case a store ignores it.
   const pkgs = (list.data ?? []).filter((p) => p.sign_ins?.some((s) => s.provider === account.provider))
+
+  async function turnOnPantry() {
+    setTurningOn(true)
+    try {
+      // As SetUpDialog: a superuser who isn't a household admin writes through the admin settings API.
+      await (isAdmin
+        ? putHouseholdSetting(householdId, 'pantry.enabled', true)
+        : updateSetting('cc', 'pantry.enabled', true, householdId))
+      await list.refetch()
+    } catch (err) {
+      toast.error(errorMessage(err, "Couldn't turn on the Pantry"))
+    } finally {
+      setTurningOn(false)
+    }
+  }
+
+  if (pantryOff(list.error)) {
+    return (
+      <Card>
+        <p className="text-body text-text">
+          The Pantry add-on store is off, so Jarvis can't offer add-ons that use your {account.label} account.
+        </p>
+        <div className="mt-3 flex justify-end gap-2">
+          <Button size="sm" onClick={onClose}>
+            Not now
+          </Button>
+          <Button size="sm" variant="primary" loading={turningOn} onClick={() => void turnOnPantry()}>
+            Turn on Pantry
+          </Button>
+        </div>
+      </Card>
+    )
+  }
   if (pkgs.length === 0) return null
   const on = new Set(account.package_scopes.map((s) => s.package))
   return (

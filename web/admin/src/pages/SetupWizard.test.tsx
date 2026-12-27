@@ -326,7 +326,7 @@ function atStep(step: string) {
 }
 
 describe('first run (S4)', () => {
-  it('walks You → Jarvis\'s brain → Your home → Get the Jarvis agent → Say hi and finishes', async () => {
+  it('walks You → Jarvis\'s brain → Your home → What Jarvis can do → Get the Jarvis agent → Say hi and finishes', async () => {
     setSetupToken('tok')
     renderWizard()
 
@@ -354,6 +354,20 @@ describe('first run (S4)', () => {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
     if (zone) expect(household.putHouseholdSetting).toHaveBeenCalledWith('hh1', 'household.timezone', zone)
 
+    // What Jarvis can do: web search and the reader proxy start off, the rest on (the Pantry and
+    // the sign-in relay too); Next writes only what changed, here with Learn from conversations
+    // turned off.
+    expect(await screen.findByRole('heading', { name: 'What Jarvis can do' })).toBeInTheDocument()
+    expect(settings.updateSetting).toHaveBeenCalledWith('admin', 'setup.step', 'can')
+    expect(screen.getByRole('switch', { name: /Web search/ })).not.toBeChecked()
+    expect(screen.getByRole('switch', { name: /Reading help for web pages/ })).not.toBeChecked()
+    expect(screen.getByRole('switch', { name: /Add-on store \(Pantry\)/ })).toBeChecked()
+    expect(screen.getByRole('switch', { name: /Sign in with Google and Microsoft/ })).toBeChecked()
+    expect(screen.getByRole('switch', { name: /Check for updates/ })).toBeChecked()
+    expect(screen.getByRole('switch', { name: /Knows what is going on/ })).toBeChecked()
+    fireEvent.click(screen.getByRole('switch', { name: /Learn from conversations/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+
     // Get the Jarvis agent: the download, the pairing form; Later moves on with nothing paired.
     expect(await screen.findByRole('heading', { name: 'Get the Jarvis agent' })).toBeInTheDocument()
     expect(settings.updateSetting).toHaveBeenCalledWith('admin', 'setup.step', 'agent')
@@ -361,19 +375,29 @@ describe('first run (S4)', () => {
     expect(await screen.findByLabelText('Code shown on the computer')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Later' }))
 
-    // Say hi: no device yet says so with the way to add one; the privacy line reads the settings.
+    // Say hi: no device yet says so with the way to add one; no privacy line any more.
     expect(await screen.findByRole('heading', { name: 'Say hi to Jarvis' })).toBeInTheDocument()
+    for (const [svc, key, value] of [
+      ['cc', 'pantry.enabled', true],
+      ['cc', 'ambient_context.enabled', true],
+      ['cc', 'memory.extraction_enabled', false],
+      ['admin', 'updates.enabled', true],
+      ['cc', 'oauth.relay_url', 'https://relay.jarvisautomation.io'],
+    ] as const)
+      expect(settings.updateSetting).toHaveBeenCalledWith(svc, key, value)
+    expect(settings.updateSetting).not.toHaveBeenCalledWith('cc', 'web_search.enabled', expect.anything())
+    expect(settings.updateSetting).not.toHaveBeenCalledWith('cc', 'memory.enabled', expect.anything())
     expect(await screen.findByText(/none is added yet/)).toBeInTheDocument()
     expect(screen.getByText('Get Jarvis on your phone')).toBeInTheDocument()
-    expect(await screen.findByText(/web search is off/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Change' })).toHaveAttribute('href', '/privacy')
+    expect(screen.queryByText(/web search is/)).toBeNull()
+    vi.mocked(settings.updateSetting).mockClear()
     fireEvent.click(screen.getByRole('button', { name: 'Go to Jarvis' }))
 
     // Finished for every tab and browser (A10 F9), and nothing was downloaded.
     expect(await screen.findByText('dashboard page')).toBeInTheDocument()
     expect(settings.updateSetting).toHaveBeenCalledWith('admin', 'setup.completed', true)
-    // Google and Microsoft sign-in through the project's relay, as the privacy line said.
-    expect(settings.updateSetting).toHaveBeenCalledWith('cc', 'oauth.relay_url', 'https://relay.jarvisautomation.io')
+    // Finishing writes no privacy setting: What Jarvis can do asked.
+    expect(settings.updateSetting).not.toHaveBeenCalledWith('cc', 'oauth.relay_url', expect.anything())
     expect(sessionStorage.getItem(STEP_STORAGE_KEY)).toBeNull()
     expect(api.startInstall).not.toHaveBeenCalled()
   })
@@ -403,19 +427,34 @@ describe('first run (S4)', () => {
 
   // A10 rehearsal: a refused setup (a .local email → 422) blanked the whole form and showed
   // nothing, because the wizard unmounted while the auth call was in flight.
-  it('finishing keeps a relay already set for Google and Microsoft sign-in', async () => {
+  it('What Jarvis can do keeps a relay already set and a stored choice', async () => {
     const all = await settings.getAllSettings()
     const cc = all.services[0]
     settings.getAllSettings.mockResolvedValue({
       ...all,
-      services: [{ ...cc, settings: cc.settings.map((s) => (s.key === 'oauth.relay_url' ? { ...s, value: 'https://relay.example.lan' } : s)) }, ...all.services.slice(1)],
+      services: [
+        {
+          ...cc,
+          settings: cc.settings.map((s) =>
+            s.key === 'oauth.relay_url'
+              ? { ...s, value: 'https://relay.example.lan', from_db: true }
+              : s.key === 'pantry.enabled'
+                ? { ...s, from_db: true }
+                : s,
+          ),
+        },
+        ...all.services.slice(1),
+      ],
     })
-    atStep('hi')
+    atStep('can')
     renderWizard()
-    fireEvent.click(await screen.findByRole('button', { name: 'Go to Jarvis' }))
-    expect(await screen.findByText('dashboard page')).toBeInTheDocument()
-    expect(settings.updateSetting).toHaveBeenCalledWith('admin', 'setup.completed', true)
+    // The operator turned the Pantry off before: it stays off.
+    expect(await screen.findByRole('switch', { name: /Add-on store \(Pantry\)/ })).not.toBeChecked()
+    expect(screen.getByRole('switch', { name: /Sign in with Google and Microsoft/ })).toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(await screen.findByRole('heading', { name: 'Get the Jarvis agent' })).toBeInTheDocument()
     expect(settings.updateSetting).not.toHaveBeenCalledWith('cc', 'oauth.relay_url', expect.anything())
+    expect(settings.updateSetting).not.toHaveBeenCalledWith('cc', 'pantry.enabled', expect.anything())
   })
 
   it('keeps the You form and shows why setup was refused', async () => {
@@ -520,11 +559,13 @@ describe('first run (S4)', () => {
     expect(await screen.findByRole('heading', { name: 'Your home' })).toBeInTheDocument()
     const steps = within(screen.getByRole('list', { name: 'Setup steps' })).getAllByRole('button')
     // Done steps carry a tick instead of their number.
-    expect(steps.map((b) => b.textContent)).toEqual(['You', "Jarvis's brain", '3Your home', '4Get the Jarvis agent', '5Say hi'])
+    expect(steps.map((b) => b.textContent)).toEqual(['You', "Jarvis's brain", '3Your home', '4What Jarvis can do', '5Get the Jarvis agent', '6Say hi'])
     expect(steps[0]).toBeDisabled()
     expect(steps[1]).toBeEnabled()
     expect(steps[2]).toHaveAttribute('aria-current', 'step')
     expect(steps[3]).toBeDisabled()
+    expect(steps[4]).toBeDisabled()
+    expect(steps[5]).toBeDisabled()
   })
 
   // Home then picks Chat or, while something needs the operator, the dashboard (HomeRedirect).

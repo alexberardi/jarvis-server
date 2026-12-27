@@ -92,6 +92,9 @@ func TestSetupStepFromJobs(t *testing.T) {
 	if s := setupStep(false, "home", missing); s != "home" {
 		t.Errorf("saved: %q", s)
 	}
+	if s := setupStep(false, "can", missing); s != "can" {
+		t.Errorf("saved can: %q", s)
+	}
 	if s := setupStep(false, "hi", missing); s != "hi" {
 		t.Errorf("saved hi: %q", s)
 	}
