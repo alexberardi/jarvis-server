@@ -374,7 +374,7 @@ func WebRTCProvider(t testing.TB) func(offerSDP string) (string, error) {
 		if !strings.Contains(audio, "a=recvonly") || !strings.Contains(strings.ToLower(audio), "opus") {
 			t.Errorf("audio section must be recvonly Opus:\n%s", audio)
 		}
-		pc, err := webrtc.NewPeerConnection(webrtc.Configuration{})
+		pc, err := NewPeerConnection(webrtc.Configuration{})
 		if err != nil {
 			return "", err
 		}
@@ -504,3 +504,11 @@ var tone = sync.OnceValues(func() ([][]byte, error) {
 
 // Tone is the test camera's sound as raw AAC access units (1024 samples each).
 func Tone() ([][]byte, error) { return tone() }
+
+// NewPeerConnection is webrtc.NewPeerConnection with loopback candidates, so a test peer
+// connects in a network namespace with only lo (the build sandbox).
+func NewPeerConnection(cfg webrtc.Configuration) (*webrtc.PeerConnection, error) {
+	var se webrtc.SettingEngine
+	se.SetIncludeLoopbackCandidate(true)
+	return webrtc.NewAPI(webrtc.WithSettingEngine(se)).NewPeerConnection(cfg)
+}

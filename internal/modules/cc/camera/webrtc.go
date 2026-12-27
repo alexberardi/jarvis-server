@@ -45,7 +45,7 @@ func Answer(live *Live, offerSDP string, iceServers []webrtc.ICEServer, log *slo
 	if err := me.RegisterDefaultCodecs(); err != nil {
 		return nil, "", err
 	}
-	api := webrtc.NewAPI(webrtc.WithMediaEngine(me))
+	api := newWebRTCAPI(me)
 	pc, err := api.NewPeerConnection(webrtc.Configuration{ICEServers: iceServers})
 	if err != nil {
 		return nil, "", err
@@ -278,4 +278,14 @@ func listenOnly(offer string, sound bool) (string, error) {
 	}
 	b, err := d.Marshal()
 	return string(b), err
+}
+
+// LoopbackCandidates makes the server's peers offer 127.0.0.1 candidates; tests set it so they
+// connect in a network namespace with only lo. Production leaves it off (pion's default).
+var LoopbackCandidates bool
+
+func newWebRTCAPI(me *webrtc.MediaEngine) *webrtc.API {
+	var se webrtc.SettingEngine
+	se.SetIncludeLoopbackCandidate(LoopbackCandidates)
+	return webrtc.NewAPI(webrtc.WithMediaEngine(me), webrtc.WithSettingEngine(se))
 }

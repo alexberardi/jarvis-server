@@ -18,7 +18,7 @@ import (
 // the app does (D2: the talk-back track is in the first offer).
 func talker(t *testing.T, lv *Live) (mic *webrtc.TrackLocalStaticSample, answer string, connected <-chan struct{}, door <-chan []int16) {
 	t.Helper()
-	pc, err := webrtc.NewPeerConnection(webrtc.Configuration{})
+	pc, err := cameratest.NewPeerConnection(webrtc.Configuration{})
 	if err != nil {
 		t.Fatal(err)
 	}

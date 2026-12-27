@@ -12,7 +12,7 @@ import (
 // viewer is a WHEP-style client: it offers to receive video and counts the H.264 RTP packets.
 func viewer(t *testing.T, live *Live) (packets <-chan struct{}, peer *Peer, client *webrtc.PeerConnection) {
 	t.Helper()
-	pc, err := webrtc.NewPeerConnection(webrtc.Configuration{})
+	pc, err := cameratest.NewPeerConnection(webrtc.Configuration{})
 	if err != nil {
 		t.Fatal(err)
 	}

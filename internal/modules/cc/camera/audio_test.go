@@ -22,7 +22,7 @@ func TestViewerHearsTheCameraAsPCMU(t *testing.T) {
 	if !lv.HasAudio() {
 		t.Fatal("the test camera's sound was not picked up")
 	}
-	pc, err := webrtc.NewPeerConnection(webrtc.Configuration{})
+	pc, err := cameratest.NewPeerConnection(webrtc.Configuration{})
 	if err != nil {
 		t.Fatal(err)
 	}

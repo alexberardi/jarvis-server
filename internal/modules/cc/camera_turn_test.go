@@ -45,7 +45,7 @@ func TestCameraTURNSetting(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		pc, err := webrtc.NewPeerConnection(webrtc.Configuration{})
+		pc, err := cameratest.NewPeerConnection(webrtc.Configuration{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -105,7 +105,7 @@ func TestCameraTURNSharedSecret(t *testing.T) {
 	}
 
 	// The login works: a client peer with it gathers a relayed candidate from the TURN server.
-	pc, err := webrtc.NewPeerConnection(webrtc.Configuration{ICEServers: []webrtc.ICEServer{{URLs: []string{url}, Username: user, Credential: got["credential"]}}})
+	pc, err := cameratest.NewPeerConnection(webrtc.Configuration{ICEServers: []webrtc.ICEServer{{URLs: []string{url}, Username: user, Credential: got["credential"]}}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -23,7 +23,7 @@ type holdToTalk struct {
 
 func openHoldToTalk(t *testing.T, lv *Live) (*holdToTalk, string) {
 	t.Helper()
-	pc, err := webrtc.NewPeerConnection(webrtc.Configuration{})
+	pc, err := cameratest.NewPeerConnection(webrtc.Configuration{})
 	if err != nil {
 		t.Fatal(err)
 	}
