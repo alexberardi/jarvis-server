@@ -62,12 +62,11 @@ type signInProvider struct {
 	HomeAccount bool
 }
 
-// Jarvis Automation's own Google and Microsoft app IDs. Google's web client ID is public (its secret
-// is the relay's, item 201); Microsoft's is set at link time (-ldflags -X), empty until registered. A
-// test build can link fake ones with -X ...cc.builtinGoogleClientID=<fake> (item 197).
+// Jarvis Automation's own Google and Microsoft app IDs. Both are public; their secrets are the relay's
+// (items 201, 202). A test build can link fake ones with -X ...cc.builtinGoogleClientID=<fake> (item 197).
 var (
 	builtinGoogleClientID    = "683175564329-fk73ukp0g9jl8h7aiecgr8gjr62u2q4c.apps.googleusercontent.com"
-	builtinMicrosoftClientID string
+	builtinMicrosoftClientID = "bc90f307-cd29-45f0-b5ac-a7a3dca5c68a" // Entra, multi-tenant and personal accounts
 )
 
 // relayProbeTTL is how long relayExchangeLive trusts its last look at the relay.
@@ -87,8 +86,9 @@ var signInProviders = map[string]signInProvider{
 		Endpoint: oauth2.Endpoint{AuthURL: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
 			TokenURL:  "https://login.microsoftonline.com/common/oauth2/v2.0/token",
 			AuthStyle: oauth2.AuthStyleInParams}, // one style: no retry that resends a refresh token,
-		Scopes: []string{"openid", "email", "offline_access"},
-		Params: []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("prompt", "select_account")}},
+		Scopes: []string{"openid", "profile", "email", "offline_access", "User.Read"},
+		Params: []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("prompt", "select_account")},
+		Relay:  true},
 	// No Jarvis-owned app: Spotify's policy has each home register its own (decision 2026-12-24-shared-sign-in).
 	"spotify": {Label: "Spotify",
 		Endpoint: oauth2.Endpoint{AuthURL: "https://accounts.spotify.com/authorize", TokenURL: "https://accounts.spotify.com/api/token",
@@ -133,7 +133,7 @@ func (m *Module) accountClient(ctx context.Context, hh, p string) (id, secret st
 		return id, strings.TrimSpace(m.settings.String(ctx, accountClientSecretKey(p), sc))
 	}
 	prov := signInProviders[p]
-	if relayExchange(p, prov.ClientID) && !m.relayExchangeLive(ctx) {
+	if relayExchange(p, prov.ClientID) && !m.relayExchangeLive(ctx, p) {
 		return "", "" // the built-in client works only through the relay's exchange: coming soon until it does
 	}
 	return prov.ClientID, prov.ClientSecret
@@ -156,26 +156,27 @@ type relayProbe struct {
 	until time.Time
 }
 
-// relayExchangeLive: the relay at oauth.relay_url has /oauth/token (a GET answers anything but a
-// 404 or a 5xx), looked at once per relayProbeTTL. Until it does, Google stays coming soon.
-func (m *Module) relayExchangeLive(ctx context.Context) bool {
+// relayExchangeLive: the relay at oauth.relay_url has /oauth/token for p (a GET answers anything but a
+// 404 or a 5xx), looked at once per relayProbeTTL. Until it does, p's built-in app stays coming soon.
+func (m *Module) relayExchangeLive(ctx context.Context, p string) bool {
 	relay := m.oauthRelay(ctx)
 	if relay == "" {
 		return false
 	}
-	if v, ok := m.relayProbe.Load(relay); ok && m.now().Before(v.(relayProbe).until) {
+	probe := relay + "/oauth/token?provider=" + url.QueryEscape(p)
+	if v, ok := m.relayProbe.Load(probe); ok && m.now().Before(v.(relayProbe).until) {
 		return v.(relayProbe).live
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	live := false
-	if req, err := http.NewRequestWithContext(ctx, http.MethodGet, relay+"/oauth/token", nil); err == nil {
+	if req, err := http.NewRequestWithContext(ctx, http.MethodGet, probe, nil); err == nil {
 		if res, err := m.connectorClient().HTTP.Do(req); err == nil {
 			res.Body.Close()
 			live = res.StatusCode != http.StatusNotFound && res.StatusCode < 500
 		}
 	}
-	m.relayProbe.Store(relay, relayProbe{live: live, until: m.now().Add(relayProbeTTL)})
+	m.relayProbe.Store(probe, relayProbe{live: live, until: m.now().Add(relayProbeTTL)})
 	return live
 }
 
@@ -495,15 +496,31 @@ func (m *Module) handleAccountCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	label := signInProviders[s.provider].Label
-	finish := func(status int, msg string) {
+	finish := func(status int, msg, why string) {
 		if s.app {
-			http.Redirect(w, r, authCompleteURI+"?provider="+url.QueryEscape(s.provider), http.StatusFound)
+			back := url.Values{"provider": {s.provider}}
+			if why != "" {
+				back.Set("error", why)
+			}
+			http.Redirect(w, r, authCompleteURI+"?"+back.Encode(), http.StatusFound)
 			return
 		}
 		signInPage(w, status, msg)
 	}
 	if q.Get("error") != "" {
-		finish(http.StatusOK, "The "+label+" sign-in was refused, so you aren't signed in.")
+		// The provider's own words, e.g. a work tenant that blocks apps from an unverified publisher.
+		why := strings.TrimSpace(q.Get("error_description"))
+		if len(why) > 500 {
+			why = why[:500]
+		}
+		if why == "" {
+			why = q.Get("error")
+		}
+		msg := "The " + label + " sign-in was refused, so you aren't signed in. " + label + " said: " + why
+		if s.provider == "microsoft" {
+			msg += " Some work or school accounts need their IT admin to approve Jarvis Automation first."
+		}
+		finish(http.StatusOK, msg, why)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), connectorTimeout)
@@ -513,7 +530,7 @@ func (m *Module) handleAccountCallback(w http.ResponseWriter, r *http.Request) {
 	tok, err := cfg.Exchange(m.connectorClient().TokenContext(ctx), q.Get("code"), oauth2.VerifierOption(s.verifier))
 	if err != nil {
 		m.deps.Log.Warn("cc: account sign-in didn't finish", "provider", s.provider, "err", err)
-		finish(http.StatusOK, "The "+label+" sign-in didn't finish. Try again from Accounts.")
+		finish(http.StatusOK, "The "+label+" sign-in didn't finish. Try again from Accounts.", "")
 		return
 	}
 	granted, _ := tok.Extra("scope").(string)
@@ -523,7 +540,7 @@ func (m *Module) handleAccountCallback(w http.ResponseWriter, r *http.Request) {
 	// Removed from the household while signing in: the tokens are dropped, never stored.
 	if _, member, err := m.Auth.HouseholdRole(ctx, s.uid, s.hh); err != nil || !member {
 		m.revokeAccount(ctx, s.provider, tok)
-		finish(http.StatusForbidden, "You aren't a member of this household any more, so you aren't signed in.")
+		finish(http.StatusForbidden, "You aren't a member of this household any more, so you aren't signed in.", "")
 		return
 	}
 	who := idTokenEmail(tok)

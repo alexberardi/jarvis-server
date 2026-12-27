@@ -1,5 +1,5 @@
 // /accounts (docs/SIMPLE-SETUP.md N1, N11): each person's Google, Microsoft and Spotify sign-ins, shared by add-ons.
-// With no OAuth relay set, Google's built-in Jarvis app (item 201) and Microsoft (no client ID) say sign-in is
+// With no OAuth relay set, Google's and Microsoft's built-in Jarvis apps (items 201, 202) say sign-in is
 // coming soon, with no button for anyone and never a client ID form (item 197); Spotify gives an admin Set up (item 190) and tells a member to ask
 // an admin. Settings home opens the page, and a search for an OAuth setting opens it with Advanced unfolded;
 // a member gets no Advanced.
@@ -117,47 +117,58 @@ test.describe('superuser', () => {
   })
 })
 
-// Item 201: once the OAuth relay has /oauth/token (tools/fakerelay plays it), Google's built-in Jarvis app turns the
-// row to Continue with Google. Google's page (stubbed) gets the built-in client ID, PKCE and the relay's bounce, and
-// sends the browser to the relay, which brings it back to this install; jarvisd exchanges the code through the relay
-// and the member links the account.
+// Items 201, 202: once the OAuth relay has /oauth/token (tools/fakerelay plays it), Google's and Microsoft's built-in
+// Jarvis apps turn their rows to Continue with Google / Microsoft. The provider's page (stubbed) gets the built-in
+// client ID, PKCE and the relay's bounce, and sends the browser to the relay, which brings it back to this install;
+// jarvisd exchanges the code through the relay and the member links the account.
+const relayed = [
+  { name: 'Google', key: 'google', user: 'acctrelay', route: 'https://accounts.google.com/**', at: /^https:\/\/accounts\.google\.com\//,
+    clientID: '683175564329-fk73ukp0g9jl8h7aiecgr8gjr62u2q4c.apps.googleusercontent.com', email: 'e2e-google@example.com', link: /^Link e2e-google@example\.com to / },
+  { name: 'Microsoft', key: 'microsoft', user: 'acctrelayms', route: 'https://login.microsoftonline.com/**', at: /^https:\/\/login\.microsoftonline\.com\/common\//,
+    clientID: 'bc90f307-cd29-45f0-b5ac-a7a3dca5c68a', email: 'e2e-microsoft@example.com', link: /^Link e2e-microsoft@example\.com to / },
+] as const
+
 test.describe('the OAuth relay is live', () => {
   test.beforeAll(() => setSetting(env('SBX_CC'), 'oauth.relay_url', env('SBX_FAKERELAY')))
   test.afterAll(() => setSetting(env('SBX_CC'), 'oauth.relay_url', ''))
 
-  test('Continue with Google signs in with the built-in app through the relay', async ({ asUser }) => {
-    const page = await asUser(await newUser('acctrelay'))
-    let authorize: URL | undefined
-    await page.context().route('https://accounts.google.com/**', (r) => {
-      authorize = new URL(r.request().url())
-      const back = new URL(authorize.searchParams.get('redirect_uri')!)
-      back.searchParams.set('code', 'e2e-code')
-      back.searchParams.set('state', authorize.searchParams.get('state')!)
-      return r.fulfill({ status: 302, headers: { location: back.toString() } })
+  for (const p of relayed) {
+    test(`Continue with ${p.name} signs in with the built-in app through the relay`, async ({ asUser }) => {
+      const page = await asUser(await newUser(p.user))
+      let authorize: URL | undefined
+      await page.context().route(p.route, (r) => {
+        authorize = new URL(r.request().url())
+        const back = new URL(authorize.searchParams.get('redirect_uri')!)
+        back.searchParams.set('code', 'e2e-code')
+        back.searchParams.set('state', authorize.searchParams.get('state')!)
+        return r.fulfill({ status: 302, headers: { location: back.toString() } })
+      })
+      await page.goto('/accounts')
+      const row = page.getByRole('list', { name: 'Your accounts' }).getByRole('listitem').filter({ hasText: p.name })
+      const signIn = row.getByRole('button', { name: `Continue with ${p.name}` })
+      await expect(signIn).toBeVisible()
+      await expect(row).toContainText('Not signed in')
+      await page.screenshot({ path: test.info().outputPath(`accounts-${p.key}-relay-before.png`), fullPage: true })
+
+      const popup = page.waitForEvent('popup')
+      await signIn.click()
+      const win = await popup
+      await win.waitForURL(/\/accounts\?confirm=/)
+      expect(authorize?.href).toMatch(p.at)
+      expect(authorize?.searchParams.get('client_id')).toBe(p.clientID)
+      expect(authorize?.searchParams.get('redirect_uri')).toBe(`${env('SBX_FAKERELAY')}/oauth/bounce`)
+      expect(authorize?.searchParams.get('code_challenge_method')).toBe('S256')
+      const dialog = win.getByRole('dialog', { name: p.link })
+      await expect(dialog).toBeVisible()
+      await win.screenshot({ path: test.info().outputPath(`accounts-${p.key}-relay-link.png`) })
+      await dialog.getByRole('button', { name: 'Link' }).click()
+      await expect(dialog).toHaveCount(0)
+      await win.close()
+
+      await page.reload()
+      await expect(row).toContainText(p.email)
+      await page.screenshot({ path: test.info().outputPath(`accounts-${p.key}-relay-after.png`), fullPage: true })
     })
-    await page.goto('/accounts')
-    const google = page.getByRole('list', { name: 'Your accounts' }).getByRole('listitem').filter({ hasText: 'Google' })
-    const signIn = google.getByRole('button', { name: 'Continue with Google' })
-    await expect(signIn).toBeVisible()
-    await expect(google).toContainText('Not signed in')
-    await page.screenshot({ path: test.info().outputPath('accounts-google-relay-before.png'), fullPage: true })
-
-    const popup = page.waitForEvent('popup')
-    await signIn.click()
-    const win = await popup
-    await win.waitForURL(/\/accounts\?confirm=/)
-    expect(authorize?.searchParams.get('client_id')).toBe('683175564329-fk73ukp0g9jl8h7aiecgr8gjr62u2q4c.apps.googleusercontent.com')
-    expect(authorize?.searchParams.get('redirect_uri')).toBe(`${env('SBX_FAKERELAY')}/oauth/bounce`)
-    expect(authorize?.searchParams.get('code_challenge_method')).toBe('S256')
-    const dialog = win.getByRole('dialog', { name: /^Link e2e-google@example\.com to / })
-    await expect(dialog).toBeVisible()
-    await win.screenshot({ path: test.info().outputPath('accounts-google-relay-link.png') })
-    await dialog.getByRole('button', { name: 'Link' }).click()
-    await expect(dialog).toHaveCount(0)
-    await win.close()
-
-    await page.reload()
-    await expect(google).toContainText('e2e-google@example.com')
-    await page.screenshot({ path: test.info().outputPath('accounts-google-relay-after.png'), fullPage: true })
-  })
+  }
 })
+

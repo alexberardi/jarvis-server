@@ -213,7 +213,11 @@ func oauthToken(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
 		return
 	}
-	idToken := "e30." + base64.RawURLEncoding.EncodeToString([]byte(`{"email":"e2e-google@example.com"}`)) + ".sig"
+	claims := `{"email":"e2e-google@example.com"}`
+	if r.URL.Query().Get("provider") == "microsoft" { // Entra names a work account in preferred_username
+		claims = `{"preferred_username":"e2e-microsoft@example.com"}`
+	}
+	idToken := "e30." + base64.RawURLEncoding.EncodeToString([]byte(claims)) + ".sig"
 	switch {
 	case r.PostForm.Get("grant_type") == "authorization_code" && r.PostForm.Get("code") != "" && r.PostForm.Get("code_verifier") != "":
 		writeJSON(w, http.StatusOK, map[string]any{"access_token": "fake-at", "token_type": "Bearer", "refresh_token": "fake-rt",
