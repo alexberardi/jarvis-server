@@ -328,7 +328,7 @@ run_web() {
     E2E_SETUP_ADMIN=$(. "$ROOT/.sandbox/$SETUP/sandbox.env" && echo "$SBX_ADMIN")
     # shellcheck disable=SC1090
     E2E_SETUP_TOKEN=$(. "$ROOT/.sandbox/$SETUP/sandbox.env" && echo "$SBX_SETUP_TOKEN")
-    export E2E_SETUP_ADMIN E2E_SETUP_TOKEN E2E_OUT=$OUT/web
+    export E2E_SETUP_ADMIN E2E_SETUP_TOKEN E2E_SETUP_SANDBOX=$SETUP E2E_OUT=$OUT/web
     cd "$dir"
     npx --no-install playwright test ${FILTER:+--grep "$FILTER"}
   ) 2>&1 | tee "$OUT/web.log" || rc=$?

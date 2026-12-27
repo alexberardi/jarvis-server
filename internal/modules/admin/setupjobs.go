@@ -128,8 +128,8 @@ func jobInstall(i *llmmod.SetupInstall) *JobInstall {
 func chosen(s JobSummary) bool { return s.State != JobMissing }
 
 // wizardSteps are the first-run steps a signed-in superuser can resume at, in order
-// (docs/SIMPLE-SETUP.md S4: You, then these three).
-var wizardSteps = []string{"brain", "home", "hi"}
+// (docs/SIMPLE-SETUP.md S4: You, then these).
+var wizardSteps = []string{"brain", "home", "agent", "hi"}
 
 // setupStep is where a signed-in superuser resumes the wizard, from the install itself rather
 // than one tab's storage (A10 F9): "" once it was finished; else the step the wizard last

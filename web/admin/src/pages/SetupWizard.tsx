@@ -8,6 +8,7 @@ import { setupKeys, useSetupState } from '@/hooks/useSetup'
 import { getAllSettings, updateSetting } from '@/api/settings'
 import { SIGNIN_RELAY, relayChange } from '@/components/wizard/privacy'
 import AccountStep from '@/components/wizard/AccountStep'
+import AgentStep from '@/components/wizard/AgentStep'
 import BrainStep from '@/components/wizard/BrainStep'
 import HomeStep from '@/components/wizard/HomeStep'
 import SayHiStep from '@/components/wizard/SayHiStep'
@@ -17,7 +18,7 @@ import { Card } from '@/components/ui'
 import { STEPS, TITLES, idx, initialStep, isResumable, saveStep, serverStep, type Initial, type Step } from '@/components/wizard/steps'
 
 /**
- * The four steps as numbered pills (Main mockup): done ones are ticked and, from Jarvis's brain on,
+ * The steps as numbered pills (Main mockup): done ones are ticked and, from Jarvis's brain on,
  * can be revisited; You is behind us for good once the account exists.
  */
 function Stepper({ step, onPick }: { step: Step; onPick: (s: Step) => void }) {
@@ -62,7 +63,7 @@ function Stepper({ step, onPick }: { step: Step; onPick: (s: Step) => void }) {
   )
 }
 
-/** First-run setup on jarvisd (docs/SIMPLE-SETUP.md S4: four steps). */
+/** First-run setup on jarvisd (docs/SIMPLE-SETUP.md S4: five steps). */
 export default function SetupWizard({ needsSuperuser }: { needsSuperuser: boolean }) {
   const { state } = useAuth()
   const qc = useQueryClient()
@@ -135,6 +136,7 @@ export default function SetupWizard({ needsSuperuser }: { needsSuperuser: boolea
           )}
           {step === 'brain' && <BrainStep onNext={next} />}
           {step === 'home' && <HomeStep onNext={next} onBack={back} />}
+          {step === 'agent' && <AgentStep onNext={next} onBack={back} />}
           {step === 'hi' && <SayHiStep onFinish={() => void finish()} onBack={back} />}
         </Card>
       </div>

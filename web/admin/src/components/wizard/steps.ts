@@ -1,13 +1,14 @@
 /** The setup wizard's steps and where it resumes (pure, so the page file only exports a component). */
 
-/** S4 (docs/SIMPLE-SETUP.md): You → Jarvis's brain → Your home → Say hi. */
-export const STEPS = ['you', 'brain', 'home', 'hi'] as const
+/** S4 (docs/SIMPLE-SETUP.md): You → Jarvis's brain → Your home → Get the Jarvis agent → Say hi. */
+export const STEPS = ['you', 'brain', 'home', 'agent', 'hi'] as const
 export type Step = (typeof STEPS)[number]
 
 export const TITLES: Record<Step, string> = {
   you: 'You',
   brain: "Jarvis's brain",
   home: 'Your home',
+  agent: 'Get the Jarvis agent',
   hi: 'Say hi',
 }
 
