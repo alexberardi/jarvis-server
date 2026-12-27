@@ -5,10 +5,10 @@ import { Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/hooks/useAuth'
 import { setupKeys, useSetupState } from '@/hooks/useSetup'
-import { getAllSettings, updateSetting } from '@/api/settings'
-import { SIGNIN_RELAY, relayChange } from '@/components/wizard/privacy'
+import { updateSetting } from '@/api/settings'
 import AccountStep from '@/components/wizard/AccountStep'
 import BrainStep from '@/components/wizard/BrainStep'
+import CapabilitiesStep from '@/components/wizard/CapabilitiesStep'
 import HomeStep from '@/components/wizard/HomeStep'
 import SayHiStep from '@/components/wizard/SayHiStep'
 import SetupProblems from '@/components/wizard/SetupProblems'
@@ -17,7 +17,7 @@ import { Card } from '@/components/ui'
 import { STEPS, TITLES, idx, initialStep, isResumable, saveStep, serverStep, type Initial, type Step } from '@/components/wizard/steps'
 
 /**
- * The four steps as numbered pills (Main mockup): done ones are ticked and, from Jarvis's brain on,
+ * The steps as numbered pills (Main mockup): done ones are ticked and, from Jarvis's brain on,
  * can be revisited; You is behind us for good once the account exists.
  */
 function Stepper({ step, onPick }: { step: Step; onPick: (s: Step) => void }) {
@@ -62,7 +62,7 @@ function Stepper({ step, onPick }: { step: Step; onPick: (s: Step) => void }) {
   )
 }
 
-/** First-run setup on jarvisd (docs/SIMPLE-SETUP.md S4: four steps). */
+/** First-run setup on jarvisd (docs/SIMPLE-SETUP.md S4: five steps). */
 export default function SetupWizard({ needsSuperuser }: { needsSuperuser: boolean }) {
   const { state } = useAuth()
   const qc = useQueryClient()
@@ -101,16 +101,6 @@ export default function SetupWizard({ needsSuperuser }: { needsSuperuser: boolea
 
   // Finishing is recorded for every tab and browser: sign-ins stop resuming the wizard.
   async function finish() {
-    // Google and Microsoft sign-in through the project's relay, as Say hi's privacy line says;
-    // an existing relay is kept, and Privacy can turn it off.
-    try {
-      const all = await qc.fetchQuery({ queryKey: ['settings'], queryFn: getAllSettings })
-      const raw = all.services.find((s) => s.service_name === SIGNIN_RELAY.service)?.settings.find((s) => s.key === SIGNIN_RELAY.key)?.value
-      const c = typeof raw === 'string' ? relayChange(raw, true, SIGNIN_RELAY) : null
-      if (c) await updateSetting(c.service, c.key, c.value)
-    } catch {
-      // Finishing never blocks on it.
-    }
     await updateSetting('admin', 'setup.completed', true).catch(() => {})
     saveStep(null)
     void qc.invalidateQueries({ queryKey: setupKeys.state })
@@ -135,6 +125,7 @@ export default function SetupWizard({ needsSuperuser }: { needsSuperuser: boolea
           )}
           {step === 'brain' && <BrainStep onNext={next} />}
           {step === 'home' && <HomeStep onNext={next} onBack={back} />}
+          {step === 'can' && <CapabilitiesStep onNext={next} onBack={back} />}
           {step === 'hi' && <SayHiStep onFinish={() => void finish()} onBack={back} />}
         </Card>
       </div>

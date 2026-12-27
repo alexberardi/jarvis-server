@@ -241,12 +241,34 @@ describe('AccountsPage', () => {
     auth.superuser = true
     api.getPendingAccount.mockResolvedValue({ provider: 'google', label: 'Google', email: 'sam@gmail.com', user: 'sam@home.example', household: 'Home' })
     api.confirmAccount.mockResolvedValue(undefined)
-    store.browseStore.mockRejectedValue(new AxiosError('forbidden', '403', undefined, undefined, { status: 403, data: { code: 'pantry_disabled' } } as AxiosResponse))
+    store.browseStore.mockRejectedValue(new AxiosError('bad gateway', '502', undefined, undefined, { status: 502, data: {} } as AxiosResponse))
     renderPage('/accounts?confirm=c1')
     fireEvent.click(await screen.findByRole('button', { name: 'Link' }))
     await waitFor(() => expect(store.browseStore).toHaveBeenCalled())
     expect(screen.queryByText('Use your Google account with:')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Turn on Pantry' })).toBeNull()
     expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('says the Pantry is off after a sign-in, and Turn on Pantry brings the offer', async () => {
+    auth.superuser = true
+    api.getPendingAccount.mockResolvedValue({ provider: 'google', label: 'Google', email: 'sam@gmail.com', user: 'sam@home.example', household: 'Home' })
+    api.confirmAccount.mockResolvedValue(undefined)
+    api.listAccounts.mockResolvedValue([acct({ provider: 'google', label: 'Google', signed_in: true })])
+    household.putHouseholdSetting.mockResolvedValue(undefined)
+    // Off until the household switch is written.
+    store.browseStore.mockImplementation(async () => {
+      if (household.putHouseholdSetting.mock.calls.length === 0)
+        throw new AxiosError('forbidden', '403', undefined, undefined, { status: 403, data: { code: 'pantry_disabled' } } as AxiosResponse)
+      return [{ command_name: 'c', display_name: 'Calendar', description: '', author: null, latest_version: '1', categories: [], verified: true, sign_ins: [{ provider: 'google' }] }]
+    })
+    renderPage('/accounts?confirm=c1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Link' }))
+    expect(await screen.findByText(/The Pantry add-on store is off/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on Pantry' }))
+    await waitFor(() => expect(household.putHouseholdSetting).toHaveBeenCalledWith('h1', 'pantry.enabled', true))
+    expect(await screen.findByText('Use your Google account with:')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Install Calendar' })).toBeInTheDocument()
   })
 
   it('cancels a finished sign-in the member does not recognise', async () => {

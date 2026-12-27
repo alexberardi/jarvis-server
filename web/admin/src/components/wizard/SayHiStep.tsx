@@ -2,15 +2,11 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { SendHorizontal } from 'lucide-react'
 import MessageBubble from '@/components/chat/MessageBubble'
-import { brainOf } from '@/components/brain/brain'
 import PhoneSignInQR from '@/components/setup/PhoneSignInQR'
 import { Button, Input } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
 import { useChat } from '@/hooks/useChat'
-import { useLabels } from '@/hooks/useModelManager'
-import { useAllSettings } from '@/hooks/useSettings'
 import { nameOf } from '@/lib/session'
-import { readPrivacy } from './privacy'
 import { StepActions, StepHeader } from './StepFrame'
 
 const TRY = "What's the weather like this afternoon?"
@@ -74,25 +70,7 @@ function SayHi() {
   )
 }
 
-/** The one line of privacy summary (S4), from the settings Privacy changes. */
-function PrivacyLine() {
-  const settings = useAllSettings()
-  const labels = useLabels()
-  const search = readPrivacy(settings.data?.services)['cc/web_search.enabled']
-  const brain = brainOf(labels.data?.labels.find((l) => l.label === 'live')?.config)
-  const away = brain?.cloud ? `Conversations go to ${brain.name} to be answered. ` : ''
-  return (
-    <p className="text-small text-text-muted">
-      <span className="font-semibold text-text">Privacy:</span> web search is {search ? 'on' : 'off'}. {away}
-      Google and Microsoft sign-ins go through Jarvis's relay. Everything else stays on this computer.{' '}
-      <Link to="/privacy" className="text-primary underline underline-offset-2">
-        Change
-      </Link>
-    </p>
-  )
-}
-
-/** SayHiStep is the first run's last step (S4): chat, the phone, and the privacy line. */
+/** SayHiStep is the first run's last step (S4): chat and the phone (What Jarvis can do asked about privacy). */
 export default function SayHiStep({ onFinish, onBack }: { onFinish: () => void; onBack: () => void }) {
   return (
     <div className="space-y-5">
@@ -108,7 +86,6 @@ export default function SayHiStep({ onFinish, onBack }: { onFinish: () => void; 
           </p>
         </div>
       </div>
-      <PrivacyLine />
       <StepActions back={<Button onClick={onBack}>Back</Button>}>
         <Button variant="primary" onClick={onFinish}>
           Go to Jarvis
