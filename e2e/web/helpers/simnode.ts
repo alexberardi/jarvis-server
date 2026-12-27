@@ -8,8 +8,9 @@ import { env } from './env'
 const sandbox = path.resolve(import.meta.dirname, '../../../scripts/sandbox')
 
 /**
- * startSimNode starts one named nodeName (on sandboxName, the main one unless given) and returns the pairing code it shows. Once the code
- * is approved, the agent says yes to joining and comes online. The first call builds the agent.
+ * startSimNode starts one named nodeName (on sandboxName, the main one unless given) and
+ * returns the pairing code it shows. Once the code is approved, the agent says yes to joining
+ * and comes online. The first call builds the agent.
  */
 export async function startSimNode(nodeName: string, profile: 'pi' | 'desktop' = 'pi', sandboxName = env('JARVIS_SANDBOX')): Promise<string> {
   const { stdout } = await promisify(execFile)(sandbox, ['node-sim', '--name', sandboxName, '--node-name', nodeName, '--node-profile', profile], {
