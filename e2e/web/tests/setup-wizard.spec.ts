@@ -5,6 +5,7 @@ import { call } from '../helpers/api'
 import { env } from '../helpers/env'
 import { expect, test } from '../helpers/fixtures'
 import { signInUI } from '../helpers/login'
+import { startSimNode } from '../helpers/simnode'
 
 test('the wizard sets up an empty install', async ({ freshPage }) => {
   const admin = env('E2E_SETUP_ADMIN')
@@ -22,7 +23,7 @@ test('the wizard sets up an empty install', async ({ freshPage }) => {
   const step = (name: string) => expect(page.getByRole('heading', { name }).first()).toBeVisible()
   const click = (name: string) => page.getByRole('button', { name, exact: true }).last().click()
 
-  // S4: You → Jarvis's brain → Your home → What Jarvis can do → Say hi.
+  // S4: You → Jarvis's brain → Your home → What Jarvis can do → Get the Jarvis agent → Say hi.
   await step("Welcome. Let's set up Jarvis.")
   // The token came with the link: the form does not ask for it.
   await expect(page.getByLabel('Setup token')).toHaveCount(0)
@@ -59,6 +60,23 @@ test('the wizard sets up an empty install', async ({ freshPage }) => {
   await page.screenshot({ path: test.info().outputPath('setup-what-jarvis-can-do.png'), fullPage: true })
   await click('Next')
 
+  // Get the Jarvis agent (item 221): this computer's download, the pairing form; Later moves on.
+  await step('Get the Jarvis agent')
+  await expect(page.getByRole('button', { name: /^Download for / })).toBeVisible()
+  await expect(page.getByLabel('Another computer?')).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('setup-agent.png'), fullPage: true })
+  await click('Later')
+  await step('Say hi to Jarvis')
+  await click('Back')
+  // The agent pairs with the code it shows: the step says so, and the way on is Next.
+  await step('Get the Jarvis agent')
+  const code = await startSimNode('wiz-agent', 'desktop', env('E2E_SETUP_SANDBOX'))
+  await page.getByLabel('Code shown on the computer').fill(code)
+  await page.getByRole('button', { name: 'Approve', exact: true }).click()
+  await expect(page.getByText('wiz-agent is connected.')).toBeVisible({ timeout: 60_000 })
+  await page.screenshot({ path: test.info().outputPath('setup-agent-paired.png'), fullPage: true })
+  await click('Next')
+
   // Say hi: the chat and the phone (no privacy line: the step before asked); Go to Jarvis finishes.
   await step('Say hi to Jarvis')
   await expect(page.getByText('Get Jarvis on your phone')).toBeVisible()
@@ -67,6 +85,10 @@ test('the wizard sets up an empty install', async ({ freshPage }) => {
   await click('Go to Jarvis')
   await expect(page).toHaveURL(/\/admin\/dashboard$/)
   await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible()
+  // The paired computer ticks Get more out of Jarvis's computer item.
+  const computer = page.getByRole('listitem').filter({ hasText: 'Let Jarvis help on this computer' })
+  await expect(computer.getByText('Done', { exact: true })).toBeAttached()
+  await page.screenshot({ path: test.info().outputPath('home-after-agent.png'), fullPage: true })
 
   // What Jarvis can do turned the sign-in relay on: Privacy's switch is on, and Accounts offers
   // the built-in Google app (jarvisd checks the relay has /oauth/token).

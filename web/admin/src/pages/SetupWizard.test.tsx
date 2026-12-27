@@ -12,6 +12,7 @@ import * as settingsApi from '@/api/settings'
 import * as brainApi from '@/api/brain'
 import * as chatApi from '@/api/chat'
 import * as householdApi from '@/api/household'
+import * as nodesApi from '@/api/nodes'
 import type { CatalogEntry, CatalogResponse, LabelStatus, LabelConfig } from '@/api/llm'
 import type { SettingResponse } from '@/types/settings'
 import { STEP_STORAGE_KEY } from '@/components/wizard/steps'
@@ -47,6 +48,12 @@ vi.mock('@/api/household', async (orig) => ({
   putHouseholdSetting: vi.fn(),
   renameHousehold: vi.fn(),
 }))
+vi.mock('@/api/nodes', async (orig) => ({
+  ...(await orig<typeof import('@/api/nodes')>()),
+  getNodeLiveness: vi.fn(),
+  getPairings: vi.fn(),
+}))
+vi.mock('@/api/devices', () => ({ listDeviceRooms: vi.fn().mockResolvedValue([]) }))
 vi.mock('@/api/chat', async (orig) => ({
   ...(await orig<typeof import('@/api/chat')>()),
   listChatNodes: vi.fn(),
@@ -249,6 +256,8 @@ beforeEach(() => {
   household.putHouseholdSetting.mockResolvedValue()
   household.renameHousehold.mockResolvedValue()
   vi.mocked(chatApi.listChatNodes).mockResolvedValue([])
+  vi.mocked(nodesApi.getNodeLiveness).mockResolvedValue([])
+  vi.mocked(nodesApi.getPairings).mockResolvedValue({ waiting: 0, households: [{ id: 'hh1', name: 'My Home' }] } as nodesApi.PairingsView)
   brain.getBrainProviders.mockResolvedValue({
     providers: [
       { id: 'claude', name: 'Claude', url: 'https://api.anthropic.com', api: 'anthropic', model: 'claude-sonnet-5-5', background_model: 'claude-haiku-5-5', context: 200000, key_url: 'https://platform.claude.com/settings/keys' },
@@ -317,7 +326,7 @@ function atStep(step: string) {
 }
 
 describe('first run (S4)', () => {
-  it('walks You → Jarvis\'s brain → Your home → What Jarvis can do → Say hi and finishes', async () => {
+  it('walks You → Jarvis\'s brain → Your home → What Jarvis can do → Get the Jarvis agent → Say hi and finishes', async () => {
     setSetupToken('tok')
     renderWizard()
 
@@ -359,6 +368,13 @@ describe('first run (S4)', () => {
     fireEvent.click(screen.getByRole('switch', { name: /Learn from conversations/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
 
+    // Get the Jarvis agent: the download, the pairing form; Later moves on with nothing paired.
+    expect(await screen.findByRole('heading', { name: 'Get the Jarvis agent' })).toBeInTheDocument()
+    expect(settings.updateSetting).toHaveBeenCalledWith('admin', 'setup.step', 'agent')
+    expect(screen.getByRole('button', { name: /^Download for / })).toBeInTheDocument()
+    expect(await screen.findByLabelText('Code shown on the computer')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Later' }))
+
     // Say hi: no device yet says so with the way to add one; no privacy line any more.
     expect(await screen.findByRole('heading', { name: 'Say hi to Jarvis' })).toBeInTheDocument()
     for (const [svc, key, value] of [
@@ -384,6 +400,29 @@ describe('first run (S4)', () => {
     expect(settings.updateSetting).not.toHaveBeenCalledWith('cc', 'oauth.relay_url', expect.anything())
     expect(sessionStorage.getItem(STEP_STORAGE_KEY)).toBeNull()
     expect(api.startInstall).not.toHaveBeenCalled()
+  })
+
+  it('Get the Jarvis agent offers this computer\'s build and says when a new computer joins', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15')
+    const old = { node_id: 'n-old', room: 'office', household_id: 'hh1', online: true, last_seen: null, last_seen_version: null, is_busy: false, node_kind: 'desktop', name: 'Old PC' }
+    const nodes = vi.mocked(nodesApi.getNodeLiveness)
+    nodes.mockResolvedValue([old])
+    atStep('agent')
+    renderWizard(false)
+    expect(await screen.findByRole('heading', { name: 'Get the Jarvis agent' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Download for macOS' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Install guide/ })).toHaveAttribute('target', '_blank')
+    // A desktop that was already there does not count.
+    await waitFor(() => expect(nodes).toHaveBeenCalled())
+    expect(screen.queryByText(/is connected/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Later' })).toBeInTheDocument()
+
+    nodes.mockResolvedValue([old, { ...old, node_id: 'n-new', name: 'Studio Mac' }])
+    expect(await screen.findByText('Studio Mac is connected.', {}, { timeout: 5000 })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Later' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(await screen.findByRole('heading', { name: 'Say hi to Jarvis' })).toBeInTheDocument()
+    vi.restoreAllMocks()
   })
 
   // A10 rehearsal: a refused setup (a .local email → 422) blanked the whole form and showed
@@ -413,7 +452,7 @@ describe('first run (S4)', () => {
     expect(await screen.findByRole('switch', { name: /Add-on store \(Pantry\)/ })).not.toBeChecked()
     expect(screen.getByRole('switch', { name: /Sign in with Google and Microsoft/ })).toBeChecked()
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-    expect(await screen.findByRole('heading', { name: 'Say hi to Jarvis' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Get the Jarvis agent' })).toBeInTheDocument()
     expect(settings.updateSetting).not.toHaveBeenCalledWith('cc', 'oauth.relay_url', expect.anything())
     expect(settings.updateSetting).not.toHaveBeenCalledWith('cc', 'pantry.enabled', expect.anything())
   })
@@ -520,12 +559,13 @@ describe('first run (S4)', () => {
     expect(await screen.findByRole('heading', { name: 'Your home' })).toBeInTheDocument()
     const steps = within(screen.getByRole('list', { name: 'Setup steps' })).getAllByRole('button')
     // Done steps carry a tick instead of their number.
-    expect(steps.map((b) => b.textContent)).toEqual(['You', "Jarvis's brain", '3Your home', '4What Jarvis can do', '5Say hi'])
+    expect(steps.map((b) => b.textContent)).toEqual(['You', "Jarvis's brain", '3Your home', '4What Jarvis can do', '5Get the Jarvis agent', '6Say hi'])
     expect(steps[0]).toBeDisabled()
     expect(steps[1]).toBeEnabled()
     expect(steps[2]).toHaveAttribute('aria-current', 'step')
     expect(steps[3]).toBeDisabled()
     expect(steps[4]).toBeDisabled()
+    expect(steps[5]).toBeDisabled()
   })
 
   // Home then picks Chat or, while something needs the operator, the dashboard (HomeRedirect).

@@ -4,8 +4,8 @@ import { STEPS, STEP_STORAGE_KEY, initialStep, isResumable, saveStep, serverStep
 beforeEach(() => sessionStorage.clear())
 
 describe('first-run steps (S4)', () => {
-  it('is five steps', () => {
-    expect(STEPS).toEqual(['you', 'brain', 'home', 'can', 'hi'])
+  it('is six steps, What Jarvis can do then the agent before Say hi', () => {
+    expect(STEPS).toEqual(['you', 'brain', 'home', 'can', 'agent', 'hi'])
   })
 
   it('opens at You before the first account exists, and nowhere once one does', () => {
@@ -28,6 +28,7 @@ describe('first-run steps (S4)', () => {
   it('reads the server step, ignoring the old ids', () => {
     expect(serverStep('hi')).toBe('hi')
     expect(serverStep('can')).toBe('can')
+    expect(serverStep('agent')).toBe('agent')
     expect(serverStep('you')).toBeNull()
     expect(serverStep('hardware')).toBeNull()
     expect(serverStep('')).toBeNull()

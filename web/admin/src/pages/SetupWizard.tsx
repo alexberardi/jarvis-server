@@ -7,6 +7,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { setupKeys, useSetupState } from '@/hooks/useSetup'
 import { updateSetting } from '@/api/settings'
 import AccountStep from '@/components/wizard/AccountStep'
+import AgentStep from '@/components/wizard/AgentStep'
 import BrainStep from '@/components/wizard/BrainStep'
 import CapabilitiesStep from '@/components/wizard/CapabilitiesStep'
 import HomeStep from '@/components/wizard/HomeStep'
@@ -62,7 +63,7 @@ function Stepper({ step, onPick }: { step: Step; onPick: (s: Step) => void }) {
   )
 }
 
-/** First-run setup on jarvisd (docs/SIMPLE-SETUP.md S4: five steps). */
+/** First-run setup on jarvisd (docs/SIMPLE-SETUP.md S4: six steps). */
 export default function SetupWizard({ needsSuperuser }: { needsSuperuser: boolean }) {
   const { state } = useAuth()
   const qc = useQueryClient()
@@ -126,6 +127,7 @@ export default function SetupWizard({ needsSuperuser }: { needsSuperuser: boolea
           {step === 'brain' && <BrainStep onNext={next} />}
           {step === 'home' && <HomeStep onNext={next} onBack={back} />}
           {step === 'can' && <CapabilitiesStep onNext={next} onBack={back} />}
+          {step === 'agent' && <AgentStep onNext={next} onBack={back} />}
           {step === 'hi' && <SayHiStep onFinish={() => void finish()} onBack={back} />}
         </Card>
       </div>
