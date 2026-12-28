@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import type { ReactNode } from 'react'
@@ -46,6 +46,14 @@ describe('ConnectPick', () => {
     expect(within(list).getByRole('link', { name: /Something else/ })).toHaveAttribute('href', '/connect/other')
     expect(await within(list).findByRole('link', { name: /Google.*Connected as sam@gmail.com/ })).toHaveAttribute('href', '/connect/google')
   })
+
+  it('does not say the Google sign-in connects Gmail', () => {
+    renderAt(<ConnectPick />)
+    const list = screen.getByRole('list', { name: 'Where your inbox is' })
+    expect(within(list).getByRole('link', { name: /Google/ })).toHaveAccessibleName(/Google\s*Google Calendar$/)
+    expect(screen.queryByText(/One sign-in connects your inbox/)).toBeNull()
+    expect(screen.getByText(/Gmail connects through the Email add-on/)).toBeInTheDocument()
+  })
 })
 
 describe('ConnectAccount', () => {
@@ -61,12 +69,24 @@ describe('ConnectAccount', () => {
     expect(api.accountSignIn).toHaveBeenCalledWith('h1', 'microsoft')
   })
 
+  it('lists email for Microsoft, and only the calendar for Google with Gmail through the Email add-on', async () => {
+    renderAt(<ConnectAccount provider="microsoft" />)
+    expect(screen.getByText('Email')).toBeInTheDocument()
+    expect(screen.queryByText(/Gmail/)).toBeNull()
+    cleanup()
+    renderAt(<ConnectAccount provider="google" />)
+    expect(screen.queryByText('Email')).toBeNull()
+    expect(screen.getByText('Calendar')).toBeInTheDocument()
+    expect(screen.getByText(/Gmail connects separately through the Email add-on/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Get the Email add-on' })).toHaveAttribute('href', '/addons')
+  })
+
   it('says when it is connected', async () => {
     api.listAccounts.mockResolvedValue([acct({ signed_in: true, email: 'sam@gmail.com', package_scopes: [{ scope: 'https://mail.google.com/', package: 'email' }] })])
     renderAt(<ConnectAccount provider="google" />)
     expect(await screen.findByText('Google is connected')).toBeInTheDocument()
     expect(screen.getByText(/Signed in as sam@gmail.com/)).toBeInTheDocument()
-    expect(screen.getByText(/can now help with your email and calendar/)).toBeInTheDocument()
+    expect(screen.getByText(/can now help with your calendar\./)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Continue with Google' })).toBeNull()
   })
 
@@ -75,7 +95,7 @@ describe('ConnectAccount', () => {
     renderAt(<ConnectAccount provider="google" />)
     expect(await screen.findByText('Google is connected')).toBeInTheDocument()
     expect(screen.queryByText(/can now help/)).toBeNull()
-    expect(screen.getByText(/needs the Email and Calendar add-ons/)).toBeInTheDocument()
+    expect(screen.getByText(/needs the Calendar add-on/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Get them in Add-ons' })).toHaveAttribute('href', '/addons')
   })
 
@@ -146,11 +166,22 @@ describe('ConnectOther', () => {
     expect(screen.queryByText(/password you sign in to your email with/)).toBeNull()
   })
 
-  it('sends a Google, Microsoft or Apple address to its own card', async () => {
+  it('sends a Microsoft or Apple address to its own card', async () => {
+    api.lookupMailSettings.mockResolvedValue(mail({ domain: 'outlook.com', provider: 'microsoft', provider_name: 'Microsoft' }))
+    renderAt(<ConnectOther />)
+    find('me@outlook.com')
+    expect(await screen.findByRole('link', { name: 'Use Microsoft instead' })).toHaveAttribute('href', '/connect/microsoft')
+    expect(screen.queryByRole('heading', { name: 'Finish on your phone' })).toBeNull()
+  })
+
+  it('sends a Google address to the Email add-on for Gmail, and to Google only for the calendar', async () => {
     api.lookupMailSettings.mockResolvedValue(mail({ domain: 'school.edu', provider: 'google', provider_name: 'Google' }))
     renderAt(<ConnectOther />)
     find('me@school.edu')
-    expect(await screen.findByRole('link', { name: 'Use Google instead' })).toHaveAttribute('href', '/connect/google')
+    expect(await screen.findByText(/Gmail connects through the Email add-on/)).toBeInTheDocument()
+    expect(screen.queryByText(/connects with one sign-in/)).toBeNull()
+    expect(screen.getByRole('link', { name: 'Get the Email add-on' })).toHaveAttribute('href', '/addons')
+    expect(screen.getByRole('link', { name: 'Connect Google Calendar' })).toHaveAttribute('href', '/connect/google')
     expect(screen.queryByRole('heading', { name: 'Finish on your phone' })).toBeNull()
   })
 
