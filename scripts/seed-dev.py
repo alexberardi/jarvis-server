@@ -1408,8 +1408,8 @@ def seed_rich(cx: sqlite3.Connection, household_id: str, node_id: str, primary: 
     n += cx.execute("""INSERT INTO notifications_inbox_items (id, user_id, household_id, title, summary,
         body, category, source_service, metadata_json, is_read, created_at)
         VALUES (?, NULL, ?, 'Someone at the bin', ?, ?, 'porch_clip', 'seed', ?, 0, ?) ON CONFLICT DO NOTHING""",
-                    (clip_card, household_id, "Front Door: 20 s of video from when someone was at the bin.",
-                     "Front Door: 20 s of video from when someone was at the bin.",
+                    (clip_card, household_id, "Front Door: 2 s of video from when someone was at the bin.",
+                     "Front Door: 2 s of video from when someone was at the bin.",
                      json.dumps({"device_id": front_door, "entity_id": "camera.front_door", "porch_event_id": event, "area": "bin"}),
                      ts(at + timedelta(seconds=25)))).rowcount
     clip_sha = hashlib.sha256(mp4).hexdigest()

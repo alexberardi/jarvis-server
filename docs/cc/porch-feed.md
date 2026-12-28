@@ -91,6 +91,10 @@ type Area struct {
 - Integration: `cameratest` serves a recorded clip over RTSP → a log entry with the expected areas
   and times. Deterministic: frames are driven by the clip, not by the wall clock.
 - Real: the user's doorbell, a walk up the path and a car passing (the porch-map acceptance below).
+- Clips (D6): `porch.Clip` over cameratest's access units (pre-roll from the keyframe before it,
+  the cap, a parseable MP4 whose first sample is a keyframe); a session over cameratest's RTSP
+  stream with a faked detector (a person in a Record clips area: a clip on the visit's event and a
+  card with the still and the clip; the same area unmarked: neither); the sweep deletes the clip.
 
 ## Boundaries
 
@@ -98,8 +102,9 @@ type Area struct {
   shared by every consumer; log entries and snapshots deleted by the retention sweep.
 - **Ask first:** a GPL ffmpeg build or a second decoder; continuous watching without
   events (D2); any model whose license isn't Apache/MIT/BSD.
-- **Never:** record or keep video; capture audio; send frames off the server; name or profile a
-  neighbour (porch-map assumption 7).
+- **Never:** record or keep video, except clips of the areas a household admin marks "Record
+  clips" (D6), kept only for the household's camera window; capture audio; send frames off the
+  server; name or profile a neighbour (porch-map assumption 7).
 
 ## Success criteria
 
@@ -150,6 +155,22 @@ type Area struct {
   switch offers the install when ffmpeg is missing (D1's on-demand path, kept as the fallback).
   The download URL follows a base-URL setting like `llm.engine_base_url`, so the flow is tested
   against a local server before any release is published.
+
+- **D6 (2026-12-28, the user): clips of the areas marked "Record clips" (loop item 233; amends
+  the Never line).** To catch whoever keeps putting bags in the curb bin. Each area has a
+  "Record clips" switch (`porch.Area.Record`, off by default; Detection zones page). While a
+  session runs on a camera with such an area, it buffers the camera's own H.264 in memory
+  (`porch.Clip`: stream copy into MP4, no re-encode, no second decoder). When a confirmed person
+  stands in a marked area, the clip starts 5 s before (from the keyframe before that, so up to a
+  GOP more) and runs until no person has been in a marked area for 5 s, capped at 60 s; these
+  three are defaults the user has not confirmed (constants in `porch_clips.go`). The clip is
+  kept in the blob store next to the visit's event (`cc_porch_events.clip`), deleted with its
+  snapshot by the retention sweep (D4: no setting of its own), and pushed to the household as an
+  inbox card "Someone at the <area>" with the still and the clip, which the card plays; the
+  card's copy of the clip expires with the same window. Only what the session already watches is
+  filmed: a clip needs a camera event (D2) and the detector (D5), and has no sound
+  (assumption 4). One clip per visit; a second entry by the same person on the same visit keeps
+  the first.
 
 ## Open questions (asked one at a time, with a recommendation)
 
