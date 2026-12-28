@@ -213,6 +213,7 @@ var wantTiers = map[string]tier{
 	"GET /api/cc/api/v0/connectors/oauth/callback":                                           tierOpen,
 	"GET /api/cc/api/v0/accounts/oauth/callback":                                             tierOpen,
 	"GET /api/cc/api/v0/mobile/household/{household_id}/accounts":                            tierUser,
+	"GET /api/cc/api/v0/mobile/household/{household_id}/setup-checklist":                     tierUser,
 	"POST /api/cc/api/v0/mobile/household/{household_id}/accounts/{provider}/sign-in":        tierUser,
 	"DELETE /api/cc/api/v0/mobile/household/{household_id}/accounts/{provider}":              tierUser,
 	"PUT /api/cc/api/v0/mobile/household/{household_id}/accounts/spotify/home":               tierUser, // cc: household admins only

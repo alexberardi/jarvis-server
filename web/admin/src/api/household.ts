@@ -1,4 +1,5 @@
 import { apiClient } from './client'
+import type { ChecklistState } from '@/components/setup/checklist'
 
 /**
  * A household's own settings: cc's household-controllable allowlist
@@ -256,4 +257,9 @@ export async function deleteAutonomyRule(id: string, ruleId: number): Promise<vo
 /** The activity log: everyone's for a household admin (all_members), the caller's own otherwise. */
 export async function getAutonomyActivity(id: string): Promise<{ events: AutonomyEvent[]; all_members: boolean }> {
   return (await apiClient.get<{ events: AutonomyEvent[]; all_members: boolean }>(`${root(id)}/autonomy/activity`)).data
+}
+
+/** getSetupChecklist is the caller's Get more out of Jarvis steps in household id, as jarvisd keeps them. */
+export async function getSetupChecklist(id: string): Promise<ChecklistState> {
+  return (await apiClient.get<ChecklistState>(`/api/cc/api/v0/mobile/household/${encodeURIComponent(id)}/setup-checklist`)).data
 }

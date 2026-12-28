@@ -14,10 +14,16 @@ const UNDER_WAY = ['ready', 'loading', 'downloading']
 
 test.describe('admin dashboard', () => {
   test('Get more out of Jarvis: counts the ticks, opens the phone code, and Hide for now survives a reload', async ({ page }) => {
+    // jarvisd keeps the steps (SETUP-PARITY item 5); the card says what it sent.
+    const steps = page.waitForResponse((r) => r.url().endsWith('/setup-checklist') && r.request().method() === 'GET')
     await page.goto('/admin/dashboard')
+    const res = await steps
+    expect(res.ok()).toBe(true)
+    const body = (await res.json()) as { done: number; total: number }
+    expect(body.total).toBe(6)
     const card = page.getByRole('region', { name: 'Get more out of Jarvis' })
     await expect(card).toBeVisible()
-    await expect(card).toContainText(/\d of 6 done/)
+    await expect(card).toContainText(`${body.done} of 6 done`)
     await expect(card.getByText('Teach Jarvis everyone’s voice')).toBeVisible()
 
     const code = page.waitForResponse((r) => r.url().endsWith('/api/auth/signin-codes') && r.request().method() === 'POST')
