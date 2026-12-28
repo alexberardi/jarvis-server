@@ -8,6 +8,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -88,6 +89,9 @@ func (w *testWriter) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
+// pbxACKDelay slows the fake PBX's handling of every ACK, as a loaded CI runner can.
+var pbxACKDelay atomic.Int64
+
 func newPBX(t *testing.T, password string) *fakePBX {
 	t.Helper()
 	p := &fakePBX{t: t, host: "127.0.0.1", port: freePort(t, "127.0.0.1"), password: password}
@@ -109,6 +113,9 @@ func newPBX(t *testing.T, password string) *fakePBX {
 				p.mu.Lock()
 				p.requests = append(p.requests, req.Clone())
 				p.mu.Unlock()
+				if req.IsAck() {
+					time.Sleep(time.Duration(pbxACKDelay.Load()))
+				}
 				next(req, tx)
 			}
 		}))

@@ -148,8 +148,9 @@ func answered(t *testing.T, dtmfPT int) (*fakePBX, *UA, *Call, *farMedia, chan *
 	p, u := registered(t)
 	far := newFarMedia(t)
 	dialogs := make(chan *diago.DialogServerSession, 1)
+	acked := make(chan struct{})
 	p.setInvite(func(d *diago.DialogServerSession) {
-		answer(t, d, far, dtmfPT, func() { dialogs <- d })
+		answer(t, d, far, dtmfPT, func() { dialogs <- d; close(acked) })
 	})
 	c, err := u.Dial(context.Background(), "2125550100")
 	if err != nil {
@@ -157,6 +158,13 @@ func answered(t *testing.T, dtmfPT int) (*fakePBX, *UA, *Call, *farMedia, chan *
 	}
 	t.Cleanup(c.Close)
 	eventually(t, 3*time.Second, "the answer", c.Answered)
+	// Our side sent the ACK; wait until the PBX has it too, or a test that ends now races its
+	// BYE past the ACK and the PBX's answer fails with "No ACK received".
+	select {
+	case <-acked:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the PBX never got our ACK")
+	}
 	return p, u, c, far, dialogs
 }
 
@@ -391,6 +399,20 @@ func TestReinviteAndUpdateAreAnsweredWithTheSameSDP(t *testing.T) {
 		t.Fatal("a bad re-INVITE ended the call")
 	default:
 	}
+}
+
+// A test may hang up the moment answered returns: the fake PBX has had our ACK by then, so its
+// answer never fails with "No ACK received" (the ci/test flake in the fastest such test).
+func TestAnsweredWaitsForThePBXsACK(t *testing.T) {
+	pbxACKDelay.Store(int64(100 * time.Millisecond))
+	t.Cleanup(func() { pbxACKDelay.Store(0) })
+	_, _, c, _, dialogs := answered(t, -1)
+	select {
+	case <-dialogs: // the PBX's answer returned: it had our ACK
+	default:
+		t.Fatal("answered returned before the PBX had our ACK")
+	}
+	c.Close()
 }
 
 func TestOurOfferAdvertisesNoSessionTimer(t *testing.T) {
