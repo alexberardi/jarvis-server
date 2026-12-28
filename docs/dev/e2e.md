@@ -13,6 +13,7 @@ scripts/e2e web --filter 'inbox'      # only tests whose title matches (Playwrig
 scripts/e2e web --keep                # leave the sandboxes up to poke at afterwards
 scripts/e2e web --name loop-142       # pick the sandbox name (default e2e-<run>); never default
 scripts/e2e computer --llm scripted   # the computer-task suite's plumbing (below; not in all)
+scripts/e2e journey --name loop-250   # fresh install to installed add-ons (below; not in all)
 ```
 
 Exit status: 0 when every test passed, 1 when one failed or a suite could not run.
@@ -513,6 +514,28 @@ schedule, loop item #152, runs it). Why it is built this way:
   playback, as with WAV files.
 - **When it fails to start:** the error says which step (`ssh`, the architecture, no seeed card:
   `--pi-card N`, a service it could not stop, the card still busy and who holds it).
+
+## The journey lane (`scripts/e2e journey`)
+
+Not in `all`: a household's first hour, in order, on **one fresh `--profile empty --ui`
+sandbox** (`--llm shared` by default, `--llm scripted` to check the lane itself). It refuses
+`default` and any name with `staging` in it. `e2e/web/journey/journey.spec.ts`
+(`journey.config.ts`, serial: a failed step skips the rest) runs:
+
+1. first run through the wizard (the brain step skipped; the sandbox's model is wired already),
+   pairing a `node-sim` desktop agent (`journey-agent`) on the agent step;
+2. that agent is online, and still online 30 s later (paired is not running, #248);
+3. Calendar, then Email, installed from the **real Pantry** through the Store page onto it,
+   until the dialog says Installed (up to 14 min each);
+4. the real-Google steps (the test account's sign-in by `tools/journeyseed signin`, its
+   `loop-journey-<date>` events and mail by `journeyseed google`, the chat about them, and
+   `journeyseed scan` of the run's files for the token): **skipped, with the reason**, until
+   `loop google-consent` has written `google-journey.env` (its path in `E2E_GOOGLE_ENV`, read by
+   path, never printed) and those steps are built.
+
+It writes `journey/results.json` (suite `journey`; a skipped test's reason in `skip_reason`),
+the screenshots under `journey/artifacts/` and `journey.log`, merged into the run's report like
+the other suites.
 
 ## The computer-task suite (`scripts/e2e computer`)
 
