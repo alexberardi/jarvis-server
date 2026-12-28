@@ -406,7 +406,11 @@ func (h *Handler) applySecrets(data map[string]any) error {
 				scope = "integration"
 			}
 		}
-		if err := h.Store.SetSecret(k, text(v), scope, "", uid); err != nil {
+		s := text(v)
+		if v == nil {
+			s = "" // a null clears the key (SetSecret deletes on ""), not the string "None"
+		}
+		if err := h.Store.SetSecret(k, s, scope, "", uid); err != nil {
 			return err
 		}
 	}
