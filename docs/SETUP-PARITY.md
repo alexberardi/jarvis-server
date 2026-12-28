@@ -1,6 +1,7 @@
 # Setup in one place: one add-on page, the same on the web and the phone
 
-Status: spec. **Q1 decided (b)** by the user on 2026-12-28; **Q2 open** (below). Loop item #247, which replaces
+Status: spec. **Q1 decided (b)** and **Q2 decided yes** by the user on 2026-12-28 (Q2 in item #253); **Q3 open**,
+the user's leaning recorded (below). Loop item #247, which replaces
 #241 (PR #1027); goal, path and build list corrected by #252 (the user's 12-28 clarification: first run stays on
 the web). Nothing here is built until the user approves this spec; the build items at the end are proposals only
 and are not filed (the user is reviewing the setup map first).
@@ -57,9 +58,12 @@ wherever add-ons are listed. Title: the add-on's name. Top sentence: "Set up {na
    token), with its own help line. A set secret shows "Set" and an empty field ("Type a new one to change it");
    a secret is never shown back. Per-person secrets (`scope: user`) say "Only for you".
 3. **Choices** — the add-on's non-secret settings (calendar type, IMAP host and port, a city), shown with their
-   current values.
+   current values (Q2). A choice with a right answer (which calendar, which inbox folder) is a **picker of the
+   real options** wherever the add-on can list them; free text only where it cannot.
 
-One **Save** at the bottom. The phone renders the same parts from the same package manifest, so the two cannot
+One **Save** at the bottom. After Save the page runs a **real check** (for a calendar add-on, read one event;
+for email, read one email) and says the add-on is ready only when it passes. What the page says when the check
+fails is to be specified with build item 3. The phone renders the same parts from the same package manifest, so the two cannot
 drift. The page has no "set this up on your phone" anywhere.
 
 ## The path, on the web
@@ -69,11 +73,13 @@ First setup, all in the browser. Each step names where it is today (inventory ro
 1. **Install Jarvis** (the installer; prints a setup link).
 2. **First run** (S4's six steps: You, Jarvis's brain, Your home, What Jarvis can do, Add your computers, Say hi):
    A1, A2, A7. Web only.
-3. **Install the agent** on the computer (Add your computers, A7), if it was not done in first run.
-4. **Add-ons → Install** (A9): pick the add-on, choose which computer or speaker runs it, **Install**.
+3. **Install the agent** on the computer (Add your computers, A7), if it was not done in first run. The step
+   waits until the computer is online ("Waiting for {name} to come online") before setup continues.
+4. **Add-ons → Install** (A9): pick the add-on, **Install**. With one computer or speaker it is chosen
+   automatically; the picker shows only with two or more.
 5. **The add-on's Secrets page opens** (above): sign in to its accounts, type its passwords, pick its choices,
    **Save**. (A10–A16.)
-6. **Done**: the page says "{name} is ready. Try: '{example}'." and the home checklist ticks it.
+6. **Done**: once the real check passes (one event, one email), the page says "{name} is ready. Try: '{example}'." and the home checklist ticks it.
 7. **Chat**: in the browser or by microphone, and it works. No step asks for the phone.
 
 **Afterwards, from either device.** The add-on's Secrets page is the same on the phone, so later edits (a new
@@ -99,10 +105,10 @@ column is new.
 | A4 | Settings key (K2): create | Never | Made by the phone when it sets up a node or opens its settings | Keeps its own K2 in the keychain once a phone sent it | **Off the path** (Q1): secrets typed on the web are sealed to the node's key, not K2. The phone keeps making K2 as today for its own read-back. |
 | A5 | K2: back up, import, sync to other phones | No | `components/K2QRCode`, `ImportKey/ImportKeyScreen.tsx` | No | Unchanged, phone's Advanced; off the path. |
 | A6 | K2: reset | `components/nodes/ResetKey.tsx` | Deletes its local key after a reset | No | Unchanged, node's Advanced; off the path. |
-| A7 | Add a computer (desktop agent) | First run Get the Jarvis agent (`AgentStep.tsx`), Add-ons pairing form, Nodes "Pending pairings" | `Nodes/AddComputerScreen.tsx` | "Find your Jarvis" (`pair-view`) | **Both**, one wording (S4's "Add your computers"). |
+| A7 | Add a computer (desktop agent) | First run Get the Jarvis agent (`AgentStep.tsx`), Add-ons pairing form, Nodes "Pending pairings" | `Nodes/AddComputerScreen.tsx` | "Find your Jarvis" (`pair-view`) | **Both**, one wording (S4's "Add your computers"); waits for the computer, "Waiting for {name} to come online", before setup continues. |
 | A8 | Add a speaker / Pi | `AddDevicePage`, `SpeakerFoundPage`, `SpeakerRoomPage` (one jarvisd heard) | `Provisioning/*` (hotspot) | No | **Both** for a speaker jarvisd heard; by hand stays on the phone (it joins the speaker's hotspot). |
-| A9 | Install add-ons | Store (`StorePage`, `StorePackagePage`, `components/store/InstallDialog.tsx`), superusers | `Store/*` | No | **Both**; Install opens the add-on's Secrets page. `SetupNote` ("set up in the mobile app") is deleted. |
-| A10 | Add-on settings (not secret) | Only voice and Pi hardware scalars; Add-ons shows `SETTINGS_NOTE` ("Package secrets stay in the mobile app") | `Nodes/NodeSettingsScreen.tsx` (K2 snapshot) | Secrets section, own packages | **The add-on's Secrets page, Choices**, both (Q2). `SETTINGS_NOTE` is deleted. |
+| A9 | Install add-ons | Store (`StorePage`, `StorePackagePage`, `components/store/InstallDialog.tsx`), superusers | `Store/*` | No | **Both**; Install picks the computer automatically when there is only one (picker with two or more) and opens the add-on's Secrets page. `SetupNote` ("set up in the mobile app") is deleted. |
+| A10 | Add-on settings (not secret) | Only voice and Pi hardware scalars; Add-ons shows `SETTINGS_NOTE` ("Package secrets stay in the mobile app") | `Nodes/NodeSettingsScreen.tsx` (K2 snapshot) | Secrets section, own packages | **The add-on's Secrets page, Choices**, both (Q2, decided yes): readable by jarvisd, pickers of the real options where the add-on can list them. `SETTINGS_NOTE` is deleted. |
 | A11 | Add-on secrets, household (`scope: node`) | No | `Nodes/NodeSettingsScreen.tsx`, `Household/CredentialsScreen.tsx` | Secrets section, own packages, once K2 exists | **The add-on's Secrets page, Passwords and keys**, both (Q1). The agent page keeps its section as the offline fallback, same words. |
 | A12 | Add-on secrets, per person (`scope: user`) | No | Same screens | No (counts them only) | **The add-on's Secrets page**, "Only for you", both (Q1). |
 | A13 | Sign in to Google / Microsoft (shared sign-in, N1) | Accounts (`AccountsPage.tsx`), Connect (`ConnectPage.tsx`); tokens in jarvisd | Not checked | No | **The add-on's Secrets page, Sign in**, both. Connect's pages become a shortcut to the same buttons; Accounts leaves the path (Q3). |
@@ -192,14 +198,27 @@ backups, and costs little over (a): one stored key per node, one check, a finger
 (c)/(d) holds against a malicious jarvisd, and that jarvisd already holds the shared sign-in tokens, so (b) opens
 no door that is shut today.
 
-### Q2 (now). May an add-on's non-secret choices be readable by jarvisd?
+### Q2. May an add-on's non-secret choices be readable by jarvisd?
 
-The Choices part (calendar type, IMAP host, a city) lives in the K2 snapshot today, so the web cannot show their
-current values. **Recommendation: yes.** The node publishes a package's non-sensitive settings in clear, as
+**Decided: yes**, by the user on 2026-12-28 (item #253), with these parts of the same decision:
+
+- Choices with a right answer (e.g. which calendar) become a **picker of the real options** wherever the add-on
+  can list them.
+- The add-on's Secrets page runs a **real check** (read one event, one email) before it says Ready.
+- **Add your computer waits** until the computer is online ("Waiting for {name} to come online") before setup
+  continues.
+- **Install picks the computer automatically** when there is only one; the picker shows only with two or more.
+
+The question as asked, kept as the record: the Choices part (calendar type, IMAP host, a city) lives in the K2
+snapshot today, so the web cannot show their current values. **Recommendation: yes.** The node publishes a package's non-sensitive settings in clear, as
 [2026-11-01](decisions/2026-11-01-node-settings-without-k2.md) does for voice and hardware scalars, and both
 surfaces write them through one route; only fields the package marks sensitive take Q1's sealed path.
 
-### Q3 (after Q2). What happens to the Accounts page?
+### Q3 (now). What happens to the Accounts page?
+
+**Still open.** The user's leaning (2026-12-28, item #253), **not a decision**: keep the shared Microsoft
+sign-in; keep Google shared once it passes CASA (Google's security assessment for restricted scopes such as
+Gmail's); drop Spotify; later, curate which sign-ins are offered.
 
 **Recommendation: keep it as a read-only "who is signed in to what" list**, off the setup path: each sign-in, the
 add-ons using it, and **Sign out**. No Connect buttons on it (they are on each add-on's Secrets page), nothing in
@@ -216,9 +235,11 @@ wait for the user's review.
    re-enrolment, factory reset, `uninstall --purge`), registered with jarvisd and pinned per node (Q1 b),
    fingerprint on the node's page. Shared with #949's design.
 2. **Sealed secret writes and settings status** (M–L, *held*). The relay route for web and phone, the node opening
-   and storing under the right scope, "which secrets are set", and (Q2) non-sensitive choices in clear. A golden
+   and storing under the right scope, "which secrets are set", and (Q2, decided yes) non-sensitive choices in clear. A golden
    HPKE vector in `testdata/` the web and phone both test against.
-3. **Web: the add-on's Secrets page** (M). Sign in, Passwords and keys, Choices, opened after Install. Deletes
+3. **Web: the add-on's Secrets page** (M). Sign in, Passwords and keys, Choices (pickers of the real options
+   where the add-on can list them), the real check before "ready", opened after Install (computer picked
+   automatically when there is one); Add your computers waits for the computer to come online. Deletes
    `SetupNote`, `SETTINGS_NOTE`, `FinishOnPhone`; moves `ConnectGmailButton` off Accounts and Add-ons. The agent
    page's Secrets section takes the same words.
 4. **Package's own OAuth on the web** (S–M). A15 through the browser, sealed to the node.
