@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"strings"
 	"testing"
 	"time"
 
@@ -164,6 +166,13 @@ func TestPorchSweepKeepsOnlyTheRowAfterTheWindow(t *testing.T) {
 		}
 	}
 	before := porchRows(t, se.env)
+	clip := fmt.Sprintf("porch/hh1/%d.mp4", before[0].ID) // a Record clips area's clip (D6) goes with the snapshot
+	if _, err := se.m.deps.Blobs.Put(ctx, clip, strings.NewReader("mp4"), "video/mp4"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := se.d.Write.Exec(`UPDATE cc_porch_events SET clip = ? WHERE id = ?`, clip, before[0].ID); err != nil {
+		t.Fatal(err)
+	}
 
 	se.advance(29 * 24 * time.Hour)
 	if err := se.m.sweepPorch(ctx); err != nil {
@@ -183,6 +192,13 @@ func TestPorchSweepKeepsOnlyTheRowAfterTheWindow(t *testing.T) {
 	}
 	if _, _, err := se.m.deps.Blobs.Get(ctx, before[0].Snap); !errors.Is(err, blob.ErrNotFound) {
 		t.Fatalf("hh1's snapshot is still stored: %v", err)
+	}
+	var left string
+	if err := se.d.Read.QueryRow(`SELECT clip FROM cc_porch_events WHERE id = ?`, before[0].ID).Scan(&left); err != nil || left != "" {
+		t.Fatalf("hh1's clip key after its window: %q %v", left, err)
+	}
+	if _, _, err := se.m.deps.Blobs.Get(ctx, clip); !errors.Is(err, blob.ErrNotFound) {
+		t.Fatalf("hh1's clip is still stored: %v", err)
 	}
 	if rows[1].Detail == nil || rows[1].Snap == "" {
 		t.Fatalf("hh2 stripped inside its 60 days: %+v", rows[1])

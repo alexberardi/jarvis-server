@@ -55,6 +55,8 @@ type porchSessions struct {
 	watch  map[string]*porchWatch
 	syncMu sync.Mutex // syncPorchWatch
 	detect func() boxFinder
+	// sessionDetect, if set (tests), is the sessions' detector.
+	sessionDetect func() boxFinder
 	// noSubRetry, if set (tests), replaces porchWatchNoSubRetry.
 	noSubRetry time.Duration
 	// ringSettle, if set (tests), replaces doorRingSettle.
@@ -231,10 +233,25 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 	remove := e.live.AddVideoSinkFromKeyframe(func(au [][]byte, _ int64) { dec.Write(au) })
 	defer remove()
 	m.deps.Log.Info("porch: session started", "device", s.device)
-	det := m.porchDetector(model, 2)
+	var det boxFinder
+	if m.porch.sessionDetect != nil {
+		det = m.porch.sessionDetect()
+	} else if d := m.porchDetector(model, 2); d != nil {
+		det = d
+	}
 	if det != nil {
 		defer det.Close()
 	}
+	// Clips of the areas marked "Record clips" (porch_clips.go): buffered only when there is one.
+	recAreas := recordAreas(s.areas)
+	var clip *porch.Clip
+	if len(recAreas) > 0 && det != nil {
+		clip = &porch.Clip{PreRoll: porchClipPreRoll, Max: porchClipMax, ClockRate: e.live.ClockRate()}
+		defer e.live.AddVideoSinkFromKeyframe(clip.Write)()
+	}
+	var clipRun *porchClipRun
+	clipWaiting := map[int]porchClipFile{} // finished clips whose track's visit isn't logged yet
+	clipEntry := map[int]int64{}           // tracks logged while their clip was still recording
 	tracks := porch.Tracker{Areas: s.areas}
 	var times []time.Time        // when each frame (Frame.N) arrived
 	best := map[int]*porchBest{} // the best frame so far of each confirmed track
@@ -285,7 +302,14 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 		id, err := m.logPorchVisit(lctx, hh, s.device, v)
 		if err != nil {
 			m.deps.Log.Warn("porch: visit not logged", "device", s.device, "track", k.ID, "err", err)
+			delete(clipWaiting, k.ID)
 			return
+		}
+		if c, ok := clipWaiting[k.ID]; ok {
+			delete(clipWaiting, k.ID)
+			m.savePorchClip(lctx, hh, s.device, id, c)
+		} else if clipRun != nil && clipRun.owner == k.ID {
+			clipEntry[k.ID] = id
 		}
 		if fp == nil {
 			return
@@ -297,9 +321,36 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 				"similarity", fmt.Sprintf("%.2f", who.Similarity))
 		}
 	}
+	// finishClip ends the clip being recorded and keeps it with its track's visit (now, or when
+	// the visit is logged).
+	finishClip := func() {
+		r := clipRun
+		clipRun = nil
+		b, n, err := clip.Finish()
+		if err != nil {
+			m.deps.Log.Warn("porch: clip not made", "device", s.device, "err", err)
+			return
+		}
+		c := porchClipFile{mp4: b, len: n, area: r.area, still: r.still}
+		if _, ok := clipWaiting[r.owner]; ok { // back in the area on the same visit: its first clip stays
+			m.deps.Log.Info("porch: a second clip of the same visit dropped", "device", s.device, "track", r.owner)
+			return
+		}
+		if id, ok := clipEntry[r.owner]; ok {
+			delete(clipEntry, r.owner)
+			lctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			m.savePorchClip(lctx, hh, s.device, id, c)
+			return
+		}
+		clipWaiting[r.owner] = c
+	}
 	defer func() {
 		if det == nil {
 			return
+		}
+		if clipRun != nil { // first: the visits flushed below take their clip
+			finishClip()
 		}
 		for _, k := range tracks.Flush() {
 			logTrack("still there at the end", k)
@@ -374,6 +425,22 @@ func (m *Module) runPorchSession(ctx, run context.Context, hh string, s *porchSe
 			seen := tracks.Seen(f.N)
 			lastSeen = seen
 			keepBest(best, seen, f)
+			if clip != nil {
+				now := at(f.N)
+				if k, a, ok := clipPersonIn(seen, func(id int) bool { return best[id] != nil }, recAreas, f.W, f.H); ok {
+					if clipRun == nil {
+						clip.Start()
+						clipRun = &porchClipRun{owner: k.ID, area: a, still: porch.Frame{W: f.W, H: f.H, N: f.N, RGB: append([]byte(nil), f.RGB...)}}
+						m.deps.Log.Info("porch: clip started", "device", s.device, "track", k.ID, "area", a.ID)
+					}
+					clipRun.last = now
+				}
+				if clipRun != nil {
+					if _, full := clip.Recording(); full || now.Sub(clipRun.last) >= porchClipPostRoll {
+						finishClip()
+					}
+				}
+			}
 			if fp != nil {
 				fp.keepFaces(faceOf, seen, f)
 				door.check(run, faceOf, confirmedPerson, f)
