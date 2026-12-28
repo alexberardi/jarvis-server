@@ -1,7 +1,7 @@
 # Setup in one place: one add-on page, the same on the web and the phone
 
 Status: spec. **Q1 decided (b)** and **Q2 decided yes** by the user on 2026-12-28 (Q2 in item #253); **Q3 open**,
-the user's leaning recorded (below). Loop item #247, which replaces
+the user's leaning recorded (below); shared sign-ins rule decided (#255). Loop item #247, which replaces
 #241 (PR #1027); goal, path and build list corrected by #252 (the user's 12-28 clarification: first run stays on
 the web). Nothing here is built until the user approves this spec; the build items at the end are proposals only
 and are not filed (the user is reviewing the setup map first).
@@ -111,8 +111,8 @@ column is new.
 | A10 | Add-on settings (not secret) | Only voice and Pi hardware scalars; Add-ons shows `SETTINGS_NOTE` ("Package secrets stay in the mobile app") | `Nodes/NodeSettingsScreen.tsx` (K2 snapshot) | Secrets section, own packages | **The add-on's Secrets page, Choices**, both (Q2, decided yes): readable by jarvisd, pickers of the real options where the add-on can list them. `SETTINGS_NOTE` is deleted. |
 | A11 | Add-on secrets, household (`scope: node`) | No | `Nodes/NodeSettingsScreen.tsx`, `Household/CredentialsScreen.tsx` | Secrets section, own packages, once K2 exists | **The add-on's Secrets page, Passwords and keys**, both (Q1). The agent page keeps its section as the offline fallback, same words. |
 | A12 | Add-on secrets, per person (`scope: user`) | No | Same screens | No (counts them only) | **The add-on's Secrets page**, "Only for you", both (Q1). |
-| A13 | Sign in to Google / Microsoft (shared sign-in, N1) | Accounts (`AccountsPage.tsx`), Connect (`ConnectPage.tsx`); tokens in jarvisd | Not checked | No | **The add-on's Secrets page, Sign in**, both. Connect's pages become a shortcut to the same buttons; Accounts leaves the path (Q3). |
-| A14 | Connect Gmail (#1026) | `components/accounts/ConnectGmailButton` on Accounts, Add-ons and Connect | Not checked | No | **The Email add-on's Secrets page, Sign in**. Removed from Accounts and Add-ons (`pages/AddonsPage.tsx:231`, `pages/AccountsPage.tsx:326`). |
+| A13 | Sign in to Google / Microsoft (shared sign-in, N1) | Accounts (`AccountsPage.tsx`), Connect (`ConnectPage.tsx`); tokens in jarvisd | Not checked | No | **The add-on's Secrets page, Sign in**, both. Connect's pages become a shortcut to the same buttons; Accounts leaves the path (Q3). Credentials once: [shared sign-ins rule](#shared-sign-ins-credentials-once) (#255). |
+| A14 | Connect Gmail (#1026) | `components/accounts/ConnectGmailButton` on Accounts, Add-ons and Connect | Not checked | No | **The Email add-on's Secrets page, Sign in**. Removed from Accounts and Add-ons (`pages/AddonsPage.tsx:231`, `pages/AccountsPage.tsx:326`). A consent for more access on the shared sign-in, not a second sign-in (#255). |
 | A15 | Package's own OAuth (Spotify, other providers) | Spotify's app client ID on Accounts (N11) | `Settings/IntegrationAuthScreen.tsx`, tokens sealed with K2 to the node | No | **The add-on's Secrets page, Sign in**, both (build item 4). Spotify's one-time app client ID moves to the Spotify add-on's page too (admin only). |
 | A16 | App passwords (iCloud, other inboxes), Home Assistant token | Connect's Apple / other end in "Finish on your phone" (`ConnectPage` `FinishOnPhone`); Smart home ticks HA | `CredentialDetailScreen.tsx`, `SmartHome/HAAuthScreen.tsx` | Secrets section, own packages | **The add-on's Secrets page, Passwords and keys**, both (Q1). `FinishOnPhone` is deleted. |
 | A17 | Voice: hearing, speaking voice, wake word, models | Brain page, model downloads | No | No | Unchanged: a server page, not on the add-on path. |
@@ -162,6 +162,37 @@ read them" holds against a passive or curious server (database dumps, backups, l
 actively malicious one. For scale: that same jarvisd already serves the web login and holds every member's
 Google and Microsoft refresh tokens.
 
+## Shared sign-ins: credentials once
+
+**Decided** by the user on 2026-12-28 (item #255). The shared Google sign-in **stays shared now**, with Google's
+unverified-app warning on the Gmail consent until CASA passes; CASA only removes the warning. The shared
+Microsoft sign-in stays shared too. In the user's words: *"I just don't want people to have to enter their
+credentials twice. And if they do need to enter credentials twice (accounts, email) then we should have a
+description on the account one explaining it's calendar only."*
+
+**The rule.**
+
+- One person signs in **once per account**. Connect Gmail (#1026) on the shared Google sign-in asks that person to
+  allow more access; it is a consent, not a second sign-in. The same holds for "Sign in again: {name} needs more
+  access" (#224).
+- Where an add-on still needs **its own separate sign-in or password for the same account**, the shared
+  sign-in's item says plainly what it covers, e.g. **"Calendar only: Email signs in separately"**. It reuses
+  #254's "Used for" line, worked out from the scopes and the add-ons using the sign-in, not a fixed label.
+- The same words wherever the sign-in shows: Accounts, the add-on's Secrets page (Sign in), and the phone.
+
+**Double sign-ins today** (checked 2026-12-28 against jarvis-cmd-email 1.9.0 and jarvis-cmd-calendar 0.9.2 on
+their main; jarvis-server's own web, Connect and Accounts, use the one shared sign-in plus `ConnectGmailButton`,
+so they add none; the phone's own sign-in screens are **not checked**, as in A13/A14):
+
+| Case | Where | Typed twice | Fix / label |
+| --- | --- | --- | --- |
+| Gmail on legacy tokens | Email reads the shared Google token, else the old `GMAIL_ACCESS_TOKEN` / `GMAIL_REFRESH_TOKEN` from its native `google_gmail` client (`email_shared/email_service_factory.py`) | A member with Calendar on the shared Google sign-in and Email on legacy tokens consented to Google twice | Label "Calendar only: Email signs in separately" until that member connects Gmail on the shared sign-in. New members: none, Email declares `sign_ins: google → EMAIL_PROVIDER=gmail` (#236). |
+| Outlook over IMAP next to Microsoft Calendar | Email `EMAIL_PROVIDER=outlook` takes an IMAP app password; Calendar uses the shared Microsoft sign-in | The Microsoft account, once as a sign-in and once as an app password | Email's `microsoft` provider on the shared sign-in (#222); IMAP stays a fallback. Until a member switches: "Calendar only: Email signs in separately". |
+| iCloud | Calendar's default `icloud` takes `CALENDAR_PASSWORD`; Email's Apple inbox takes `IMAP_PASSWORD` | The same Apple ID's app password, in two add-ons | **Open.** There is no shared Apple sign-in and none is proposed here. Whether an app password typed in two add-ons counts under the rule (and what the label would sit on) is the user's call. |
+| Spotify | The package's own OAuth (A15) | — | **Undecided**, out of this rule. |
+
+The Accounts page's final shape (Q3) and Spotify stay undecided.
+
 ## In-flight items this must fit
 
 - **#244 (uninstall deletes secrets).** Uninstalling an add-on deletes what its Secrets page set (its secrets
@@ -170,6 +201,9 @@ Google and Microsoft refresh tokens.
 - **#224 (per-user provider scopes).** The Sign in part shows "Sign in again: {name} needs more access" when the
   add-on's scopes are not all granted for this person, and the button asks only for what is missing plus what is
   held.
+- **#254 ("Used for" line), #236 (Email on the shared Google sign-in), #222 (Email's `microsoft` provider).** The
+  pieces that end today's double sign-ins and carry the "Calendar only: Email signs in separately" label
+  ([Shared sign-ins: credentials once](#shared-sign-ins-credentials-once)).
 
 ## Open questions, one at a time
 
@@ -216,9 +250,11 @@ surfaces write them through one route; only fields the package marks sensitive t
 
 ### Q3 (now). What happens to the Accounts page?
 
-**Still open.** The user's leaning (2026-12-28, item #253), **not a decision**: keep the shared Microsoft
-sign-in; keep Google shared once it passes CASA (Google's security assessment for restricted scopes such as
-Gmail's); drop Spotify; later, curate which sign-ins are offered.
+**Still open.** Decided since (item #255): the shared Google and Microsoft sign-ins **stay shared now**; Google
+shows its unverified-app warning until it passes CASA (Google's security assessment for restricted scopes such
+as Gmail's), which only removes the warning ([Shared sign-ins](#shared-sign-ins-credentials-once)). The rest of
+the user's leaning (2026-12-28, item #253), **not a decision**: drop Spotify; later, curate which sign-ins are
+offered.
 
 **Recommendation: keep it as a read-only "who is signed in to what" list**, off the setup path: each sign-in, the
 add-ons using it, and **Sign out**. No Connect buttons on it (they are on each add-on's Secrets page), nothing in
