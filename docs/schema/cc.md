@@ -168,3 +168,12 @@ the household and with their account (a purge revokes the tokens with the provid
 `cc_provider_scopes` is what each node's installed packages ask of each provider, by `package` (`''`
 when the node didn't say), as the node last reported it; it goes with the node. Only shared nodes'
 (`cc_nodes.shared`) and a member's own nodes count for that member's sign-in. Not imported from legacy (no equivalent).
+
+## Thread conversations (20261228010640)
+
+`cc_thread_messages` gains `conversation_id` and `node_id` (both nullable): the chat or voice
+conversation a message came from and its node, written by mobile chat (and channel DMs through it)
+and recognised voice turns. NULL for messages from before the migration and for inbox cards and
+channel card answers, which belong to no conversation. `GET /api/v0/mobile/household/{household_id}/conversations`
+groups by `conversation_id` (index `idx_cc_thread_messages_conversation`), see
+[ALWAYS-ON.md](../autonomy/ALWAYS-ON.md) G3 "Conversations". Not imported from legacy (no equivalent).

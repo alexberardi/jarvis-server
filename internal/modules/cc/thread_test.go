@@ -13,7 +13,7 @@ import (
 
 func threadOf(t *testing.T, m *Module, uid int64) []threadMessage {
 	t.Helper()
-	msgs, err := m.threadMessages(context.Background(), voiceHH, uid, 0, time.Time{}, 100)
+	msgs, err := m.threadMessages(context.Background(), voiceHH, uid, "", 0, time.Time{}, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,10 +83,10 @@ func TestThreadChatInboxAndContext(t *testing.T) {
 func TestThreadContextWindow(t *testing.T) {
 	ce := newChatEnv(t, prompts.Qwen3_5_9B)
 	ctx := context.Background()
-	ce.m.appendThread(ctx, voiceHH, 7, "user", threadSourceChat, "an old question", "", "")
+	ce.m.appendThread(ctx, voiceHH, 7, "user", threadSourceChat, "an old question", "", "", "", "")
 	ce.advance(3 * time.Hour)
 	for i := range 12 {
-		ce.m.appendThread(ctx, voiceHH, 7, "user", threadSourceChat, "recent "+string(rune('a'+i)), "", "")
+		ce.m.appendThread(ctx, voiceHH, 7, "user", threadSourceChat, "recent "+string(rune('a'+i)), "", "", "", "")
 	}
 	hist := ce.m.threadContext(ctx, voiceHH, 7)
 	if len(hist) != threadContextMessages || hist[0].Content != "recent c" || hist[9].Content != "recent l" {
@@ -99,8 +99,8 @@ func TestThreadContextWindow(t *testing.T) {
 func TestThreadAPIAndSweep(t *testing.T) {
 	ce := newChatEnv(t, prompts.Qwen3_5_9B)
 	ctx := context.Background()
-	ce.m.appendThread(ctx, voiceHH, 7, "user", threadSourceChat, "mine", "", "")
-	ce.m.appendThread(ctx, voiceHH, 8, "user", threadSourceChat, "theirs", "", "")
+	ce.m.appendThread(ctx, voiceHH, 7, "user", threadSourceChat, "mine", "", "", "", "")
+	ce.m.appendThread(ctx, voiceHH, 8, "user", threadSourceChat, "theirs", "", "", "", "")
 	base := "/api/v0/mobile/household/" + voiceHH + "/thread"
 
 	got := ce.do("GET", base, nil, bearer("tok-7")).want(200).json()
@@ -118,7 +118,7 @@ func TestThreadAPIAndSweep(t *testing.T) {
 	}
 
 	ce.advance(31 * 24 * time.Hour)
-	ce.m.appendThread(ctx, voiceHH, 7, "user", threadSourceChat, "new", "", "")
+	ce.m.appendThread(ctx, voiceHH, 7, "user", threadSourceChat, "new", "", "", "", "")
 	if err := ce.m.sweepThreads(ctx); err != nil {
 		t.Fatal(err)
 	}

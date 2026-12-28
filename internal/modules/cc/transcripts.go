@@ -98,7 +98,7 @@ func (m *Module) writeTranscript(ctx context.Context, conv *conversation, user, 
 		return
 	}
 	if conv.chatUserID == 0 { // a voice turn whose speaker was recognised: their thread (chat writes its own)
-		m.appendThreadTurn(ctx, conv.householdID, conv.speakerID, threadSourceVoice, user, assistant)
+		m.appendThreadTurn(ctx, conv.householdID, conv.speakerID, threadSourceVoice, conv.id, conv.nodeID, user, assistant)
 	}
 	sc := settings.Scope{HouseholdID: conv.householdID}
 	if !m.settings.Bool(ctx, settingMemoryEnabled, sc) || !m.settings.Bool(ctx, settingExtractionEnabled, sc) {

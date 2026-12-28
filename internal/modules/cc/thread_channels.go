@@ -103,7 +103,7 @@ func (m *Module) memberCard(ctx context.Context, hh string, uid *int64, itemID, 
 	if uid == nil {
 		return
 	}
-	m.appendThread(ctx, hh, *uid, "assistant", threadSourceInbox, threadInboxText(title, summary), itemID, category)
+	m.appendThread(ctx, hh, *uid, "assistant", threadSourceInbox, threadInboxText(title, summary), itemID, category, "", "")
 	if pushed {
 		m.cardToChannels(ctx, hh, *uid, title, summary, md)
 	}
@@ -164,7 +164,7 @@ func (m *Module) channelChoiceReply(ctx context.Context, l channels.Link, text s
 		m.deps.Log.Warn("channels: a card's choices not cleared", "err", err)
 	}
 	reply = m.runChannelChoice(ctx, l, c)
-	m.appendThreadTurn(ctx, l.HouseholdID, l.UserID, threadSourceChannel, c.Label, reply)
+	m.appendThreadTurn(ctx, l.HouseholdID, l.UserID, threadSourceChannel, "", "", c.Label, reply)
 	return reply, true
 }
 
