@@ -12,7 +12,7 @@ Edit it only when the state changes: an item is ticked or added, or the Next lin
 
 Spec: [SIMPLE-SETUP.md](SIMPLE-SETUP.md) (S1–S8 decided; [decision](decisions/2026-12-24-jarvis-made-simple.md)). Mockups of every screen are done; new features and Q3–Q5 answered (N1–N13, N15 in; N14 not now); two non-technical testers reviewed (Q1). Building in the loop, feature `simple-setup`, in the spec's step order.
 
-Setup in one place (#247, replaces #241): [SETUP-PARITY.md](SETUP-PARITY.md), spec; Q1 decided (b), Q2 decided yes, Q3 open; shared Google / Microsoft sign-ins stay shared, credentials once (#255); first run stays on the web (#252); nothing built or filed yet.
+Setup in one place (#247, replaces #241): [SETUP-PARITY.md](SETUP-PARITY.md), spec; Q1 decided (b), Q2 decided yes, Q3 decided: Accounts stays an active page, same sign-in as the add-on's page (#256); Spotify: a shared sign-in is not feasible, recommendation (b) (add-on page only, no Accounts entry) awaits the user; shared Google / Microsoft sign-ins stay shared, credentials once (#255); first run stays on the web (#252); nothing built or filed yet.
 
 ### Skills and Jarvis as an MCP server (2026-12-22)
 
