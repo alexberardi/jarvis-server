@@ -14,6 +14,7 @@ type Area struct {
 	ID     string       `json:"id"`
 	Kind   string       `json:"kind"`
 	Points [][2]float64 `json:"points"`
+	Record bool         `json:"record,omitempty"` // "Record clips": a person in it is filmed (porch-feed D6)
 }
 
 // Kinds are the area kinds the app offers.

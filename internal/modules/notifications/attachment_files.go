@@ -38,6 +38,7 @@ var fileTypes = map[string]FileType{
 	".jpeg": {"image/jpeg", "media"},
 	".gif":  {"image/gif", "media"},
 	".webp": {"image/webp", "media"},
+	".mp4":  {"video/mp4", "media"}, // a porch clip (porch-feed D6)
 }
 
 // FileTypeOf is the type a file named name is attached as; false when it isn't allowed.

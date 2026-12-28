@@ -219,19 +219,19 @@ func (m *Module) sweepPorch(ctx context.Context) error {
 }
 
 func (m *Module) stripPorchBefore(ctx context.Context, hh string, cutoff time.Time) (int, error) {
-	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT id, snapshot FROM cc_porch_events
+	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT id, snapshot, clip FROM cc_porch_events
 		WHERE household_id = ? AND detail IS NOT NULL AND ended_at < ?`, hh, dbTime(cutoff))
 	if err != nil {
 		return 0, err
 	}
 	type old struct {
-		id  int64
-		key string
+		id        int64
+		key, clip string
 	}
 	var olds []old
 	for rows.Next() {
 		var o old
-		if err := rows.Scan(&o.id, &o.key); err != nil {
+		if err := rows.Scan(&o.id, &o.key, &o.clip); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -242,13 +242,15 @@ func (m *Module) stripPorchBefore(ctx context.Context, hh string, cutoff time.Ti
 		return 0, err
 	}
 	for _, o := range olds {
-		// The picture goes first: a failed delete leaves the row to try again tomorrow.
-		if o.key != "" && m.deps.Blobs != nil {
-			if err := m.deps.Blobs.Delete(ctx, o.key); err != nil { // a missing file is no error
-				return 0, fmt.Errorf("porch snapshot %s: %w", o.key, err)
+		// The picture and clip go first: a failed delete leaves the row to try again tomorrow.
+		for _, key := range []string{o.key, o.clip} {
+			if key != "" && m.deps.Blobs != nil {
+				if err := m.deps.Blobs.Delete(ctx, key); err != nil { // a missing file is no error
+					return 0, fmt.Errorf("porch snapshot %s: %w", key, err)
+				}
 			}
 		}
-		if _, err := m.deps.DB.Write.ExecContext(ctx, `UPDATE cc_porch_events SET snapshot = '', detail = NULL
+		if _, err := m.deps.DB.Write.ExecContext(ctx, `UPDATE cc_porch_events SET snapshot = '', clip = '', detail = NULL
 			WHERE id = ?`, o.id); err != nil {
 			return 0, err
 		}
