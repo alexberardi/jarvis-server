@@ -71,7 +71,7 @@ func (ve *voiceEnv) transcribeOn(n testNode, cid string, speakerAudio bool) map[
 	req, _ := http.NewRequest("POST", ve.srv.URL+"/api/v0/media/whisper/transcribe", &buf)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	req.Header.Set("X-API-Key", n.id+":"+n.key)
-	res, err := http.DefaultClient.Do(req)
+	res, err := testClient.Do(req)
 	if err != nil {
 		ve.t.Fatal(err)
 	}
@@ -768,7 +768,7 @@ func (ve *voiceEnv) enrollUpload(userID int64, status int) map[string]any {
 	req, _ := http.NewRequest("POST", ve.srv.URL+"/api/v0/media/whisper/voice-profiles/enroll?user_id="+itoaInt(int(userID)), &buf)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	req.Header.Set("X-API-Key", ve.node.id+":"+ve.node.key)
-	res, err := http.DefaultClient.Do(req)
+	res, err := testClient.Do(req)
 	if err != nil {
 		ve.t.Fatal(err)
 	}

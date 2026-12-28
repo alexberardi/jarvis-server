@@ -2,7 +2,7 @@
 # End-to-end regression: brings up its own sandboxes, runs the suites against them, writes a
 # report and takes the sandboxes down again. Run on demand (docs/dev/e2e.md).
 #
-#   scripts/e2e [web|mobile|all|voice|computer] [--filter RE] [--keep] [--name N] [--mobile-repo PATH]
+#   scripts/e2e [web|mobile|all|voice|computer|journey] [--filter RE] [--keep] [--name N] [--mobile-repo PATH]
 #               [--llm shared|scripted] [--audio wav|pipewire|pi] [--pi-host USER@HOST] [--pi-card N]
 #               [--voices DIR] [--repeat N] [--agent-arg FLAG] [--label live|background] [--include-pending]
 #   scripts/e2e mobile [--filter RE] [--record DIR] ...
@@ -26,6 +26,12 @@
 #            headless desktop and the fixture sites, scored from the fixtures' state; it brings
 #            up its own sandbox (ccsuite-<run>), so --name and --keep don't apply. Only when
 #            asked (the real model, many minutes): overnight
+#   journey  a household's first hour on a fresh install (e2e/web/journey/, Playwright): one
+#            --profile empty sandbox; first run through the wizard, a paired agent (node-sim) that
+#            stays online, Calendar and Email installed from the real Pantry onto it. The real-Google
+#            steps are reported as skipped, with the reason, until they can run (E2E_GOOGLE_ENV:
+#            the google-journey.env `loop google-consent` writes; read by path, never printed).
+#            Only when asked (the real Pantry, minutes); never against default or a staging name
 #   --real-push  mobile: instead of the flows, the overnight real push lane (suite mobile-push):
 #            a Google Play emulator (AVD jarvis-harness-play), the APK built with the push
 #            config, the sandbox on the real relay; a node alert must reach the shade through
@@ -44,7 +50,7 @@
 #   --keep   leave the sandboxes up afterwards (scripts/sandbox down --name N --purge, and
 #            N-setup, to remove them by hand); without it they are purged
 #   --name N the sandbox name (default e2e-<run>); the setup wizard's empty sandbox is N-setup
-#   --llm    voice, computer: the model, shared (the real one through the tap, default) or
+#   --llm    voice, computer, journey: the model, shared (the real one through the tap, default) or
 #            scripted (voice: e2e/llm/voice.json; both: to check the lane itself)
 #   --audio  voice: wav (WAV files as the node's mic and speaker, default), pipewire (a
 #            private PipeWire's virtual mic and speaker, never the user's audio session) or pi
@@ -72,13 +78,13 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 say() { echo "e2e: $*" >&2; }
 die() { say "$*"; exit 1; }
-usage() { sed -n '2,69p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,75p' "$0" | sed 's/^# \{0,1\}//'; }
 
 SUITE=all FILTER='' KEEP=0 REAL_PUSH=0 NAME='' MOBILE_REPO_ARG='' VLLM=shared AUDIO=wav REPEAT='' AGENT_ARGS=() PI_HOST=${JARVIS_E2E_PI:-} PI_CARD=auto VOICES='' SANDBOX_ENV='' RECORD=''
 LABEL='' PENDING=0
 while [ $# -gt 0 ]; do
   case $1 in
-    web|mobile|all|voice|computer|ios) SUITE=$1; shift ;;
+    web|mobile|all|voice|computer|ios|journey) SUITE=$1; shift ;;
     --filter) FILTER=$2; shift 2 ;;
     --record) RECORD=$(mkdir -p "$2" && cd "$2" && pwd) || die "--record: cannot make $2"; shift 2 ;;
     --keep) KEEP=1; shift ;;
@@ -122,6 +128,7 @@ fi
 RUN=$(date +%Y%m%d-%H%M%S)-$(head -c 3 /dev/urandom | od -An -tx1 | tr -d ' \n')
 NAME=${NAME:-e2e-$RUN}
 [ "$NAME" != default ] || die "--name default is the shared sandbox; pick another name"
+case $SUITE:$NAME in journey:*staging*) die "journey: never a staging household; pick a sandbox name without 'staging'" ;; esac
 SETUP=$NAME-setup
 OUT=$ROOT/.e2e/$RUN
 mkdir -p "$OUT"
@@ -295,6 +302,10 @@ if [ "$SUITE" = ios ]; then
   say "run $RUN: sandbox $NAME on another machine ($SANDBOX_ENV)"
 elif [ "$SUITE" = computer ]; then
   : # tools/ccsuite brings up (and purges) its own sandbox, ccsuite-<run>
+elif [ "$SUITE" = journey ]; then
+  say "run $RUN: sandbox $NAME (journey, fresh install, --llm $VLLM; log in $OUT/sandbox-$NAME.log)"
+  "$ROOT/scripts/sandbox" down --name "$NAME" --purge >/dev/null 2>&1 || true # a fresh install
+  up journey "$NAME" --profile empty --llm "$VLLM" --ui
 elif [ "$SUITE" = voice ]; then
   say "run $RUN: sandbox $NAME (voice, --llm $VLLM, --audio $AUDIO; log in $OUT/sandbox-$NAME.log)"
   "$ROOT/scripts/sandbox" down --name "$NAME" --purge >/dev/null 2>&1 || true # a fresh household
@@ -307,18 +318,25 @@ else
   [ "$SUITE" = mobile ] || up web "$SETUP" --profile empty --llm scripted # only the web suite's wizard test uses it
 fi
 
-run_web() {
-  local dir=$ROOT/e2e/web rc=0
-  command -v node >/dev/null || { broken web "node is not on PATH"; return; }
+# playwright_ready SUITE: e2e/web's Playwright and its Chromium, installed when missing; else the
+# suite is broken and it returns 1.
+playwright_ready() {
+  local dir=$ROOT/e2e/web
+  command -v node >/dev/null || { broken "$1" "node is not on PATH"; return 1; }
   if [ ! -d "$dir/node_modules/@playwright/test" ]; then
     say "installing Playwright (e2e/web)"
-    npm --prefix "$dir" ci --silent || { broken web "npm ci in e2e/web failed"; return; }
+    npm --prefix "$dir" ci --silent || { broken "$1" "npm ci in e2e/web failed"; return 1; }
   fi
   # Chromium for this Playwright version, unless it is in the cache already.
   if ! (cd "$dir" && node -e "const fs=require('fs');process.exit(fs.existsSync(require('playwright-core').chromium.executablePath())?0:1)"); then
     say "installing Chromium for Playwright"
-    (cd "$dir" && npx --no-install playwright install chromium >/dev/null) || { broken web "playwright install chromium failed"; return; }
+    (cd "$dir" && npx --no-install playwright install chromium >/dev/null) || { broken "$1" "playwright install chromium failed"; return 1; }
   fi
+}
+
+run_web() {
+  local dir=$ROOT/e2e/web rc=0
+  playwright_ready web || return 0
   mkdir -p "$OUT/web"
   say "web: running"
   (
@@ -575,6 +593,24 @@ run_voice() {
   SUITES+=(voice)
 }
 
+# run_journey: e2e/web/journey/ on the fresh sandbox N, its results in $OUT/journey.
+run_journey() {
+  local rc=0
+  playwright_ready journey || return 0
+  mkdir -p "$OUT/journey"
+  say "journey: running${E2E_GOOGLE_ENV:+ (Google env file set)}"
+  (
+    # shellcheck disable=SC1090
+    source "$ROOT/.sandbox/$NAME/sandbox.env"
+    export E2E_SUITE=journey E2E_OUT=$OUT/journey E2E_GOOGLE_ENV=${E2E_GOOGLE_ENV:-}
+    cd "$ROOT/e2e/web"
+    npx --no-install playwright test -c journey.config.ts ${FILTER:+--grep "$FILTER"}
+  ) 2>&1 | tee "$OUT/journey.log" || rc=$?
+  [ -f "$OUT/journey/results.json" ] || { broken journey "the journey suite did not run (journey.log, exit $rc)"; return; }
+  echo "$rc" >"$OUT/journey.exit"
+  SUITES+=(journey)
+}
+
 # run_computer: the computer-task suite (tools/ccsuite), which brings up its own sandbox, fixture
 # sites and headless desktop, and writes results.json into $OUT/computer.
 run_computer() {
@@ -598,6 +634,7 @@ case $SUITE in
   voice) run_voice ;;
   ios) run_ios ;;
   computer) run_computer ;;
+  journey) run_journey ;;
 esac
 case $SUITE in
   mobile | all) run_mobile ;;

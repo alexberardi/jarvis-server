@@ -313,6 +313,22 @@ test.describe('the OAuth relay is live', () => {
     await win2.close()
   })
 
+  // Item 254: before a sign-in, Accounts and Connect say what the member's add-ons would use it for. The built-in
+  // Google sign-in asks no Gmail (Connect Gmail does), so Email and the other Gmail package are left out.
+  test('Accounts and Connect say what a Google sign-in would be used for', async ({ asUser }) => {
+    const user = await newUser('acctusedfor')
+    await reportScopes(user.token, user.householdId, { ...emailScopes, calendar: { google: ['https://www.googleapis.com/auth/calendar.readonly'] } })
+    const page = await asUser(user)
+    await page.goto('/accounts')
+    const row = page.getByRole('list', { name: 'Your accounts' }).getByRole('listitem').filter({ hasText: 'Google' })
+    await expect(row.getByText('Not signed in · Used for: Calendar', { exact: true })).toBeVisible()
+    await page.screenshot({ path: test.info().outputPath('accounts-google-used-for.png'), fullPage: true })
+    await page.goto('/connect/google')
+    await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible()
+    await expect(page.getByText('Used for: Calendar', { exact: true })).toBeVisible()
+    await page.screenshot({ path: test.info().outputPath('connect-google-used-for.png'), fullPage: true })
+  })
+
   for (const p of relayed) {
     test(`Continue with ${p.name} signs in with the built-in app through the relay`, async ({ asUser }) => {
       const user = await newUser(p.user)

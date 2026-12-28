@@ -8,5 +8,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["*.ts", "helpers/**/*.ts", "tests/**/*.ts"]
+  "include": ["*.ts", "helpers/**/*.ts", "tests/**/*.ts", "journey/**/*.ts"]
 }

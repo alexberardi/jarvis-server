@@ -409,9 +409,14 @@ func TestAccountSignInConnectGmail(t *testing.T) {
 	e.do("POST", path+"/google/sign-in", map[string]any{"package": "drive"}, bearer("tok-7")).want(400)
 	e.do("POST", path+"/microsoft/sign-in", map[string]any{"package": "email"}, bearer("tok-7")).want(400)
 
-	report(map[string]any{"email": map[string]any{"google": []string{gread, gsend}}, "other": map[string]any{"google": []string{cal, gmod}}})
+	report(map[string]any{"email": map[string]any{"google": []string{gread, gsend}}, "other": map[string]any{"google": []string{cal, gmod}},
+		"calendar": map[string]any{"google": []string{cal}}})
 	if a := google(); a["gmail_connectable"] != true || a["gmail_connected"] != false {
 		t.Fatalf("gmail asked: %v", a)
+	}
+	usedFor := func() string { return fmt.Sprint(google()["used_for"]) } // item 254
+	if u := usedFor(); u != "[Calendar]" {
+		t.Fatalf("used_for before sign-in = %s", u) // the built-in sign-in asks no Gmail: not Email, not Other
 	}
 	if sc := scopeOf(nil); sc != "openid email "+cal {
 		t.Fatalf("plain sign-in scope = %s", sc) // a Calendar sign-in never asks Gmail
@@ -440,10 +445,16 @@ func TestAccountSignInConnectGmail(t *testing.T) {
 	if a := google(); a["signed_in"] != true || a["gmail_connected"] != false || a["needs_more"] != false {
 		t.Fatalf("after calendar grant: %v", a)
 	}
-	if _, err := e.m.deps.DB.Write.Exec(`UPDATE cc_account_signins SET scopes = ? WHERE user_id = 7`, "openid email "+gread+" "+gsend); err != nil {
+	if u := usedFor(); u != "[Calendar]" {
+		t.Fatalf("used_for after calendar grant = %s", u)
+	}
+	if _, err := e.m.deps.DB.Write.Exec(`UPDATE cc_account_signins SET scopes = ? WHERE user_id = 7`, "openid email "+cal+" "+gread+" "+gsend); err != nil {
 		t.Fatal(err)
 	}
 	if a := google(); a["gmail_connected"] != true {
 		t.Fatalf("after gmail grant: %v", a)
+	}
+	if u := usedFor(); u != "[Calendar Email]" {
+		t.Fatalf("used_for after gmail grant = %s", u) // Other still lacks gmail.modify
 	}
 }

@@ -201,13 +201,17 @@ func (m *Module) handleServerFolders(w http.ResponseWriter, r *http.Request, u a
 			dirs = append(dirs, e.Name())
 		}
 	}
-	parent := filepath.Dir(p)
-	if parent == p {
-		parent = ""
-	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
-		"path": p, "parent": parent, "dirs": dirs, "writable": canWrite(p), "free_bytes": sysinfo.DiskFree(p),
+		"path": p, "parent": parentOf(p), "dirs": dirs, "writable": canWrite(p), "free_bytes": sysinfo.DiskFree(p),
 	})
+}
+
+// parentOf is the folder above p, or "" at the root.
+func parentOf(p string) string {
+	if parent := filepath.Dir(p); parent != p {
+		return parent
+	}
+	return ""
 }
 
 // nearestDir is dir, or the nearest folder above it that exists.

@@ -80,6 +80,16 @@ describe('AccountsPage', () => {
     expect(toast).toHaveBeenCalledWith('Signed out of Google')
   })
 
+  it('says what each sign-in is used for, and before a sign-in what it would be (item 254)', async () => {
+    api.listAccounts.mockResolvedValue([
+      acct({ signed_in: true, email: 'sam@gmail.com', scopes: ['https://www.googleapis.com/auth/calendar'], used_for: ['Calendar'] }),
+      acct({ provider: 'microsoft', label: 'Microsoft', used_for: ['Calendar', 'Email'] }),
+    ])
+    renderPage()
+    expect(within(await rowOf('Google')).getByText('sam@gmail.com · Used for: Calendar')).toBeInTheDocument()
+    expect(within(await rowOf('Microsoft')).getByText('Not signed in · Used for: Calendar, Email')).toBeInTheDocument()
+  })
+
   it('signs in from a window opened in the click', async () => {
     const win = { opener: {}, location: { href: '' }, close: vi.fn(), closed: false }
     vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window)

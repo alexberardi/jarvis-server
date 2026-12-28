@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -187,6 +188,9 @@ func TestAccountSignIn(t *testing.T) {
 	acct := got.json()["accounts"].([]any)[0].(map[string]any)
 	if acct["signed_in"] != true || acct["email"] != "jordan@example.com" || acct["needs_more"] != false || acct["ready"] != true {
 		t.Fatalf("my google = %v", acct)
+	}
+	if fmt.Sprint(acct["used_for"]) != "[]" {
+		t.Fatalf("used_for = %v", acct["used_for"]) // the old report names no add-on (item 254)
 	}
 	if other := e.do("GET", path, nil, bearer("tok-8")).want(200).json()["accounts"].([]any)[0].(map[string]any); other["signed_in"] != false {
 		t.Fatalf("user 8 sees user 7's sign-in: %v", other)

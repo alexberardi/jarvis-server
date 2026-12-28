@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { Check, Copy, ExternalLink, KeyRound } from 'lucide-react'
-import { accountSetHome, accountSignOut, cancelAccount, confirmAccount, getPendingAccount, listAccounts, type Account } from '@/api/accounts'
+import { accountSetHome, accountSignOut, cancelAccount, confirmAccount, getPendingAccount, listAccounts, usedFor, type Account } from '@/api/accounts'
 import { putHouseholdSetting } from '@/api/household'
 import { browseStore, pantryOff, type StorePackage } from '@/api/store'
 import InstallDialog from '@/components/store/InstallDialog'
@@ -19,8 +19,8 @@ function describe(a: Account, canSetUp: boolean): string {
   // Google and Microsoft sign in with Jarvis Automation's app; until it's approved there is nothing to press (S6).
   if (!a.ready && !a.signed_in && !a.public) return `${a.label} sign-in is coming soon`
   if (!a.ready && !a.signed_in) return canSetUp ? 'Not set up yet' : `Ask an admin to set up ${a.label} sign-in`
-  if (!a.signed_in) return a.home_set ? "Not signed in · speakers use the home's account for you" : 'Not signed in'
-  const what = plainScopes(a.scopes)
+  if (!a.signed_in) return [a.home_set ? "Not signed in · speakers use the home's account for you" : 'Not signed in', usedFor(a)].filter(Boolean).join(' · ')
+  const what = usedFor(a) || plainScopes(a.scopes)
   const who = [a.email || 'Signed in', what, a.home && "the home's account"].filter(Boolean).join(' · ')
   return a.needs_more ? `${who} · an add-on needs more access` : who
 }
