@@ -1,0 +1,212 @@
+# Setup in one place: one add-on page, the same on the web and the phone
+
+Status: spec, **waiting on the user: open question Q1** (below). Loop item #247, which replaces #241 (PR #1027).
+Nothing here is built until the user approves this spec; the build items at the end are proposals only.
+
+## The complaint and the goal
+
+From the user, 2026-12-28:
+
+> everything seems to be disjointed... i shouldn't have to flip back and forth between things to set up... the
+> goal here was to make things much easier to set up and i think we've done the opposite.
+
+**Goal.** A non-technical person goes from install to a working add-on on **one device**, the web or the phone,
+whichever they started on. They never have to pick up the other one to finish, and they never have to know
+which part of Jarvis keeps what.
+
+**Decided by the user (2026-12-28), not reopened here:**
+
+- An add-on's sign-ins (Connect Google, Connect Microsoft, Connect Gmail) live on **that add-on's Secrets
+  page**, next to its other secrets ("i think it should just live in the secrets page. that makes the most
+  sense to me").
+- That page is **one page per add-on, identical on the web and the phone**: its secrets, its settings and its
+  sign-in buttons, in the same order with the same words.
+- **Accounts is no longer on the setup path.** Nothing in setup sends a person there.
+
+This builds on [SIMPLE-SETUP.md](SIMPLE-SETUP.md) (S1–S8, its screen names and writing rules). It changes one
+boundary: the 2026-12-09 rule that anything needing K2 stays on the phone ([STATUS.md](STATUS.md), "Not ported,
+on purpose"), together with [2026-10-14](decisions/2026-10-14-desktop-agent-node-settings-k2.md),
+[2026-11-01](decisions/2026-11-01-node-settings-without-k2.md) and the "nothing goes to the web admin" line of
+[2026-12-22](decisions/2026-12-22-desktop-agent-local-secrets-and-k2-keychain.md). K2 itself still never goes to
+the web; Q1 is about making it unnecessary for secrets typed on the web.
+
+## The add-on's Secrets page
+
+One page per installed add-on, reached from **Install** (it opens right after) and from the add-on's row
+wherever add-ons are listed. Title: the add-on's name. Top sentence: "Set up {name}. Jarvis keeps these on
+{node name} only." Three parts, top to bottom, each shown only when the add-on has one:
+
+1. **Sign in** — one button per provider the add-on declares: "Connect Google", "Connect Microsoft",
+   "Connect Gmail" (the shared Google sign-in with Gmail's scopes, #1026). The button runs the shared sign-in
+   ([2026-12-24](decisions/2026-12-24-shared-sign-in.md)) for the person on the page. Once done it reads
+   "Connected as {email}" with **Sign out**; when the add-on now needs more than was granted (#224) it reads
+   "Sign in again: {name} needs more access". A package with its own OAuth (Spotify, a package's own provider,
+   A15) gets its button here too.
+2. **Passwords and keys** — each secret field the add-on declares (app passwords, API keys, Home Assistant's
+   token), with its own help line. A set secret shows "Set" and an empty field ("Type a new one to change it");
+   a secret is never shown back. Per-person secrets (`scope: user`) say "Only for you".
+3. **Choices** — the add-on's non-secret settings (calendar type, IMAP host and port, a city), shown with their
+   current values.
+
+One **Save** at the bottom. The phone renders the same parts from the same package manifest, so the two cannot
+drift. The page has no "set this up on your phone" anywhere.
+
+## The path, on one device
+
+The same steps on the web alone and on the phone alone. Each step names where it is today (inventory rows
+below).
+
+1. **Install Jarvis** (the installer; prints a setup link and, on the phone path, a QR `jarvis://setup?…`).
+2. **First run** (S4's six steps: You, Jarvis's brain, Your home, What Jarvis can do, Add your computers, Say hi):
+   A1, A2, A7. On the phone, first run starts when the app opens the setup QR; it never asks for a token or an
+   address.
+3. **Add-ons → Install** (A9): pick the add-on, choose which computer or speaker runs it, **Install**.
+4. **The add-on's Secrets page opens** (above): sign in, type its passwords, pick its choices, **Save**.
+   (A10–A16.)
+5. **Done**: the page says "{name} is ready. Try: '{example}'." and the home checklist ticks it.
+
+What still needs a particular device, on purpose: joining a speaker's own hotspot (A8 by hand) needs a phone,
+because only a phone can join that Wi-Fi; a speaker jarvisd already heard is added from either. That is about
+the speaker, not the add-on, and the web says so in one line with a QR.
+
+## Every setup action today, and where it moves
+
+Checked on main at 22eae661 (web, agent page) and on a 2026-12-21 copy of jarvis-node-mobile (`ca6243c`, the
+phone column; Connect and shared sign-in landed after it, so the phone's state for those rows is marked *not
+checked*). "Web" is `web/admin/src/`, "Phone" is `jarvis-node-mobile/src/`, "Agent page" is the desktop agent's
+loopback page `internal/agent/firstrun/assets/` (`jarvis-agent setup`). The inventory is PR #1027's; the last
+column is new.
+
+| # | Setup action | Web | Phone | Agent page | Moves to |
+| --- | --- | --- | --- | --- | --- |
+| A1 | Create the household and its first admin | First run, You (`pages/SetupWizard.tsx`, `components/wizard/AccountStep.tsx`) | No: signs in or registers only on a server that already has an admin (`screens/Auth/*`) | No | **Both**: the phone's first run from the setup QR (build item 6). |
+| A2 | Brain, home, what Jarvis can do | First run steps 2–4; later Brain, Your home, Privacy | Household settings in part (`Settings/HouseholdEditScreen.tsx`); no brain | No | **Both**: the phone's first run carries steps 2–4 (item 6). Brain stays a server page afterwards. |
+| A3 | Sign the phone in | Say hi QR, `components/setup/PhoneSignInQR` (N2, #1008) | Opens `jarvis://signin` | No | Unchanged: optional, not on the path. |
+| A4 | Settings key (K2): create | Never | Made by the phone when it sets up a node or opens its settings | Keeps its own K2 in the keychain once a phone sent it | **Off the path** (Q1): secrets typed on the web are sealed to the node's key, not K2. The phone keeps making K2 as today for its own read-back. |
+| A5 | K2: back up, import, sync to other phones | No | `components/K2QRCode`, `ImportKey/ImportKeyScreen.tsx` | No | Unchanged, phone's Advanced; off the path. |
+| A6 | K2: reset | `components/nodes/ResetKey.tsx` | Deletes its local key after a reset | No | Unchanged, node's Advanced; off the path. |
+| A7 | Add a computer (desktop agent) | First run Get the Jarvis agent (`AgentStep.tsx`), Add-ons pairing form, Nodes "Pending pairings" | `Nodes/AddComputerScreen.tsx` | "Find your Jarvis" (`pair-view`) | **Both**, one wording (S4's "Add your computers"). |
+| A8 | Add a speaker / Pi | `AddDevicePage`, `SpeakerFoundPage`, `SpeakerRoomPage` (one jarvisd heard) | `Provisioning/*` (hotspot) | No | **Both** for a speaker jarvisd heard; by hand stays on the phone (it joins the speaker's hotspot). |
+| A9 | Install add-ons | Store (`StorePage`, `StorePackagePage`, `components/store/InstallDialog.tsx`), superusers | `Store/*` | No | **Both**; Install opens the add-on's Secrets page. `SetupNote` ("set up in the mobile app") is deleted. |
+| A10 | Add-on settings (not secret) | Only voice and Pi hardware scalars; Add-ons shows `SETTINGS_NOTE` ("Package secrets stay in the mobile app") | `Nodes/NodeSettingsScreen.tsx` (K2 snapshot) | Secrets section, own packages | **The add-on's Secrets page, Choices**, both (Q2). `SETTINGS_NOTE` is deleted. |
+| A11 | Add-on secrets, household (`scope: node`) | No | `Nodes/NodeSettingsScreen.tsx`, `Household/CredentialsScreen.tsx` | Secrets section, own packages, once K2 exists | **The add-on's Secrets page, Passwords and keys**, both (Q1). The agent page keeps its section as the offline fallback, same words. |
+| A12 | Add-on secrets, per person (`scope: user`) | No | Same screens | No (counts them only) | **The add-on's Secrets page**, "Only for you", both (Q1). |
+| A13 | Sign in to Google / Microsoft (shared sign-in, N1) | Accounts (`AccountsPage.tsx`), Connect (`ConnectPage.tsx`); tokens in jarvisd | Not checked | No | **The add-on's Secrets page, Sign in**, both. Connect's pages become a shortcut to the same buttons; Accounts leaves the path (Q3). |
+| A14 | Connect Gmail (#1026) | `components/accounts/ConnectGmailButton` on Accounts, Add-ons and Connect | Not checked | No | **The Email add-on's Secrets page, Sign in**. Removed from Accounts and Add-ons (`pages/AddonsPage.tsx:231`, `pages/AccountsPage.tsx:326`). |
+| A15 | Package's own OAuth (Spotify, other providers) | Spotify's app client ID on Accounts (N11) | `Settings/IntegrationAuthScreen.tsx`, tokens sealed with K2 to the node | No | **The add-on's Secrets page, Sign in**, both (build item 4). Spotify's one-time app client ID moves to the Spotify add-on's page too (admin only). |
+| A16 | App passwords (iCloud, other inboxes), Home Assistant token | Connect's Apple / other end in "Finish on your phone" (`ConnectPage` `FinishOnPhone`); Smart home ticks HA | `CredentialDetailScreen.tsx`, `SmartHome/HAAuthScreen.tsx` | Secrets section, own packages | **The add-on's Secrets page, Passwords and keys**, both (Q1). `FinishOnPhone` is deleted. |
+| A17 | Voice: hearing, speaking voice, wake word, models | Brain page, model downloads | No | No | Unchanged: a server page, not on the add-on path. |
+| A18 | Teach Jarvis your voice | No | `Settings/VoiceProfileScreen.tsx`; recording on a node (N4) | Family computers record their own (N3) | **Both**: either starts the recording on a node (item 5). Not on the add-on path. |
+| A19 | Invite members | People (`PeoplePage.tsx`) | `Settings/HouseholdEditScreen.tsx` | No | **Both**, with an invite QR (item 7). Not on the add-on path. |
+
+**The pattern.** Every row on the add-on path (A9–A16) lands on one page. The rows that were phone only (A4,
+A10–A12, A15, A16) were phone only because their values are sealed with K2 and only phones hold K2; Q1 removes
+that reason. A1–A2 become possible on the phone too, so a person who starts there never needs the web.
+
+## How the web sets secrets without jarvisd reading them
+
+**Proposal (Q1).** Every node (the Go agent on desktops and Pis) gets an X25519 key pair whose private half
+stays on the node (keychain, else a 0600 file, as K2 and the [QR pairing design](decisions/2026-12-22-pair-phone-with-desktop-agent-by-qr.md)'s
+agent key). The browser seals each secret with HPKE (RFC 9180 base mode, the same construction #949's design uses
+to carry K2) to that public key. jarvisd relays the ciphertext the way it relays `settings:secrets` config pushes
+today (nudge, then the node's authenticated pull, single use), and the node opens it and stores it exactly as if
+a phone had pushed it (`internal/agent/nodesettings`). The phone uses the same sealed path, so there is one way
+in.
+
+The sealed plaintext and its AAD bind the node id, package, key, scope, the user it is for, a request id and a
+time, so a blob cannot be moved to another node, key or person, or replayed. For `scope: user`, jarvisd attaches
+the signed-in user to the relay and the node stores the value only if that matches the user inside the
+plaintext.
+
+**What jarvisd still sees:** which node, package and key names were written, by whom and when, the ciphertext
+size, and (from the node) which secrets are *set*, never their values. **What it never sees:** a value typed on
+the Secrets page.
+
+**Sign-ins are different, and stay as they are.** The shared Google / Microsoft sign-in (A13, A14) already ends
+on jarvisd: its callback (`/api/v0/accounts/oauth/callback`, `internal/modules/cc/account_signins.go`) exchanges
+the code (through jarvis-relay for the built-in apps), and the refresh token is stored in jarvisd encrypted with
+cc's token cipher; packages get a short-lived access token from jarvisd through their node when they run. That
+was decided on 2026-12-24 and moving the button to the Secrets page does not change it. Only a package's own
+OAuth (A15, Spotify) ends on the node: the browser does the PKCE exchange and seals the tokens to the node, as
+the phone does with K2 today.
+
+**Today no node has such a key.** There is no X25519/HPKE code in the Go tree or the web; #949's design is not
+built (only `nodesettings/crypto.go`, K2's AES-GCM, exists). So this needs a node key on the agent, Pi and
+desktop alike; one key pair serves both this and the QR pairing design.
+
+**The honest caveat.** In #949's design the agent's public key reaches the phone **by camera**, a channel jarvisd
+is not on. In a browser, both the page's JavaScript and the node's public key come **from jarvisd**, so a
+compromised jarvisd could serve its own key or JavaScript that sends the typed value elsewhere. "jarvisd cannot
+read them" holds against a passive or curious server (database dumps, backups, logs, a body-logging bug), not an
+actively malicious one. For scale: that same jarvisd already serves the web login and holds every member's
+Google and Microsoft refresh tokens.
+
+## In-flight items this must fit
+
+- **#244 (uninstall deletes secrets).** Uninstalling an add-on deletes what its Secrets page set (its secrets
+  and choices on the node), but **not** a shared sign-in: Connect Google belongs to the person and other add-ons
+  may use it. The uninstall dialog says so: "Your Google sign-in stays; other add-ons use it."
+- **#224 (per-user provider scopes).** The Sign in part shows "Sign in again: {name} needs more access" when the
+  add-on's scopes are not all granted for this person, and the button asks only for what is missing plus what is
+  held.
+
+## Open questions, one at a time
+
+Asked in order; each waits for the one before.
+
+### Q1 (now). May the web set add-on secrets by sealing them in the browser to the node's own key?
+
+Options:
+
+- **(a) Seal in the browser, trust jarvisd for the node's key.** Simplest; protects at rest and against a curious
+  server.
+- **(b) (a), plus the node's key pinned on first sight with a short fingerprint.** jarvisd records each node's
+  public key when the node first registers it and refuses a different one for that node id until the node is
+  enrolled again (sign-out, factory reset). The node's own page and the add-on's Secrets page show the same
+  fingerprint (four words). A later silent key swap is stopped and a deliberate one is visible.
+- **(c) Seal only to keys a phone scanned.** Keeps #949's camera guarantee, but every node needs a phone first:
+  the device switching this item removes.
+- **(d) Keep secrets on the phone (today).** The web shows a QR hand-off per secret. Fails the goal.
+
+**Recommendation: (b).** It removes the phone dependency, keeps every secret out of jarvisd's storage, logs and
+backups, and costs little over (a): one stored key per node, one check, a fingerprint string. No option short of
+(c)/(d) holds against a malicious jarvisd, and that jarvisd already holds the shared sign-in tokens, so (b) opens
+no door that is shut today.
+
+### Q2 (after Q1). May an add-on's non-secret choices be readable by jarvisd?
+
+The Choices part (calendar type, IMAP host, a city) lives in the K2 snapshot today, so the web cannot show their
+current values. **Recommendation: yes.** The node publishes a package's non-sensitive settings in clear, as
+[2026-11-01](decisions/2026-11-01-node-settings-without-k2.md) does for voice and hardware scalars, and both
+surfaces write them through one route; only fields the package marks sensitive take Q1's sealed path.
+
+### Q3 (after Q2). What happens to the Accounts page?
+
+**Recommendation: keep it as a read-only "who is signed in to what" list**, off the setup path: each sign-in, the
+add-ons using it, and **Sign out**. No Connect buttons on it (they are on each add-on's Secrets page), nothing in
+setup links to it, and it moves under the person's own settings (You). The admin-only "use your own Google /
+Microsoft / Spotify app" moves to Advanced. The alternative, deleting it, leaves no place to sign out of a
+sign-in that several add-ons share.
+
+## Build items (proposed; filed only after the user approves this spec)
+
+Web and phone screens of a step land together. Items marked *held* add an `/api` route or touch auth, so they
+wait for the user's review.
+
+1. **Node key** (M, *held*). X25519 key pair on the Go agent and Pi (keychain, else 0600 file; wiped on sign-out,
+   re-enrolment, factory reset, `uninstall --purge`), registered with jarvisd and pinned per node (Q1 b),
+   fingerprint on the node's page. Shared with #949's design.
+2. **Sealed secret writes and settings status** (M–L, *held*). The relay route for web and phone, the node opening
+   and storing under the right scope, "which secrets are set", and (Q2) non-sensitive choices in clear. A golden
+   HPKE vector in `testdata/` the web and phone both test against.
+3. **Web: the add-on's Secrets page** (M). Sign in, Passwords and keys, Choices, opened after Install. Deletes
+   `SetupNote`, `SETTINGS_NOTE`, `FinishOnPhone`; moves `ConnectGmailButton` off Accounts and Add-ons. The agent
+   page's Secrets section takes the same words.
+4. **Package's own OAuth on the web** (S–M). A15 through the browser, sealed to the node.
+5. **One setup checklist** (S–M). jarvisd keeps the steps and their states; both surfaces render it.
+6. **First run from the phone** (S). The setup QR next to the printed setup link.
+7. **Invite QR** (S). People and the phone's members screen.
+8. **Accounts as a read-only list** (S, after Q3).
+9. **jarvis-node-mobile, batched** (L): the same Secrets page on the sealed path, first run, the checklist, the
+   invite QR, pinning the node key. Shown on Android and iOS.
+10. **Docs** (S): fold the answers into this file, STATUS.md's "Not ported, on purpose" and the decisions above.
