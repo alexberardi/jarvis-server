@@ -1,7 +1,9 @@
 # Setup in one place: one add-on page, the same on the web and the phone
 
-Status: spec, **waiting on the user: open question Q1** (below). Loop item #247, which replaces #241 (PR #1027).
-Nothing here is built until the user approves this spec; the build items at the end are proposals only.
+Status: spec. **Q1 decided (b)** by the user on 2026-12-28; **Q2 open** (below). Loop item #247, which replaces
+#241 (PR #1027); goal, path and build list corrected by #252 (the user's 12-28 clarification: first run stays on
+the web). Nothing here is built until the user approves this spec; the build items at the end are proposals only
+and are not filed (the user is reviewing the setup map first).
 
 ## The complaint and the goal
 
@@ -10,9 +12,18 @@ From the user, 2026-12-28:
 > everything seems to be disjointed... i shouldn't have to flip back and forth between things to set up... the
 > goal here was to make things much easier to set up and i think we've done the opposite.
 
-**Goal.** A non-technical person goes from install to a working add-on on **one device**, the web or the phone,
-whichever they started on. They never have to pick up the other one to finish, and they never have to know
-which part of Jarvis keeps what.
+And, clarifying the goal the same day:
+
+> you can spin up the server, install the agent, install the packages, hook up accounts, set the secrets on the
+> package and then immediately chat with jarvis in the browser or microphone and it works. you don't need to swap
+> devices. likewise, in future sessions you can still use the phone to edit those secrets... the point is that you
+> can administer your jarvis after initial setup from either device seamlessly.
+
+**Goal.** First setup happens **on the web** (the server's first run stays web only). From install to a working
+add-on a non-technical person never switches devices: spin up the server, install the agent, install the add-ons,
+sign in to accounts, set the add-on's secrets, then chat with Jarvis in the browser or by microphone, and it
+works. **After** setup, administering Jarvis (editing those secrets, sign-ins and choices) works the same from
+the web or the phone. Nobody has to know which part of Jarvis keeps what.
 
 **Decided by the user (2026-12-28), not reopened here:**
 
@@ -28,7 +39,7 @@ boundary: the 2026-12-09 rule that anything needing K2 stays on the phone ([STAT
 on purpose"), together with [2026-10-14](decisions/2026-10-14-desktop-agent-node-settings-k2.md),
 [2026-11-01](decisions/2026-11-01-node-settings-without-k2.md) and the "nothing goes to the web admin" line of
 [2026-12-22](decisions/2026-12-22-desktop-agent-local-secrets-and-k2-keychain.md). K2 itself still never goes to
-the web; Q1 is about making it unnecessary for secrets typed on the web.
+the web; Q1 (decided (b)) makes it unnecessary for secrets typed on the web.
 
 ## The add-on's Secrets page
 
@@ -51,19 +62,22 @@ wherever add-ons are listed. Title: the add-on's name. Top sentence: "Set up {na
 One **Save** at the bottom. The phone renders the same parts from the same package manifest, so the two cannot
 drift. The page has no "set this up on your phone" anywhere.
 
-## The path, on one device
+## The path, on the web
 
-The same steps on the web alone and on the phone alone. Each step names where it is today (inventory rows
-below).
+First setup, all in the browser. Each step names where it is today (inventory rows below).
 
-1. **Install Jarvis** (the installer; prints a setup link and, on the phone path, a QR `jarvis://setup?…`).
+1. **Install Jarvis** (the installer; prints a setup link).
 2. **First run** (S4's six steps: You, Jarvis's brain, Your home, What Jarvis can do, Add your computers, Say hi):
-   A1, A2, A7. On the phone, first run starts when the app opens the setup QR; it never asks for a token or an
-   address.
-3. **Add-ons → Install** (A9): pick the add-on, choose which computer or speaker runs it, **Install**.
-4. **The add-on's Secrets page opens** (above): sign in, type its passwords, pick its choices, **Save**.
-   (A10–A16.)
-5. **Done**: the page says "{name} is ready. Try: '{example}'." and the home checklist ticks it.
+   A1, A2, A7. Web only.
+3. **Install the agent** on the computer (Add your computers, A7), if it was not done in first run.
+4. **Add-ons → Install** (A9): pick the add-on, choose which computer or speaker runs it, **Install**.
+5. **The add-on's Secrets page opens** (above): sign in to its accounts, type its passwords, pick its choices,
+   **Save**. (A10–A16.)
+6. **Done**: the page says "{name} is ready. Try: '{example}'." and the home checklist ticks it.
+7. **Chat**: in the browser or by microphone, and it works. No step asks for the phone.
+
+**Afterwards, from either device.** The add-on's Secrets page is the same on the phone, so later edits (a new
+password, a sign-in again, a changed choice) work from the web or the phone, whichever is at hand.
 
 What still needs a particular device, on purpose: joining a speaker's own hotspot (A8 by hand) needs a phone,
 because only a phone can join that Wi-Fi; a speaker jarvisd already heard is added from either. That is about
@@ -79,8 +93,8 @@ column is new.
 
 | # | Setup action | Web | Phone | Agent page | Moves to |
 | --- | --- | --- | --- | --- | --- |
-| A1 | Create the household and its first admin | First run, You (`pages/SetupWizard.tsx`, `components/wizard/AccountStep.tsx`) | No: signs in or registers only on a server that already has an admin (`screens/Auth/*`) | No | **Both**: the phone's first run from the setup QR (build item 6). |
-| A2 | Brain, home, what Jarvis can do | First run steps 2–4; later Brain, Your home, Privacy | Household settings in part (`Settings/HouseholdEditScreen.tsx`); no brain | No | **Both**: the phone's first run carries steps 2–4 (item 6). Brain stays a server page afterwards. |
+| A1 | Create the household and its first admin | First run, You (`pages/SetupWizard.tsx`, `components/wizard/AccountStep.tsx`) | No: signs in or registers only on a server that already has an admin (`screens/Auth/*`) | No | **Web only (first run)**, unchanged. |
+| A2 | Brain, home, what Jarvis can do | First run steps 2–4; later Brain, Your home, Privacy | Household settings in part (`Settings/HouseholdEditScreen.tsx`); no brain | No | **Web only (first run)**, unchanged. Later edits stay where they are (Brain a server page; household settings in part on the phone). |
 | A3 | Sign the phone in | Say hi QR, `components/setup/PhoneSignInQR` (N2, #1008) | Opens `jarvis://signin` | No | Unchanged: optional, not on the path. |
 | A4 | Settings key (K2): create | Never | Made by the phone when it sets up a node or opens its settings | Keeps its own K2 in the keychain once a phone sent it | **Off the path** (Q1): secrets typed on the web are sealed to the node's key, not K2. The phone keeps making K2 as today for its own read-back. |
 | A5 | K2: back up, import, sync to other phones | No | `components/K2QRCode`, `ImportKey/ImportKeyScreen.tsx` | No | Unchanged, phone's Advanced; off the path. |
@@ -97,11 +111,12 @@ column is new.
 | A16 | App passwords (iCloud, other inboxes), Home Assistant token | Connect's Apple / other end in "Finish on your phone" (`ConnectPage` `FinishOnPhone`); Smart home ticks HA | `CredentialDetailScreen.tsx`, `SmartHome/HAAuthScreen.tsx` | Secrets section, own packages | **The add-on's Secrets page, Passwords and keys**, both (Q1). `FinishOnPhone` is deleted. |
 | A17 | Voice: hearing, speaking voice, wake word, models | Brain page, model downloads | No | No | Unchanged: a server page, not on the add-on path. |
 | A18 | Teach Jarvis your voice | No | `Settings/VoiceProfileScreen.tsx`; recording on a node (N4) | Family computers record their own (N3) | **Both**: either starts the recording on a node (item 5). Not on the add-on path. |
-| A19 | Invite members | People (`PeoplePage.tsx`) | `Settings/HouseholdEditScreen.tsx` | No | **Both**, with an invite QR (item 7). Not on the add-on path. |
+| A19 | Invite members | People (`PeoplePage.tsx`) | `Settings/HouseholdEditScreen.tsx` | No | **Both**, with an invite QR (item 6). Not on the add-on path. |
 
 **The pattern.** Every row on the add-on path (A9–A16) lands on one page. The rows that were phone only (A4,
 A10–A12, A15, A16) were phone only because their values are sealed with K2 and only phones hold K2; Q1 removes
-that reason. A1–A2 become possible on the phone too, so a person who starts there never needs the web.
+that reason. First setup is all web; after it, the add-on rows are one page that works the same from the web or
+the phone.
 
 ## How the web sets secrets without jarvisd reading them
 
@@ -154,7 +169,11 @@ Google and Microsoft refresh tokens.
 
 Asked in order; each waits for the one before.
 
-### Q1 (now). May the web set add-on secrets by sealing them in the browser to the node's own key?
+### Q1. May the web set add-on secrets by sealing them in the browser to the node's own key?
+
+**Decided: (b)**, by the user on 2026-12-28: "a shared key or separate keys for mobile/computer that both work.
+i'm indifferent". Both the web and the phone seal to the node's (pinned) key: one sealed path. The options are
+kept as the record.
 
 Options:
 
@@ -173,7 +192,7 @@ backups, and costs little over (a): one stored key per node, one check, a finger
 (c)/(d) holds against a malicious jarvisd, and that jarvisd already holds the shared sign-in tokens, so (b) opens
 no door that is shut today.
 
-### Q2 (after Q1). May an add-on's non-secret choices be readable by jarvisd?
+### Q2 (now). May an add-on's non-secret choices be readable by jarvisd?
 
 The Choices part (calendar type, IMAP host, a city) lives in the K2 snapshot today, so the web cannot show their
 current values. **Recommendation: yes.** The node publishes a package's non-sensitive settings in clear, as
@@ -204,9 +223,8 @@ wait for the user's review.
    page's Secrets section takes the same words.
 4. **Package's own OAuth on the web** (S–M). A15 through the browser, sealed to the node.
 5. **One setup checklist** (S–M). jarvisd keeps the steps and their states; both surfaces render it.
-6. **First run from the phone** (S). The setup QR next to the printed setup link.
-7. **Invite QR** (S). People and the phone's members screen.
-8. **Accounts as a read-only list** (S, after Q3).
-9. **jarvis-node-mobile, batched** (L): the same Secrets page on the sealed path, first run, the checklist, the
-   invite QR, pinning the node key. Shown on Android and iOS.
-10. **Docs** (S): fold the answers into this file, STATUS.md's "Not ported, on purpose" and the decisions above.
+6. **Invite QR** (S). People and the phone's members screen.
+7. **Accounts as a read-only list** (S, after Q3).
+8. **jarvis-node-mobile, batched** (L): the same Secrets page on the sealed path (for edits after setup), the
+   checklist, the invite QR, pinning the node key. No first run on the phone. Shown on Android and iOS.
+9. **Docs** (S): fold the answers into this file, STATUS.md's "Not ported, on purpose" and the decisions above.
