@@ -87,6 +87,15 @@ var inviteShape = Obj{
 	"created_at":   TimestampUTC,
 }
 
+// newInviteShape is the create answer: an invite plus the join link and its QR (setup parity 6).
+var newInviteShape = func() Obj {
+	o := Obj{"url": Regexp(`^jarvis://join\?`), "qr_svg": Regexp(`^<svg`)}
+	for k, v := range inviteShape {
+		o[k] = v
+	}
+	return o
+}()
+
 // --- helpers ---
 
 // jwtClaims decodes a JWT's payload without verifying it.

@@ -167,3 +167,38 @@ func TestSignInCodeLinkThroughTunnel(t *testing.T) {
 		}
 	}
 }
+
+// Setup parity item 6: a new invite answers the QR a phone scans to join, with the same server
+// as the sign-in QR; the list does not carry it.
+func TestInviteQRLink(t *testing.T) {
+	e := newEnv(t)
+	u := e.register()
+	r := httptest.NewRequest("POST", "/households/"+u.household+"/invites", strings.NewReader(`{}`))
+	r.Host = "192.168.1.5:7710"
+	r.RemoteAddr = "192.0.2.1:1234"
+	r.Header.Set("Authorization", "Bearer "+u.access)
+	r.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, r)
+	if rec.Code != 201 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	var m struct {
+		Code, URL string
+		QRSVG     string `json:"qr_svg"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil {
+		t.Fatal(err)
+	}
+	link, err := url.Parse(m.URL)
+	if err != nil || link.Scheme != "jarvis" || link.Host != "join" || !strings.HasPrefix(m.QRSVG, "<svg") {
+		t.Fatalf("url %q qr %.20q %v", m.URL, m.QRSVG, err)
+	}
+	if q := link.Query(); q.Get("server") != "http://192.168.1.5:7700" || q.Get("code") != m.Code {
+		t.Fatalf("url %q", m.URL)
+	}
+	list := e.list("GET", "/households/"+u.household+"/invites", bearerH(u.access))
+	if _, ok := list[0]["qr_svg"]; ok {
+		t.Fatalf("list carries the QR: %v", list[0])
+	}
+}

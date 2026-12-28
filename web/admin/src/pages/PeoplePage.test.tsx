@@ -94,7 +94,7 @@ describe('PeoplePage', () => {
   })
 
   it('invites as a member or a child, never an admin or a guest; lists only open codes', async () => {
-    api.createInvite.mockResolvedValue({ ...invite, id: 5, code: 'NEW1-CODE', default_role: 'child' })
+    api.createInvite.mockResolvedValue({ ...invite, id: 5, code: 'NEW1-CODE', default_role: 'child', url: 'jarvis://join?code=NEW1-CODE', qr_svg: '<svg/>' })
     renderPage()
     const invites = screen.getByRole('region', { name: 'Invite someone' })
     expect(await within(invites).findByText('ABCD-EFGH')).toBeInTheDocument()
@@ -104,6 +104,9 @@ describe('PeoplePage', () => {
     fireEvent.change(joinsAs, { target: { value: 'child' } })
     fireEvent.click(within(invites).getByRole('button', { name: 'New invite code' }))
     expect(await within(invites).findByRole('status')).toHaveTextContent('NEW1-CODE')
+    // The new code's QR, for the phone to scan; the listed codes have none.
+    expect(within(invites).getByRole('img', { name: 'Invite code NEW1-CODE for the Jarvis app' })).toHaveAttribute('src', expect.stringContaining('%3Csvg'))
+    expect(within(invites).getAllByRole('img')).toHaveLength(1)
     expect(api.createInvite).toHaveBeenCalledWith('h1', { default_role: 'child', expires_in_days: 7, max_uses: 1 })
     fireEvent.click(within(invites).getByRole('button', { name: 'Revoke ABCD-EFGH' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Revoke' }))

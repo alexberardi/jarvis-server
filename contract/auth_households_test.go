@@ -238,7 +238,7 @@ func TestAuthHouseholdChildAndGuest(t *testing.T) {
 	hh := NewHousehold(t, owner, "contract child and guest")
 	base := "/households/" + hh + "/members"
 	inv := tg.Post(t, Auth, "/households/"+hh+"/invites", map[string]any{"default_role": "child", "max_uses": 2}, owner.H()).
-		Expect(http.StatusCreated, All(inviteShape, Open{"default_role": Eq("child")})).Object()["code"].(string)
+		Expect(http.StatusCreated, All(newInviteShape, Open{"default_role": Eq("child")})).Object()["code"].(string)
 	kid := RegisterUser(t, map[string]string{"invite_code": inv})
 	guest := RegisterUser(t, map[string]string{"invite_code": inv})
 

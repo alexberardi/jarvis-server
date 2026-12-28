@@ -43,20 +43,30 @@ func (m *Module) handleMintSignInCode(w http.ResponseWriter, r *http.Request, u 
 		m.internalError(w, err)
 		return
 	}
-	q := url.Values{}
-	if server := m.signInServer(r); server != "" {
-		q.Set("server", server)
-	}
-	q.Set("code", code)
-	link := "jarvis://signin?" + q.Encode()
-	qr, err := qrterm.Encode(link, qrterm.M)
+	link, svg, err := m.appLink(r, "signin", code)
 	if err != nil {
 		m.internalError(w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusCreated, map[string]any{
-		"code": code, "expires_at": exp.Format(time.RFC3339), "url": link, "qr_svg": qrterm.SVG(qr),
+		"code": code, "expires_at": exp.Format(time.RFC3339), "url": link, "qr_svg": svg,
 	})
+}
+
+// appLink is the link a QR for the Jarvis app carries, jarvis://<action>?server=<signInServer>&code=<code>
+// (server left out when there is none), and that QR as an SVG.
+func (m *Module) appLink(r *http.Request, action, code string) (link, svg string, err error) {
+	q := url.Values{}
+	if server := m.signInServer(r); server != "" {
+		q.Set("server", server)
+	}
+	q.Set("code", code)
+	link = "jarvis://" + action + "?" + q.Encode()
+	qr, err := qrterm.Encode(link, qrterm.M)
+	if err != nil {
+		return "", "", err
+	}
+	return link, qrterm.SVG(qr), nil
 }
 
 // signInServer is the config-service URL the phone redeems the code against: the config row's

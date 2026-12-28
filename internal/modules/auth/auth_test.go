@@ -759,7 +759,7 @@ func TestInvites(t *testing.T) {
 		t.Fatal(c)
 	}
 	inv := e.expect(201, "", "POST", base, map[string]any{"default_role": "power_user", "max_uses": 1}, oh)
-	if keysOf(inv) != "code,created_at,default_role,expires_at,household_id,id,max_uses,revoked,use_count" || len(inv["code"].(string)) != 8 {
+	if keysOf(inv) != "code,created_at,default_role,expires_at,household_id,id,max_uses,qr_svg,revoked,url,use_count" || len(inv["code"].(string)) != 8 {
 		t.Fatal(inv)
 	}
 	code := inv["code"].(string)

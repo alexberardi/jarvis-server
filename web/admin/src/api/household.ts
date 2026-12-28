@@ -77,6 +77,9 @@ export interface Invite {
   expires_at: string | null
   revoked: boolean
   created_at: string
+  /** Only on a new code: the jarvis://join link the phone opens, and its QR as an SVG. */
+  url?: string
+  qr_svg?: string
 }
 
 export async function renameHousehold(id: string, name: string): Promise<void> {

@@ -684,7 +684,14 @@ func (m *Module) handleCreateInvite(w http.ResponseWriter, r *http.Request, u *u
 		m.writeErr(w, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusCreated, inv.response())
+	// The QR a phone scans to join (jarvis://join?server=…&code=…); only here, since the list
+	// shows codes to revoke, not to share.
+	resp := inv.response()
+	if resp["url"], resp["qr_svg"], err = m.appLink(r, "join", inv.code); err != nil {
+		m.internalError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusCreated, resp)
 }
 
 func (m *Module) handleListInvites(w http.ResponseWriter, r *http.Request, u *user) {
