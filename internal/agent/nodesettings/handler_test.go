@@ -772,3 +772,35 @@ func TestContextSharingPushAndSnapshot(t *testing.T) {
 		t.Fatal("a command that shares nothing got a switch")
 	}
 }
+
+// Item 245: the phone's Clear on a per-user setting (Calendar's CALENDAR_DEFAULT_NAME) must remove
+// that user's value; a clear without __user_id__ must not reach any user's value; null clears too.
+func TestClearRemovesAPerUserSetting(t *testing.T) {
+	h, _, _ := newHandler(t, "n1")
+	five, six := int64(5), int64(6)
+	if err := h.applySecrets(map[string]any{"__user_id__": "5", "CALENDAR_DEFAULT_NAME": "Work"}); err != nil {
+		t.Fatal(err)
+	}
+	_ = h.Store.SetSecret("CALENDAR_DEFAULT_NAME", "Home", "user", "", &six)
+	if err := h.applySecrets(map[string]any{"CALENDAR_DEFAULT_NAME": ""}); err != nil {
+		t.Fatal(err)
+	}
+	if v := h.Store.Secret("CALENDAR_DEFAULT_NAME", "user", &five); v != "Work" {
+		t.Errorf("a clear without __user_id__ reached user 5's value: %q", v)
+	}
+	if err := h.applySecrets(map[string]any{"__user_id__": "5", "CALENDAR_DEFAULT_NAME": ""}); err != nil {
+		t.Fatal(err)
+	}
+	if v := h.Store.Secret("CALENDAR_DEFAULT_NAME", "user", &five); v != "" {
+		t.Errorf("after Clear user 5 still has %q", v)
+	}
+	if v := h.Store.Secret("CALENDAR_DEFAULT_NAME", "user", &six); v != "Home" {
+		t.Errorf("user 5's Clear touched user 6: %q", v)
+	}
+	if err := h.applySecrets(map[string]any{"__user_id__": "6", "CALENDAR_DEFAULT_NAME": nil}); err != nil {
+		t.Fatal(err)
+	}
+	if v := h.Store.Secret("CALENDAR_DEFAULT_NAME", "user", &six); v != "" {
+		t.Errorf("a null value should clear, got %q", v)
+	}
+}
