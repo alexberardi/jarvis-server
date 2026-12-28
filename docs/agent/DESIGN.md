@@ -2249,6 +2249,14 @@ did not respond in time" (jarvis-node-mobile #105 fixes it: it says the key is m
   an older agent's `k2.json` moves into the keychain at start
   ([decision 2026-12-22](../decisions/2026-12-22-desktop-agent-local-secrets-and-k2-keychain.md)).
   The Pi encrypts its K2 file with a local Fernet key kept beside it.
+- **The node key** (SETUP-PARITY Q1 b, `internal/agent/nodekey`). Every node, desktop and Pi,
+  has an X25519 key pair, kept like K2: the OS keychain (account `nodekey-…`), else a 0600
+  `node_key.json`, tagged with the node id so a new enrolment makes a new one. Sign-out,
+  factory reset (`reset.WipeKeyring`, listed `node_key`) and `uninstall --purge` delete it. The
+  running agent sends the public half to `PUT /api/v0/node/public-key` (node key auth) once
+  connected; jarvisd pins it on first sight (200 for the same key, 409 for another until the
+  node is enrolled again) and shows its four-word fingerprint on the node's card
+  (`key_fingerprint` in the node JSON; vector in `internal/modules/cc/testdata/node_key_fingerprint.json`).
 - **The computer's own page.** `jarvis-agent setup`'s Secrets section lists and sets the
   packages' non-personal secrets through the running agent (control socket `secrets-get` /
   `secrets-set`, `nodesettings.Store.LocalSecrets` / `SetLocalSecrets`): the same store the

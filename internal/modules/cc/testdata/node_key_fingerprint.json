@@ -1,0 +1,20 @@
+{
+  "about": "Node key fingerprint (docs/SETUP-PARITY.md Q1 b): the first 44 bits of SHA-256(raw 32-byte X25519 public key), 11 bits a word, most significant first, over the BIP-39 English list (internal/modules/cc/bip39_english.txt), joined by single spaces. The phone and the web must produce the same words.",
+  "vectors": [
+    {
+      "note": "RFC 7748 6.1 Alice's public key",
+      "public_key": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+      "fingerprint": "copy gossip cereal alter"
+    },
+    {
+      "note": "RFC 7748 6.1 Bob's public key",
+      "public_key": "3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=",
+      "fingerprint": "viable verify machine clown"
+    },
+    {
+      "note": "the base point (u = 9)",
+      "public_key": "CQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "fingerprint": "crunch goat ivory remove"
+    }
+  ]
+}

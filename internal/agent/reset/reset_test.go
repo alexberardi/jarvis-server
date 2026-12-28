@@ -17,6 +17,7 @@ import (
 
 	"github.com/alexberardi/jarvis-server/internal/agent/keychain"
 	"github.com/alexberardi/jarvis-server/internal/agent/node"
+	"github.com/alexberardi/jarvis-server/internal/agent/nodekey"
 )
 
 // jarvisd is command-center's two factory-reset routes (internal/modules/cc/reset.go): the
@@ -77,7 +78,7 @@ func (j *jarvisd) handler() http.Handler {
 func stateDir(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	for _, p := range []string{"node.json", "k2.json", "node-settings.json", "timers.json", "bluetooth.json",
+	for _, p := range []string{"node.json", "k2.json", "node_key.json", "node-settings.json", "timers.json", "bluetooth.json",
 		"packages/pkgs/weather/jarvis_package.yaml", "packages/pkgs/weather.previous/jarvis_package.yaml",
 		"packages/commands.json",
 		// kept
@@ -100,7 +101,7 @@ func exists(dir, p string) bool {
 
 func assertWiped(t *testing.T, dir string) {
 	t.Helper()
-	for _, p := range []string{"node.json", "k2.json", "node-settings.json", "timers.json", "bluetooth.json", "packages/pkgs", "packages/commands.json"} {
+	for _, p := range []string{"node.json", "k2.json", "node_key.json", "node-settings.json", "timers.json", "bluetooth.json", "packages/pkgs", "packages/commands.json"} {
 		if exists(dir, p) {
 			t.Errorf("%s survived the reset", p)
 		}
@@ -248,7 +249,7 @@ func TestWipeListsWhatItCleared(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"k2_key", "node_database", "timers", "bluetooth_devices", "pantry:packages", "pantry:commands_list", "provisioning_marker", "config_credentials"}
+	want := []string{"k2_key", "node_key", "node_database", "timers", "bluetooth_devices", "pantry:packages", "pantry:commands_list", "provisioning_marker", "config_credentials"}
 	if !slices.Equal(cleared, want) {
 		t.Fatalf("cleared = %v, want %v", cleared, want)
 	}
@@ -270,11 +271,12 @@ func TestWipeKeyringDeletesK2(t *testing.T) {
 		kr := &keychain.Memory{}
 		_ = kr.Set(keychain.Account(dir), []byte(`{"node_id":"n1"}`))
 		_ = kr.Set(keychain.Account(other), []byte(`{"node_id":"n9"}`))
+		_ = kr.Set(nodekey.Account(dir), []byte(`{"node_id":"n1"}`))
 		cleared, err := WipeKeyring(dir, kr)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if cleared[0] != "k2_key" || slices.Index(cleared[1:], "k2_key") >= 0 {
+		if cleared[0] != "k2_key" || slices.Index(cleared[1:], "k2_key") >= 0 || cleared[1] != "node_key" || slices.Index(cleared[2:], "node_key") >= 0 {
 			t.Fatalf("file %v: cleared = %v", withFile, cleared)
 		}
 		if _, err := kr.Get(keychain.Account(dir)); !errors.Is(err, keychain.ErrNotFound) || kr.Len() != 1 {
@@ -283,7 +285,7 @@ func TestWipeKeyringDeletesK2(t *testing.T) {
 	}
 	// No keychain on this computer (a Pi): the rest of the wipe as before.
 	dir := stateDir(t)
-	if cleared, err := WipeKeyring(dir, &keychain.Memory{Unavailable: true}); err != nil || cleared[0] != "k2_key" || len(cleared) != 8 {
+	if cleared, err := WipeKeyring(dir, &keychain.Memory{Unavailable: true}); err != nil || cleared[0] != "k2_key" || len(cleared) != 9 {
 		t.Fatalf("no keychain: %v %v", cleared, err)
 	}
 }

@@ -215,6 +215,11 @@ export function NodeCard({
           <DisplaySettings scope={node.node_id} label="Display settings" />
         </>}
         {node.services.length > 0 && <Detail label="Services">{node.services.join(', ')}</Detail>}
+        {live?.key_fingerprint && (
+          <Detail label="Key fingerprint" title="The key this device was enrolled with. The same four words show wherever its secrets are set.">
+            {live.key_fingerprint}
+          </Detail>
+        )}
         <Detail label="ID">
           <code className="font-mono break-all text-text-muted">{node.node_id}</code>
         </Detail>

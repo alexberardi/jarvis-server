@@ -343,7 +343,7 @@ func removeAgent(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(install.Apply(ctx, ops, s, install.ApplyOptions{BestEffort: true}), forgetAgentK2())
+	return errors.Join(install.Apply(ctx, ops, s, install.ApplyOptions{BestEffort: true}), forgetAgentKeys())
 }
 
 func removeNote() string {

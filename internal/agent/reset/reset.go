@@ -19,6 +19,7 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/agent/bluetooth"
 	"github.com/alexberardi/jarvis-server/internal/agent/keychain"
 	"github.com/alexberardi/jarvis-server/internal/agent/node"
+	"github.com/alexberardi/jarvis-server/internal/agent/nodekey"
 	"github.com/alexberardi/jarvis-server/internal/agent/nodesettings"
 )
 
@@ -34,6 +35,7 @@ var wiped = []struct {
 	labels []string
 }{
 	{nodesettings.K2File, []string{"k2_key"}},
+	{nodekey.File, []string{"node_key"}}, // the node's X25519 key where there is no keychain
 	// Command secrets, command data and the household's on/off switches: N:'s node database.
 	{nodesettings.SettingsFile, []string{"node_database"}},
 	{"timers.json", []string{"timers"}},
@@ -55,23 +57,25 @@ var removeAll = os.RemoveAll
 // there is not an error. Every entry is tried; the error joins the ones that failed.
 func Wipe(dir string) ([]string, error) { return WipeKeyring(dir, nil) }
 
-// WipeKeyring is Wipe that also deletes the node's K2 from kr (the OS keychain,
-// nodesettings.OpenStoreKeyring), listed as k2_key when it was there.
+// WipeKeyring is Wipe that also deletes the node's K2 (nodesettings.OpenStoreKeyring) and its
+// X25519 node key (nodekey.Load) from kr, the OS keychain, listed as k2_key and node_key when
+// they were there.
 func WipeKeyring(dir string, kr keychain.Keyring) ([]string, error) {
 	cleared := []string{}
 	var errs []error
 	if kr != nil {
-		_, err := kr.Get(keychain.Account(dir))
-		switch {
-		case err == nil:
-			if err := nodesettings.ForgetKeyringK2(kr, dir); err != nil {
-				errs = append(errs, fmt.Errorf("k2_key: %w", err))
-			} else {
-				cleared = append(cleared, "k2_key")
+		for _, it := range []struct{ acct, label string }{{keychain.Account(dir), "k2_key"}, {nodekey.Account(dir), "node_key"}} {
+			_, err := kr.Get(it.acct)
+			if err == nil {
+				err = kr.Delete(it.acct)
+				if err == nil {
+					cleared = append(cleared, it.label)
+					continue
+				}
 			}
-		case errors.Is(err, keychain.ErrNotFound), errors.Is(err, keychain.ErrUnavailable):
-		default:
-			errs = append(errs, fmt.Errorf("k2_key: %w", err))
+			if !errors.Is(err, keychain.ErrNotFound) && !errors.Is(err, keychain.ErrUnavailable) {
+				errs = append(errs, fmt.Errorf("%s: %w", it.label, err))
+			}
 		}
 	}
 	for _, w := range wiped {
@@ -84,7 +88,7 @@ func WipeKeyring(dir string, kr keychain.Keyring) ([]string, error) {
 			continue
 		}
 		for _, l := range w.labels {
-			if !slices.Contains(cleared, l) { // k2_key: the keychain's and a k2.json
+			if !slices.Contains(cleared, l) { // k2_key, node_key: the keychain's and a file
 				cleared = append(cleared, l)
 			}
 		}

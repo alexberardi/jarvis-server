@@ -114,6 +114,10 @@ func nodeResponseShape() Obj {
 		// Go Pi node phase 2 (docs/agent/go-pi-node.md §7), additive: the heartbeat's
 		// version_info.runtime ("go" for the Go node core), null for the Python node.
 		shape["runtime"] = NullOr(String)
+		// SETUP-PARITY Q1 b, additive: the node's pinned X25519 public key (base64) and its
+		// four-word fingerprint; null until the node registers one (PUT /node/public-key).
+		shape["public_key"] = NullOr(String)
+		shape["key_fingerprint"] = NullOr(String)
 	}
 	return shape
 }
