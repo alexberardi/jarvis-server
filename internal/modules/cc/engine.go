@@ -130,6 +130,15 @@ const failedClaimRetry = nagFailedClaim + " A tool call above did not succeed (s
 	"said it was done. Answer again: tell the user plainly what did not happen and why, in one or two " +
 	"short sentences, and what they can do about it if anything. Do not say it was done."
 
+// nagFailedRepeat answers, without running it, a client call that already failed this turn with
+// the same arguments (#243): the model repeated it up to 5 times, each failing the same way.
+const nagFailedRepeat = "[TOOL_FAILED_REPEAT]"
+
+func failedRepeatResult(earlier string) string {
+	return nagFailedRepeat + " Not run: this already failed with these arguments. Answer the user or change " +
+		"the arguments. The earlier result: " + earlier
+}
+
 // isNag is _is_retry_nag: a standalone system message whose content starts with tag
 // (messages[0] merely mentions the tags).
 func isNag(m chatMsg, tag string) bool {
@@ -195,6 +204,7 @@ func (m *Module) runEngine(ctx context.Context, in engineInput) (engineResult, [
 	havePopped := false
 	doubleChecked := false
 	nudged := map[[2]string]bool{}
+	answerOnly := false // a failed call was repeated twice: the model must answer, tools off (#243)
 	dedupePending := false
 	deduped := false // a [TOOL_DEDUPE] nudge this run: answering from earlier results is the point
 	// A summary's answer runs past iterMaxTokens: it starts with room instead of a cut first try.
@@ -220,6 +230,9 @@ func (m *Module) runEngine(ctx context.Context, in engineInput) (engineResult, [
 			req.ToolChoice = json.RawMessage(`"auto"`)
 			if len(msgs) > 0 && callNowNag(msgs[len(msgs)-1]) {
 				req.ToolChoice = json.RawMessage(`"required"`)
+			}
+			if answerOnly {
+				req.ToolChoice = json.RawMessage(`"none"`)
 			}
 		} else if rf := conv.mode.ResponseFormat(); rf != nil {
 			t, _ := rf.Get("type")
@@ -559,6 +572,31 @@ func (m *Module) runEngine(ctx context.Context, in engineInput) (engineResult, [
 				if conv.mode.ForceTools && in.utterance != "" && !native {
 					clientCalls = m.refineParams(ctx, conv, clientCalls, in.utterance)
 				}
+				if failed, repeats := failedCallsThisTurn(msgs); len(failed) > 0 {
+					repeated := false
+					for _, c := range clientCalls {
+						if key, ok := canonicalArgsKey(c.Function.Arguments); ok && failed[[2]string{c.Function.Name, key}] != "" {
+							repeated = true
+						}
+					}
+					if repeated {
+						if repeats >= 2 { // the model ignored tool_choice none (text mode): stop here
+							return withReasoning(engineResult{Stop: stopComplete, Message: maxIterationsFallback}), msgs
+						}
+						m.deps.Log.Info("cc: tool_failed_repeat", "conversation_id", conv.id, "repeat", repeats+1)
+						// Every call of the batch gets a reply so the transcript stays valid; the
+						// others weren't run and can be called again alone.
+						for _, c := range clientCalls {
+							content := `{"error": "not_executed", "message": "Not executed; call it again if it is still needed."}`
+							if key, ok := canonicalArgsKey(c.Function.Arguments); ok && failed[[2]string{c.Function.Name, key}] != "" {
+								content = failedRepeatResult(failed[[2]string{c.Function.Name, key}])
+							}
+							msgs = append(msgs, chatMsg{Role: "tool", ToolCallID: c.ID, Name: c.Function.Name, Content: content})
+						}
+						answerOnly = repeats >= 1
+						continue
+					}
+				}
 				if name, key, since, dup := m.findDuplicate(ctx, conv, clientCalls, nudged); dup {
 					nudged[[2]string{name, key}] = true
 					dedupePending = true
@@ -827,14 +865,7 @@ func toolFailedThisTurn(msgs []chatMsg) bool {
 	for i := len(msgs) - 1; i >= 0; i-- {
 		switch {
 		case msgs[i].Role == "tool":
-			var o map[string]any
-			if json.Unmarshal([]byte(msgs[i].Content), &o) != nil || o["status"] == "awaiting_confirmation" {
-				continue // a parked action asks the user; it didn't fail
-			}
-			if e, ok := o["error"]; ok && e != nil && e != "" && e != false {
-				return true
-			}
-			if s, ok := o["success"].(bool); ok && !s {
+			if toolResultFailed(msgs[i].Content) {
 				return true
 			}
 		case msgs[i].Role == "user" && !strings.HasPrefix(msgs[i].Content, nagDoubleCheck):
@@ -842,6 +873,52 @@ func toolFailedThisTurn(msgs []chatMsg) bool {
 		}
 	}
 	return false
+}
+
+// failedCallsThisTurn maps name + canonical args of each call whose result since the turn's user
+// message failed (toolResultFailed) to that result, and counts the repeats already answered with
+// nagFailedRepeat. It reads the history, so it holds across the node round-trips that restart
+// runEngine.
+func failedCallsThisTurn(msgs []chatMsg) (map[[2]string]string, int) {
+	failed := map[[2]string]string{}
+	results := map[string]string{} // tool_call_id → failed result
+	repeats := 0
+	for i := len(msgs) - 1; i >= 0; i-- {
+		msg := msgs[i]
+		if msg.Role == "user" && !strings.HasPrefix(msg.Content, nagDoubleCheck) {
+			break
+		}
+		if msg.Role == "tool" {
+			if strings.HasPrefix(msg.Content, nagFailedRepeat) {
+				repeats++
+			} else if toolResultFailed(msg.Content) && !strings.Contains(msg.Content, `"not_executed"`) {
+				results[msg.ToolCallID] = msg.Content // a not_executed sibling never ran: it may be called again
+			}
+			continue
+		}
+		for _, c := range msg.ToolCalls { // the results come after their call: already seen
+			if r := results[c.ID]; r != "" {
+				if key, ok := canonicalArgsKey(c.Function.Arguments); ok {
+					failed[[2]string{c.Function.Name, key}] = r
+				}
+			}
+		}
+	}
+	return failed, repeats
+}
+
+// toolResultFailed reports a tool result that is a JSON object with a non-empty "error" or with
+// "success": false; a parked action (awaiting_confirmation) asks the user, it didn't fail.
+func toolResultFailed(content string) bool {
+	var o map[string]any
+	if json.Unmarshal([]byte(content), &o) != nil || o["status"] == "awaiting_confirmation" {
+		return false
+	}
+	if e, ok := o["error"]; ok && e != nil && e != "" && e != false {
+		return true
+	}
+	s, ok := o["success"].(bool)
+	return ok && !s
 }
 
 // readTools return the current state (a page, the screen), so a repeat re-reads it rather than
