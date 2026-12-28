@@ -1,3 +1,4 @@
+import type { ToolsChanged } from '@/api/conversations'
 import type { ChatAction, ChatActionContext, ChatEvent, ChatValidation } from '@/api/chat'
 
 /** One bubble. `status` is a transient line ("Starting conversation...") until text arrives. */
@@ -25,6 +26,8 @@ export interface ChatState {
   nodeId: string
   conversationId: string
   messages: ChatMessage[]
+  /** The node's tools changed since this conversation started: suggest a new one. */
+  toolsChanged?: ToolsChanged
 }
 
 export const emptyChat = (nodeId = ''): ChatState => ({ nodeId, conversationId: '', messages: [] })
@@ -70,7 +73,7 @@ export function applyEvent(state: ChatState, ev: ChatEvent): ChatState {
         actionContext: ev.actions?.length ? ev.action_context : undefined,
         validation: ev.stop_reason === 'validation' && ev.validation ? ev.validation : undefined,
       }
-      return { ...replace(next), conversationId: ev.conversation_id || state.conversationId }
+      return { ...replace(next), conversationId: ev.conversation_id || state.conversationId, toolsChanged: ev.tools_changed ?? state.toolsChanged }
     }
     case 'error':
       return {
@@ -129,4 +132,12 @@ export function saveChat(key: string, s: ChatState): void {
   } catch {
     // Storage full or blocked: the conversation just won't survive a reload.
   }
+}
+
+/** toolsNotice is the one line an open chat shows when its node's tools changed. */
+export function toolsNotice(tc: ToolsChanged): string {
+  const part = (names: string[], what: string) => `${names.join(', ')} ${names.length > 1 ? 'were' : 'was'} ${what}.`
+  const lines = [tc.added.length ? part(tc.added, 'added') : '', tc.removed.length ? part(tc.removed, 'removed') : ''].filter(Boolean)
+  const tail = tc.added.length ? `Start a new conversation to use ${tc.added.length > 1 ? 'them' : 'it'}.` : 'Start a new conversation to catch up.'
+  return [...lines, tail].join(' ')
 }

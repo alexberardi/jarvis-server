@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from '@/auth/AuthContext'
 import type { ChatEvent, ChatTurnRequest } from '@/api/chat'
@@ -18,8 +18,8 @@ const api = vi.hoisted(() => ({
   streamChat: vi.fn(),
   sendNodeAction: vi.fn(),
 }))
-const threadApi = vi.hoisted(() => ({ getThread: vi.fn() }))
-vi.mock('@/api/thread', () => threadApi)
+const convApi = vi.hoisted(() => ({ listConversations: vi.fn(), getConversation: vi.fn() }))
+vi.mock('@/api/conversations', () => convApi)
 const inboxApi = vi.hoisted(() => ({ getInboxItem: vi.fn() }))
 vi.mock('@/api/inbox', async (orig) => ({ ...(await orig<typeof import('@/api/inbox')>()), ...inboxApi }))
 vi.mock('@/api/chat', async (orig) => ({ ...(await orig<typeof import('@/api/chat')>()), ...api }))
@@ -76,7 +76,7 @@ beforeEach(() => {
   api.getChatCapabilities.mockResolvedValue({ images: false, max_images: 4, max_image_bytes: 2 << 20 })
   api.getNodeTools.mockResolvedValue({ client_tools: [{ type: 'function', function: { name: 'get_weather' } }], available_commands: [] })
   api.warmupChat.mockResolvedValue({ conversation_id: 'warm-1' })
-  threadApi.getThread.mockResolvedValue({ messages: [], retention_days: 90 })
+  convApi.listConversations.mockResolvedValue({ conversations: [], next_before: null })
 })
 
 const picker = () => screen.getByLabelText('Device') as HTMLSelectElement
@@ -266,82 +266,111 @@ describe('ChatPage', () => {
     expect(document.querySelector('[data-role="user"]')?.previousElementSibling).toHaveTextContent(/^Emma$/)
   })
 
-  describe('the stored thread (G3)', () => {
-    const msg = (id: number, role: ThreadMessage['role'], source: ThreadMessage['source'], text: string, inbox_item_id: string | null = null): ThreadMessage => ({
+  describe('History and the add-on notice', () => {
+    const msg = (id: number, role: ThreadMessage['role'], text: string): ThreadMessage => ({
       id,
       role,
-      source,
+      source: 'chat',
       text,
-      inbox_item_id,
+      inbox_item_id: null,
       category: '',
       created_at: '2026-12-13T08:00:00.000Z',
     })
-
-    it("shows earlier messages, where they came from, and a card's buttons", async () => {
-      threadApi.getThread.mockResolvedValue({
-        retention_days: 90,
-        messages: [
-          msg(1, 'user', 'voice', 'turn on the porch light'),
-          msg(2, 'assistant', 'voice', 'Porch light is on.'),
-          msg(3, 'assistant', 'inbox', 'Your morning\nDentist at 3 PM. Book a ride?', 'item-1'),
-        ],
-      })
-      inboxApi.getInboxItem.mockResolvedValue({
-        id: 'item-1',
-        user_id: 7,
-        household_id: 'h1',
-        title: 'Your morning',
-        summary: 'Dentist at 3 PM. Book a ride?',
-        body: '',
-        category: 'briefing',
-        source_service: 'cc',
-        metadata: { interactive_elements: [{ id: 'ride', label: 'Book a ride', command: 'rides', callback: 'book', target: 'server', data: {} }] },
-        is_read: false,
-        created_at: '2026-12-13T08:00:00.000Z',
-      })
-      renderPage()
-      expect(await screen.findByText('Porch light is on.')).toBeInTheDocument()
-      expect(screen.getAllByText('Said aloud')).toHaveLength(1) // under what was said, not the reply
-      expect(screen.getByText('Your morning').tagName).toBe('STRONG')
-      expect(screen.getByText('Dentist at 3 PM. Book a ride?')).toBeInTheDocument()
-      expect(screen.getAllByText(/^(Today|Yesterday|\w{3}, \w{3} \d+(, \d{4})?)$/)).toHaveLength(1) // one day, one divider
-      expect(await screen.findByRole('button', { name: 'Book a ride' })).toBeInTheDocument()
-      expect(screen.getByRole('link', { name: 'Open in inbox' })).toHaveAttribute('href', '/inbox/item-1')
-      expect(inboxApi.getInboxItem).toHaveBeenCalledWith('item-1')
-      expect(threadApi.getThread).toHaveBeenCalledWith('h1', undefined, 50)
-      // History replaces the suggestions.
-      expect(screen.queryByText('Ask Jarvis anything')).toBeNull()
+    const summary = (id: string, first_user_text: string, open: boolean, node_id: string | null = 'kitchen-pi') => ({
+      id,
+      node_id,
+      first_user_text,
+      started_at: '2026-12-13T08:00:00.000Z',
+      last_at: '2026-12-13T08:05:00.000Z',
+      open,
     })
 
-    it('loads an earlier page when the last one was full', async () => {
-      const full = Array.from({ length: 50 }, (_, i) => msg(100 + i, 'user', 'chat', `message ${100 + i}`))
-      threadApi.getThread.mockImplementation(async (_hh: string, before?: number) =>
-        before ? { retention_days: 90, messages: [msg(7, 'user', 'chat', 'the oldest one')] } : { retention_days: 90, messages: full },
+    it("keeps the tab's conversation on reload, and New conversation leaves an empty screen", async () => {
+      sessionStorage.setItem('jarvis-admin:chat:7:h1', JSON.stringify({ nodeId: 'primary', conversationId: 'c-old', messages: [{ id: 'x', role: 'user', text: 'from before the reload' }] }))
+      renderPage()
+      expect(await screen.findByText('from before the reload')).toBeInTheDocument()
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
+      })
+      expect(screen.queryByText('from before the reload')).toBeNull()
+      expect(screen.getByText('Ask Jarvis anything')).toBeInTheDocument()
+    })
+
+    it('lists past conversations in a sheet; one opens read-only, with Continue only while open', async () => {
+      convApi.listConversations.mockResolvedValue({
+        conversations: [summary('c-open', 'what is on today?\nand tomorrow', true), summary('c-done', 'turn on the porch light', false)],
+        next_before: null,
+      })
+      convApi.getConversation.mockImplementation(async (_hh: string, id: string) =>
+        id === 'c-done'
+          ? { id, open: false, messages: [msg(1, 'user', 'turn on the porch light'), msg(2, 'assistant', 'Porch light is on.')] }
+          : { id, open: true, messages: [msg(3, 'user', 'what is on today?'), msg(4, 'assistant', 'Dentist at 3.')] },
       )
+      plays([{ type: 'done', full_text: 'Nothing tomorrow.', conversation_id: 'c-open' }])
       renderPage()
-      fireEvent.click(await screen.findByRole('button', { name: 'Show earlier messages' }))
-      expect(await screen.findByText('the oldest one')).toBeInTheDocument()
-      expect(threadApi.getThread).toHaveBeenLastCalledWith('h1', 100, 50)
-      expect(screen.queryByRole('button', { name: 'Show earlier messages' })).toBeNull()
+      fireEvent.click(await screen.findByRole('button', { name: 'History' }))
+      const sheet = await screen.findByRole('dialog', { name: 'History' })
+      expect(await within(sheet).findByText('what is on today?')).toBeInTheDocument() // the first line only
+      expect(within(sheet).queryByText(/and tomorrow/)).toBeNull()
+      expect(within(sheet).getAllByText(/^(Today|Yesterday|\w{3}, \w{3} \d+(, \d{4})?), /)).toHaveLength(2)
+      expect(convApi.listConversations).toHaveBeenCalledWith('h1', undefined)
+
+      fireEvent.click(within(sheet).getByText('turn on the porch light'))
+      expect(await screen.findByText('Porch light is on.')).toBeInTheDocument()
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'History' })).toBeNull()) // the sheet closes
+      expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull()
+      expect(screen.getByText('This conversation has ended')).toBeInTheDocument()
+      expect(screen.queryByLabelText('Message')).toBeNull() // read-only
+      fireEvent.click(screen.getByRole('button', { name: 'Back to chat' }))
+      expect(screen.getByLabelText('Message')).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'History' }))
+      fireEvent.click(await within(await screen.findByRole('dialog', { name: 'History' })).findByText('what is on today?'))
+      fireEvent.click(await screen.findByRole('button', { name: 'Continue' }))
+      expect(screen.getByText('Dentist at 3.')).toBeInTheDocument()
+      fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'and tomorrow?' } })
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+      })
+      expect(await screen.findByText('Nothing tomorrow.')).toBeInTheDocument()
+      expect(api.streamChat.mock.calls[0][0]).toMatchObject({ message: 'and tomorrow?', conversation_id: 'c-open', node_id: 'kitchen-pi' })
     })
 
-    it('does not restore the bubbles of the tab, and a new conversation reloads the thread', async () => {
-      sessionStorage.setItem('jarvis-admin:chat:7:h1', JSON.stringify({ nodeId: 'primary', conversationId: 'c-old', messages: [{ id: 'x', role: 'user', text: 'from the old tab' }] }))
-      plays([{ type: 'done', full_text: 'Hi there.', conversation_id: 'c-3' }])
+    it('loads older conversations, and is a side panel on a wide screen', async () => {
+      vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(min-width: 768px)', addEventListener: () => {}, removeEventListener: () => {} }))
+      convApi.listConversations.mockImplementation(async (_hh: string, before?: number) =>
+        before ? { conversations: [summary('c-1', 'the oldest one', false)], next_before: null } : { conversations: [summary('c-2', 'newer', false)], next_before: 42 },
+      )
+      try {
+        renderPage()
+        fireEvent.click(await screen.findByRole('button', { name: 'History' }))
+        const panel = await screen.findByRole('complementary', { name: 'History' })
+        expect(screen.queryByRole('dialog')).toBeNull()
+        fireEvent.click(await within(panel).findByRole('button', { name: 'Load older' }))
+        expect(await within(panel).findByText('the oldest one')).toBeInTheDocument()
+        expect(convApi.listConversations).toHaveBeenLastCalledWith('h1', 42)
+        expect(within(panel).queryByRole('button', { name: 'Load older' })).toBeNull()
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
+    it("says in one line when the node's tools changed, with New conversation", async () => {
+      plays([{ type: 'done', full_text: 'Hi.', conversation_id: 'c-1', tools_changed: { added: ['Calendar'], removed: [] } }])
       renderPage()
-      await waitFor(() => expect(threadApi.getThread).toHaveBeenCalledTimes(1))
-      expect(screen.queryByText('from the old tab')).toBeNull()
+      await waitFor(() => expect(api.warmupChat).toHaveBeenCalled())
       fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'hi' } })
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Send' }))
       })
-      expect(await screen.findByText('Hi there.')).toBeInTheDocument()
-      threadApi.getThread.mockResolvedValue({ retention_days: 90, messages: [msg(1, 'user', 'chat', 'hi'), msg(2, 'assistant', 'chat', 'Hi there.')] })
+      const notice = await screen.findByText('Calendar was added. Start a new conversation to use it.')
+      const banner = notice.closest('[role="status"]') as HTMLElement
       await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
+        fireEvent.click(within(banner).getByRole('button', { name: 'New conversation' }))
       })
-      await waitFor(() => expect(threadApi.getThread).toHaveBeenCalledTimes(2))
-      expect(await screen.findByText('Hi there.')).toBeInTheDocument()
+      expect(screen.queryByText(/Calendar was added/)).toBeNull()
+      expect(screen.queryByText('Hi.')).toBeNull()
+      expect(screen.getByText('Ask Jarvis anything')).toBeInTheDocument()
     })
   })
 })

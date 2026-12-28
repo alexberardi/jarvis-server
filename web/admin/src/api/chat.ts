@@ -1,3 +1,4 @@
+import type { ToolsChanged } from './conversations'
 import { accessToken, apiClient, isPasswordChangeRequired, refreshAccessToken } from './client'
 import type { NodeLiveness } from './nodes'
 import { SSEParser } from '@/lib/sse'
@@ -110,6 +111,8 @@ export interface ChatEvent {
   action_preview?: unknown
   validation?: ChatValidation
   reasoning?: string
+  /** On done: the node's tools changed since this conversation started. */
+  tools_changed?: ToolsChanged
 }
 
 export interface ChatImagePayload {

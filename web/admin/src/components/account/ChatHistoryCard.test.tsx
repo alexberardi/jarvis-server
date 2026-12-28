@@ -5,7 +5,7 @@ import ChatHistoryCard from './ChatHistoryCard'
 
 const api = vi.hoisted(() => ({ getThread: vi.fn(), clearThread: vi.fn(), setThreadRetention: vi.fn() }))
 vi.mock('@/api/thread', () => api)
-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ activeHouseholdId: 'h1' }) }))
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ activeHouseholdId: 'h1', state: { user: { id: 7 } } }) }))
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
 
@@ -46,6 +46,7 @@ it('keeps a value set elsewhere as a choice', async () => {
 
 it('asks before clearing, then clears and refreshes the chat', async () => {
   api.clearThread.mockResolvedValue(undefined)
+  sessionStorage.setItem('jarvis-admin:chat:7:h1', JSON.stringify({ nodeId: 'n', conversationId: 'c', messages: [] }))
   const inval = renderCard()
   fireEvent.click(screen.getByRole('button', { name: 'Clear history' }))
   const dialog = await screen.findByRole('dialog', { name: 'Clear your chat history?' })
@@ -53,7 +54,8 @@ it('asks before clearing, then clears and refreshes the chat', async () => {
   fireEvent.click(within(dialog).getByRole('button', { name: 'Clear history' }))
   await waitFor(() => expect(api.clearThread).toHaveBeenCalledWith('h1'))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-  expect(inval).toHaveBeenCalledWith({ queryKey: ['thread', 'h1'] })
+  expect(inval).toHaveBeenCalledWith({ queryKey: ['conversations', 'h1'] })
+  expect(sessionStorage.getItem('jarvis-admin:chat:7:h1')).toBeNull() // the tab's open chat goes too
   expect(toast.success).toHaveBeenCalledWith('Chat history cleared')
 })
 

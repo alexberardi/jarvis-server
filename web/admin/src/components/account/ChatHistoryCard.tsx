@@ -4,7 +4,8 @@ import { Trash2 } from 'lucide-react'
 import { clearThread, getThread, setThreadRetention } from '@/api/thread'
 import { Alert, Button, Card, Dialog, Select, toast } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
-import { threadKey } from '@/hooks/useThread'
+import { conversationsKey } from '@/hooks/useConversations'
+import { chatKey } from '@/lib/chatState'
 import { errorMessage } from '@/lib/errors'
 
 const DAYS = [7, 30, 90, 180, 365]
@@ -16,7 +17,7 @@ const daysLabel = (d: number) => (d === 365 ? '1 year' : `${d} days`)
  * long it is kept (90 days by default, for every household) and clearing it in this household.
  */
 export default function ChatHistoryCard() {
-  const { activeHouseholdId: hh } = useAuth()
+  const { activeHouseholdId: hh, state } = useAuth()
   const qc = useQueryClient()
   const [confirming, setConfirming] = useState(false)
   const retentionKey = ['thread-retention', hh] as const
@@ -38,7 +39,9 @@ export default function ChatHistoryCard() {
     mutationFn: () => clearThread(hh),
     onSuccess: () => {
       setConfirming(false)
-      void qc.invalidateQueries({ queryKey: threadKey(hh) })
+      void qc.invalidateQueries({ queryKey: conversationsKey(hh) })
+      // The chat page's open conversation is in the tab, not the thread: it goes too.
+      if (state.user) sessionStorage.removeItem(chatKey(state.user.id, hh))
       toast.success('Chat history cleared')
     },
     onError: (err) => toast.error(errorMessage(err, "Couldn't clear it. Try again.")),

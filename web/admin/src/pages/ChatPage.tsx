@@ -1,22 +1,41 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { type ChangeEvent, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { AlertTriangle, ImagePlus, MessageCircle, Plus, SendHorizontal, Square, WifiOff, X } from 'lucide-react'
+import { AlertTriangle, History, ImagePlus, Info, MessageCircle, Plus, SendHorizontal, Square, WifiOff, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/hooks/useAuth'
 import { useChat } from '@/hooks/useChat'
-import { threadKey, useThreadHistory } from '@/hooks/useThread'
+import { conversationsKey } from '@/hooks/useConversations'
+import type { ConversationSummary } from '@/api/conversations'
 import { nodeLabel } from '@/lib/chatNode'
 import { prepareImage, type PendingImage } from '@/lib/chatImages'
+import { toolsNotice } from '@/lib/chatState'
 import { errorMessage } from '@/lib/errors'
 import { nameOf } from '@/lib/session'
 import { cn } from '@/lib/utils'
 import MessageBubble from '@/components/chat/MessageBubble'
-import ThreadHistory from '@/components/chat/ThreadHistory'
-import { Banner, Button, EmptyState, Select } from '@/components/ui'
+import HistoryList from '@/components/chat/HistoryList'
+import PastConversation from '@/components/chat/PastConversation'
+import { Banner, Button, EmptyState, Select, Sheet } from '@/components/ui'
 import { fieldControl } from '@/components/ui/fieldStyles'
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+const WIDE = '(min-width: 768px)' // Tailwind's md: History is a side panel from here, a sheet below.
+const isWide = () => typeof window.matchMedia === 'function' && window.matchMedia(WIDE).matches
+
+/** useWide follows the md breakpoint. */
+function useWide(): boolean {
+  const [wide, setWide] = useState(isWide)
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia(WIDE)
+    const on = () => setWide(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return wide
+}
 
 /** Suggestions on an empty conversation (jarvis-web's quick actions). */
 const QUICK = [
@@ -30,17 +49,18 @@ const QUICK = [
 
 /**
  * ChatPage is home (webapp 01 §3): type to Jarvis through a node of the active household. The
- * input stays front and centre. Above the open conversation is the member's stored thread
- * (ALWAYS-ON.md G3): earlier chats, recognised voice turns, chat-app turns and Jarvis's cards.
+ * input stays front and centre, under the open conversation only: earlier ones are in History
+ * (a side panel on desktop, a sheet on a phone), read-only, with Continue while one is still open.
  */
 export default function ChatPage() {
   const { state, activeHouseholdId } = useAuth()
   const user = state.user
   const chat = useChat(user?.id ?? 0, activeHouseholdId)
   const qc = useQueryClient()
-  const history = useThreadHistory(activeHouseholdId)
-  const historyPages = history.data?.pages.map((p) => p.messages) ?? []
-  const hasHistory = historyPages.some((p) => p.length > 0)
+  const wide = useWide()
+  const [historyOpen, setHistoryOpen] = useState(false)
+  // A past conversation from History, shown read-only in place of the open one.
+  const [viewing, setViewing] = useState<ConversationSummary | null>(null)
   // Tasks' Edit opens Chat with a message naming the task (router state, so a reload doesn't refill it).
   const location = useLocation()
   const navigate = useNavigate()
@@ -62,13 +82,12 @@ export default function ChatPage() {
     if (el) el.setSelectionRange(el.value.length, el.value.length) // type the change after the task's name
   }, [location.state, navigate])
 
-  // Follow the conversation as it grows (and land on the newest history, not an older page).
+  // Follow the conversation as it grows.
   const last = chat.messages[chat.messages.length - 1]
-  const newestHistory = history.data?.pages[0]?.messages.length
   useEffect(() => {
     const el = listRef.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [chat.messages.length, last?.text, last?.status, newestHistory])
+  }, [chat.messages.length, last?.text, last?.status])
 
   // Previews are object URLs: let them go with the page.
   useEffect(() => () => imagesRef.current.forEach((i) => URL.revokeObjectURL(i.previewUrl)), [])
@@ -91,6 +110,20 @@ export default function ChatPage() {
         toast.error(errorMessage(err, 'Could not add that photo'))
       }
     }
+  }
+
+  function startNew() {
+    chat.newConversation()
+    setViewing(null)
+    // The conversation just ended is in History now.
+    void qc.invalidateQueries({ queryKey: conversationsKey(activeHouseholdId) })
+    clearImages()
+    inputRef.current?.focus()
+  }
+
+  function openPast(c: ConversationSummary) {
+    setViewing(c)
+    if (!wide) setHistoryOpen(false)
   }
 
   function submit(e?: FormEvent) {
@@ -165,7 +198,7 @@ export default function ChatPage() {
             disabled={chat.nodes.length === 0}
             onValueChange={(v) => {
               chat.pickNode(v)
-              void qc.invalidateQueries({ queryKey: threadKey(activeHouseholdId) })
+              setViewing(null)
             }}
             options={nodeOptions}
             className="truncate pl-8"
@@ -177,20 +210,20 @@ export default function ChatPage() {
         </div>
         <Button
           variant="ghost"
-          icon={<Plus size={16} aria-hidden="true" />}
-          onClick={() => {
-            chat.newConversation()
-            // The conversation just ended is in the thread now: show it as history.
-            void qc.invalidateQueries({ queryKey: threadKey(activeHouseholdId) })
-            clearImages()
-            inputRef.current?.focus()
-          }}
-          disabled={chat.messages.length === 0}
+          icon={<History size={16} aria-hidden="true" />}
+          onClick={() => setHistoryOpen((o) => !o)}
+          aria-expanded={historyOpen}
           className="ml-auto"
         >
+          <span className="max-sm:sr-only">History</span>
+        </Button>
+        <Button variant="ghost" icon={<Plus size={16} aria-hidden="true" />} onClick={startNew} disabled={chat.messages.length === 0 && !viewing}>
           <span className="max-sm:sr-only">New conversation</span>
         </Button>
       </div>
+
+      <div className="flex min-h-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col">
 
       {node && !node.online && (
         <Banner role="status" tone="warning" icon={<WifiOff size={16} />} className="shrink-0 rounded-none border-x-0 border-t-0 px-4 py-2 md:px-6">
@@ -202,11 +235,37 @@ export default function ChatPage() {
           {chat.nodesError}
         </Banner>
       )}
+      {chat.toolsChanged && !viewing && (
+        <Banner
+          role="status"
+          tone="primary"
+          icon={<Info size={16} />}
+          actions={
+            <Button size="sm" onClick={startNew}>
+              New conversation
+            </Button>
+          }
+          className="shrink-0 gap-y-2 rounded-none border-x-0 border-t-0 px-4 py-2 md:px-6"
+        >
+          {toolsNotice(chat.toolsChanged)}
+        </Banner>
+      )}
 
       {/* Conversation */}
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-3 py-4 md:px-6" aria-live="polite">
-        {chat.messages.length === 0 && !hasHistory ? (
-          history.isPending && !!activeHouseholdId ? null : (
+        {viewing ? (
+          <PastConversation
+            hh={activeHouseholdId}
+            summary={viewing}
+            userName={name}
+            onBack={() => setViewing(null)}
+            onContinue={(c) => {
+              const msgs = c.messages.map((m) => ({ id: `t${m.id}`, role: m.role, text: m.text }))
+              chat.continueConversation(c.id, viewing.node_id ?? node?.node_id ?? '', msgs, c.tools_changed)
+              setViewing(null)
+            }}
+          />
+        ) : chat.messages.length === 0 ? (
           <div className="flex h-full items-center justify-center">
             <EmptyState
               icon={<MessageCircle size={20} />}
@@ -229,17 +288,8 @@ export default function ChatPage() {
               }
             />
           </div>
-          )
         ) : (
           <div className="mx-auto flex max-w-3xl flex-col gap-4">
-            <ThreadHistory
-              hh={activeHouseholdId}
-              userName={name}
-              pages={historyPages}
-              hasOlder={!!history.hasNextPage}
-              loadingOlder={history.isFetchingNextPage}
-              onOlder={() => void history.fetchNextPage()}
-            />
             {chat.messages.map((m, i) => (
               <MessageBubble
                 key={m.id}
@@ -255,7 +305,8 @@ export default function ChatPage() {
         )}
       </div>
 
-      {/* Composer */}
+      {/* Composer (not under a past conversation: Continue it first) */}
+      {!viewing && (
       <form
         onSubmit={submit}
         className={cn(
@@ -343,6 +394,20 @@ export default function ChatPage() {
           )}
         </div>
       </form>
+      )}
+      </div>
+      {wide && historyOpen && (
+        <aside aria-label="History" className="flex w-80 shrink-0 flex-col border-l border-border bg-surface">
+          <h2 className="border-b border-border px-4 py-3 text-subheading text-text">History</h2>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <HistoryList hh={activeHouseholdId} onOpen={openPast} />
+          </div>
+        </aside>
+      )}
+      </div>
+      <Sheet open={!wide && historyOpen} onClose={() => setHistoryOpen(false)} title="History">
+        <HistoryList hh={activeHouseholdId} onOpen={openPast} />
+      </Sheet>
     </div>
   )
 }

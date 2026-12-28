@@ -35,3 +35,14 @@ export function formatUptime(seconds: number): string {
 export function formatVersion(v: string): string {
   return /^\d+\.\d+(\.\d+)?([-+][0-9A-Za-z.+-]+)?$/.test(v) ? `v${v}` : v
 }
+
+/** "Today", "Yesterday", or the date, in the browser's time zone. */
+export function dayLabel(iso: string): string {
+  const d = new Date(iso)
+  const today = new Date()
+  const yesterday = new Date(today)
+  yesterday.setDate(today.getDate() - 1)
+  if (d.toDateString() === today.toDateString()) return 'Today'
+  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday'
+  return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', ...(d.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }) })
+}

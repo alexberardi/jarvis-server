@@ -22,20 +22,33 @@ async function send(page: import('@playwright/test').Page, text: string) {
   return (await req).postDataJSON()
 }
 
-test('a message gets the scripted reply, and stays in the thread', async ({ page }) => {
+test('a message gets the scripted reply; New conversation clears it, History opens and continues it', async ({ page }) => {
   await page.goto('/chat')
   const said = `hello there ${unique('e2e')}`
   await send(page, said)
   await expect(page.locator('[data-role="user"]').last()).toContainText(said)
   await expect(assistant(page).last()).toHaveText('Hello from the scripted model.')
-
-  // A new conversation, or another visit, still shows it: it is the member's stored thread (G3).
-  await page.getByRole('button', { name: 'New conversation' }).click()
-  await expect(page.getByRole('button', { name: 'New conversation' })).toBeDisabled()
-  await expect(page.locator('[data-role="user"]').last()).toContainText(said)
+  // The tab keeps its conversation over a reload.
   await page.reload()
   await expect(page.locator('[data-role="user"]').last()).toContainText(said)
+
+  // A new conversation is an empty screen; the last one is in History (the side panel at 1440 px).
+  await page.getByRole('button', { name: 'New conversation' }).click()
+  await expect(page.getByRole('button', { name: 'New conversation' })).toBeDisabled()
+  await expect(page.locator('[data-role="user"]')).toHaveCount(0)
+  const listed = page.waitForResponse((r) => /\/mobile\/household\/[^/]+\/conversations(\?|$)/.test(r.url()))
+  await page.getByRole('button', { name: 'History' }).click()
+  const rows = (await (await listed).json()) as { conversations: { id: string; first_user_text: string; open: boolean }[] }
+  const row = rows.conversations.find((c) => c.first_user_text === said)
+  expect(row?.open).toBe(true) // still warm on the server
+  await page.getByRole('complementary', { name: 'History' }).getByRole('button', { name: new RegExp(said) }).click()
   await expect(assistant(page).last()).toHaveText('Hello from the scripted model.')
+  await expect(page.getByLabel('Message')).toHaveCount(0) // read-only
+
+  await page.getByRole('button', { name: 'Continue' }).click()
+  const again = await send(page, 'and again')
+  expect(again.conversation_id).toBe(row?.id)
+  await expect(page.locator('[data-role="user"]')).toHaveCount(2)
 })
 
 test('a tool call does what it says: remember saves a memory', async ({ page }) => {

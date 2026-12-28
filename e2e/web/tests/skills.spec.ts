@@ -1,7 +1,7 @@
 // Skills (docs/autonomy/SKILLS-AND-MCP-SERVER.md S5): a member asks Jarvis in chat to make a
 // skill (scripted model, e2e/llm/web.json), saves it from the preview card, uses it in a later
 // ask, and finds it on the Skills page, where sharing it is checked on the server.
-import { must, newUser, provisionNode, unique, useScript } from '../helpers/api'
+import { inbox, must, newUser, provisionNode, unique, useScript } from '../helpers/api'
 import { env } from '../helpers/env'
 import { expect, sidebar, test } from '../helpers/fixtures'
 
@@ -25,12 +25,15 @@ test('a skill made in chat is saved from its card, used, and shared from the Ski
   await expect(page.locator('[data-role="assistant"]').last()).toContainText('I drafted the skill E2E notes')
   expect((await skills()).drafts.map((d) => d.name)).toEqual(['E2E notes'])
 
-  // The preview card is in the thread (shown after the conversation, as history).
+  // The preview card is in the inbox (the chat page shows only the conversation, item 227).
   await page.getByRole('button', { name: 'New conversation' }).click()
-  await expect(page.getByText('note that the e2e gate code is 4512').first()).toBeVisible()
+  const draft = (await inbox(u.token)).find((i) => i.body.includes('note that the e2e gate code is 4512'))
+  expect(draft).toBeTruthy()
+  await page.goto(`/inbox/${draft!.id}`)
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect.poll(async () => (await skills()).skills.map((s) => s.name)).toEqual(['E2E notes'])
 
+  await sidebar(page).getByRole('link', { name: 'Chat' }).click()
   await page.getByLabel('Message').fill('e2e note: the gate code is 4512')
   await page.getByRole('button', { name: 'Send' }).click()
   await expect(page.locator('[data-role="assistant"]').last()).toContainText('On it, with your skill E2E notes.')
