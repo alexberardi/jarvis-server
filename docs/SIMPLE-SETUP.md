@@ -98,6 +98,8 @@ What "intimidating" meant in the 2026-12-24 survey of today's screens:
 - Where saying it is easier than the form, the screen says so ("Or just say it: 'Wake me up at 6:30'").
 - Every screen exists on the web and on the phone at the same time (2026-12-23 rule), except where the device
   decides (recording a voice happens on the node or agent).
+  Which setup action lives where today, and the one guided path for both: [SETUP-PARITY.md](SETUP-PARITY.md)
+  (item #241; its question P1 would let the web set add-on secrets).
 
 ## Screen map
 

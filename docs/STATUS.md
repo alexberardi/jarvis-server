@@ -56,6 +56,7 @@ Not ported, on purpose:
   - the household credentials list;
   - fast-path toggles.
   These read or write node data encrypted with K2, which only the phone holds.
+  Proposed to change for add-on secrets (user 2026-12-28, open question P1): [SETUP-PARITY.md](SETUP-PARITY.md).
 
 Next: full alarms. Spec and question queue: [ALARMS.md](ALARMS.md).
 
