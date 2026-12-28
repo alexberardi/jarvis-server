@@ -353,6 +353,14 @@ func recordPackageStore(ctx context.Context, tx *sql.Tx, op pkgOp, p *pkgRequest
 			p.nodeID, p.commandName, p.storeID.String, p.completedAt.String, hasDaemon(p.resultsJSON))
 		return err
 	case op == opUninstall:
+		// Its settings go with it (item 244): the node's sealed snapshots are whole-node copies
+		// that can't be trimmed to one package, so they all go; the apps ask the agent for a fresh one.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM cc_settings_snapshots WHERE node_id = ?`, p.nodeID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM cc_settings_requests WHERE node_id = ? AND status = 'fulfilled'`, p.nodeID); err != nil {
+			return err
+		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM cc_node_package_stores WHERE node_id = ? AND command_name = ?`,
 			p.nodeID, p.commandName)
 		return err

@@ -29,11 +29,11 @@ type Sidecar interface {
 	Close() error
 }
 
-// SecretStore is what a removed test install leaves behind in the node settings store
-// (nodesettings.Store): its secrets, forgotten for every user, and the data its commands and
-// agents saved. A test install's settings go with it.
+// SecretStore is what a removed package (uninstalled, or an expired test install) leaves behind
+// in the node settings store (nodesettings.Store): its secrets, forgotten in every scope for every
+// user, and the data its commands and agents saved. A package's settings go with it.
 type SecretStore interface {
-	ForgetSecret(key, scope string) error
+	ForgetSecret(key string) error
 	DeleteAllData(command string) (int, error)
 }
 
@@ -176,7 +176,7 @@ func (m *Manager) Boot(ctx context.Context) error {
 	}
 	removed := m.removeTests(true)
 	// A test left from before the restart: its secrets go once the sidecar shows what's still used.
-	defer func() { m.forgetTestSecrets(removed) }()
+	defer func() { m.forgetSecrets(removed) }()
 	if exists(m.builtinsStamp()) {
 		m.dropBuiltins(ctx)
 	}
@@ -527,6 +527,17 @@ func (m *Manager) Uninstall(ctx context.Context, name string) (string, error) {
 		return "", err
 	}
 	defer os.RemoveAll(stage)
+	// Its settings, OAuth tokens and saved data go with it (item 244), read from the sidecar still
+	// serving it. Without one (it didn't start) its keys are unknown and stay: a warning says so.
+	gone := []testPkg{{name: in.Manifest.Name, data: componentNames(in.Manifest.Paths(Agent))}}
+	if m.served == nil {
+		m.Log.Warn("packages: an uninstalled package's settings are kept: no sidecar to say which are its", "package", in.Manifest.Name)
+	} else if keys, err := m.served.SecretKeys(); err != nil {
+		m.Log.Warn("packages: an uninstalled package's settings are kept", "package", in.Manifest.Name, "err", err)
+	} else {
+		gone[0].secrets = keys[in.Manifest.Name]
+		gone[0].data = append(gone[0].data, m.served.PackageCommands(in.Manifest.Name)...)
+	}
 	if err := os.Rename(in.Dir, filepath.Join(stage, "gone")); err != nil {
 		return "", err
 	}
@@ -537,9 +548,13 @@ func (m *Manager) Uninstall(ctx context.Context, name string) (string, error) {
 	sc, err := m.start(ctx)
 	if err != nil {
 		m.commit(nil)
+		m.forgetSecrets(gone)
+		m.forgetData(gone)
 		return in.Manifest.Name, fmt.Errorf("removed %s, but the other packages didn't restart: %w", in.Manifest.Name, err)
 	}
 	m.commit(sc)
+	m.forgetSecrets(gone)
+	m.forgetData(gone)
 	m.Log.Info("packages: uninstalled", "package", in.Manifest.Name)
 	return in.Manifest.Name, nil
 }
