@@ -3,7 +3,7 @@ import { Link, useLocation, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ImageOff, Plus, Trash2, VideoOff } from 'lucide-react'
 import { getPorch, listCameras, putPorch } from '@/api/cameras'
-import { Alert, Button, Card, CardHeader, EmptyState, ErrorState, PageHeader, Select, Skeleton, SkeletonList, buttonStyles, toast } from '@/components/ui'
+import { Alert, Button, Card, CardHeader, EmptyState, ErrorState, PageHeader, Select, Skeleton, SkeletonList, Switch, buttonStyles, toast } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
 import { KINDS, MAX_AREAS, MAX_POINTS, MIN_POINTS, kindLabel, needsApproach, newID, toPicture, clampPoint, validateAreas, type Area, type Point } from '@/lib/areas'
 import { errorMessage } from '@/lib/errors'
@@ -134,7 +134,7 @@ function Editor({ hh, device, enabled, saved, frame, editable }: { hh: string; d
 
     <Card as="section" aria-labelledby="areas-list" className="space-y-4">
       <CardHeader id="areas-list" title="This camera's areas"
-        description={<>With no areas, everything the camera sees counts. Once there is one, anything outside every area is ignored: draw where people stand and where wheels touch the ground.</>} />
+        description={<>With no areas, everything the camera sees counts. Once there is one, anything outside every area is ignored: draw where people stand and where wheels touch the ground. Record clips keeps a video of anyone who steps into that area, from a few seconds before, for as long as the household keeps camera pictures, and sends a push.</>} />
       {areas.length === 0 ? <p className="text-small text-text-muted">{editable ? 'No areas yet. Pick a kind and add one.' : 'No areas yet. A household admin can draw them.'}</p>
         : <ul className="divide-y divide-border rounded-control border border-border">
           {areas.map((a, i) => (
@@ -142,8 +142,10 @@ function Editor({ hh, device, enabled, saved, frame, editable }: { hh: string; d
               <button type="button" disabled={drawing} aria-pressed={sel?.area === i} onClick={() => setSel(sel?.area === i ? null : { area: i, point: null })}
                 className="min-h-10 min-w-0 flex-1 rounded-control text-left disabled:cursor-default">
                 <span className="block text-subheading text-text">{kindLabel(a.kind)}</span>
-                <span className="block text-small text-text-muted">{a.points.length} {a.points.length === 1 ? 'point' : 'points'}</span>
+                <span className="block text-small text-text-muted">{a.points.length} {a.points.length === 1 ? 'point' : 'points'}{!editable && a.record ? ' · Records clips' : ''}</span>
               </button>
+              {editable && <Switch label="Record clips" aria-label={`Record clips in the ${kindLabel(a.kind)} area`} checked={!!a.record} disabled={drawing}
+                onCheckedChange={(on) => change(i, (x) => ({ id: x.id, kind: x.kind, points: x.points, ...(on && { record: true }) }))} />}
               {editable && !(drawing && sel?.area === i) &&
                 <Button size="icon" variant="ghost" disabled={drawing} aria-label={`Delete the ${kindLabel(a.kind)} area`} onClick={() => deleteArea(i)} icon={<Trash2 size={16} aria-hidden />} />}
             </li>

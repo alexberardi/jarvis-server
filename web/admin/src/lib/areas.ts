@@ -7,6 +7,8 @@ export interface Area {
   id: string
   kind: string
   points: Point[]
+  /** "Record clips": a video of anyone who steps in is kept, and the household gets a push (porch-feed D6). */
+  record?: boolean
 }
 
 /** The kinds the server accepts, in the order the editor offers them, with their labels. */

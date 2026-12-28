@@ -53,6 +53,20 @@ it('draws a bin area, warns without a porch or path area and saves without touch
   expect(api.putPorch.mock.calls[0][2]).not.toHaveProperty('faces')
 })
 
+it('turns Record clips on for an area and saves it; off leaves no flag', async () => {
+  view()
+  const rec = await screen.findByRole('switch', { name: 'Record clips in the Path area' })
+  expect(rec).toHaveAttribute('aria-checked', 'false')
+  fireEvent.click(rec)
+  expect(rec).toHaveAttribute('aria-checked', 'true')
+  fireEvent.click(screen.getByRole('button', { name: 'Save areas' }))
+  await vi.waitFor(() => expect(api.putPorch).toHaveBeenCalledWith('h1', 'c1', { enabled: true, areas: [{ ...PATH, record: true }] }))
+  fireEvent.click(await screen.findByRole('switch', { name: 'Record clips in the Path area' }))
+  expect(screen.getByRole('button', { name: 'Save areas' })).toBeEnabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Save areas' }))
+  await vi.waitFor(() => expect(api.putPorch).toHaveBeenLastCalledWith('h1', 'c1', { enabled: true, areas: [PATH] }))
+})
+
 it('moves a point with the arrow keys, removes one and keeps at least three', async () => {
   view()
   fireEvent.click(await screen.findByRole('button', { name: /^Path/ }))
