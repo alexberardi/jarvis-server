@@ -120,7 +120,7 @@ column is new.
 | A16 | App passwords (iCloud, other inboxes), Home Assistant token | Connect's Apple / other end in "Finish on your phone" (`ConnectPage` `FinishOnPhone`); Smart home ticks HA | `CredentialDetailScreen.tsx`, `SmartHome/HAAuthScreen.tsx` | Secrets section, own packages | **The add-on's Secrets page, Passwords and keys**, both (Q1). `FinishOnPhone` is deleted. |
 | A17 | Voice: hearing, speaking voice, wake word, models | Brain page, model downloads | No | No | Unchanged: a server page, not on the add-on path. |
 | A18 | Teach Jarvis your voice | No | `Settings/VoiceProfileScreen.tsx`; recording on a node (N4) | Family computers record their own (N3) | **Both**: either starts the recording on a node (item 5). Not on the add-on path. |
-| A19 | Invite members | People (`PeoplePage.tsx`) | `Settings/HouseholdEditScreen.tsx` | No | **Both**, with an invite QR (item 6). Not on the add-on path. |
+| A19 | Invite members | People (`PeoplePage.tsx`) | `Settings/HouseholdEditScreen.tsx` | No | **Both**, with an invite QR (item 6; the QR carries `jarvis://join?server=…&code=…`, on the create answer only). Not on the add-on path. |
 
 **The pattern.** Every row on the add-on path (A9–A16) lands on one page. The rows that were phone only (A4,
 A10–A12, A15, A16) were phone only because their values are sealed with K2 and only phones hold K2; Q1 removes

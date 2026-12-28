@@ -20,7 +20,7 @@ func TestAuthInvites(t *testing.T) {
 	hh := owner.HouseholdID // owner's solo "My Home", where they are admin
 	base := "/households/" + hh + "/invites"
 
-	r := tg.Post(t, Auth, base, map[string]any{}, owner.H()).Expect(http.StatusCreated, All(inviteShape, Open{
+	r := tg.Post(t, Auth, base, map[string]any{}, owner.H()).Expect(http.StatusCreated, All(newInviteShape, Open{
 		"household_id": Eq(hh), "default_role": Eq("member"), "max_uses": Null, "use_count": Eq(0), "revoked": Eq(false),
 	}))
 	code := r.Object()["code"].(string)
@@ -76,7 +76,7 @@ func TestAuthInvites(t *testing.T) {
 
 	t.Run("register with code", func(t *testing.T) {
 		one := tg.Post(t, Auth, base, map[string]any{"default_role": "power_user", "max_uses": 1}, owner.H()).
-			Expect(http.StatusCreated, All(inviteShape, Open{"default_role": Eq("power_user"), "max_uses": Eq(1)})).
+			Expect(http.StatusCreated, All(newInviteShape, Open{"default_role": Eq("power_user"), "max_uses": Eq(1)})).
 			Object()["code"].(string)
 
 		u := RegisterUser(t, map[string]string{"invite_code": strings.ToLower(one)})

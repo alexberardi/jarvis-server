@@ -23,6 +23,8 @@ test('rename, invite, join, change a role and remove', async ({ asUser }) => {
   await invites.getByRole('button', { name: 'New invite code' }).click()
   const code = (await invites.getByRole('status').locator('code').textContent())?.trim() ?? ''
   expect(code).not.toBe('')
+  // Setup parity 6: the new code also shows as a QR the Jarvis app scans to join.
+  await expect(invites.getByRole('img', { name: `Invite code ${code} for the Jarvis app` })).toBeVisible()
 
   const guestPage = await asUser(guest)
   await guestPage.goto('/household')

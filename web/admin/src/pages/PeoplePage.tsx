@@ -402,6 +402,17 @@ function NewCode({ invite }: { invite: Invite }) {
   }
   return (
     <div role="status" className="flex flex-wrap items-center gap-3 rounded-control bg-primary-soft px-4 py-3">
+      {invite.qr_svg && (
+        <figure className="flex basis-full flex-col items-start gap-1">
+          {/* White behind the code in both themes: phone cameras read dark on light. */}
+          <img
+            src={`data:image/svg+xml;utf8,${encodeURIComponent(invite.qr_svg)}`}
+            alt={`Invite code ${invite.code} for the Jarvis app`}
+            className="size-40 shrink-0 rounded-control bg-white p-2"
+          />
+          <figcaption className="text-small text-text-muted">Scan with the Jarvis app to join, or type the code.</figcaption>
+        </figure>
+      )}
       <span className="text-small text-text">New code:</span>
       <code className="font-mono text-subheading tracking-wider text-primary select-all">{invite.code}</code>
       <Button size="sm" icon={copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />} onClick={() => void copy()}>
