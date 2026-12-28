@@ -71,7 +71,9 @@ func threadRetentionDefinition() settings.Definition {
 
 // appendThread stores one message in a member's thread. Failures are logged, never surfaced: the
 // thread is a record of the turn, not part of it.
-func (m *Module) appendThread(ctx context.Context, hh string, uid int64, role, source, text string, inboxItemID, category string) {
+// cid and node are the conversation and node the message belongs to ("" for none: an inbox card,
+// a channel card answer), which GET …/conversations groups by.
+func (m *Module) appendThread(ctx context.Context, hh string, uid int64, role, source, text string, inboxItemID, category, cid, node string) {
 	text = strings.TrimSpace(text)
 	if hh == "" || uid <= 0 || text == "" || m.deps.DB == nil {
 		return
@@ -86,16 +88,17 @@ func (m *Module) appendThread(ctx context.Context, hh string, uid int64, role, s
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if _, err := m.deps.DB.Write.ExecContext(wctx, `INSERT INTO cc_thread_messages
-		(household_id, user_id, role, source, text, inbox_item_id, category, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		hh, uid, role, source, text, item, category, dbTime(m.now())); err != nil {
+		(household_id, user_id, role, source, text, inbox_item_id, category, conversation_id, node_id, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		hh, uid, role, source, text, item, category, sql.NullString{String: cid, Valid: cid != ""}, sql.NullString{String: node, Valid: node != ""}, dbTime(m.now())); err != nil {
 		m.deps.Log.Warn("cc: thread write failed (non-fatal)", "household", hh, "source", source, "err", err)
 	}
 }
 
 // appendThreadTurn stores a finished exchange: what the member said and Jarvis's answer.
-func (m *Module) appendThreadTurn(ctx context.Context, hh string, uid int64, source, said, answer string) {
-	m.appendThread(ctx, hh, uid, "user", source, said, "", "")
-	m.appendThread(ctx, hh, uid, "assistant", source, answer, "", "")
+func (m *Module) appendThreadTurn(ctx context.Context, hh string, uid int64, source, cid, node, said, answer string) {
+	m.appendThread(ctx, hh, uid, "user", source, said, "", "", cid, node)
+	m.appendThread(ctx, hh, uid, "assistant", source, answer, "", "", cid, node)
 }
 
 // threadInboxText is how a card reads in the thread: its title, then its summary.
@@ -110,12 +113,17 @@ func threadInboxText(title, summary string) string {
 	return title + "\n" + summary
 }
 
-// threadMessages returns a member's messages, oldest first: the newest limit before id before
-// (0: the newest), and with since set only those created after it.
-func (m *Module) threadMessages(ctx context.Context, hh string, uid int64, before int64, since time.Time, limit int) ([]threadMessage, error) {
+// threadMessages returns a member's messages, oldest first: the newest limit (-1: all) before id
+// before (0: the newest), with since set only those created after it, and with cid set only that
+// conversation's.
+func (m *Module) threadMessages(ctx context.Context, hh string, uid int64, cid string, before int64, since time.Time, limit int) ([]threadMessage, error) {
 	q := `SELECT id, role, source, text, inbox_item_id, category, created_at FROM cc_thread_messages
 		WHERE household_id = ? AND user_id = ?`
 	args := []any{hh, uid}
+	if cid != "" {
+		q += ` AND conversation_id = ?`
+		args = append(args, cid)
+	}
 	if before > 0 {
 		q += ` AND id < ?`
 		args = append(args, before)
@@ -158,7 +166,7 @@ func (m *Module) threadMessages(ctx context.Context, hh string, uid int64, befor
 // threadContextMessages within threadContextWindow. Jarvis's cards read as its own messages, so
 // "yes, book it" answers the last one.
 func (m *Module) threadContext(ctx context.Context, hh string, uid int64) []chatMsg {
-	msgs, err := m.threadMessages(ctx, hh, uid, 0, m.now().Add(-threadContextWindow), threadContextMessages)
+	msgs, err := m.threadMessages(ctx, hh, uid, "", 0, m.now().Add(-threadContextWindow), threadContextMessages)
 	if err != nil {
 		m.deps.Log.Warn("cc: thread context unavailable", "household", hh, "err", err)
 		return nil
@@ -245,6 +253,9 @@ func (m *Module) registerThread(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+base, m.user(m.handleGetThread))
 	mux.HandleFunc("DELETE "+base, m.user(m.handleClearThread))
 	mux.HandleFunc("PUT "+base+"/retention", m.user(m.handlePutThreadRetention))
+	const convs = "/api/v0/mobile/household/{household_id}/conversations"
+	mux.HandleFunc("GET "+convs, m.user(m.handleListConversations))
+	mux.HandleFunc("GET "+convs+"/{conversation_id}", m.user(m.handleGetConversation))
 	if m.deps.Queue != nil {
 		m.deps.Queue.Register(threadSweepJob, queue.Handler{Run: func(ctx context.Context, _ queue.Job) ([]byte, error) {
 			return nil, m.sweepThreads(ctx)
@@ -284,7 +295,7 @@ func (m *Module) handleGetThread(w http.ResponseWriter, r *http.Request, u authn
 	if limit <= 0 || limit > threadPageMax {
 		limit = 50
 	}
-	msgs, err := m.threadMessages(r.Context(), hh, u.ID, before, time.Time{}, limit)
+	msgs, err := m.threadMessages(r.Context(), hh, u.ID, "", before, time.Time{}, limit)
 	if err != nil {
 		m.internalError(w, err)
 		return

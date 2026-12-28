@@ -425,7 +425,7 @@ func (m *Module) chatStream(ctx context.Context, sse *sseWriter, u authn.User, r
 			if src == "" {
 				src = threadSourceChat
 			}
-			m.appendThreadTurn(ctx, req.HouseholdID, u.ID, src, req.Message, answer)
+			m.appendThreadTurn(ctx, req.HouseholdID, u.ID, src, cid, row.nodeID, req.Message, answer)
 		}
 		m.recordTraceAsync(trace)
 	}
@@ -447,6 +447,12 @@ func (m *Module) chatStream(ctx context.Context, sse *sseWriter, u authn.User, r
 		cid = newMobileConversationID()
 		trace.ConversationID = cid
 		conv = nil
+	}
+	// A continued conversation keeps the tools it was warmed with (prefix cache); meanwhile ask
+	// the node whether they changed, so done can say so (tools_changed, loop item 226).
+	var toolsCheck <-chan *pyjson.Object
+	if req.routine == nil {
+		toolsCheck = m.startToolsCheck(ctx, conv, row)
 	}
 	if conv == nil {
 		sse.send(servertools.Obj("type", "status", "message", "Starting conversation..."))
@@ -502,7 +508,7 @@ func (m *Module) chatStream(ctx context.Context, sse *sseWriter, u authn.User, r
 			if req.IncludeReasoning && st.reasoning != "" {
 				done.Set("reasoning", st.reasoning)
 			}
-			sse.send(done)
+			sse.send(withToolsChanged(done, toolsCheck))
 			finish(answer, "")
 			return
 
@@ -518,10 +524,10 @@ func (m *Module) chatStream(ctx context.Context, sse *sseWriter, u authn.User, r
 			if opts == nil {
 				opts = []any{}
 			}
-			sse.send(servertools.Obj("type", "done", "conversation_id", cid, "full_text", v.Question,
+			sse.send(withToolsChanged(servertools.Obj("type", "done", "conversation_id", cid, "full_text", v.Question,
 				"stop_reason", stopValidation,
 				"validation", servertools.Obj("question", v.Question, "parameter_name", v.ParameterName, "options", opts),
-				"trace_summary", tr.summary()))
+				"trace_summary", tr.summary()), toolsCheck))
 			finish(v.Question, "")
 			return
 
@@ -590,7 +596,7 @@ func (m *Module) chatStream(ctx context.Context, sse *sseWriter, u authn.User, r
 			if req.IncludeReasoning && st.reasoning != "" {
 				done.Set("reasoning", st.reasoning)
 			}
-			sse.send(done)
+			sse.send(withToolsChanged(done, toolsCheck))
 			finish(res.Message, "")
 			return
 		}

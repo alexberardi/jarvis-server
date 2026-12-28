@@ -145,7 +145,10 @@ type conversation struct {
 	// connectorTools are the names of the speaker's connector tools now at the end of tools
 	// (syncConnectorTools).
 	connectorTools []string
-	commands       []*pyjson.Object // merged available commands (examples, flags, param types)
+	// nodeTools are the client-tool names the conversation was warmed with, before any gate
+	// filtered them (what the node or app reported): tools_changed compares a new report with them.
+	nodeTools []string
+	commands  []*pyjson.Object // merged available commands (examples, flags, param types)
 
 	referenced []any // the RECENTLY SHOWN items (raw)
 

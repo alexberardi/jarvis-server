@@ -193,6 +193,7 @@ func (m *Module) warmup(ctx context.Context, n *nodeCtx, req startRequest) (*con
 		id: req.ConversationID, nodeID: n.ID, householdID: hh,
 		memberIDs: append([]int64(nil), n.HouseholdMemberIDs...),
 		mode:      mode, promptName: promptName, chatUserID: req.chatUserID,
+		nodeTools: clientToolNames(req.ClientTools),
 	}
 	room, voiceMode := nodeRoomVoice(n.row)
 	conv.room = room

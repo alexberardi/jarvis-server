@@ -133,6 +133,26 @@ Decided 2026-12-13 ([decision](../decisions/2026-12-13-one-thread.md)).
   - **Privacy and retention:** only the member reads their thread (not household admins).
     Messages older than 90 days are deleted; each member can change that or clear the thread.
   - **The inbox stays** as the list of cards; a card in the thread is the same item (one id).
+  - **Conversations** (2026-12-28, loop item 226: ChatGPT-style history replaces the phone's
+    always-on single thread view). The thread's chat and voice messages carry their
+    `conversation_id` and `node_id` (cc migration 20261228010640), and the member lists and reopens
+    them. Only the member, as for the thread:
+    - `GET /api/v0/mobile/household/{household_id}/conversations?before=<cursor>&limit=<n>` (default
+      20, at most 100): `{conversations: [{id, node_id, first_user_text, started_at, last_at, open}],
+      next_before}`, newest activity first. `next_before` (an int, null on the last page) is the
+      `before` of the next page. `open` is true while it is still the caller's live chat
+      conversation (10 idle minutes), so `POST /mobile/chat` with that `conversation_id` and
+      `node_id` continues it; a closed one is read-only. Voice conversations list too, never open.
+    - `GET …/conversations/{conversation_id}`: `{id, messages: [thread message…], open}` oldest
+      first, 404 `Conversation not found` for one the caller doesn't have. An open one whose node
+      now reports other tools than it started with adds `tools_changed`.
+    - **`tools_changed: {added: [names], removed: [names]}`**: a conversation keeps the tools it
+      was warmed with (prompt bytes, prefix cache), so a package installed or removed meanwhile is
+      not usable in it. Each continued chat turn asks the node for its tools beside the LLM turn
+      (report_tools, at most 3 s, skipped for an offline node) and its `done` carries the key
+      while they differ; the detail read asks the same way. Names are the tool names made readable
+      (`get_calendar_events` → "Get calendar events"): a node's report has no other label. Clients
+      say e.g. "Get calendar events was added: start a new conversation to use it".
 - **Tasks:** one list over what exists: errands (running, waiting on you, scheduled),
   reminders and schedules, watches, and later goals. Active, scheduled and done, with Stop and
   Edit. Each member sees their own; a household admin can switch to the whole household's.
