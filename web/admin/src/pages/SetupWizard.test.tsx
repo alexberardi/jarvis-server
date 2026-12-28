@@ -551,6 +551,24 @@ describe('first run (S4)', () => {
     expect(screen.getByText('sudo ufw allow from 10.0.0.0/24')).not.toBeVisible()
   })
 
+  it('shows a background download that failed plainly, with its error and a way to try again', async () => {
+    const install = { id: 9, model_id: 'kokoro', state: 'failed', phase: 'model', bytes_done: 0, bytes_total: 0, error: 'checksum mismatch' }
+    atStep('home')
+    auth.getSetupState.mockResolvedValue({ ...superState, jobs: jobs({ llm: 'ready', voice: 'failed' }, { voice: { install } }) })
+    renderWizard(false)
+    expect(await screen.findByText("A download didn't finish")).toBeInTheDocument()
+    expect(screen.getByText('Voice: Download failed: checksum mismatch')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: "Try again on Jarvis's brain page" })).toHaveAttribute('href', '/admin/brain?job=voice')
+  })
+
+  it('says nothing while the background downloads are fine', async () => {
+    atStep('home')
+    auth.getSetupState.mockResolvedValue({ ...superState, jobs: jobs({ llm: 'ready', voice: 'downloading' }) })
+    renderWizard(false)
+    expect(await screen.findByRole('heading', { name: 'Your home' })).toBeInTheDocument()
+    expect(screen.queryByText("A download didn't finish")).toBeNull()
+  })
+
   // A10 F9: another tab or browser resumes where the install is.
   it('resumes in a new tab from the server state', async () => {
     signIn()

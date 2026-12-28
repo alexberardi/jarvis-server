@@ -7,6 +7,7 @@ import {
   BACKGROUND_JOBS,
   everythingRecommended,
   jobDef,
+  jobFailure,
   jobFor,
   jobOptions,
   jobStateText,
@@ -139,6 +140,15 @@ describe('model jobs (AD3b)', () => {
     expect(jobStateText(job('memory', 'missing'), true)).toBe('Skipped')
     expect(jobStateText(job('memory', 'missing'))).toBe('Not set up')
     expect(JOBS.filter((j) => j.required).map((j) => j.id)).toEqual(['llm', 'stt', 'voice'])
+  })
+
+  it('words a failed download plainly, with its error', () => {
+    const install = { id: 1, model_id: 'kokoro', state: 'failed', phase: 'model', bytes_done: 0, bytes_total: 0 }
+    expect(jobFailure(job('voice', 'failed', { install: { ...install, error: 'checksum mismatch' } }))).toBe('Download failed: checksum mismatch')
+    expect(jobFailure(job('voice', 'failed', { install }))).toBe('Download failed.')
+    expect(jobFailure(job('voice', 'failed'))).toBe('Download failed.')
+    expect(jobFailure(job('voice', 'missing'))).toBeNull()
+    expect(jobFailure(job('voice', 'ready'))).toBeNull()
   })
 
   it('reads Kokoro voice names', () => {

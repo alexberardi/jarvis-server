@@ -135,6 +135,12 @@ export function underWay(state: JobState | string): boolean {
   return state === 'ready' || state === 'loading' || state === 'downloading'
 }
 
+/** jobFailure words a failed job (its install's error when the server sent one); null when it didn't fail. */
+export function jobFailure(job: SetupJob): string | null {
+  if (job.state !== 'failed') return null
+  return job.install?.error ? `Download failed: ${job.install.error}` : 'Download failed.'
+}
+
 /** jobPercent is a downloading job's progress, or null when unknown. */
 export function jobPercent(job: SetupJob): number | null {
   const i = job.install
