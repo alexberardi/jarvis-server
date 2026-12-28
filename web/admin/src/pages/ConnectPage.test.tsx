@@ -100,6 +100,17 @@ describe('ConnectAccount', () => {
     expect(screen.queryByRole('button', { name: 'Connect Gmail' })).toBeNull()
   })
 
+  it('says under Continue what the sign-in would be used for, and once connected what it is (item 254)', async () => {
+    api.listAccounts.mockResolvedValue([acct({ provider: 'microsoft', label: 'Microsoft', used_for: ['Calendar', 'Email'] })])
+    renderAt(<ConnectAccount provider="microsoft" />)
+    await screen.findByRole('button', { name: 'Continue with Microsoft' })
+    expect(screen.getByText('Used for: Calendar, Email')).toBeInTheDocument()
+    cleanup()
+    api.listAccounts.mockResolvedValue([acct({ signed_in: true, email: 'sam@gmail.com', used_for: ['Calendar'], package_scopes: [{ scope: 'c', package: 'calendar' }] })])
+    renderAt(<ConnectAccount provider="google" />)
+    expect(await screen.findByText(/Signed in as sam@gmail.com\. Used for: Calendar\./)).toBeInTheDocument()
+  })
+
   it('says when it is connected', async () => {
     api.listAccounts.mockResolvedValue([acct({ signed_in: true, email: 'sam@gmail.com', package_scopes: [{ scope: 'https://mail.google.com/', package: 'email' }] })])
     renderAt(<ConnectAccount provider="google" />)

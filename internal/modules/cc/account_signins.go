@@ -357,6 +357,23 @@ func (m *Module) memberPackageScopes(ctx context.Context, hh string, uid int64, 
 	return slices.Compact(out), rows.Err()
 }
 
+// usedFor names the add-ons a sign-in holding granted serves: each package in ps whose every
+// scope is granted, as "Calendar", sorted (item 254). Web and phone show it as "Used for: …".
+func usedFor(ps []packageScope, granted []string) []string {
+	missing := map[string]bool{}
+	for _, s := range ps {
+		missing[s.Package] = missing[s.Package] || !slices.Contains(granted, s.Scope)
+	}
+	out := []string{}
+	for pkg, miss := range missing {
+		if !miss && pkg != "" { // "": an old node's report names no add-on
+			out = append(out, toolDisplayName(pkg))
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // memberScopes is memberPackageScopes' scopes alone.
 func (m *Module) memberScopes(ctx context.Context, hh string, uid int64, p string) ([]string, error) {
 	ps, err := m.memberPackageScopes(ctx, hh, uid, p)
@@ -431,6 +448,14 @@ func (m *Module) handleListAccounts(w http.ResponseWriter, r *http.Request, u au
 		a["package_scopes"] = ps // which add-on wants which permission
 		gmail := gmailScopes(ps)
 		a["gmail_connectable"], a["gmail_connected"] = p == "google" && len(gmail) > 0, false // Connect Gmail (item 232)
+		// Before a sign-in: what it would ask (no Gmail on the built-in client, item 232).
+		asked := []string{}
+		for _, s := range ps {
+			if !(relayExchange(p, id) && isGmailScope(s.Scope)) {
+				asked = append(asked, s.Scope)
+			}
+		}
+		a["used_for"] = usedFor(ps, asked)
 		row, err := m.accountRow(ctx, hh, u.ID, p)
 		switch {
 		case errors.Is(err, errNotSignedIn):
@@ -440,6 +465,7 @@ func (m *Module) handleListAccounts(w http.ResponseWriter, r *http.Request, u au
 		default:
 			granted := strings.Fields(row.scopes)
 			a["signed_in"], a["email"], a["scopes"], a["home"] = true, row.email, granted, row.home
+			a["used_for"] = usedFor(ps, granted)
 			a["needs_more"] = slices.ContainsFunc(ps, func(s packageScope) bool { // Gmail is asked only on Connect Gmail: no nag
 				return !slices.Contains(granted, s.Scope) && !(relayExchange(p, id) && isGmailScope(s.Scope))
 			})
