@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/agent/builtins"
 	"github.com/alexberardi/jarvis-server/internal/agent/keychain"
 	"github.com/alexberardi/jarvis-server/internal/agent/node"
+	"github.com/alexberardi/jarvis-server/internal/agent/nodekey"
 	"github.com/alexberardi/jarvis-server/internal/agent/nodesettings"
 	"github.com/alexberardi/jarvis-server/internal/agent/sidecar"
 )
@@ -25,14 +27,15 @@ func openNodeSettings(dir, nodeID string, log *slog.Logger) (*nodesettings.Store
 	return nodesettings.OpenStoreKeyring(dir, nodeID, agentKeyring, log)
 }
 
-// forgetAgentK2 deletes the agent's K2 from the OS keychain: uninstall --purge removes the config
-// dir (node.json, any k2.json), and the keychain item with it.
-func forgetAgentK2() error {
+// forgetAgentKeys deletes the agent's K2 and node key from the OS keychain: uninstall --purge
+// removes the config dir (node.json, any k2.json and node_key.json), and the keychain items with it.
+func forgetAgentKeys() error {
 	p, err := node.DefaultCredsPath()
 	if err != nil {
 		return err
 	}
-	return nodesettings.ForgetKeyringK2(agentKeyring, filepath.Dir(p))
+	_, nkErr := nodekey.Forget(filepath.Dir(p), agentKeyring)
+	return errors.Join(nodesettings.ForgetKeyringK2(agentKeyring, filepath.Dir(p)), nkErr)
 }
 
 // settingsCommands is what the settings snapshot lists: every tool this node has right now,

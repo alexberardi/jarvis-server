@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -22,10 +23,11 @@ type fakeJarvisd struct {
 	beats    int
 	beatSeen chan int
 	signOuts int
+	keys     chan string // each PUT /node/public-key's body
 }
 
 func newFakeJarvisd(t *testing.T, beat func(n int) int) *fakeJarvisd {
-	f := &fakeJarvisd{beat: beat, beatSeen: make(chan int, 16)}
+	f := &fakeJarvisd{beat: beat, beatSeen: make(chan int, 16), keys: make(chan string, 4)}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/services":
@@ -52,6 +54,10 @@ func newFakeJarvisd(t *testing.T, beat func(n int) int) *fakeJarvisd {
 				_, _ = w.Write([]byte(`{"status":"ok"}`))
 			}
 			f.beatSeen <- n
+		case "/api/v0/node/public-key":
+			b, _ := io.ReadAll(r.Body)
+			f.keys <- r.Method + " " + string(b)
+			_, _ = w.Write([]byte(`{"status":"pinned"}`))
 		case "/api/v0/node/sign-out":
 			f.mu.Lock()
 			f.signOuts++

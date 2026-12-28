@@ -41,11 +41,12 @@ type nodeRow struct {
 	lastAddr        sql.NullString // the latest heartbeat's TCP peer address (thisdevice.go)
 	runtime         sql.NullString // version_info.runtime: "go" for the Go node core, NULL for Python
 	shared          bool           // an admin set it up: serves every member's sign-in (NULL reads false)
+	publicKey       sql.NullString // the node's pinned X25519 public key, base64 (nodekey.go)
 }
 
 const nodeCols = `node_id, room, "user", voice_mode, last_seen, household_id, last_seen_version,
 	install_mode, is_busy, git_sha, is_active, protocols, needs_k2, contacted, node_kind, capabilities,
-	owner_user_id, last_addr, runtime, managers, COALESCE(shared, 0)`
+	owner_user_id, last_addr, runtime, managers, COALESCE(shared, 0), public_key`
 
 type scanner interface{ Scan(...any) error }
 
@@ -53,7 +54,7 @@ func scanNode(s scanner) (*nodeRow, error) {
 	var n nodeRow
 	err := s.Scan(&n.nodeID, &n.room, &n.user, &n.voiceMode, &n.lastSeen, &n.householdID, &n.lastSeenVersion,
 		&n.installMode, &n.isBusy, &n.gitSHA, &n.isActive, &n.protocols, &n.needsK2, &n.contacted,
-		&n.nodeKind, &n.capabilities, &n.ownerUserID, &n.lastAddr, &n.runtime, &n.managers, &n.shared)
+		&n.nodeKind, &n.capabilities, &n.ownerUserID, &n.lastAddr, &n.runtime, &n.managers, &n.shared, &n.publicKey)
 	if err != nil {
 		return nil, err
 	}
@@ -128,14 +129,15 @@ func (n *nodeRow) response(now time.Time, name string) map[string]any {
 	if n.lastSeen.Valid {
 		lastSeen = pyNaive(parseTS(n.lastSeen.String))
 	}
+	pub, fp := n.keyJSON()
 	return map[string]any{
 		"node_id": n.nodeID, "room": n.room, "user": user, "voice_mode": nullable(n.voiceMode),
 		"household_id": nullable(n.householdID), "online": n.online(now), "last_seen": lastSeen,
 		"last_seen_version": nullable(n.lastSeenVersion), "install_mode": nullable(n.installMode),
 		"git_sha": nullable(n.gitSHA), "is_busy": n.isBusy, "needs_k2": n.needsK2,
 		"node_kind": nullable(n.nodeKind), "capabilities": n.caps(), "owner_user_id": nullableInt(n.ownerUserID),
-		"runtime": nullable(n.runtime),
-		"name":    nodeName(n.nodeID, name),
+		"runtime": nullable(n.runtime), "public_key": pub, "key_fingerprint": fp,
+		"name": nodeName(n.nodeID, name),
 	}
 }
 

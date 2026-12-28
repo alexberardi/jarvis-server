@@ -842,6 +842,19 @@ def seed_nodes(cc_url: str, token: str, household_id: str, node_id: str, home: s
     return keys
 
 
+def pin_node_keys(cc_url: str, keys: dict[str, str]) -> None:
+    """The node key (SETUP-PARITY Q1 b): each demo node registers an X25519 public key, as a running
+    agent does, so its card shows a four-word fingerprint. A fixed key per node id: a rerun offers
+    the same key (200), and a node re-created with a new id pins it afresh."""
+    for nid, key in keys.items():
+        pub = base64.b64encode(hashlib.sha256(f"seed-node-key:{nid}".encode()).digest()).decode()
+        status, body = request("PUT", f"{cc_url}/api/v0/node/public-key", {"public_key": pub},
+                               {"X-API-Key": f"{nid}:{key}"})
+        if status != 200:
+            raise SeedError(f"node key for {nid}: {status} {detail(body)}")
+        log(f"{nid} key pinned ({body.get('fingerprint')})", 1)
+
+
 def quiet_living_node(db_path: str) -> None:
     """Help me fix it (SIMPLE-SETUP.md N8): the living-room speaker went quiet three hours ago, so
     the Nodes page shows its "is offline since … · Help me fix it" line. Runs after verify, whose
@@ -1632,6 +1645,7 @@ def main() -> int:
         ok = verify(auth_url, cc_url, args.password, keys, people)
         if args.profile == "rich":
             quiet_living_node(db_path)
+            pin_node_keys(cc_url, keys)
     except SeedError as e:
         print(f"FAILED: {e}", file=sys.stderr)
         return 1

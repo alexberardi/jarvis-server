@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"path/filepath"
 	"sync"
 
 	"github.com/alexberardi/jarvis-server/internal/agent/appid"
@@ -17,6 +18,7 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/agent/install"
 	"github.com/alexberardi/jarvis-server/internal/agent/island"
 	"github.com/alexberardi/jarvis-server/internal/agent/node"
+	"github.com/alexberardi/jarvis-server/internal/agent/nodekey"
 )
 
 // listenControl opens this agent's control socket; browser.ErrInUse when another agent of this
@@ -232,6 +234,10 @@ func signedOutToSetup(err error, credsFile, nodeID string, log *slog.Logger, ope
 	if rmErr := os.Remove(credsFile); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
 		log.Error("signed out, but couldn't delete the credentials", "path", credsFile, "err", rmErr)
 		return rmErr
+	}
+	// The node key goes with the sign-in: the next enrolment makes a new one for jarvisd to pin.
+	if _, kErr := nodekey.Forget(filepath.Dir(credsFile), agentKeyring); kErr != nil {
+		log.Warn("signed out, but couldn't delete the node key", "err", kErr)
 	}
 	log.Info("signed out of Jarvis Automation: credentials deleted, settings kept; opening the setup page")
 	if openSetup != nil {

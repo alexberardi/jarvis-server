@@ -14,6 +14,7 @@ import (
 
 	"github.com/alexberardi/jarvis-server/internal/agent/computer"
 	"github.com/alexberardi/jarvis-server/internal/agent/node"
+	"github.com/alexberardi/jarvis-server/internal/agent/nodekey"
 )
 
 // The bug behind "no pill on start": install and start ask for the pill the moment the control
@@ -99,10 +100,13 @@ func TestAppEventsShowThePill(t *testing.T) {
 func TestSignedOutKeepsSettingsAndOpensSetup(t *testing.T) {
 	t.Setenv("XPC_SERVICE_NAME", "")
 	dir := t.TempDir()
-	for _, f := range []string{"node.json", "agent.json", "apps.json"} {
+	for _, f := range []string{"node.json", "agent.json", "apps.json", nodekey.File} {
 		if err := os.WriteFile(filepath.Join(dir, f), []byte("{}"), 0o600); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := agentKeyring.Set(nodekey.Account(dir), []byte("{}")); err != nil {
+		t.Fatal(err)
 	}
 	opened := 0
 	err := signedOutToSetup(fmt.Errorf("run: %w", node.ErrSignedOut), filepath.Join(dir, "node.json"), "n1", slog.New(slog.DiscardHandler), func() { opened++ })
@@ -114,6 +118,13 @@ func TestSignedOutKeepsSettingsAndOpensSetup(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "node.json")); !os.IsNotExist(err) {
 		t.Fatalf("node.json still there: %v", err)
+	}
+	// The node key goes with the sign-in (SETUP-PARITY item 1): file and keychain item.
+	if _, err := os.Stat(filepath.Join(dir, nodekey.File)); !os.IsNotExist(err) {
+		t.Fatalf("%s still there: %v", nodekey.File, err)
+	}
+	if _, err := agentKeyring.Get(nodekey.Account(dir)); err == nil {
+		t.Fatal("the node key stayed in the keychain")
 	}
 	for _, f := range []string{"agent.json", "apps.json"} {
 		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {

@@ -3,6 +3,7 @@ package node
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -428,6 +429,13 @@ func (c *CC) PostBluetoothPairProgress(ctx context.Context, rid string, body map
 func Revoked(err error) bool {
 	var he *HTTPError
 	return errors.As(err, &he) && (he.Status == http.StatusUnauthorized || he.Status == http.StatusForbidden)
+}
+
+// PutPublicKey registers the node's X25519 public key (raw 32 bytes) with jarvisd, which pins
+// it on first sight: the same key again is 200, a different one 409 until the node is enrolled
+// again (docs/SETUP-PARITY.md, Q1 b).
+func (c *CC) PutPublicKey(ctx context.Context, pub []byte) error {
+	return c.do(ctx, http.MethodPut, "/api/v0/node/public-key", map[string]any{"public_key": base64.StdEncoding.EncodeToString(pub)}, nil)
 }
 
 // SignOut asks jarvisd to remove this node, with its own key. A key jarvisd already refuses

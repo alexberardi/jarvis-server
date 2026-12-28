@@ -23,6 +23,11 @@ export interface NodeLiveness {
   owner_user_id?: number | null
   /** Its registered name (a desktop agent's computer name); null when it was registered without one. */
   name?: string | null
+  /**
+   * The four words of the node's pinned X25519 key (SETUP-PARITY Q1 b), the same on every screen
+   * that shows it; null until the node registered one.
+   */
+  key_fingerprint?: string | null
 }
 
 /** extensionState is a desktop agent's browser-extension row, or null when it reported none. */

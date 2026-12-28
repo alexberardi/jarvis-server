@@ -23,7 +23,7 @@ beforeEach(() => {
     if (url === '/api/cc/api/v0/admin/nodes')
       return {
         data: [
-          { node_id: 'pc1', room: 'office', household_id: 'hh1', online: true, last_seen: null, last_seen_version: null, is_busy: false, node_kind: 'desktop', capabilities: { browser_extension: 'connected', computer_control: 'on' } },
+          { node_id: 'pc1', room: 'office', household_id: 'hh1', online: true, last_seen: null, last_seen_version: null, is_busy: false, node_kind: 'desktop', capabilities: { browser_extension: 'connected', computer_control: 'on' }, key_fingerprint: 'copy gossip cereal alter' },
           { node_id: 'pi1', room: 'kitchen', household_id: 'hh1', online: true, last_seen: null, last_seen_version: null, is_busy: false, node_kind: null, capabilities: { led_mode: 'responding' } },
         ],
       }
@@ -49,6 +49,20 @@ describe('NodesPage', () => {
     // Computer control is shown, read-only, for the computer only.
     expect(screen.getAllByText(/Computer control:/)).toHaveLength(1)
     expect(screen.getByText('Computer control:').parentElement).toHaveTextContent('Computer control: on')
+  })
+
+  it("shows a node's pinned key as its four-word fingerprint, and nothing before it has one", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <NodesPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const card = await screen.findByTestId('node-pc1')
+    expect(within(card).getByText('Key fingerprint:').parentElement).toHaveTextContent('Key fingerprint: copy gossip cereal alter')
+    expect(within(screen.getByTestId('node-pi1')).queryByText('Key fingerprint:')).not.toBeInTheDocument()
   })
 
   it('links each active node to its Forge test page', async () => {

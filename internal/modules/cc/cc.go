@@ -454,6 +454,7 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	mux.HandleFunc("POST "+v0+"/nodes/{node_id}/sign-out", m.user(m.handleSignOutNode))
 	mux.HandleFunc("POST "+v0+"/nodes/{node_id}/problem-report", m.user(m.handleProblemReport))
 	mux.HandleFunc("POST "+v0+"/node/sign-out", m.node(m.handleSelfSignOut))
+	mux.HandleFunc("PUT "+v0+"/node/public-key", m.node(m.handlePutPublicKey)) // nodekey.go
 	mux.HandleFunc("GET "+v0+"/nodes/this-device", m.user(m.handleThisDevice))
 	mux.HandleFunc("POST "+v0+"/nodes/factory-reset/{task_id}/status", m.handleFactoryResetStatus)
 	mux.HandleFunc("POST "+v0+"/nodes/verify-reset", m.handleVerifyReset)

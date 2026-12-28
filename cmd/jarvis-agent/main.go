@@ -54,6 +54,7 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/agent/macax"
 	"github.com/alexberardi/jarvis-server/internal/agent/music"
 	"github.com/alexberardi/jarvis-server/internal/agent/node"
+	"github.com/alexberardi/jarvis-server/internal/agent/nodekey"
 	"github.com/alexberardi/jarvis-server/internal/agent/nodesettings"
 	"github.com/alexberardi/jarvis-server/internal/agent/packages"
 	"github.com/alexberardi/jarvis-server/internal/agent/pinode"
@@ -902,6 +903,12 @@ func runAgent(ctx context.Context, args []string) error {
 	tilesChanged.SetTiled(node.TiledCommands(served))
 	tf.routine.Tools = served // a step the household turned off doesn't run
 	r := &node.Runner{Creds: c, Tools: served, Version: version, InstallMode: p.installMode, NodeKind: p.nodeKind, DeviceID: deviceid.Get(), Log: log}
+	// The node's X25519 key (SETUP-PARITY Q1 b): jarvisd pins its public half on first sight.
+	if k, err := nodekey.Load(filepath.Dir(path), c.NodeID, agentKeyring, log); err != nil {
+		log.Warn("no node key this run: web and phone can't seal secrets to this node yet", "err", err)
+	} else {
+		r.PublicKey = k.PublicKey().Bytes()
+	}
 	runner.Store(r)
 	sp, err := settingsPath(*f.config)
 	if err != nil {

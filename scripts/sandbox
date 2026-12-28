@@ -731,13 +731,14 @@ cmd_node_sim() {
   # Its own HOME, XDG dirs and runtime dir, and none of this session's desktop (display, session
   # bus): its node.json, settings and control socket stay here, and it never touches this user's
   # files or a desktop agent they run. Stdin is the "y" the join question reads once a member
-  # approved the code.
+  # approved the code. The bus address points at nothing: unset, godbus finds this user's
+  # /run/user/<uid>/bus anyway, and the agent's K2 and node key went into their own keyring.
   local agent=$DIR/jarvis-agent creds=$sim/node.json h=$sim/home
   # Created here: the background job opens it only once it runs, and reading the code from a
   # file that doesn't exist yet would end this script (set -e).
   : >"$sim/agent.log"
-  detach env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u XDG_SESSION_TYPE -u XDG_CURRENT_DESKTOP \
-    HOME=$h XDG_CONFIG_HOME=$h/.config XDG_CACHE_HOME=$h/.cache XDG_DATA_HOME=$h/.local/share \
+  detach env -u DISPLAY -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE -u XDG_CURRENT_DESKTOP \
+    DBUS_SESSION_BUS_ADDRESS="unix:path=$run/no-bus" HOME=$h XDG_CONFIG_HOME=$h/.config XDG_CACHE_HOME=$h/.cache XDG_DATA_HOME=$h/.local/share \
     XDG_STATE_HOME=$h/.local/state XDG_RUNTIME_DIR=$run \
     JARVIS_AGENT_CONTROL_SOCKET=$run/control.sock JARVIS_AGENT_BROWSER_SOCKET=$run/browser.sock \
     bash -c 'echo y | "$1" enroll --code --profile "$5" --no-browser --name "$2" --creds "$3" --server "$4" &&

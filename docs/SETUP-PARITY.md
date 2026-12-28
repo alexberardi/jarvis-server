@@ -323,7 +323,8 @@ wait for the user's review.
 
 1. **Node key** (M, *held*). X25519 key pair on the Go agent and Pi (keychain, else 0600 file; wiped on sign-out,
    re-enrolment, factory reset, `uninstall --purge`), registered with jarvisd and pinned per node (Q1 b),
-   fingerprint on the node's page. Shared with #949's design.
+   fingerprint on the node's page. Shared with #949's design. *Built (item #260)*: see
+   [agent DESIGN, "The node key"](agent/DESIGN.md).
 2. **Sealed secret writes and settings status** (M–L, *held*). The relay route for web and phone, the node opening
    and storing under the right scope, "which secrets are set", and (Q2, decided yes) non-sensitive choices in clear. A golden
    HPKE vector in `testdata/` the web and phone both test against.

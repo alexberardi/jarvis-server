@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -61,6 +62,9 @@ type Runner struct {
 	AgentContext func(ctx context.Context) map[string]json.RawMessage
 	// Verbs are extra command verbs (Dispatcher.Verbs), given the connected command-center.
 	Verbs map[string]func(ctx context.Context, cc *CC, details map[string]any)
+	// PublicKey, if set, is the node's X25519 public key (nodekey): Run registers it with
+	// jarvisd once reached, and again after each MQTT connect until jarvisd has answered.
+	PublicKey []byte
 	// NeedsK2, if set, is asked for each heartbeat's needs_k2.
 	NeedsK2 func() bool
 	// OnBeat, if set, gets jarvisd's answer to every heartbeat that went through (a pending
@@ -80,6 +84,7 @@ type Runner struct {
 
 	mqttUp  atomic.Bool
 	reached atomic.Bool
+	keySent atomic.Bool // jarvisd answered PublicKey's registration (pinKey)
 
 	kickOnce sync.Once
 	kick     chan struct{}
@@ -242,6 +247,7 @@ func (r *Runner) Run(ctx context.Context) error {
 		}
 		r.Log.Warn("first heartbeat failed", "err", err)
 	}
+	go r.pinKey(ctx, cc)
 	mc, err := cc.MQTTCredentials(ctx)
 	if Revoked(err) {
 		r.Log.Warn("jarvisd refuses this node's key: signed out", "err", err)
@@ -318,6 +324,7 @@ func (r *Runner) Run(ctx context.Context) error {
 		if r.OnMQTTConnect != nil {
 			go r.OnMQTTConnect(ctx, cc)
 		}
+		go r.pinKey(ctx, cc)
 		so := c.Subscribe(SignedOutTopic(r.Creds.NodeID), 1, func(mqtt.Client, mqtt.Message) {
 			r.Log.Info("jarvisd says this computer was signed out; checking the key")
 			r.recheck()
@@ -463,4 +470,27 @@ func (s *copyStore) Get(key string) packets.ControlPacket {
 		return &c
 	}
 	return p
+}
+
+// pinKey registers PublicKey with jarvisd until it has answered: pinned (or the same key again),
+// a different key already pinned (409: only a new enrolment changes it), or a jarvisd without
+// the route (404). Anything else (offline, a 5xx) is tried again at the next connect.
+func (r *Runner) pinKey(ctx context.Context, cc *CC) {
+	if len(r.PublicKey) == 0 || r.keySent.Load() {
+		return
+	}
+	err := cc.PutPublicKey(ctx, r.PublicKey)
+	var he *HTTPError
+	switch {
+	case err == nil:
+		r.Log.Info("node key registered with jarvisd")
+	case errors.As(err, &he) && he.Status == http.StatusConflict:
+		r.Log.Error("jarvisd has another key pinned for this node; sign this computer out and in again to replace it", "err", err)
+	case errors.As(err, &he) && he.Status == http.StatusNotFound:
+		r.Log.Info("this jarvisd doesn't take node keys yet", "err", err)
+	default:
+		r.Log.Warn("couldn't register the node key; trying again at the next connect", "err", err)
+		return
+	}
+	r.keySent.Store(true)
 }
