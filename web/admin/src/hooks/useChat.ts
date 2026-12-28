@@ -12,6 +12,7 @@ import {
   warmupChat,
 } from '@/api/chat'
 import type { ChatAction, ChatImagePayload, NodeTools } from '@/api/chat'
+import type { ToolsChanged } from '@/api/conversations'
 import { notifyPasswordChangeRequired } from '@/api/client'
 import type { NodeLiveness } from '@/api/nodes'
 import { chatClient, pickDefaultNode } from '@/lib/chatNode'
@@ -54,15 +55,6 @@ function cachedTools(node: string): NodeTools | null {
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 const timezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 
-/**
- * restoreChat is the tab's node and conversation without its bubbles: what was said is in the
- * member's stored thread (ALWAYS-ON.md G3), which the chat page shows above this conversation.
- */
-function restoreChat(key: string): ChatState | null {
-  const c = loadChat(key)
-  return c && { ...c, messages: [] }
-}
-
 export interface UseChat {
   nodes: NodeLiveness[]
   nodesLoading: boolean
@@ -80,6 +72,10 @@ export interface UseChat {
   maxImageBytes: number
   send: (text: string, images?: ChatImagePayload[]) => void
   newConversation: () => void
+  /** Pick up a past conversation that is still open: the next send continues it. */
+  continueConversation: (id: string, nodeId: string, messages: ChatMessage[], toolsChanged?: ToolsChanged) => void
+  /** The node's tools changed since this conversation started. */
+  toolsChanged: ToolsChanged | null
   stop: () => void
   runAction: (messageId: string, action: ChatAction) => Promise<void>
 }
@@ -107,7 +103,7 @@ export function useChatNodes(householdId: string) {
  */
 export function useChat(userId: number | string, householdId: string, fixedNode?: string): UseChat {
   const key = chatKey(userId, householdId)
-  const [chat, setChat] = useState<ChatState>(() => (fixedNode ? emptyChat(fixedNode) : (restoreChat(key) ?? emptyChat())))
+  const [chat, setChat] = useState<ChatState>(() => (fixedNode ? emptyChat(fixedNode) : (loadChat(key) ?? emptyChat())))
   const [loadedKey, setLoadedKey] = useState(key)
   const [busy, setBusy] = useState(false)
   // The node+conversation a warmup last settled for; warming is "not yet for this one".
@@ -118,7 +114,7 @@ export function useChat(userId: number | string, householdId: string, fixedNode?
   // Another household (or user) is another conversation: swap it in while rendering.
   if (loadedKey !== key && !fixedNode) {
     setLoadedKey(key)
-    setChat(restoreChat(key) ?? emptyChat())
+    setChat(loadChat(key) ?? emptyChat())
   }
 
   useEffect(() => {
@@ -269,6 +265,11 @@ export function useChat(userId: number | string, householdId: string, fixedNode?
     setChat((c) => emptyChat(c.nodeId))
   }, [])
 
+  const continueConversation = useCallback((id: string, nodeId: string, messages: ChatMessage[], toolsChanged?: ToolsChanged) => {
+    abortRef.current?.abort()
+    setChat({ nodeId, conversationId: id, messages, toolsChanged })
+  }, [])
+
   const pickNode = useCallback(
     (id: string) => {
       writeLocal(rememberedKey(householdId), id)
@@ -316,6 +317,8 @@ export function useChat(userId: number | string, householdId: string, fixedNode?
     maxImageBytes: capsQ.data?.max_image_bytes ?? 2 << 20,
     send,
     newConversation,
+    continueConversation,
+    toolsChanged: chat.toolsChanged ?? null,
     stop,
     runAction,
   }

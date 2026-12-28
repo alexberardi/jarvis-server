@@ -5,6 +5,7 @@ import type { ThreadMessage } from '@/api/thread'
 import InboxCardActions from '@/components/inbox/InboxCardActions'
 import { Button } from '@/components/ui'
 import { inboxKeys } from '@/hooks/useInbox'
+import { dayLabel } from '@/lib/format'
 import MessageBubble from './MessageBubble'
 
 /** A card reads as its title, in bold, over its summary (cc stores them a line apart). */
@@ -12,17 +13,6 @@ const bubbleText = (t: ThreadMessage) => {
   if (t.source !== 'inbox') return t.text
   const [title, ...rest] = t.text.split('\n')
   return rest.length ? `**${title}**\n\n${rest.join('\n')}` : t.text
-}
-
-/** "Today", "Yesterday", or the date, in the browser's time zone. */
-function dayLabel(iso: string): string {
-  const d = new Date(iso)
-  const today = new Date()
-  const yesterday = new Date(today)
-  yesterday.setDate(today.getDate() - 1)
-  if (d.toDateString() === today.toDateString()) return 'Today'
-  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday'
-  return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', ...(d.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }) })
 }
 
 const sourceNote: Record<ThreadMessage['source'], string> = { chat: '', channel: 'In your chat app', voice: 'Said aloud', inbox: '' }
@@ -51,7 +41,7 @@ interface Props {
   onOlder: () => void
 }
 
-/** ThreadHistory is what came before this conversation: chat, voice, chat apps and Jarvis's cards. */
+/** ThreadHistory is stored thread messages (a past conversation, read-only), with day dividers and cards. */
 export default function ThreadHistory({ hh, userName, pages, hasOlder, loadingOlder, onOlder }: Props) {
   const msgs = [...pages].reverse().flat()
   return (

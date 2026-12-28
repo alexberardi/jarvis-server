@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { ChatEvent } from '@/api/chat'
-import { applyEvent, chatKey, emptyChat, endTurn, loadChat, optionLabel, saveChat, splitThink } from './chatState'
+import { applyEvent, chatKey, emptyChat, endTurn, loadChat, optionLabel, saveChat, splitThink, toolsNotice } from './chatState'
 import type { ChatState } from './chatState'
 
 const turn = (): ChatState => ({
@@ -113,5 +113,19 @@ describe('per-tab storage (§3.2)', () => {
     sessionStorage.setItem(key, '{broken')
     expect(loadChat(key)).toBeNull()
     expect(emptyChat('n')).toEqual({ nodeId: 'n', conversationId: '', messages: [] })
+  })
+})
+
+describe('tools_changed', () => {
+  it('keeps done.tools_changed for the open chat', () => {
+    const s = fold([{ type: 'done', full_text: 'Hi.', conversation_id: 'c1', tools_changed: { added: ['Calendar'], removed: [] } }])
+    expect(s.toolsChanged).toEqual({ added: ['Calendar'], removed: [] })
+    expect(emptyChat('n1').toolsChanged).toBeUndefined()
+  })
+
+  it('reads as one line', () => {
+    expect(toolsNotice({ added: ['Calendar'], removed: [] })).toBe('Calendar was added. Start a new conversation to use it.')
+    expect(toolsNotice({ added: ['Calendar', 'Get weather'], removed: [] })).toBe('Calendar, Get weather were added. Start a new conversation to use them.')
+    expect(toolsNotice({ added: [], removed: ['Calendar'] })).toBe('Calendar was removed. Start a new conversation to catch up.')
   })
 })
