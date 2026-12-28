@@ -67,3 +67,20 @@ func TestFailedCallChangedArgsRuns(t *testing.T) {
 		t.Fatalf("%d tool_call commands reached the node, want 2", n)
 	}
 }
+
+// A call answered not_executed beside a refused repeat never ran: called again alone, it runs.
+func TestFailedCallSiblingRunsLater(t *testing.T) {
+	ce, cid := forceEnv(t)
+	ce.pub.toolReply = `{"output": {"success": false, "error": "unknown city"}}`
+	ce.eng.push(weatherCall("call_b1"))
+	ce.eng.push(engineReply{toolCalls: []map[string]any{
+		{"id": "call_b2", "type": "function", "function": map[string]any{"name": "get_weather", "arguments": `{"city": "Boston"}`}},
+		{"id": "call_b3", "type": "function", "function": map[string]any{"name": "get_weather", "arguments": `{"city": "Boston, MA"}`}}}})
+	ce.eng.push(engineReply{toolCalls: []map[string]any{{"id": "call_b4", "type": "function",
+		"function": map[string]any{"name": "get_weather", "arguments": `{"city": "Boston, MA"}`}}}})
+	ce.eng.say("No luck with the weather.")
+	ce.chat("tok-7", map[string]any{"message": "check the weather in boston", "conversation_id": cid})
+	if n := len(ce.pub.commands("tool_call")); n != 2 {
+		t.Fatalf("%d tool_call commands reached the node, want 2", n)
+	}
+}

@@ -891,8 +891,8 @@ func failedCallsThisTurn(msgs []chatMsg) (map[[2]string]string, int) {
 		if msg.Role == "tool" {
 			if strings.HasPrefix(msg.Content, nagFailedRepeat) {
 				repeats++
-			} else if toolResultFailed(msg.Content) {
-				results[msg.ToolCallID] = msg.Content
+			} else if toolResultFailed(msg.Content) && !strings.Contains(msg.Content, `"not_executed"`) {
+				results[msg.ToolCallID] = msg.Content // a not_executed sibling never ran: it may be called again
 			}
 			continue
 		}
