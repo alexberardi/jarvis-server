@@ -1,13 +1,12 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Check, Lock } from 'lucide-react'
-import { listMembers } from '@/api/household'
+import { Check, Clock, Lock } from 'lucide-react'
+import { getSetupChecklist } from '@/api/household'
 import PhoneSignInQR from '@/components/setup/PhoneSignInQR'
 import { checklist } from '@/components/setup/checklist'
 import { Button, Card, CardHeader, Dialog, buttonStyles } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
-import { useNodeLiveness } from '@/hooks/useNodes'
 import { USER_LOCAL_PREFIX } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
@@ -23,7 +22,8 @@ function readHidden(key: string): boolean {
 
 /**
  * ChecklistCard is Get more out of Jarvis (S4), the home page's top card: what left the first
- * run, each with its way in, until the user hides it. Hiding is kept in this browser.
+ * run, each with its way in, until the user hides it. jarvisd keeps the steps' states (the phone
+ * shows the same); hiding is kept in this browser.
  */
 export default function ChecklistCard() {
   const id = useId()
@@ -31,19 +31,15 @@ export default function ChecklistCard() {
   const key = hiddenKey(state.user?.id ?? 0)
   const [hidden, setHidden] = useState(() => readHidden(key))
   const [showCode, setShowCode] = useState(false)
-  const nodes = useNodeLiveness()
-  const members = useQuery({
-    queryKey: ['household', hh, 'members'],
-    queryFn: () => listMembers(hh!),
-    enabled: !!hh,
+  const steps = useQuery({
+    queryKey: ['household', hh, 'setup-checklist'],
+    queryFn: () => getSetupChecklist(hh!),
+    enabled: !!hh && !hidden,
     retry: false,
   })
 
-  if (hidden) return null
-  const list = checklist({
-    nodeKinds: (nodes.data ?? []).filter((n) => !hh || n.household_id === hh).map((n) => n.node_kind),
-    members: members.data?.length ?? 0,
-  })
+  if (hidden || !steps.data) return null
+  const list = checklist(steps.data)
   if (list.done === list.total) return null
 
   function hide() {
@@ -74,10 +70,11 @@ export default function ChecklistCard() {
             >
               {it.done && <Check size={14} strokeWidth={3} aria-hidden />}
               {it.locked && <Lock size={12} aria-hidden />}
-              <span className="sr-only">{it.done ? 'Done' : it.locked ? 'Not yet available' : 'Not done'}</span>
+              {it.waiting && <Clock size={12} aria-hidden />}
+              <span className="sr-only">{it.done ? 'Done' : it.locked ? 'Not yet available' : it.waiting ? 'Waiting' : 'Not done'}</span>
             </span>
             <div className="min-w-0 flex-1">
-              <p className={cn('text-body font-medium', it.done || it.locked ? 'text-text-muted' : 'text-text')}>{it.name}</p>
+              <p className={cn('text-body font-medium', it.done || it.locked || it.waiting ? 'text-text-muted' : 'text-text')}>{it.name}</p>
               <p className="text-small text-text-muted">{it.line2}</p>
             </div>
             {it.cta &&

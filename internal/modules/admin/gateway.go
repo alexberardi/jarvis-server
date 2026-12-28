@@ -325,6 +325,7 @@ var passRoutes = []passRoute{
 	// add-ons. The provider sends the browser back to the open callback (its state is the capability).
 	{pattern: "GET /api/cc/api/v0/accounts/oauth/callback", listener: pconfig.ListenerCC, strip: "/api/cc", tier: tierOpen},
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/accounts"),
+	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/setup-checklist"),
 	ccUserRoute("POST /api/cc/api/v0/mobile/household/{household_id}/accounts/{provider}/sign-in"),
 	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/accounts/{provider}"),
 	// The home's Spotify account (N11): cc takes it from a household admin only. Named, as in cc:

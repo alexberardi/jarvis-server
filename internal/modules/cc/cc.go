@@ -467,6 +467,7 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	mux.HandleFunc("POST "+v0+"/nodes/pairings/deny", m.user(m.handleDenyPairing))
 	mux.HandleFunc("GET "+v0+"/node/mqtt-credentials", m.node(m.handleMQTTCredentials))
 	m.registerAccountRoutes(mux)
+	m.registerSetupChecklistRoutes(mux)
 	mux.HandleFunc("GET /api/v0/mobile/household/{household_id}/mail-settings", m.user(m.handleMailSettings))
 
 	// Settings snapshots and K2 (node_settings.py).

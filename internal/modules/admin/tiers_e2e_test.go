@@ -199,6 +199,13 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 	if code, out := call(t, "POST", base+"/api/cc/api/v0/mobile/household/"+h2+"/schedules/s1/cancel", map[string]any{}, bearer(m1)...); code != 403 {
 		t.Fatalf("cancel another household's errand: %d %v", code, out)
 	}
+	// The setup checklist: the member's own household reads; another household's is refused.
+	if code, out := call(t, "GET", base+"/api/cc/api/v0/mobile/household/"+h1+"/setup-checklist", nil, bearer(m1)...); code != 200 || out.(map[string]any)["total"] != float64(6) {
+		t.Fatalf("own setup checklist: %d %v", code, out)
+	}
+	if code, out := call(t, "GET", base+"/api/cc/api/v0/mobile/household/"+h2+"/setup-checklist", nil, bearer(m1)...); code != 403 {
+		t.Fatalf("another household's setup checklist: %d %v", code, out)
+	}
 	// Routines: the member's household lists and creates; another household's list, create,
 	// read, edit, delete and run-now are refused.
 	rt := base + "/api/cc/api/v0/households/"
