@@ -2,7 +2,7 @@ package nodesettings
 
 import "testing"
 
-// A removed Forge test install's secret is forgotten for every user, only in its scope.
+// A removed package's secret is forgotten in every scope, for every user; other keys stay.
 func TestForgetSecret(t *testing.T) {
 	st, err := OpenStore(t.TempDir(), "n1")
 	if err != nil {
@@ -17,10 +17,13 @@ func TestForgetSecret(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := st.ForgetSecret("TOKEN", "user"); err != nil {
+	if err := st.SetSecret("OTHER", "keep", "integration", "", nil); err != nil {
 		t.Fatal(err)
 	}
-	if st.Secret("TOKEN", "user", &u1) != "" || st.Secret("TOKEN", "user", &u2) != "" || st.Secret("TOKEN", "integration", nil) != "v-integration" {
+	if err := st.ForgetSecret("TOKEN"); err != nil {
+		t.Fatal(err)
+	}
+	if st.Secret("TOKEN", "user", &u1) != "" || st.Secret("TOKEN", "user", &u2) != "" || st.Secret("TOKEN", "integration", nil) != "" || st.Secret("OTHER", "integration", nil) != "keep" {
 		t.Fatal("ForgetSecret removed the wrong secrets")
 	}
 }

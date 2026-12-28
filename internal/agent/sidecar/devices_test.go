@@ -346,13 +346,32 @@ func TestSidecarRedescribesFamiliesAfterASecretIsSet(t *testing.T) {
 // settings: lights declares CLOUDY_TOKEN through its cloudy family.
 func TestSidecarListsEachPackagesSecretKeys(t *testing.T) {
 	sc, st := startLights(t)
-	_ = st.ForgetSecret("unused", "integration") // a key nothing stored: no error, no write
+	_ = st.ForgetSecret("unused") // a key nothing stored: no error, no write
 	keys, err := sc.SecretKeys()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := keys["lights"]; !slices.Contains(got, SecretKey{Key: "CLOUDY_TOKEN", Scope: "integration"}) {
 		t.Fatalf("keys = %+v", keys)
+	}
+	// cloudy's own OAuth provider: the token expiry it keeps goes with the package (item 244).
+	if got := keys["lights"]; !slices.Contains(got, SecretKey{Key: "TOKEN_EXPIRES_AT_CLOUDY", Scope: "integration"}) {
+		t.Fatalf("keys = %+v, want cloudy's own token keys", keys)
+	}
+}
+
+// A package signing in through a shared provider (Accounts > Google) declares none of that
+// sign-in's tokens: uninstalling it must not sign the person out (item 244).
+func TestSecretKeysLeaveSharedSignInsOut(t *testing.T) {
+	sc, _ := startScopes(t, map[string]any{"name": "signin", "families": []string{"device_families/meet/protocol.py"}})
+	keys, err := sc.SecretKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range keys["signin"] {
+		if strings.Contains(k.Key, "GOOGLE") {
+			t.Fatalf("keys = %+v: a shared sign-in's token is the person's", keys)
+		}
 	}
 }
 

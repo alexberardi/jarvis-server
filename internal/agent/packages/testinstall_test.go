@@ -217,8 +217,8 @@ func TestShipTestEvents(t *testing.T) {
 // fakeSecrets records the secrets forgotten and the command data cleared.
 type fakeSecrets struct{ forgot, cleared []string }
 
-func (f *fakeSecrets) ForgetSecret(key, scope string) error {
-	f.forgot = append(f.forgot, scope+"/"+key)
+func (f *fakeSecrets) ForgetSecret(key string) error {
+	f.forgot = append(f.forgot, key)
 	return nil
 }
 
@@ -262,13 +262,13 @@ func TestTestInstallSecretsGoWithIt(t *testing.T) {
 
 	now = now.Add(15 * time.Minute) // z2m's 20 minutes are up, hue's aren't
 	m.ExpireTests(ctx)
-	if want := []string{"integration/Z2M_BASE_TOPIC"}; !reflect.DeepEqual(fs.forgot, want) {
+	if want := []string{"Z2M_BASE_TOPIC"}; !reflect.DeepEqual(fs.forgot, want) {
 		t.Fatalf("forgot %v, want %v (hue still declares MQTT_HOST)", fs.forgot, want)
 	}
 
 	now = now.Add(time.Hour)
 	m.ExpireTests(ctx)
-	if want := []string{"integration/Z2M_BASE_TOPIC", "integration/MQTT_HOST"}; !reflect.DeepEqual(fs.forgot, want) {
+	if want := []string{"Z2M_BASE_TOPIC", "MQTT_HOST"}; !reflect.DeepEqual(fs.forgot, want) {
 		t.Fatalf("forgot %v, want %v", fs.forgot, want)
 	}
 }

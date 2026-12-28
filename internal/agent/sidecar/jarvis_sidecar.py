@@ -579,8 +579,8 @@ def _mask(value, secrets: list):
 
 def secret_keys(params: dict) -> dict:
     """{"packages": {package: [{"key", "scope"}]}}: the secrets each loaded package declares (its
-    commands', families', managers' and agents' required_secrets). The node forgets a removed
-    test package's keys that no package still declares."""
+    commands', families', managers' and agents' required_secrets, and the OAuth tokens it keeps for
+    its own provider). The node forgets a removed package's keys that no package still declares."""
     owners = [(PACKAGE_OF.get(n), o) for n, o in COMMANDS.items()]
     owners += [(FAMILY_PACKAGE.get(n), o) for n, o in FAMILIES.items()]
     owners += [(MANAGER_PACKAGE.get(n), o) for n, o in MANAGERS.items()]
@@ -594,11 +594,26 @@ def secret_keys(params: dict) -> dict:
         except Exception:
             continue
         keys = out.setdefault(package, [])
-        for secret in declared:
-            key = {"key": secret.key, "scope": getattr(secret, "scope", "integration")}
+        for key in [{"key": s.key, "scope": getattr(s, "scope", "integration")} for s in declared] + _auth_keys(owner):
             if key not in keys:
                 keys.append(key)
     return {"packages": out}
+
+
+def _auth_keys(owner) -> list:
+    """The OAuth tokens a package keeps for its own provider (token_refresh's keys), forgotten with
+    it. None for a shared sign-in provider (Accounts > Google): that sign-in is the person's."""
+    try:
+        auth = getattr(owner, "authentication", None)
+        provider = auth and auth.provider
+    except Exception:
+        return []
+    if not provider or provider in SIGN_IN_PROVIDERS:
+        return []
+    scope = _refresh_scope(auth, owner)
+    names = [getattr(auth, "access_token_secret_key", None), getattr(auth, "refresh_token_secret_key", None),
+             f"TOKEN_EXPIRES_AT_{provider.upper()}"]
+    return [{"key": n, "scope": scope} for n in names if n]
 
 
 def test_events(params: dict) -> dict:

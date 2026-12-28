@@ -128,54 +128,54 @@ func (m *Manager) removeTests(all bool) []testPkg {
 	return removed
 }
 
-// forgetTestSecrets forgets the secrets the removed test installs declared, except a key a
-// package of the sidecar now in service declares too (two packages may share MQTT_HOST). Call it
-// after the new sidecar is in service. A reinstall of the same draft keeps its secrets: it
-// isn't removed, just replaced.
-func (m *Manager) forgetTestSecrets(removed []testPkg) {
+// forgetSecrets forgets the secrets the removed packages (expired test installs, an uninstalled
+// package) declared, in every scope, except a key a package of the sidecar now in service
+// declares too (two packages may share MQTT_HOST). Call it after the new sidecar is in service.
+// A reinstall of the same draft keeps its secrets: it isn't removed, just replaced.
+func (m *Manager) forgetSecrets(removed []testPkg) {
 	if m.Secrets == nil || len(removed) == 0 {
 		return
 	}
-	declared := map[sidecar.SecretKey]bool{}
+	declared := map[string]bool{}
 	if m.served == nil && len(m.List()) > 0 {
 		// No sidecar to ask (it didn't start), yet packages may share these keys: keep them.
-		m.Log.Warn("packages: a removed test install's secrets are kept: no sidecar to check them against")
+		m.Log.Warn("packages: a removed package's secrets are kept: no sidecar to check them against")
 		return
 	}
 	if m.served != nil {
 		now, err := m.served.SecretKeys()
 		if err != nil {
 			// Not knowing what is still used, keep them all rather than break a package.
-			m.Log.Warn("packages: a removed test install's secrets are kept", "err", err)
+			m.Log.Warn("packages: a removed package's secrets are kept", "err", err)
 			return
 		}
 		for _, keys := range now {
 			for _, k := range keys {
-				declared[k] = true
+				declared[k.Key] = true
 			}
 		}
 	}
 	for _, tp := range removed {
 		for _, k := range tp.secrets {
-			if declared[k] {
+			if declared[k.Key] {
 				continue
 			}
-			if err := m.Secrets.ForgetSecret(k.Key, k.Scope); err != nil {
-				m.Log.Warn("packages: a test install's secret wasn't forgotten", "package", tp.name, "key", k.Key, "err", err)
+			if err := m.Secrets.ForgetSecret(k.Key); err != nil {
+				m.Log.Warn("packages: a removed package's secret wasn't forgotten", "package", tp.name, "key", k.Key, "err", err)
 				continue
 			}
-			m.Log.Info("packages: forgot a test install's secret", "package", tp.name, "key", k.Key)
+			m.Log.Info("packages: forgot a removed package's secret", "package", tp.name, "key", k.Key)
 		}
 	}
 }
 
-// forgetTestData clears the data the removed test installs saved (JarvisStorage records, under
-// the names their commands and agents own: meta data_names). A name an installed package's
-// agent owns keeps its data: two packages may each have an agents/news. Their commands can't
-// clash — the sidecar refuses a draft command another package or the node already provides, so
-// it never loads and never reaches data_names. Call it with forgetTestSecrets; a reinstall of
-// the same draft keeps its data: it isn't removed, just replaced.
-func (m *Manager) forgetTestData(removed []testPkg) {
+// forgetData clears the data the removed packages saved (JarvisStorage records, under the names
+// their commands and agents own: a test install's meta data_names). A name an installed
+// package's agent owns keeps its data: two packages may each have an agents/news. Their commands
+// can't clash — the sidecar refuses a command another package or the node already provides, so
+// it never loads and never reaches data_names. Call it with forgetSecrets; a reinstall of the
+// same draft keeps its data: it isn't removed, just replaced.
+func (m *Manager) forgetData(removed []testPkg) {
 	if m.Secrets == nil || len(removed) == 0 {
 		return
 	}
@@ -192,11 +192,11 @@ func (m *Manager) forgetTestData(removed []testPkg) {
 			}
 			n, err := m.Secrets.DeleteAllData(name)
 			if err != nil {
-				m.Log.Warn("packages: a test install's saved data wasn't cleared", "package", tp.name, "data", name, "err", err)
+				m.Log.Warn("packages: a removed package's saved data wasn't cleared", "package", tp.name, "data", name, "err", err)
 				continue
 			}
 			if n > 0 {
-				m.Log.Info("packages: cleared a test install's saved data", "package", tp.name, "data", name, "records", n)
+				m.Log.Info("packages: cleared a removed package's saved data", "package", tp.name, "data", name, "records", n)
 			}
 		}
 	}
@@ -218,8 +218,8 @@ func (m *Manager) ExpireTests(ctx context.Context) {
 		return
 	}
 	m.commit(sc)
-	m.forgetTestSecrets(removed)
-	m.forgetTestData(removed)
+	m.forgetSecrets(removed)
+	m.forgetData(removed)
 }
 
 // A requirements.txt line uv may get: a requirement, never an option or a URL.
@@ -292,8 +292,8 @@ func (m *Manager) TestInstall(ctx context.Context, name, rid string, files []Dra
 		}
 		return nil, err
 	}
-	m.forgetTestSecrets(removed)
-	m.forgetTestData(removed)
+	m.forgetSecrets(removed)
+	m.forgetData(removed)
 	// What it owns in the node settings store, kept with it so both go when it does (after a
 	// restart too): the secrets it declares, and the names its commands and agents save data
 	// under (JarvisStorage is named after its owner).
