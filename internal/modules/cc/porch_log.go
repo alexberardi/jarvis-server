@@ -45,6 +45,7 @@ func porchDefinitions() []settings.Definition {
 				}
 				return nil
 			}},
+		recordingsDirDefinition(),
 	}
 }
 
@@ -244,10 +245,8 @@ func (m *Module) stripPorchBefore(ctx context.Context, hh string, cutoff time.Ti
 	for _, o := range olds {
 		// The picture and clip go first: a failed delete leaves the row to try again tomorrow.
 		for _, key := range []string{o.key, o.clip} {
-			if key != "" && m.deps.Blobs != nil {
-				if err := m.deps.Blobs.Delete(ctx, key); err != nil { // a missing file is no error
-					return 0, fmt.Errorf("porch snapshot %s: %w", key, err)
-				}
+			if err := m.deletePorchMedia(ctx, key); err != nil { // a missing file is no error
+				return 0, fmt.Errorf("porch snapshot %s: %w", key, err)
 			}
 		}
 		if _, err := m.deps.DB.Write.ExecContext(ctx, `UPDATE cc_porch_events SET snapshot = '', clip = '', detail = NULL

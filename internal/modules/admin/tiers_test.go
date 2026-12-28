@@ -26,6 +26,8 @@ import (
 // written out here, apart from the code, on purpose: a new route fails
 // TestEveryAPIRouteHasATier until someone decides its tier in this table.
 var wantTiers = map[string]tier{
+	"GET /api/cc/api/v0/recordings-folder":            tierSuperuser, // item 234: paths on the server
+	"GET /api/cc/api/v0/server-folders":               tierSuperuser,
 	"GET /api/cc/api/v0/display/config/{scope}":       tierSuperuser,
 	"PUT /api/cc/api/v0/display/config/{scope}":       tierSuperuser,
 	"GET /api/cc/api/v0/display/assets":               tierSuperuser,
