@@ -21,7 +21,7 @@ import SpeechCard from '@/components/models/SpeechCard'
 import { ScreenSettings } from '@/components/settings/ScreenAdvanced'
 import { Banner, Button, Card, PageHeader, Switch, buttonStyles } from '@/components/ui'
 import JobChecklist from '@/components/setup/JobChecklist'
-import { isModelJob, jobDef, jobFor, jobStateText, underWay, voiceInfo, type JobId } from '@/components/setup/jobs'
+import { isModelJob, jobDef, jobFailure, jobFor, jobStateText, underWay, voiceInfo, type JobId } from '@/components/setup/jobs'
 import { useCameraInstalls } from '@/components/setup/useCameraInstalls'
 import { useLabels, usePutLabels } from '@/hooks/useModelManager'
 import { useAllSettings, useUpdateSetting } from '@/hooks/useSettings'
@@ -48,6 +48,8 @@ interface Row {
   status: string
   /** The status reads as a problem or as off (warning colour). */
   off?: boolean
+  /** The status is a failure (danger colour), e.g. a download that failed. */
+  failed?: boolean
   actions?: ReactNode
 }
 
@@ -125,11 +127,16 @@ export default function BrainPage() {
   else if (brain.id === 'other') brainStatus = 'Connected to your other computer'
   else brainStatus = 'Key saved'
 
-  const setUp = (id: JobId, title: string) => (
-    <Button size="sm" onClick={() => openAdvanced('catalog', id)} aria-label={`Set up ${title}`}>
-      Set up
-    </Button>
-  )
+  const setUp = (id: JobId, title: string) =>
+    job(id).state === 'failed' ? (
+      <Button size="sm" onClick={() => openAdvanced('catalog', id)} aria-label={`Try again: ${title}`}>
+        Try again
+      </Button>
+    ) : (
+      <Button size="sm" onClick={() => openAdvanced('catalog', id)} aria-label={`Set up ${title}`}>
+        Set up
+      </Button>
+    )
   const toggle = (name: string, on: boolean, flip: (on: boolean) => void) => (
     <Switch aria-label={name} checked={on} onCheckedChange={flip} disabled={put.isPending || update.isPending} />
   )
@@ -179,16 +186,18 @@ export default function BrainPage() {
   const stt = label('stt')
   const sttSet = !!(stt?.config.model || stt?.config.remote_url) || underWay(job('stt').state)
   const hearing = sttSet && stt?.config.engine !== 'off'
+  const sttFailed = sttSet ? null : jobFailure(job('stt'))
   rows.push({
     name: 'Hearing you',
     status: !sttSet
-      ? 'Not set up. Needed to talk to Jarvis out loud.'
+      ? (sttFailed ?? 'Not set up. Needed to talk to Jarvis out loud.')
       : !hearing
         ? 'Off. Jarvis only reads what you type.'
         : stt?.config.engine === 'remote'
           ? 'Understands speech with an online service'
           : 'Understands speech on this computer',
     off: !hearing,
+    failed: !!sttFailed,
     actions: !sttSet
       ? setUp('stt', 'Hearing you')
       : // Back on, a whisper model wins over a remote service (no audio leaves home unasked), even
@@ -209,8 +218,9 @@ export default function BrainPage() {
       ? voiceJob.state === 'ready' && current
         ? `Voice: ${voices.data?.names?.[current] ?? voiceInfo(current).name}`
         : jobStateText(voiceJob)
-      : 'Not set up. Jarvis answers in writing only.',
+      : (jobFailure(voiceJob) ?? 'Not set up. Jarvis answers in writing only.'),
     off: !underWay(voiceJob.state),
+    failed: voiceJob.state === 'failed',
     actions:
       voiceJob.state === 'ready' && current ? (
         <Button size="sm" onClick={hear}>
@@ -226,11 +236,12 @@ export default function BrainPage() {
   rows.push({
     name: 'Knowing who is talking',
     status: !speakerReady
-      ? 'Not set up. Needs a small download first.'
+      ? (jobFailure(job('speaker')) ?? 'Not set up. Needs a small download first.')
       : recognition
         ? 'Knows each person by their voice'
         : 'Off. Each person says a few sentences to a Jarvis speaker or this computer.',
     off: !speakerReady || !recognition,
+    failed: job('speaker').state === 'failed',
     actions: speakerReady
       ? toggle('Knowing who is talking', recognition, (on) => write('stt', 'voice.recognition_enabled', on))
       : setUp('speaker', 'Knowing who is talking'),
@@ -399,7 +410,7 @@ export default function BrainPage() {
               <li key={r.name} data-testid={`can-${r.name}`} className="flex items-center justify-between gap-4 py-3.5">
                 <div className="min-w-0">
                   <p className="text-body font-semibold text-text">{r.name}</p>
-                  <p className={cn('text-small', r.off ? 'text-warning' : 'text-text-muted')}>{r.status}</p>
+                  <p className={cn('text-small', r.failed ? 'text-danger' : r.off ? 'text-warning' : 'text-text-muted')}>{r.status}</p>
                 </div>
                 {r.actions && <div className="flex shrink-0 items-center gap-2.5">{r.actions}</div>}
               </li>

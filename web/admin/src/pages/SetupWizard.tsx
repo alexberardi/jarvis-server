@@ -10,6 +10,7 @@ import AccountStep from '@/components/wizard/AccountStep'
 import AgentStep from '@/components/wizard/AgentStep'
 import BrainStep from '@/components/wizard/BrainStep'
 import CapabilitiesStep from '@/components/wizard/CapabilitiesStep'
+import DownloadProblems from '@/components/wizard/DownloadProblems'
 import HomeStep from '@/components/wizard/HomeStep'
 import SayHiStep from '@/components/wizard/SayHiStep'
 import SetupProblems from '@/components/wizard/SetupProblems'
@@ -117,6 +118,7 @@ export default function SetupWizard({ needsSuperuser }: { needsSuperuser: boolea
         </div>
         <Stepper step={step} onPick={go} />
         <SetupProblems />
+        <DownloadProblems />
         <Card className="md:p-6">
           {step === 'you' && (
             <AccountStep

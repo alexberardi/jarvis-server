@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import * as authApi from '@/api/auth'
@@ -165,6 +165,28 @@ describe("Jarvis's brain page", () => {
     expect(screen.getByTestId('can-Working on its own')).toHaveTextContent('Uses Claude too')
     expect(screen.getByTestId('can-Hearing you')).toHaveTextContent('Not set up')
     expect(await screen.findByRole('switch', { name: 'Remembering and searching' })).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('a failed download reads as failed, with its error and Try again, not as Not set up', async () => {
+    const failed = (j: SetupJob): SetupJob => ({
+      ...j,
+      state: 'failed',
+      install: { id: 1, model_id: j.job, state: 'failed', phase: 'model', bytes_done: 0, bytes_total: 0, error: `${j.job}: checksum mismatch` },
+    })
+    auth.getSetupState.mockResolvedValue({
+      needs_superuser: false,
+      setup_token_required: false,
+      version: 'v1',
+      superuser: true,
+      jobs: jobs.map((j) => (['voice', 'stt', 'speaker'].includes(j.job) ? failed(j) : j)),
+    })
+    renderPage()
+    const voice = await screen.findByTestId('can-Speaking voice')
+    await waitFor(() => expect(voice).toHaveTextContent('Download failed: voice: checksum mismatch'))
+    expect(voice).not.toHaveTextContent('Not set up')
+    expect(within(voice).getByRole('button', { name: 'Try again: Speaking voice' })).toBeInTheDocument()
+    expect(screen.getByTestId('can-Hearing you')).toHaveTextContent('Download failed: stt: checksum mismatch')
+    expect(screen.getByTestId('can-Knowing who is talking')).toHaveTextContent('Download failed: speaker: checksum mismatch')
   })
 
   it('shows a refusing cloud brain as the problem (N7)', async () => {
