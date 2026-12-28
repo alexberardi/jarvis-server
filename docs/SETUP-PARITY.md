@@ -1,7 +1,8 @@
 # Setup in one place: one add-on page, the same on the web and the phone
 
-Status: spec. **Q1 decided (b)** and **Q2 decided yes** by the user on 2026-12-28 (Q2 in item #253); **Q3 open**,
-the user's leaning recorded (below); shared sign-ins rule decided (#255). Loop item #247, which replaces
+Status: spec. **Q1 decided (b)** and **Q2 decided yes** by the user on 2026-12-28 (Q2 in item #253); **Q3 decided**
+(item #256): Accounts stays an active page; shared sign-ins rule decided (#255); Spotify: a shared sign-in is not
+feasible, recommendation recorded, the choice is the user's ([Spotify](#spotify)). Loop item #247, which replaces
 #241 (PR #1027); goal, path and build list corrected by #252 (the user's 12-28 clarification: first run stays on
 the web). Nothing here is built until the user approves this spec; the build items at the end are proposals only
 and are not filed (the user is reviewing the setup map first).
@@ -33,7 +34,9 @@ the web or the phone. Nobody has to know which part of Jarvis keeps what.
   sense to me").
 - That page is **one page per add-on, identical on the web and the phone**: its secrets, its settings and its
   sign-in buttons, in the same order with the same words.
-- **Accounts is no longer on the setup path.** Nothing in setup sends a person there.
+- **Setup lands on the add-on's page, and Accounts is an equal place to sign in** (Q3, #256). The add-on's
+  Connect button and Accounts' Sign in run the same shared sign-in; whichever a person uses first, the other
+  shows them signed in.
 
 This builds on [SIMPLE-SETUP.md](SIMPLE-SETUP.md) (S1–S8, its screen names and writing rules). It changes one
 boundary: the 2026-12-09 rule that anything needing K2 stays on the phone ([STATUS.md](STATUS.md), "Not ported,
@@ -111,9 +114,9 @@ column is new.
 | A10 | Add-on settings (not secret) | Only voice and Pi hardware scalars; Add-ons shows `SETTINGS_NOTE` ("Package secrets stay in the mobile app") | `Nodes/NodeSettingsScreen.tsx` (K2 snapshot) | Secrets section, own packages | **The add-on's Secrets page, Choices**, both (Q2, decided yes): readable by jarvisd, pickers of the real options where the add-on can list them. `SETTINGS_NOTE` is deleted. |
 | A11 | Add-on secrets, household (`scope: node`) | No | `Nodes/NodeSettingsScreen.tsx`, `Household/CredentialsScreen.tsx` | Secrets section, own packages, once K2 exists | **The add-on's Secrets page, Passwords and keys**, both (Q1). The agent page keeps its section as the offline fallback, same words. |
 | A12 | Add-on secrets, per person (`scope: user`) | No | Same screens | No (counts them only) | **The add-on's Secrets page**, "Only for you", both (Q1). |
-| A13 | Sign in to Google / Microsoft (shared sign-in, N1) | Accounts (`AccountsPage.tsx`), Connect (`ConnectPage.tsx`); tokens in jarvisd | Not checked | No | **The add-on's Secrets page, Sign in**, both. Connect's pages become a shortcut to the same buttons; Accounts leaves the path (Q3). Credentials once: [shared sign-ins rule](#shared-sign-ins-credentials-once) (#255). |
+| A13 | Sign in to Google / Microsoft (shared sign-in, N1) | Accounts (`AccountsPage.tsx`), Connect (`ConnectPage.tsx`); tokens in jarvisd | Not checked | No | **The add-on's Secrets page, Sign in**, both. Connect's pages become a shortcut to the same buttons; **Accounts and the add-on's page, same sign-in** (Q3, #256). Credentials once: [shared sign-ins rule](#shared-sign-ins-credentials-once) (#255). |
 | A14 | Connect Gmail (#1026) | `components/accounts/ConnectGmailButton` on Accounts, Add-ons and Connect | Not checked | No | **The Email add-on's Secrets page, Sign in**. Removed from Accounts and Add-ons (`pages/AddonsPage.tsx:231`, `pages/AccountsPage.tsx:326`). A consent for more access on the shared sign-in, not a second sign-in (#255). |
-| A15 | Package's own OAuth (Spotify, other providers) | Spotify's app client ID on Accounts (N11) | `Settings/IntegrationAuthScreen.tsx`, tokens sealed with K2 to the node | No | **The add-on's Secrets page, Sign in**, both (build item 4). Spotify's one-time app client ID moves to the Spotify add-on's page too (admin only). |
+| A15 | Package's own OAuth (Spotify, other providers) | Spotify's app client ID on Accounts (N11) | `Settings/IntegrationAuthScreen.tsx`, tokens sealed with K2 to the node | No | **The add-on's Secrets page, Sign in**, both (build item 4). Spotify's one-time app client ID moves to the Spotify add-on's page too (admin only); whether Spotify also keeps its Accounts entry is the user's call ([Spotify](#spotify)). |
 | A16 | App passwords (iCloud, other inboxes), Home Assistant token | Connect's Apple / other end in "Finish on your phone" (`ConnectPage` `FinishOnPhone`); Smart home ticks HA | `CredentialDetailScreen.tsx`, `SmartHome/HAAuthScreen.tsx` | Secrets section, own packages | **The add-on's Secrets page, Passwords and keys**, both (Q1). `FinishOnPhone` is deleted. |
 | A17 | Voice: hearing, speaking voice, wake word, models | Brain page, model downloads | No | No | Unchanged: a server page, not on the add-on path. |
 | A18 | Teach Jarvis your voice | No | `Settings/VoiceProfileScreen.tsx`; recording on a node (N4) | Family computers record their own (N3) | **Both**: either starts the recording on a node (item 5). Not on the add-on path. |
@@ -189,9 +192,49 @@ so they add none; the phone's own sign-in screens are **not checked**, as in A13
 | Gmail on legacy tokens | Email reads the shared Google token, else the old `GMAIL_ACCESS_TOKEN` / `GMAIL_REFRESH_TOKEN` from its native `google_gmail` client (`email_shared/email_service_factory.py`) | A member with Calendar on the shared Google sign-in and Email on legacy tokens consented to Google twice | Label "Calendar only: Email signs in separately" until that member connects Gmail on the shared sign-in. New members: none, Email declares `sign_ins: google → EMAIL_PROVIDER=gmail` (#236). |
 | Outlook over IMAP next to Microsoft Calendar | Email `EMAIL_PROVIDER=outlook` takes an IMAP app password; Calendar uses the shared Microsoft sign-in | The Microsoft account, once as a sign-in and once as an app password | Email's `microsoft` provider on the shared sign-in (#222); IMAP stays a fallback. Until a member switches: "Calendar only: Email signs in separately". |
 | iCloud | Calendar's default `icloud` takes `CALENDAR_PASSWORD`; Email's Apple inbox takes `IMAP_PASSWORD` | The same Apple ID's app password, in two add-ons | **Open.** There is no shared Apple sign-in and none is proposed here. Whether an app password typed in two add-ons counts under the rule (and what the label would sit on) is the user's call. |
-| Spotify | The package's own OAuth (A15) | — | **Undecided**, out of this rule. |
+| Spotify | Accounts → Advanced client ID today (one app per home, #87); the package's own OAuth (A15) | — | A shared Jarvis-wide sign-in is not feasible; the user picks (a) or (b) in [Spotify](#spotify). |
 
-The Accounts page's final shape (Q3) and Spotify stay undecided.
+The Accounts page's final shape is decided (Q3, #256): an active page with the same shared sign-ins.
+
+### Spotify
+
+The user (2026-12-28, item #256): a shared Spotify sign-in *"if we can make a user friendly flow would be nice
+to have"*; otherwise Spotify uses the package's own sign-in on its add-on page and has **no Accounts entry**.
+
+**Today** ([2026-12-24 §Spotify](decisions/2026-12-24-shared-sign-in.md), `internal/modules/cc/account_signins.go`):
+Spotify is already an Accounts entry with no Jarvis-owned app. An admin registers a Spotify app in Spotify's
+developer dashboard, enters its client ID under Accounts → Advanced (PKCE, no secret), and adds every member who
+will sign in to that app's user list. #87 (home account), #137 (playback) and #138 (the phone's row) built it;
+all in qa.
+
+**Finding: a Jarvis-wide shared client (one app for every home, as Google and Microsoft) is not feasible.**
+Per Spotify's developer policy as of 2025–26 (**to be confirmed** against
+developer.spotify.com's "Quota modes" page and Spotify's developer blog; the build sandbox could not reach
+them):
+
+- An app in **development mode** lets in only users its owner adds by hand in the dashboard: at most 25, and a
+  2026 change was reported to lower it (around 5 for new apps) and to require the owner to have Premium. One
+  shared app would cap all of Jarvis at that number.
+- **Extended quota mode** (any Spotify user can sign in) has, since Spotify's 2025 policy change, been granted
+  only to registered businesses with a large active user base (reported as around 250k monthly users). Jarvis
+  does not qualify.
+
+So "shared" can only mean **one app per home**, which is today's design, and it cannot be made user friendly:
+the developer-dashboard step and adding each member's Spotify email by hand stay, wherever the button sits.
+The Spotify Connect receiver (go-librespot, [2026-11-07](decisions/2026-11-07-provider-agnostic-playback.md))
+needs no developer app and is unaffected either way.
+
+Options for the user:
+
+- **(a) Keep the per-home app on Accounts**, with a guided setup (dashboard steps, redirect URI to copy, the
+  member list), and the same Connect on the Spotify add-on's page. Keeps what #87/#138 built.
+- **(b) The user's fallback: Spotify signs in on its add-on's page only, no Accounts entry.** The client ID
+  (admin only) and the dashboard steps move to that page (A15, build item 4).
+
+**Recommendation: (b).** Spotify cannot meet the bar for a shared sign-in, and only one add-on uses it, so an
+Accounts entry adds a second place without saving anyone a sign-in. Cost: it undoes built work (Spotify in
+`signInOrder` and the Advanced client ID, #87's home account, #138's phone row) and needs follow-up code items,
+not filed here (build item 7). **The choice is the user's.**
 
 ## In-flight items this must fit
 
@@ -248,9 +291,20 @@ snapshot today, so the web cannot show their current values. **Recommendation: y
 [2026-11-01](decisions/2026-11-01-node-settings-without-k2.md) does for voice and hardware scalars, and both
 surfaces write them through one route; only fields the package marks sensitive take Q1's sealed path.
 
-### Q3 (now). What happens to the Accounts page?
+### Q3. What happens to the Accounts page?
 
-**Still open.** Decided since (item #255): the shared Google and Microsoft sign-ins **stay shared now**; Google
+**Decided** by the user on 2026-12-28 (item #256): *"I like the flow of accounts being able to auth easily on web
+for multiple packages."* Accounts stays an **active** page, not read-only:
+
+- Signing in there serves **every add-on that uses that provider**.
+- Each add-on's Secrets page has the **same** Connect button for the **same** shared sign-in, never a second
+  sign-in.
+- Accounts keeps **Sign in**, **Sign in again (more access)**, **Sign out** and #254's **"Used for"** line, the
+  same on web and phone.
+- Spotify: see [Spotify](#spotify).
+
+The question as asked, kept as the record (superseded by the decision above): **Still open.** Decided since
+(item #255): the shared Google and Microsoft sign-ins **stay shared now**; Google
 shows its unverified-app warning until it passes CASA (Google's security assessment for restricted scopes such
 as Gmail's), which only removes the warning ([Shared sign-ins](#shared-sign-ins-credentials-once)). The rest of
 the user's leaning (2026-12-28, item #253), **not a decision**: drop Spotify; later, curate which sign-ins are
@@ -281,7 +335,9 @@ wait for the user's review.
 4. **Package's own OAuth on the web** (S–M). A15 through the browser, sealed to the node.
 5. **One setup checklist** (S–M). jarvisd keeps the steps and their states; both surfaces render it.
 6. **Invite QR** (S). People and the phone's members screen.
-7. **Accounts as a read-only list** (S, after Q3).
+7. **Accounts parity** (S). Q3 decided: Accounts has the same actions (Sign in, Sign in again, Sign out) and
+   "Used for" line on web and phone; checks what #91/#93/#138 (in qa) already cover. With Spotify (b), removes
+   the Spotify entry from Accounts on both.
 8. **jarvis-node-mobile, batched** (L): the same Secrets page on the sealed path (for edits after setup), the
    checklist, the invite QR, pinning the node key. No first run on the phone. Shown on Android and iOS.
 9. **Docs** (S): fold the answers into this file, STATUS.md's "Not ported, on purpose" and the decisions above.
