@@ -13,7 +13,7 @@ export function useAccountSignIn(hh: string, onDone: () => void) {
   const watch = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearInterval(watch.current), [])
 
-  return async function signIn(provider: string) {
+  return async function signIn(provider: string, pkg?: 'email') {
     const win = window.open('', '_blank')
     if (!win) {
       toast.error('Your browser blocked the sign-in window. Allow pop-ups for Jarvis and try again.')
@@ -21,7 +21,7 @@ export function useAccountSignIn(hh: string, onDone: () => void) {
     }
     win.opener = null
     try {
-      win.location.href = await accountSignIn(hh, provider)
+      win.location.href = await accountSignIn(hh, provider, pkg)
     } catch (err) {
       win.close()
       // 409 account_provider_not_set_up: its client ID went away; the list then says so.

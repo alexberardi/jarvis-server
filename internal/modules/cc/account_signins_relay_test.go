@@ -368,3 +368,82 @@ func TestAccountSignInRefusedShowsProviderError(t *testing.T) {
 		}
 	}
 }
+
+// Item 232: Connect Gmail is the built-in Google sign-in with {"package": "email"}: it adds the
+// Gmail scopes Email asks, never another package's; a plain sign-in still asks none, and a member
+// whose Email asks no Gmail scope gets a 409. The exchange still goes to the relay with no secret.
+func TestAccountSignInConnectGmail(t *testing.T) {
+	e := newEnv(t, envOpts{noMQTT: true})
+	e.auth.addUser(7, "hh-1", "member")
+	n1 := e.createNode("node-1", "hh-1")
+	path := "/api/v0/mobile/household/hh-1/accounts"
+	google := func() map[string]any {
+		return e.do("GET", path, nil, bearer("tok-7")).want(200).json()["accounts"].([]any)[0].(map[string]any)
+	}
+	relay, srv := newFakeTokenRelay(t, true)
+	e.m.RelayJWT = relay.jwts()
+	if err := e.m.Settings().Set(context.Background(), settingOAuthRelayURL, srv.URL, settings.Scope{}); err != nil {
+		t.Fatal(err)
+	}
+	const cal, gread, gsend, gmod = "https://www.googleapis.com/auth/calendar.readonly", "https://www.googleapis.com/auth/gmail.readonly",
+		"https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/gmail.modify"
+	report := func(pkgs map[string]any) {
+		e.do("PUT", "/api/v0/node/provider-scopes", map[string]any{"packages": pkgs}, n1.h()).want(204)
+	}
+	scopeOf := func(body any) string {
+		au, err := url.Parse(e.do("POST", path+"/google/sign-in", body, bearer("tok-7")).want(200).json()["authorize_url"].(string))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return au.Query().Get("scope")
+	}
+
+	// Email without Gmail: nothing to connect.
+	report(map[string]any{"email": map[string]any{"google": []string{cal}}})
+	if a := google(); a["gmail_connectable"] != false || a["gmail_connected"] != false {
+		t.Fatalf("no gmail asked: %v", a)
+	}
+	if c := e.do("POST", path+"/google/sign-in", map[string]any{"package": "email"}, bearer("tok-7")).want(409).json()["code"]; c != "gmail_not_requested" {
+		t.Fatalf("code = %v", c)
+	}
+	e.do("POST", path+"/google/sign-in", map[string]any{"package": "drive"}, bearer("tok-7")).want(400)
+	e.do("POST", path+"/microsoft/sign-in", map[string]any{"package": "email"}, bearer("tok-7")).want(400)
+
+	report(map[string]any{"email": map[string]any{"google": []string{gread, gsend}}, "other": map[string]any{"google": []string{cal, gmod}}})
+	if a := google(); a["gmail_connectable"] != true || a["gmail_connected"] != false {
+		t.Fatalf("gmail asked: %v", a)
+	}
+	if sc := scopeOf(nil); sc != "openid email "+cal {
+		t.Fatalf("plain sign-in scope = %s", sc) // a Calendar sign-in never asks Gmail
+	}
+	au, _ := url.Parse(e.do("POST", path+"/google/sign-in", map[string]any{"package": "email"}, bearer("tok-7")).want(200).json()["authorize_url"].(string))
+	q := au.Query()
+	if q.Get("scope") != "openid email "+cal+" "+gread+" "+gsend || q.Get("include_granted_scopes") != "true" ||
+		q.Get("client_id") != builtinGoogleClientID || q.Get("redirect_uri") != srv.URL+"/oauth/bounce" || q.Get("code_challenge_method") != "S256" {
+		t.Fatalf("connect gmail url = %s", au) // no gmail.modify: that's another package's
+	}
+
+	relay.mu.Lock()
+	relay.challenge = q.Get("code_challenge")
+	relay.mu.Unlock()
+	rec := httptest.NewRecorder()
+	e.m.handleAccountCallback(rec, httptest.NewRequest("GET", accountCallbackPath+"?code=code-1&state="+url.QueryEscape(q.Get("state")), nil))
+	loc, _ := url.Parse(rec.Header().Get("Location"))
+	e.do("POST", path+"/pending/"+loc.Query().Get("confirm")+"/confirm", nil, bearer("tok-7")).want(204)
+	relay.mu.Lock()
+	ex := relay.requests[0]
+	relay.mu.Unlock()
+	if ex.Get("provider") != "google" || ex.Get("client_id") != builtinGoogleClientID || ex.Has("client_secret") {
+		t.Fatalf("exchange = %v", ex)
+	}
+	// The fake relay grants calendar only: signed in, Gmail not yet, and no nag.
+	if a := google(); a["signed_in"] != true || a["gmail_connected"] != false || a["needs_more"] != false {
+		t.Fatalf("after calendar grant: %v", a)
+	}
+	if _, err := e.m.deps.DB.Write.Exec(`UPDATE cc_account_signins SET scopes = ? WHERE user_id = 7`, "openid email "+gread+" "+gsend); err != nil {
+		t.Fatal(err)
+	}
+	if a := google(); a["gmail_connected"] != true {
+		t.Fatalf("after gmail grant: %v", a)
+	}
+}

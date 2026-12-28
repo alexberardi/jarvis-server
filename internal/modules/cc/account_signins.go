@@ -182,7 +182,22 @@ func (m *Module) relayExchangeLive(ctx context.Context, p string) bool {
 }
 
 // isGmailScope: Google verifies Gmail scopes only after a paid CASA assessment, so the built-in
-// client never asks them (email keeps IMAP or an own app).
+// client asks them only when a member presses Connect Gmail, and only those the Email package
+// asks (gmailPackage, item 232): a Calendar-only member never sees a Gmail consent.
+// gmailPackage is the one package whose Gmail scopes the built-in client may ask.
+const gmailPackage = "email"
+
+// gmailScopes is the Gmail scopes the Email package asks, among ps.
+func gmailScopes(ps []packageScope) []string {
+	var out []string
+	for _, s := range ps {
+		if s.Package == gmailPackage && isGmailScope(s.Scope) && !slices.Contains(out, s.Scope) {
+			out = append(out, s.Scope)
+		}
+	}
+	return out
+}
+
 func isGmailScope(s string) bool {
 	return s == "https://mail.google.com/" || strings.HasPrefix(s, "https://www.googleapis.com/auth/gmail.")
 }
@@ -414,6 +429,8 @@ func (m *Module) handleListAccounts(w http.ResponseWriter, r *http.Request, u au
 			return
 		}
 		a["package_scopes"] = ps // which add-on wants which permission
+		gmail := gmailScopes(ps)
+		a["gmail_connectable"], a["gmail_connected"] = p == "google" && len(gmail) > 0, false // Connect Gmail (item 232)
 		row, err := m.accountRow(ctx, hh, u.ID, p)
 		switch {
 		case errors.Is(err, errNotSignedIn):
@@ -423,17 +440,19 @@ func (m *Module) handleListAccounts(w http.ResponseWriter, r *http.Request, u au
 		default:
 			granted := strings.Fields(row.scopes)
 			a["signed_in"], a["email"], a["scopes"], a["home"] = true, row.email, granted, row.home
-			a["needs_more"] = slices.ContainsFunc(ps, func(s packageScope) bool {
+			a["needs_more"] = slices.ContainsFunc(ps, func(s packageScope) bool { // Gmail is asked only on Connect Gmail: no nag
 				return !slices.Contains(granted, s.Scope) && !(relayExchange(p, id) && isGmailScope(s.Scope))
 			})
+			a["gmail_connected"] = a["gmail_connectable"] == true && !slices.ContainsFunc(gmail, func(s string) bool { return !slices.Contains(granted, s) })
 		}
 		out = append(out, a)
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"accounts": out})
 }
 
-// POST …/accounts/{provider}/sign-in {"app"?}: returns {"authorize_url"} for the member to open,
-// asking for every scope the member's packages want (memberScopes).
+// POST …/accounts/{provider}/sign-in {"app"?, "package"?}: returns {"authorize_url"} for the member
+// to open, asking for every scope the member's packages want (memberScopes) but Gmail's on the
+// built-in client; {"package": "email"} (Connect Gmail) adds the Gmail scopes Email asks.
 func (m *Module) handleAccountSignIn(w http.ResponseWriter, r *http.Request, u authn.User) {
 	hh, ok := m.threadCaller(w, r, u)
 	if !ok {
@@ -444,13 +463,18 @@ func (m *Module) handleAccountSignIn(w http.ResponseWriter, r *http.Request, u a
 		return
 	}
 	var body struct {
-		App bool `json:"app"`
+		App     bool   `json:"app"`
+		Package string `json:"package"`
 	}
 	if r.ContentLength != 0 {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&body); err != nil {
 			detail(w, http.StatusBadRequest, "invalid body")
 			return
 		}
+	}
+	if body.Package != "" && (body.Package != gmailPackage || p != "google") {
+		detail(w, http.StatusBadRequest, "package: only email, for google")
+		return
 	}
 	ctx := r.Context()
 	prov := signInProviders[p]
@@ -469,9 +493,22 @@ func (m *Module) handleAccountSignIn(w http.ResponseWriter, r *http.Request, u a
 		m.internalError(w, err)
 		return
 	}
+	var extra []string // Connect Gmail: Email's Gmail scopes, never another package's
+	if body.Package != "" {
+		ps, err := m.memberPackageScopes(ctx, hh, u.ID, p)
+		if err != nil {
+			m.internalError(w, err)
+			return
+		}
+		if extra = gmailScopes(ps); len(extra) == 0 {
+			detailCode(w, http.StatusConflict, "The Email add-on doesn't use Gmail on your devices yet. Update it in Add-ons, then try again.",
+				"gmail_not_requested")
+			return
+		}
+	}
 	scopes := slices.Concat(prov.Scopes, slices.DeleteFunc(want, func(s string) bool {
-		return slices.Contains(prov.Scopes, s) || (relayExchange(p, id) && isGmailScope(s))
-	}))
+		return slices.Contains(prov.Scopes, s) || slices.Contains(extra, s) || (relayExchange(p, id) && isGmailScope(s))
+	}), extra)
 	now := m.now()
 	pending := 0
 	// shortcut: an expired exchanged sign-in is revoked only when its member next starts one or

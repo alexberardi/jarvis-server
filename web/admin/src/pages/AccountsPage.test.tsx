@@ -89,7 +89,7 @@ describe('AccountsPage', () => {
     expect(within(ms).getByText('Not signed in')).toBeInTheDocument()
     fireEvent.click(within(ms).getByRole('button', { name: 'Continue with Microsoft' }))
     await waitFor(() => expect(win.location.href).toBe('https://accounts.google.com/o/oauth2/v2/auth?x=1'))
-    expect(api.accountSignIn).toHaveBeenCalledWith('h1', 'microsoft')
+    expect(api.accountSignIn).toHaveBeenCalledWith('h1', 'microsoft', undefined)
     expect(win.opener).toBeNull()
   })
 
@@ -222,6 +222,27 @@ describe('AccountsPage', () => {
     expect(toast.error).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
     expect(screen.queryByRole('list', { name: 'Use your Microsoft account with' })).toBeNull()
+  })
+
+  it('offers Connect Gmail for Email after a Google sign-in', async () => {
+    auth.superuser = true
+    api.getPendingAccount.mockResolvedValueOnce({ provider: 'google', label: 'Google', email: 'sam@gmail.com', user: 'sam@home.example', household: 'Home' })
+    api.getPendingAccount.mockRejectedValue(new AxiosError('gone', '404', undefined, undefined, { status: 404, data: { code: 'not_found' } } as AxiosResponse))
+    api.confirmAccount.mockResolvedValue(undefined)
+    api.accountSignIn.mockResolvedValue('https://accounts.google.com/o/oauth2/v2/auth?scope=gmail')
+    const win = { closed: false, close: vi.fn(), location: { href: '' }, opener: {} }
+    vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window)
+    api.listAccounts.mockResolvedValue([
+      acct({ provider: 'google', label: 'Google', signed_in: true, gmail_connectable: true,
+        package_scopes: [{ scope: 'https://www.googleapis.com/auth/gmail.readonly', package: 'email' }] }),
+    ])
+    store.browseStore.mockResolvedValue([{ command_name: 'email', display_name: 'Email', description: '', author: null, latest_version: '1', categories: [], verified: true, sign_ins: [{ provider: 'google' }] }])
+    renderPage('/accounts?confirm=c1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Link' }))
+    const offer = await screen.findByRole('list', { name: 'Use your Google account with' })
+    fireEvent.click(await within(offer).findByRole('button', { name: 'Connect Gmail' }))
+    await waitFor(() => expect(win.location.href).toBe('https://accounts.google.com/o/oauth2/v2/auth?scope=gmail'))
+    expect(api.accountSignIn).toHaveBeenCalledWith('h1', 'google', 'email')
   })
 
   it('offers a member nothing: the web Store is for superusers, members get it in the app', async () => {

@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { AlertTriangle, ExternalLink, Laptop, LogOut, Monitor, PackagePlus, Play, Puzzle, Smartphone } from 'lucide-react'
+import { AlertTriangle, ExternalLink, Laptop, LogOut, Mail, Monitor, PackagePlus, Play, Puzzle, Smartphone } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { listAccounts } from '@/api/accounts'
 import { getThisDevice } from '@/api/chat'
+import ConnectGmailButton from '@/components/accounts/ConnectGmailButton'
 import { extensionState, getNodeLiveness, signOutDevice, websiteAccessState } from '@/api/nodes'
 import type { NodeLiveness } from '@/api/nodes'
 import NodeSettings from '@/components/nodes/NodeSettings'
@@ -215,6 +217,23 @@ function ThisComputer({ device, cantTell, os }: { device: NodeLiveness | null; c
  * §3.2). Minimal for v1: device status from cc's node list (scoped to the caller's households),
  * download links, store links (no extension detection, decided) and pairing approval.
  */
+/** EmailAddon is the Email add-on's Gmail, once it asks for it: Connect Gmail (item 232). */
+function EmailAddon() {
+  const { activeHouseholdId: hh } = useAuth()
+  const accounts = useQuery({ queryKey: ['accounts', hh], queryFn: () => listAccounts(hh), retry: false })
+  const google = accounts.data?.find((a) => a.provider === 'google')
+  if (!google?.gmail_connectable) return null
+  return (
+    <AddonCard id="addon-email" title="Email" icon={<Mail size={18} />} description="Jarvis reads and sorts your Gmail, and asks before sending.">
+      {google.gmail_connected ? (
+        <p className="text-small text-text-muted">Gmail is connected{google.email ? ` as ${google.email}` : ''}.</p>
+      ) : (
+        <ConnectGmailButton size="sm" />
+      )}
+    </AddonCard>
+  )
+}
+
 export default function AddonsPage() {
   const { state, households } = useAuth()
   const hereQ = useQuery({
@@ -263,6 +282,7 @@ export default function AddonsPage() {
             Music, smart home, cooking, news and more, from the Jarvis store.
           </Banner>
         )}
+        <EmailAddon />
         <AddonCard id="addon-this-computer" title="This computer" icon={<Monitor size={18} />}>
           {hereQ.isLoading || nodesQ.isLoading ? (
             loadingLine('Checking this computer')
