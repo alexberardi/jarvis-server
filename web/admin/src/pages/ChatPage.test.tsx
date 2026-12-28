@@ -319,6 +319,7 @@ describe('ChatPage', () => {
       expect(await screen.findByText('Porch light is on.')).toBeInTheDocument()
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'History' })).toBeNull()) // the sheet closes
       expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull()
+      expect(screen.getByText('This conversation has ended')).toBeInTheDocument()
       expect(screen.queryByLabelText('Message')).toBeNull() // read-only
       fireEvent.click(screen.getByRole('button', { name: 'Back to chat' }))
       expect(screen.getByLabelText('Message')).toBeInTheDocument()

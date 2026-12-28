@@ -303,6 +303,9 @@ var passRoutes = []passRoute{
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/thread"),
 	ccUserRoute("DELETE /api/cc/api/v0/mobile/household/{household_id}/thread"),
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/thread/retention"),
+	// The chat page's History (loop item 227): the caller's own conversations, from the thread.
+	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/conversations"),
+	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/conversations/{conversation_id}"),
 	// Jarvis's own browser (ALWAYS-ON.md G5): cc reads and sets only the caller's own switch.
 	ccUserRoute("GET /api/cc/api/v0/mobile/household/{household_id}/server-browser"),
 	ccUserRoute("PUT /api/cc/api/v0/mobile/household/{household_id}/server-browser"),

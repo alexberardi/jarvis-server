@@ -23,10 +23,12 @@ export default function PastConversation({ hh, summary, userName, onBack, onCont
         <Button variant="ghost" size="sm" icon={<ArrowLeft size={16} aria-hidden="true" />} onClick={onBack}>
           Back to chat
         </Button>
-        {q.data?.open && (
+        {q.data?.open ? (
           <Button size="sm" variant="primary" className="ml-auto" onClick={() => onContinue(q.data)}>
             Continue
           </Button>
+        ) : (
+          q.data && <span className="ml-auto text-caption text-text-muted">This conversation has ended</span>
         )}
       </div>
       {q.isPending ? (
