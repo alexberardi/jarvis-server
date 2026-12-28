@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, ExternalLink } from 'lucide-react'
-import { listAccounts, lookupMailSettings, type Account, type MailSettings } from '@/api/accounts'
+import { listAccounts, lookupMailSettings, usedFor, type Account, type MailSettings } from '@/api/accounts'
 import PhoneSignInQR from '@/components/setup/PhoneSignInQR'
 import ScreenAdvanced from '@/components/settings/ScreenAdvanced'
 import { Alert, Button, buttonStyles, Card, Dialog, ErrorState, Input, List, ListItem, PageHeader, SkeletonList } from '@/components/ui'
@@ -99,7 +99,7 @@ export function ConnectAccount({ provider }: { provider: 'google' | 'microsoft' 
     action = (
       <>
         <Alert tone="success" title={`${name} is connected`}>
-          {a.email ? `Signed in as ${a.email}.` : 'You’re signed in.'}{' '}
+          {a.email ? `Signed in as ${a.email}.` : 'You’re signed in.'} {usedFor(a) && `${usedFor(a)}. `}
           {a.package_scopes?.length ? (
             google ? 'Jarvis can now help with your calendar.' : 'Jarvis can now help with your email and calendar.'
           ) : (
@@ -141,6 +141,7 @@ export function ConnectAccount({ provider }: { provider: 'google' | 'microsoft' 
         <Button variant="primary" onClick={() => void signIn(provider)}>
           Continue with {name}
         </Button>
+        {usedFor(a) && <p className="text-small text-text-muted">{usedFor(a)}</p>}
       </>
     )
   }

@@ -15,6 +15,8 @@ export interface Account {
   scopes: string[]
   /** Which add-on asks for which permission; empty when no installed add-on uses this sign-in. */
   package_scopes: { scope: string; package: string }[]
+  /** The add-ons this sign-in serves ("Calendar"), or would serve before a sign-in (item 254). */
+  used_for?: string[]
   /** An add-on now asks for more than the sign-in granted: sign in again. */
   needs_more: boolean
   /** Google: the Email add-on asks Gmail permissions, so Connect Gmail can ask them. */
@@ -101,4 +103,9 @@ export interface MailSettings {
 
 export async function lookupMailSettings(hh: string, address: string): Promise<MailSettings> {
   return (await apiClient.get<MailSettings>(`/api/cc/api/v0/mobile/household/${encodeURIComponent(hh)}/mail-settings`, { params: { address } })).data
+}
+
+/** usedFor is "Used for: Calendar, Email", the same words the phone shows, or "" when no add-on uses it. */
+export function usedFor(a: Account): string {
+  return a.used_for?.length ? `Used for: ${a.used_for.join(', ')}` : ''
 }
