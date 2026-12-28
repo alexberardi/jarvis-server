@@ -90,7 +90,7 @@ func (ce *cbEnv) pollStatus(id, tok string) map[string]any {
 func nodeCallback(base string, n testNode, jobID string, result map[string]any) error {
 	req, _ := http.NewRequest("GET", base+"/api/v0/callbacks/"+jobID, nil)
 	req.Header.Set("X-API-Key", n.id+":"+n.key)
-	res, err := http.DefaultClient.Do(req)
+	res, err := testClient.Do(req)
 	if err != nil {
 		return err
 	}
@@ -101,7 +101,7 @@ func nodeCallback(base string, n testNode, jobID string, result map[string]any) 
 	raw, _ := json.Marshal(result)
 	req, _ = http.NewRequest("POST", base+"/api/v0/callbacks/"+jobID+"/result", bytes.NewReader(raw))
 	req.Header.Set("X-API-Key", n.id+":"+n.key)
-	res, err = http.DefaultClient.Do(req)
+	res, err = testClient.Do(req)
 	if err != nil {
 		return err
 	}

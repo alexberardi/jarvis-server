@@ -96,7 +96,7 @@ func (se *sigEnv) runNode(n testNode, a *fakeNodeAgent) {
 		req, _ := http.NewRequest("POST", base+path, bytes.NewReader(raw))
 		req.Header.Set("X-API-Key", n.id+":"+n.key)
 		req.Header.Set("Content-Type", "application/json")
-		if res, err := http.DefaultClient.Do(req); err == nil {
+		if res, err := testClient.Do(req); err == nil {
 			res.Body.Close()
 		}
 	}

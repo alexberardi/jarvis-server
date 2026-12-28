@@ -113,8 +113,10 @@ func TestServerFoldersListsFoldersOnly(t *testing.T) {
 	}
 	e.do("GET", "/api/v0/server-folders?path=relative", nil, bearer(super)).want(400)
 	e.do("GET", "/api/v0/server-folders?path="+filepath.Join(root, "secret.txt"), nil, bearer(super)).want(400)
-	if r := e.do("GET", "/api/v0/server-folders?path=/", nil, bearer(super)).want(200).json(); r["parent"] != "" {
-		t.Fatalf("the root's parent %v", r["parent"])
+	// The root has no parent. Checked without listing the real '/': on a Mac its autofs mounts
+	// (/net, /home) can block a stat for minutes.
+	if got := parentOf(filepath.VolumeName(root) + string(filepath.Separator)); got != "" {
+		t.Fatalf("the root's parent %q", got)
 	}
 	if os.Geteuid() != 0 {
 		ro := readOnlyDir(t)

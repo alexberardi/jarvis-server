@@ -250,7 +250,7 @@ func (e *env) upload(path string, body io.Reader, ctype string, h hdr) *resp {
 	for k, v := range h {
 		req.Header.Set(k, v)
 	}
-	res, err := http.DefaultClient.Do(req)
+	res, err := testClient.Do(req)
 	if err != nil {
 		e.t.Fatal(err)
 	}

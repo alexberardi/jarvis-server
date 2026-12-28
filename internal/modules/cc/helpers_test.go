@@ -447,7 +447,7 @@ func (e *env) do(method, path string, body any, h hdr) *resp {
 	if v := h["Host"]; v != "" {
 		req.Host = v // Header.Set("Host") alone is ignored by the client
 	}
-	res, err := http.DefaultClient.Do(req)
+	res, err := testClient.Do(req)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -455,6 +455,10 @@ func (e *env) do(method, path string, body any, h hdr) *resp {
 	b, _ := io.ReadAll(res.Body)
 	return &resp{t: e.t, status: res.StatusCode, header: res.Header, body: b}
 }
+
+// testClient is the tests' HTTP client: a hung handler fails in seconds under the test's name,
+// not at the package timeout under none.
+var testClient = &http.Client{Timeout: 30 * time.Second}
 
 // testNode is a node created through the admin route.
 type testNode struct{ id, key string }
