@@ -164,13 +164,27 @@ type Area struct {
   stands in a marked area, the clip starts 5 s before (from the keyframe before that, so up to a
   GOP more) and runs until no person has been in a marked area for 5 s, capped at 60 s; these
   three are defaults the user has not confirmed (constants in `porch_clips.go`). The clip is
-  kept in the blob store next to the visit's event (`cc_porch_events.clip`), deleted with its
+  saved in the household's Recordings folder (D7) next to the visit's event (`cc_porch_events.clip`), deleted with its
   snapshot by the retention sweep (D4: no setting of its own), and pushed to the household as an
   inbox card "Someone at the <area>" with the still and the clip, which the card plays; the
   card's copy of the clip expires with the same window. Only what the session already watches is
   filmed: a clip needs a camera event (D2) and the detector (D5), and has no sound
   (assumption 4). One clip per visit; a second entry by the same person on the same visit keeps
   the first.
+
+- **D7 (2026-12-28, the user): the Recordings folder (loop item 234; amends D6's blob store).**
+  Clips are saved as plain MP4 files in a household-wide Recordings folder on the server,
+  `<folder>/<household>/<date-time>-<event id>.mp4` (a temp file renamed into place), default
+  `recordings` in jarvisd's data folder. It is the household setting `cameras.recordings_dir`,
+  set only by a superuser (a path on the server: it is not in the mobile household allowlist),
+  with a folder picker on Your home that browses the server's folders (superuser-only
+  `GET /api/v0/server-folders`: folders only, never files; unreadable folders are not listed)
+  and shows free space. A write is refused unless the path is absolute, is a folder, and jarvisd
+  can create a file in it. `cc_porch_events.clip` holds the clip's absolute path (an older blob
+  key still works), so moving the folder moves no clips: the sweep deletes each one where it
+  was saved. When the folder can't be written at clip time, the clip goes to the blob store and
+  the card keeps its copy. Clips only: nothing records continuously, and no such option is
+  planned.
 
 ## Open questions (asked one at a time, with a recommendation)
 

@@ -72,3 +72,29 @@ export async function getPorch(hh: string, device: string): Promise<PorchConfig>
 export async function putPorch(hh: string, device: string, cfg: PorchConfig): Promise<PorchConfig> {
   return (await apiClient.put(porchURL(hh, device), cfg)).data
 }
+
+/** The household's Recordings folder on the server, where camera clips are saved (superuser). */
+export interface RecordingsFolder {
+  path: string
+  default: string
+  free_bytes: number
+}
+
+export async function getRecordingsFolder(hh: string): Promise<RecordingsFolder> {
+  return (await apiClient.get(`${CC}/recordings-folder`, { params: { household_id: hh } })).data
+}
+
+/** One folder on the server and the folders in it (never its files), for the folder picker. */
+export interface ServerFolder {
+  path: string
+  /** '' at the root. */
+  parent: string
+  dirs: string[]
+  writable: boolean
+  free_bytes: number
+}
+
+/** browseServerFolders lists path; no path starts at the household's Recordings folder. */
+export async function browseServerFolders(hh: string, path?: string): Promise<ServerFolder> {
+  return (await apiClient.get(`${CC}/server-folders`, { params: { household_id: hh, path: path || undefined } })).data
+}

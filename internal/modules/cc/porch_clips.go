@@ -15,7 +15,8 @@ import (
 // a camera with such an area, its video is buffered (porch.Clip, stream copy). When a confirmed
 // person steps into one, the clip starts porchClipPreRoll before (from the keyframe before
 // that), runs until no person has been in one for porchClipPostRoll, and stops at porchClipMax.
-// It is kept in the blob store next to the visit's porch event, deleted with its snapshot by the
+// It is saved as a plain MP4 in the household's Recordings folder (recordings_dir.go; the blob
+// store without one) next to the visit's porch event, deleted with its snapshot by the
 // retention sweep, and the household gets a push with the still and the clip.
 
 // Variables so tests can shorten them. Defaults, not yet confirmed by the user (item 233).
@@ -76,17 +77,29 @@ func clipPersonIn(seen []porch.Track, confirmed func(int) bool, areas []porch.Ar
 // savePorchClip keeps a clip next to porch event id and tells the household: an inbox card with
 // the still and the clip (kept as long as the camera's window), pushed.
 func (m *Module) savePorchClip(ctx context.Context, hh, dev string, id int64, c porchClipFile) {
-	if m.deps.Blobs == nil {
-		return
+	// A plain MP4 in the household's Recordings folder; the blob store when there is none, or
+	// jarvisd can't write there now (the card still gets its copy).
+	var key string
+	if dir := m.recordingsDir(ctx, hh); dir != "" {
+		path, err := writeClipFile(dir, hh, fmt.Sprintf("%s-%d.mp4", m.now().Format("2006-01-02-150405"), id), c.mp4)
+		if err != nil {
+			m.deps.Log.Warn("porch: clip not saved in the Recordings folder, keeping it in the blob store", "entry", id, "dir", dir, "err", err)
+		}
+		key = path
 	}
-	key := fmt.Sprintf("porch/%s/%d.mp4", hh, id)
-	if _, err := m.deps.Blobs.Put(ctx, key, bytes.NewReader(c.mp4), "video/mp4"); err != nil {
-		m.deps.Log.Warn("porch: clip not kept", "entry", id, "err", err)
-		return
+	if key == "" {
+		if m.deps.Blobs == nil {
+			return
+		}
+		key = fmt.Sprintf("porch/%s/%d.mp4", hh, id)
+		if _, err := m.deps.Blobs.Put(ctx, key, bytes.NewReader(c.mp4), "video/mp4"); err != nil {
+			m.deps.Log.Warn("porch: clip not kept", "entry", id, "err", err)
+			return
+		}
 	}
 	if _, err := m.deps.DB.Write.ExecContext(ctx, `UPDATE cc_porch_events SET clip = ? WHERE id = ?`, key, id); err != nil {
 		m.deps.Log.Warn("porch: clip not recorded on its entry", "entry", id, "err", err)
-		_ = m.deps.Blobs.Delete(ctx, key)
+		_ = m.deletePorchMedia(ctx, key)
 		return
 	}
 	m.deps.Log.Info("porch: clip kept", "device", dev, "entry", id, "area", c.area.ID, "seconds", c.len.Round(time.Second).Seconds(),

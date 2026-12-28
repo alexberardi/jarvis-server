@@ -11,6 +11,7 @@ import { updateSetting } from '@/api/settings'
 import SignalAutomations from '@/components/account/SignalAutomations'
 import CheckinCard from '@/components/account/CheckinCard'
 import CameraTurnCard from '@/components/account/CameraTurnCard'
+import RecordingsFolderCard from '@/components/account/RecordingsFolderCard'
 import FacialRecognitionCard from '@/components/faces/FacialRecognitionCard'
 import { PlaceCard, VoiceCard } from '@/components/account/HouseholdVoiceAndPlace'
 import { Button, Card, CardHeader, Dialog, Input, PageHeader, Switch } from '@/components/ui'
@@ -67,6 +68,7 @@ export default function HouseholdPage() {
       <SignalAutomations hh={hh} />
       <CheckinCard hh={hh} />
       {isAdmin && <CameraTurnCard hh={hh} />}
+      {superuser && <RecordingsFolderCard hh={hh} />}
       <FacialRecognitionCard hh={hh} isAdmin={isAdmin} />
       <ScreenAdvanced screens={['home']} />
       <JoinCard />
