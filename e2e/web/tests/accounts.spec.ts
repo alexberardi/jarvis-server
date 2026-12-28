@@ -5,7 +5,7 @@
 // a member gets no Advanced.
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { call, householdOf, joinHousehold, must, newUser, setSetting, tokenOf } from '../helpers/api'
+import { call, householdOf, joinHousehold, must, newUser, provisionNode, setSetting, tokenOf } from '../helpers/api'
 import { env, stateFile } from '../helpers/env'
 import { expect, sidebar, test } from '../helpers/fixtures'
 
@@ -135,8 +135,41 @@ const relayed = [
 const STORE = [
   { command_name: 'e2e_calendar', display_name: 'Calendar', description: 'Your calendar events', author: 'e2e', latest_version: '1.0.0', categories: [], verified: true,
     sign_ins: [{ provider: 'microsoft', setting: { key: 'CALENDAR_TYPE', value: 'microsoft' } }, { provider: 'google', setting: { key: 'CALENDAR_TYPE', value: 'google' } }] },
+  { command_name: 'email', display_name: 'Email', description: 'Your inbox', author: 'e2e', latest_version: '1.0.0', categories: [], verified: true,
+    sign_ins: [{ provider: 'google' }] },
   { command_name: 'e2e_news', display_name: 'News', description: 'Headlines', author: 'e2e', latest_version: '1.0.0', categories: [], verified: true },
 ]
+
+// Item 232: Connect Gmail is the built-in Google sign-in again with the Gmail scopes the Email package reports (never
+// another package's), asked only when the member presses it. reportScopes plays a node of the member's that has
+// Email (asking Gmail) and another package that asks a Gmail scope too.
+const GMAIL = ['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.send']
+async function reportScopes(token: string, householdId: string, packages: Record<string, { google: string[] }>): Promise<Record<string, string>> {
+  const id = crypto.randomUUID()
+  const key = await provisionNode(token, householdId, { id, name: 'E2E kitchen', room: 'kitchen' })
+  const headers = { 'X-API-Key': `${id}:${key}` }
+  await must('PUT', `${env('SBX_CC')}/api/v0/node/provider-scopes`, { headers, body: { packages } })
+  return headers
+}
+const emailScopes = { email: { google: GMAIL }, e2e_other: { google: ['https://www.googleapis.com/auth/gmail.modify'] } }
+const stubGoogle = async (page: import('@playwright/test').Page, seen: (u: URL) => void) =>
+  page.context().route('https://accounts.google.com/**', (r) => {
+    const authorize = new URL(r.request().url())
+    seen(authorize)
+    const back = new URL(authorize.searchParams.get('redirect_uri')!)
+    back.searchParams.set('code', 'e2e-code')
+    back.searchParams.set('state', authorize.searchParams.get('state')!)
+    return r.fulfill({ status: 302, headers: { location: back.toString() } })
+  })
+const expectGmailAsked = (authorize: URL | undefined) => {
+  const scope = authorize?.searchParams.get('scope')?.split(' ') ?? []
+  expect(scope).toEqual(expect.arrayContaining(GMAIL))
+  expect(scope).not.toContain('https://www.googleapis.com/auth/gmail.modify')
+  expect(authorize?.searchParams.get('include_granted_scopes')).toBe('true')
+  expect(authorize?.searchParams.get('client_id')).toBe(relayed[0].clientID)
+  expect(authorize?.searchParams.get('redirect_uri')).toBe(`${env('SBX_FAKERELAY')}/oauth/bounce`)
+  expect(authorize?.searchParams.get('code_challenge_method')).toBe('S256')
+}
 
 test.describe('the OAuth relay is live', () => {
   let pantry: http.Server
@@ -168,9 +201,12 @@ test.describe('the OAuth relay is live', () => {
   test.describe('superuser', () => {
     test.use({ storageState: stateFile('superuser') })
     let hh = ''
+    let node: Record<string, string> | undefined
     test.afterAll(async () => {
+      if (node) await call('PUT', `${env('SBX_CC')}/api/v0/node/provider-scopes`, { headers: node, body: { packages: {} } })
       if (!hh) return
       await call('DELETE', `${env('SBX_ADMIN')}/api/cc/api/v0/mobile/household/${hh}/accounts/microsoft`, { token: tokenOf('superuser') })
+      await call('DELETE', `${env('SBX_ADMIN')}/api/cc/api/v0/mobile/household/${hh}/accounts/google`, { token: tokenOf('superuser') })
       await must('PUT', `${env('SBX_CC')}/settings/pantry.enabled?household_id=${hh}`, { token: tokenOf('superuser'), body: { value: false } })
     })
 
@@ -210,6 +246,71 @@ test.describe('the OAuth relay is live', () => {
       await win.screenshot({ path: test.info().outputPath('accounts-microsoft-use-with-install.png'), fullPage: true })
       await win.close()
     })
+
+    test('after linking Google, the offer has Connect Gmail for Email', async ({ page }) => {
+      hh = await householdOf(tokenOf('superuser'))
+      await usePantry(hh)
+      node = await reportScopes(tokenOf('superuser'), hh, emailScopes)
+      let authorize: URL | undefined
+      await stubGoogle(page, (u) => (authorize = u))
+      await page.goto('/accounts')
+      const popup = page.waitForEvent('popup')
+      await page.getByRole('list', { name: 'Your accounts' }).getByRole('listitem').filter({ hasText: 'Google' })
+        .getByRole('button', { name: /Continue with Google|Sign in again/ }).click()
+      const win = await popup
+      await win.waitForURL(/\/accounts\?confirm=/)
+      expect(authorize?.searchParams.get('scope')).not.toMatch(/gmail\./) // a plain Google sign-in asks no Gmail
+      const link = win.getByRole('dialog', { name: relayed[0].link })
+      await link.getByRole('button', { name: 'Link' }).click()
+      await expect(link).toHaveCount(0)
+      const offer = win.getByRole('list', { name: 'Use your Google account with' })
+      const email = offer.getByRole('listitem').filter({ hasText: 'Email' })
+      await expect(email.getByRole('button', { name: 'Connect Gmail' })).toBeVisible()
+      await win.waitForTimeout(400) // the Link dialog's fade-out, for the screenshot
+      await win.screenshot({ path: test.info().outputPath('accounts-google-offer-connect-gmail.png'), fullPage: true })
+      const again = win.waitForEvent('popup')
+      await email.getByRole('button', { name: 'Connect Gmail' }).click()
+      const gmail = await again
+      await gmail.waitForURL(/\/accounts\?confirm=/)
+      expectGmailAsked(authorize)
+      await gmail.close()
+      await win.close()
+    })
+  })
+
+  test('Connect Gmail on Connect and Add-ons asks Email\'s Gmail scopes through the relay and comes back to Accounts', async ({ asUser }) => {
+    const user = await newUser('acctgmail')
+    await reportScopes(user.token, user.householdId, emailScopes)
+    const page = await asUser(user)
+    let authorize: URL | undefined
+    await stubGoogle(page, (u) => (authorize = u))
+
+    await page.goto('/connect/google')
+    const gmail = page.getByRole('region', { name: 'Gmail' })
+    await expect(gmail.getByRole('button', { name: 'Connect Gmail' })).toBeVisible()
+    await expect(gmail.getByRole('link', { name: 'Get the Email add-on' })).toHaveCount(0) // Email already asks Gmail
+    await page.screenshot({ path: test.info().outputPath('connect-google-connect-gmail.png'), fullPage: true })
+    const popup = page.waitForEvent('popup')
+    await gmail.getByRole('button', { name: 'Connect Gmail' }).click()
+    const win = await popup
+    await win.waitForURL(/\/accounts\?confirm=/)
+    expectGmailAsked(authorize)
+    const dialog = win.getByRole('dialog', { name: relayed[0].link })
+    await dialog.getByRole('button', { name: 'Link' }).click()
+    await expect(dialog).toHaveCount(0)
+    await win.close()
+
+    await page.goto('/addons')
+    const card = page.getByRole('region', { name: 'Email' })
+    await expect(card.getByRole('button', { name: 'Connect Gmail' })).toBeVisible() // the fake relay grants no Gmail
+    await page.screenshot({ path: test.info().outputPath('addons-email-connect-gmail.png'), fullPage: true })
+    authorize = undefined
+    const again = page.waitForEvent('popup')
+    await card.getByRole('button', { name: 'Connect Gmail' }).click()
+    const win2 = await again
+    await win2.waitForURL(/\/accounts\?confirm=/)
+    expectGmailAsked(authorize)
+    await win2.close()
   })
 
   for (const p of relayed) {
