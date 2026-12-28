@@ -10,11 +10,19 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/alexberardi/jarvis-server/internal/agent/nodesettings"
 )
 
 // startScopes starts a sidecar over packages of testdata/packages, each with its component files,
 // and returns what it logged.
 func startScopes(t *testing.T, pkgs ...map[string]any) (*Sidecar, *syncWriter) {
+	t.Helper()
+	return startScopesWith(t, nil, pkgs...)
+}
+
+// startScopesWith is startScopes with st as the agent's settings store.
+func startScopesWith(t *testing.T, st Storage, pkgs ...map[string]any) (*Sidecar, *syncWriter) {
 	t.Helper()
 	py := python(t)
 	for _, p := range pkgs {
@@ -30,7 +38,7 @@ func startScopes(t *testing.T, pkgs ...map[string]any) (*Sidecar, *syncWriter) {
 		t.Fatal(err)
 	}
 	logs := &syncWriter{w: &strings.Builder{}}
-	sc, err := Start(context.Background(), py, listing, slog.New(slog.NewTextHandler(logs, nil)), nil)
+	sc, err := Start(context.Background(), py, listing, slog.New(slog.NewTextHandler(logs, nil)), st)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,5 +101,32 @@ func TestMalformedScopesDontBreakTheOtherPackages(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), "package tunes") {
 		t.Fatalf("the good package is blamed:\n%s", logs.String())
+	}
+}
+
+// A package whose sign-in follows a user-scoped setting (calendar's CALENDAR_TYPE) asks for its
+// scopes once a user picks a provider: read for every user with settings, merged per provider,
+// and read again after a settings change, not only at start with no user.
+func TestProviderScopesFollowTheUsersSettings(t *testing.T) {
+	st, err := nodesettings.OpenStore(t.TempDir(), "n1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seven, eight := int64(7), int64(8)
+	_ = st.SetSecret("AGENDA_TYPE", "google", "user", "", &seven)
+	sc, _ := startScopesWith(t, st, map[string]any{"name": "agenda", "commands": []string{"commands/events/command.py"}})
+	google := []string{"https://www.googleapis.com/auth/calendar.readonly"}
+	if got, want := sc.ProviderScopes(), map[string]map[string][]string{"agenda": {"google": google}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("user 7 on google: scopes = %v, want %v", got, want)
+	}
+	_ = st.SetSecret("AGENDA_TYPE", "microsoft", "user", "", &eight)
+	want := map[string]map[string][]string{"agenda": {"google": google, "microsoft": {"Calendars.Read"}}}
+	if got := sc.ProviderScopes(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("user 8 on microsoft too: scopes = %v, want %v", got, want)
+	}
+	_ = st.DeleteSecret("AGENDA_TYPE", "user", &seven)
+	_ = st.DeleteSecret("AGENDA_TYPE", "user", &eight)
+	if got := sc.ProviderScopes(); len(got) != 0 {
+		t.Fatalf("no user on a provider: scopes = %v", got)
 	}
 }

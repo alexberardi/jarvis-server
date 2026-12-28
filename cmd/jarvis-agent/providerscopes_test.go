@@ -29,6 +29,7 @@ type scopesNode struct {
 	got       chan string
 	asked     chan struct{}
 	connect   func()
+	rescope   func() // what a settings push runs
 }
 
 func newScopesNode(t *testing.T) *scopesNode {
@@ -39,7 +40,7 @@ func newScopesNode(t *testing.T) *scopesNode {
 	}))
 	t.Cleanup(srv.Close)
 	r := &node.Runner{}
-	wireProviderScopes(r, n.live, func() bool {
+	n.rescope = wireProviderScopes(r, n.live, func() bool {
 		n.asked <- struct{}{}
 		return n.installed.Load()
 	}, slog.New(slog.DiscardHandler))
@@ -101,6 +102,12 @@ func TestProviderScopesNotErasedWhilePackagesArentLoaded(t *testing.T) {
 	if len(n.got) != 0 {
 		t.Fatalf("reported %s", <-n.got)
 	}
+	n.rescope() // a settings push
+	n.decided("settings push")
+	time.Sleep(100 * time.Millisecond)
+	if len(n.got) != 0 {
+		t.Fatalf("reported %s", <-n.got)
+	}
 	n.installed.Store(false)
 	n.live.Swap(nil)
 	n.next("last package removed", noScopes)
@@ -141,4 +148,6 @@ func TestProviderScopesReportedOnceLoaded(t *testing.T) {
 	n.next("loaded", want)
 	n.connect()
 	n.next("connected again", want)
+	n.rescope() // a settings push: read and reported again
+	n.next("settings push", want)
 }

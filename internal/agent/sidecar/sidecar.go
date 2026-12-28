@@ -328,8 +328,19 @@ func child(python, target string, o Options, more ...string) (*exec.Cmd, string,
 func (s *Sidecar) Failed() map[string]string { return s.failed }
 
 // ProviderScopes are the scopes the packages ask each sign-in provider for, by package:
-// jarvisd's PUT /api/v0/node/provider-scopes body's "packages".
-func (s *Sidecar) ProviderScopes() map[string]map[string][]string { return s.scopes }
+// jarvisd's PUT /api/v0/node/provider-scopes body's "packages". Read now, as every user with
+// settings (a package's sign-in can follow a user's setting, calendar's CALENDAR_TYPE); the set
+// read at start if the sidecar can't answer.
+func (s *Sidecar) ProviderScopes() map[string]map[string][]string {
+	var res struct {
+		Packages map[string]map[string][]string `json:"packages"`
+	}
+	if err := s.roundTrip("provider_scopes", nil, &res); err != nil {
+		s.log.Warn("sidecar: provider scopes not read again; the ones read at start stand", "err", err)
+		return s.scopes
+	}
+	return res.Packages
+}
 
 // Package is the installed package a command came from ("" for none).
 func (s *Sidecar) Package(command string) string { return s.pkgOf[command] }

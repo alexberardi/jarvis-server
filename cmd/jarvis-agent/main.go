@@ -989,6 +989,7 @@ func runAgent(ctx context.Context, args []string) error {
 	// A secrets push can configure a family (an API key): it joins the heartbeat's protocols.
 	var devs func(context.Context) nodesettings.Devices
 	var secrets func()
+	var rescope func() // set by wireProviderScopes, before the node connects and a push can arrive
 	sc := liveSidecar(tools)
 	if sc != nil {
 		devs = sc.Devices
@@ -997,6 +998,9 @@ func runAgent(ctx context.Context, args []string) error {
 				log.Warn("devices: families not described again after a secrets push", "err", err)
 			}
 			r.BeatNow()
+			if rescope != nil {
+				rescope() // a user's setting can change a package's sign-in scopes
+			}
 		}
 	}
 	if tf.daemons != nil {
@@ -1131,7 +1135,7 @@ func runAgent(ctx context.Context, args []string) error {
 	connectCC(r, &liveCC)
 	if sc != nil {
 		installed := func() bool { return tf.pkgs != nil && len(tf.pkgs.List()) > 0 }
-		wireProviderScopes(r, sc, installed, log)
+		rescope = wireProviderScopes(r, sc, installed, log)
 	}
 	inner := r.OnConnected
 	r.OnConnected = func(ctx context.Context, cc *node.CC) {
