@@ -1544,15 +1544,30 @@ def provider_scopes(commands: dict) -> dict:
     owners = [(PACKAGE_OF.get(n), o) for n, o in commands.items()]
     owners += [(FAMILY_PACKAGE.get(n), o) for n, o in FAMILIES.items()]
     owners += [(MANAGER_PACKAGE.get(n), o) for n, o in MANAGERS.items()]
-    out: dict = {}
-    for package, owner in owners:
+    # An owner's authentication may follow a user-scoped setting (calendar's CALENDAR_TYPE), so it
+    # is read with no user and as each user with settings, and the scopes merged.
+    try:
+        rows = _ask("storage.all_secrets", {"scope": "user", "user_id": None}) or []
+    except Exception:  # no storage on this agent: no user has settings
+        rows = []
+    users = [None] + sorted({r["user_id"] for r in rows if r.get("user_id") is not None})
+    asked = []
+    for uid in users:
+        set_current_user_id(uid)
         try:
-            auth = getattr(owner, "authentication", None)
-            provider, scopes = auth and auth.provider, getattr(auth, "scopes", None)
-        except Exception:
+            for package, owner in owners:
+                try:
+                    auth = getattr(owner, "authentication", None)
+                    asked.append((package, auth and auth.provider, getattr(auth, "scopes", None)))
+                except Exception:
+                    continue
+        finally:
+            set_current_user_id(None)
+    out, seen = {}, set()
+    for package, provider, scopes in asked:
+        if provider not in SIGN_IN_PROVIDERS or not scopes or (package, provider, repr(scopes)) in seen:
             continue
-        if provider not in SIGN_IN_PROVIDERS or not scopes:
-            continue
+        seen.add((package, provider, repr(scopes)))  # the same for several users: merged and logged once
         scopes, dropped = _clean_scopes(scopes)
         have = out.get(package or "", {}).get(provider, [])
         merged = list(dict.fromkeys(have + scopes))
@@ -2583,6 +2598,8 @@ def main() -> None:
                 reply = {"id": msg_id, "result": DEVICE_METHODS[method](msg.get("params") or {})}
             elif method == "store_auth":
                 reply = {"id": msg_id, "result": store_auth(commands, msg.get("params") or {})}
+            elif method == "provider_scopes":
+                reply = {"id": msg_id, "result": {"packages": provider_scopes(commands)}}
             elif method == "user_secrets":
                 reply = {"id": msg_id, "result": user_secrets(commands, msg.get("params") or {})}
             elif method == "context_query":
