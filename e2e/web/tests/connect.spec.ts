@@ -12,10 +12,11 @@ test('a member picks where their inbox is and reaches each Connect screen', asyn
   const list = page.getByRole('list', { name: 'Where your inbox is' })
   await expect(list.getByRole('link')).toHaveCount(4)
 
-  await expect(list.getByRole('link', { name: /Google/ })).not.toContainText('Gmail')
+  await expect(list.getByRole('link', { name: /Google/ })).toContainText('Gmail and Google Calendar')
   await list.getByRole('link', { name: /Google/ }).click()
   await expect(page.getByRole('heading', { name: 'Connect Google', level: 1 })).toBeVisible()
   await expect(page.getByText('Signing in with Google isn’t set up yet')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Gmail' }).getByRole('button', { name: 'Connect Gmail' })).toBeVisible()
   await page.getByRole('link', { name: 'Back' }).click()
 
   await list.getByRole('link', { name: /Microsoft/ }).click()
@@ -48,9 +49,8 @@ test('a member picks where their inbox is and reaches each Connect screen', asyn
 
   await page.getByLabel('Email').fill('sam@gmail.com')
   await page.getByRole('button', { name: 'Find settings' }).click()
-  await expect(page.getByText(/Gmail connects through the Email add-on/)).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Get the Email add-on' })).toHaveAttribute('href', '/addons')
-  await page.getByRole('link', { name: 'Connect Google Calendar' }).click()
+  await expect(page.getByText(/then choose Connect Gmail for your mail/)).toBeVisible()
+  await page.getByRole('link', { name: 'Connect Google' }).click()
   await expect(page).toHaveURL(/\/connect\/google$/)
-  await expect(page.getByText(/Gmail connects separately through the Email add-on/)).toBeVisible()
+  await expect(page.getByText(/Gmail is one more step/)).toBeVisible()
 })

@@ -11,6 +11,8 @@ const chatApi = vi.hoisted(() => ({ getThisDevice: vi.fn() }))
 const households = vi.hoisted(() => ({ list: vi.fn() }))
 vi.mock('@/api/nodes', async (orig) => ({ ...(await orig<typeof import('@/api/nodes')>()), ...api }))
 vi.mock('@/api/chat', async (orig) => ({ ...(await orig<typeof import('@/api/chat')>()), ...chatApi }))
+const accountsApi = vi.hoisted(() => ({ listAccounts: vi.fn(), accountSignIn: vi.fn() }))
+vi.mock('@/api/accounts', async (orig) => ({ ...(await orig<typeof import('@/api/accounts')>()), ...accountsApi }))
 vi.mock('@/api/system', async (orig) => ({ ...(await orig<typeof import('@/api/system')>()), getSystemInfo: api.getSystemInfo }))
 vi.mock('@/api/auth', async (orig) => ({
   ...(await orig<typeof import('@/api/auth')>()),
@@ -31,7 +33,7 @@ const node = (node_id: string, room: string, online: boolean, ext?: string, hh =
 
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
+  return render(
     <QueryClientProvider client={qc}>
       <AuthProvider>
         <MemoryRouter>
@@ -52,6 +54,7 @@ beforeEach(() => {
   households.list.mockResolvedValue([{ id: 'h1', name: 'Home', role: 'member' }])
   chatApi.getThisDevice.mockResolvedValue({ node_id: null, reason: 'no_match' })
   api.signOutDevice.mockResolvedValue(undefined)
+  accountsApi.listAccounts.mockResolvedValue([])
   api.getNodeLiveness.mockResolvedValue([
     { ...node('a', 'office', true, 'connected'), owner_user_id: 7 },
     node('b', 'laptop', false, 'disconnected'),
@@ -61,6 +64,34 @@ beforeEach(() => {
 })
 
 describe('AddonsPage', () => {
+  const google = (over: Record<string, unknown>) => ({ provider: 'google', label: 'Google', ready: true, signed_in: true, email: 'sam@gmail.com', scopes: [], package_scopes: [], needs_more: false, ...over })
+
+  it('shows Email with Connect Gmail once Email asks for Gmail, and that it is connected after', async () => {
+    const win = { closed: false, close: vi.fn(), location: { href: '' }, opener: {} }
+    vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window)
+    accountsApi.accountSignIn.mockResolvedValue('https://accounts.google.com/o/oauth2/v2/auth?scope=gmail')
+    accountsApi.listAccounts.mockResolvedValue([google({ gmail_connectable: true })])
+    localStorage.setItem('jarvis-admin:access_token', `a.${btoa('{"household_id":"h1"}')}.s`)
+    const { unmount } = renderPage()
+    const card = await screen.findByRole('region', { name: 'Email' })
+    fireEvent.click(within(card).getByRole('button', { name: 'Connect Gmail' }))
+    await waitFor(() => expect(win.location.href).toBe('https://accounts.google.com/o/oauth2/v2/auth?scope=gmail'))
+    expect(accountsApi.accountSignIn).toHaveBeenCalledWith('h1', 'google', 'email')
+    unmount()
+    accountsApi.listAccounts.mockResolvedValue([google({ gmail_connectable: true, gmail_connected: true })])
+    renderPage()
+    expect(await screen.findByText('Gmail is connected as sam@gmail.com.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Connect Gmail' })).toBeNull()
+  })
+
+  it('shows no Email card while Email asks no Gmail', async () => {
+    accountsApi.listAccounts.mockResolvedValue([google({})])
+    renderPage()
+    await screen.findByRole('list', { name: 'Your devices' })
+    await waitFor(() => expect(accountsApi.listAccounts).toHaveBeenCalled())
+    expect(screen.queryByRole('region', { name: 'Email' })).toBeNull()
+  })
+
   it("lists the user's desktop agents with online and extension state", async () => {
     renderPage()
     const list = await screen.findByRole('list', { name: 'Your devices' })

@@ -6,6 +6,7 @@ import { accountSetHome, accountSignOut, cancelAccount, confirmAccount, getPendi
 import { putHouseholdSetting } from '@/api/household'
 import { browseStore, pantryOff, type StorePackage } from '@/api/store'
 import InstallDialog from '@/components/store/InstallDialog'
+import ConnectGmailButton from '@/components/accounts/ConnectGmailButton'
 import { updateSetting } from '@/api/settings'
 import ScreenAdvanced from '@/components/settings/ScreenAdvanced'
 import { Badge, Button, Card, Dialog, ErrorState, Input, List, ListItem, PageHeader, SkeletonList, toast } from '@/components/ui'
@@ -320,7 +321,10 @@ function UseWithOffer({
             title={p.display_name}
             description={p.description}
             trailing={
-              on.has(p.command_name) ? (
+              // Email on with Google: Gmail is its own consent (item 232), asked only from here or Connect
+              p.command_name === 'email' && account.gmail_connectable && !account.gmail_connected ? (
+                <ConnectGmailButton size="sm" />
+              ) : on.has(p.command_name) ? (
                 <Badge tone="success">On</Badge>
               ) : (
                 <Button size="sm" variant="primary" aria-label={`Install ${p.display_name}`} onClick={() => setInstalling(p)}>

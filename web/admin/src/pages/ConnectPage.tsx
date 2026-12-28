@@ -6,20 +6,22 @@ import { listAccounts, lookupMailSettings, type Account, type MailSettings } fro
 import PhoneSignInQR from '@/components/setup/PhoneSignInQR'
 import ScreenAdvanced from '@/components/settings/ScreenAdvanced'
 import { Alert, Button, buttonStyles, Card, Dialog, ErrorState, Input, List, ListItem, PageHeader, SkeletonList } from '@/components/ui'
+import ConnectGmailButton from '@/components/accounts/ConnectGmailButton'
 import { useAccountSignIn } from '@/hooks/useAccountSignIn'
 import { useAuth } from '@/hooks/useAuth'
 import { errorMessage } from '@/lib/errors'
 
 /*
  * Connect your inbox and calendar (docs/SIMPLE-SETUP.md, Connect 1–4). Google and Microsoft are
- * one shared sign-in (N1). The Google one covers only the calendar: Gmail needs Google's CASA
- * audit, so the Email add-on keeps its own Connect Gmail sign-in. Apple and other inboxes need an app password, which is only ever typed
+ * one shared sign-in (N1). The Google one covers the calendar; Gmail is asked only when the member
+ * presses Connect Gmail (item 232), the same sign-in again with the Email add-on's Gmail permissions,
+ * so a Calendar-only member never sees a Gmail consent. Apple and other inboxes need an app password, which is only ever typed
  * in the phone app: it is sealed for the node there, and the web never holds it (decision
  * 2026-10-14), so those screens show the steps and finish on the phone.
  */
 
 const options = [
-  { to: 'google', mark: 'G', name: 'Google', sub: 'Google Calendar' },
+  { to: 'google', mark: 'G', name: 'Google', sub: 'Gmail and Google Calendar' },
   { to: 'apple', mark: 'A', name: 'Apple iCloud', sub: 'iCloud Mail and Calendar' },
   { to: 'microsoft', mark: 'M', name: 'Microsoft', sub: 'Outlook, Hotmail and Microsoft 365' },
   { to: 'other', mark: '@', name: 'Something else', sub: 'Yahoo, Proton, your work email and others' },
@@ -48,7 +50,7 @@ export function ConnectPick() {
   const accounts = useAccounts().data ?? []
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <PageHeader title="Connect your inbox and calendar" description="Where is your inbox? Microsoft connects your mail and calendar with one sign-in. Google connects your calendar; Gmail connects through the Email add-on." />
+      <PageHeader title="Connect your inbox and calendar" description="Where is your inbox? Microsoft connects your mail and calendar with one sign-in. Google connects your calendar, and Gmail when you choose Connect Gmail." />
       <Card flush>
         <List label="Where your inbox is">
           {options.map((o) => {
@@ -159,7 +161,18 @@ export function ConnectAccount({ provider }: { provider: 'google' | 'microsoft' 
           See add-ons
         </Link>
       </p>
-      {google && <p className="text-small text-text-muted">Gmail connects separately through the Email add-on. {emailAddon}</p>}
+      {google &&
+        (a?.gmail_connected ? (
+          <p className="text-small text-text-muted">Gmail is connected for the Email add-on.</p>
+        ) : (
+          <section aria-label="Gmail" className="flex flex-wrap items-center gap-3 rounded-card border border-border p-4">
+            <p className="min-w-0 flex-1 basis-60 text-small text-text-muted">
+              Gmail is one more step: Google asks you to approve reading and sending your mail for the Email add-on.
+              {!a?.gmail_connectable && <> {emailAddon}</>}
+            </p>
+            <ConnectGmailButton size="sm" />
+          </section>
+        ))}
       <div className="space-y-3">{action}</div>
     </div>
   )
@@ -236,9 +249,9 @@ function Found({ s }: { s: MailSettings }) {
   if (s.provider === 'google') {
     return (
       <Alert tone="info" title={`That’s a ${name} address`}>
-        Gmail connects through the Email add-on. {emailAddon}. Signing in with Google connects only your calendar.{' '}
+        Sign in with Google for your calendar, then choose Connect Gmail for your mail.{' '}
         <Link className="underline" to="/connect/google">
-          Connect Google Calendar
+          Connect Google
         </Link>
       </Alert>
     )

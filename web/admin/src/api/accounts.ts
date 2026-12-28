@@ -17,6 +17,10 @@ export interface Account {
   package_scopes: { scope: string; package: string }[]
   /** An add-on now asks for more than the sign-in granted: sign in again. */
   needs_more: boolean
+  /** Google: the Email add-on asks Gmail permissions, so Connect Gmail can ask them. */
+  gmail_connectable?: boolean
+  /** Google: the sign-in holds every Gmail permission Email asks. */
+  gmail_connected?: boolean
   /** The redirect URL a household's own app registers (the OAuth relay's, for Spotify once it is set). */
   callback_url: string
   /** PKCE alone: the household's own app needs only a client ID (Spotify). */
@@ -35,9 +39,13 @@ export async function listAccounts(hh: string): Promise<Account[]> {
   return (await apiClient.get<{ accounts: Account[] }>(path(hh))).data.accounts
 }
 
-/** accountSignIn returns the provider's sign-in page; the sign-in comes back to Accounts with ?confirm=. */
-export async function accountSignIn(hh: string, provider: string): Promise<string> {
-  return (await apiClient.post<{ authorize_url: string }>(`${path(hh)}/${encodeURIComponent(provider)}/sign-in`)).data.authorize_url
+/**
+ * accountSignIn returns the provider's sign-in page; the sign-in comes back to Accounts with ?confirm=.
+ * pkg 'email' (Connect Gmail) also asks the Gmail permissions the Email add-on uses.
+ */
+export async function accountSignIn(hh: string, provider: string, pkg?: 'email'): Promise<string> {
+  const url = `${path(hh)}/${encodeURIComponent(provider)}/sign-in`
+  return (await apiClient.post<{ authorize_url: string }>(url, pkg ? { package: pkg } : undefined)).data.authorize_url
 }
 
 export async function accountSignOut(hh: string, provider: string): Promise<void> {
