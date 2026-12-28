@@ -12,13 +12,14 @@ import { errorMessage } from '@/lib/errors'
 
 /*
  * Connect your inbox and calendar (docs/SIMPLE-SETUP.md, Connect 1–4). Google and Microsoft are
- * one shared sign-in (N1). Apple and other inboxes need an app password, which is only ever typed
+ * one shared sign-in (N1). The Google one covers only the calendar: Gmail needs Google's CASA
+ * audit, so the Email add-on keeps its own Connect Gmail sign-in. Apple and other inboxes need an app password, which is only ever typed
  * in the phone app: it is sealed for the node there, and the web never holds it (decision
  * 2026-10-14), so those screens show the steps and finish on the phone.
  */
 
 const options = [
-  { to: 'google', mark: 'G', name: 'Google', sub: 'Gmail and Google Calendar' },
+  { to: 'google', mark: 'G', name: 'Google', sub: 'Google Calendar' },
   { to: 'apple', mark: 'A', name: 'Apple iCloud', sub: 'iCloud Mail and Calendar' },
   { to: 'microsoft', mark: 'M', name: 'Microsoft', sub: 'Outlook, Hotmail and Microsoft 365' },
   { to: 'other', mark: '@', name: 'Something else', sub: 'Yahoo, Proton, your work email and others' },
@@ -47,7 +48,7 @@ export function ConnectPick() {
   const accounts = useAccounts().data ?? []
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <PageHeader title="Connect your inbox and calendar" description="Where is your inbox? One sign-in connects your inbox and your calendar." />
+      <PageHeader title="Connect your inbox and calendar" description="Where is your inbox? Microsoft connects your mail and calendar with one sign-in. Google connects your calendar; Gmail connects through the Email add-on." />
       <Card flush>
         <List label="Where your inbox is">
           {options.map((o) => {
@@ -61,11 +62,21 @@ export function ConnectPick() {
   )
 }
 
-const uses = [
-  { name: 'Email', sub: 'Read and sort your email, and draft replies. Asks before sending.' },
-  { name: 'Calendar', sub: 'Tell you what’s on, and add events when you ask.' },
-  { name: 'Morning briefing', sub: 'Include today’s email and events in your briefing.' },
-]
+const calendar = { name: 'Calendar', sub: 'Tell you what’s on, and add events when you ask.' }
+const uses = {
+  microsoft: [
+    { name: 'Email', sub: 'Read and sort your email, and draft replies. Asks before sending.' },
+    calendar,
+    { name: 'Morning briefing', sub: 'Include today’s email and events in your briefing.' },
+  ],
+  google: [calendar, { name: 'Morning briefing', sub: 'Include today’s events in your briefing.' }],
+}
+
+const emailAddon = (
+  <Link className="underline" to="/addons">
+    Get the Email add-on
+  </Link>
+)
 
 /** ConnectAccount is ConnectGoogle, and the same for Microsoft: one sign-in through Accounts (N1). */
 export function ConnectAccount({ provider }: { provider: 'google' | 'microsoft' }) {
@@ -75,6 +86,7 @@ export function ConnectAccount({ provider }: { provider: 'google' | 'microsoft' 
   const signIn = useAccountSignIn(hh, () => void qc.invalidateQueries({ queryKey: ['accounts', hh] }))
   const name = provider === 'google' ? 'Google' : 'Microsoft'
   const a: Account | undefined = list.data?.find((x) => x.provider === provider)
+  const google = provider === 'google'
 
   let action: ReactNode
   if (list.isError) {
@@ -87,10 +99,10 @@ export function ConnectAccount({ provider }: { provider: 'google' | 'microsoft' 
         <Alert tone="success" title={`${name} is connected`}>
           {a.email ? `Signed in as ${a.email}.` : 'You’re signed in.'}{' '}
           {a.package_scopes?.length ? (
-            'Jarvis can now help with your email and calendar.'
+            google ? 'Jarvis can now help with your calendar.' : 'Jarvis can now help with your email and calendar.'
           ) : (
             <>
-              Jarvis needs the Email and Calendar add-ons to help with them.{' '}
+              {google ? 'Jarvis needs the Calendar add-on to help with it.' : 'Jarvis needs the Email and Calendar add-ons to help with them.'}{' '}
               <Link className="underline" to="/addons">
                 Get them in Add-ons
               </Link>
@@ -136,17 +148,18 @@ export function ConnectAccount({ provider }: { provider: 'google' | 'microsoft' 
       <PageHeader title={`Connect ${name}`} description="What Jarvis can help with once you sign in." actions={back} />
       <Card flush>
         <List label="What Jarvis can help with">
-          {uses.map((u) => (
+          {uses[provider].map((u) => (
             <ListItem key={u.name} wrap title={u.name} description={u.sub} />
           ))}
         </List>
       </Card>
       <p className="text-small text-text-muted">
-        These come from the Email and Calendar add-ons.{' '}
+        These come from the {google ? 'Calendar add-on' : 'Email and Calendar add-ons'}.{' '}
         <Link className="underline" to="/addons">
           See add-ons
         </Link>
       </p>
+      {google && <p className="text-small text-text-muted">Gmail connects separately through the Email add-on. {emailAddon}</p>}
       <div className="space-y-3">{action}</div>
     </div>
   )
@@ -220,6 +233,16 @@ export function ConnectApple() {
 
 function Found({ s }: { s: MailSettings }) {
   const name = s.provider_name || s.domain
+  if (s.provider === 'google') {
+    return (
+      <Alert tone="info" title={`That’s a ${name} address`}>
+        Gmail connects through the Email add-on. {emailAddon}. Signing in with Google connects only your calendar.{' '}
+        <Link className="underline" to="/connect/google">
+          Connect Google Calendar
+        </Link>
+      </Alert>
+    )
+  }
   if (s.provider) {
     return (
       <Alert tone="info" title={`That’s a ${name} address`}>
