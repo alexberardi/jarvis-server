@@ -412,10 +412,10 @@ describe('first run (S4)', () => {
     expect(await screen.findByRole('heading', { name: 'Get the Jarvis agent' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Download for macOS' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Install guide/ })).toHaveAttribute('target', '_blank')
-    // A desktop that was already there does not count.
+    // A desktop that was already there gets no "is online" line, but it is online: Next (staging 12-29).
     await waitFor(() => expect(nodes).toHaveBeenCalled())
     expect(screen.queryByText(/is online|come online/)).toBeNull()
-    expect(screen.getByRole('button', { name: 'Later' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Next' })).toBeInTheDocument()
 
     nodes.mockResolvedValue([old, { ...old, node_id: 'n-new', name: 'Studio Mac', connected: false }])
     expect(await screen.findByText('Waiting for Studio Mac to come online', {}, { timeout: 5000 })).toBeInTheDocument()
