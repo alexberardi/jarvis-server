@@ -119,6 +119,14 @@ func TestPackageOwnSignIn(t *testing.T) {
 	}
 	defer sc.Close()
 	seven := int64(7)
+	// No client ID yet: the package declares no sign-in, and the page shows the setting an admin fills in.
+	if d, err := sc.PackageSetup(ctx, "jukebox", &seven, nil, false); err != nil || len(d.OwnSignIns) != 0 ||
+		!slices.ContainsFunc(d.Fields, func(f nodesettings.SetupField) bool { return f.Key == "JUKEBOX_CLIENT_ID" }) {
+		t.Fatalf("before the client ID: %+v, %v", d, err)
+	}
+	if err := st.SetSecret("JUKEBOX_CLIENT_ID", "jb-client", "integration", "string", nil); err != nil {
+		t.Fatal(err)
+	}
 	own := func() map[string]any {
 		t.Helper()
 		d, err := sc.PackageSetup(ctx, "jukebox", &seven, nil, false)
@@ -169,5 +177,37 @@ func TestPackageOwnSignIn(t *testing.T) {
 	}
 	if err := sc.PackageSignIn("jukebox", "jukebox", signIn, seven); err == nil || !strings.Contains(err.Error(), "phone app") {
 		t.Fatalf("a sign-in only the phone can do: %v", err)
+	}
+}
+
+// Tokens kept are a sign-in done: the devices refresh after it failing doesn't refuse it (its code is spent).
+func TestPackageSignInKeptDespiteAFailedRefresh(t *testing.T) {
+	py := python(t)
+	tokenURL := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"access_token":"break-refresh","refresh_token":"rt"}`))
+	}))
+	defer tokenURL.Close()
+	t.Setenv("JUKEBOX_TOKEN_URL", tokenURL.URL)
+	st, err := nodesettings.OpenStore(t.TempDir(), "n1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetSecret("JUKEBOX_CLIENT_ID", "jb-client", "integration", "string", nil); err != nil {
+		t.Fatal(err)
+	}
+	sc, err := Start(context.Background(), py, packagesFile(t, "jukebox"), slog.New(slog.NewTextHandler(io.Discard, nil)), st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sc.Close()
+	seven := int64(7)
+	if err := sc.PackageSignIn("jukebox", "jukebox", map[string]string{"code": "c", "code_verifier": "v", "redirect_uri": "x"}, seven); err != nil {
+		t.Fatalf("a kept sign-in was refused: %v", err)
+	}
+	if sc.RefreshDevices() == nil {
+		t.Fatal("the refresh didn't fail; this test checks nothing")
+	}
+	if st.Secret("JUKEBOX_REFRESH_TOKEN", "user", &seven) != "rt" {
+		t.Fatal("the token wasn't kept")
 	}
 }

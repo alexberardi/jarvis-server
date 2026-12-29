@@ -134,7 +134,11 @@ func (s *Sidecar) PackageSignIn(pkg, provider string, values map[string]string, 
 	if res.Stored == "" {
 		return errors.New(cmp.Or(res.Error, "the sign-in wasn't kept"))
 	}
-	return s.RefreshDevices()
+	// The tokens are kept: a refresh that fails now doesn't undo the sign-in (its code is spent).
+	if err := s.RefreshDevices(); err != nil {
+		s.log.Warn("sidecar: devices not refreshed after a sign-in", "package", pkg, "err", err)
+	}
+	return nil
 }
 
 // CameraWatcher is a configured camera family whose watch_events() the node runs (camera-link
