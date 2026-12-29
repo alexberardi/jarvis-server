@@ -25,6 +25,7 @@
     "/now-playing": { "tests": ["e2e/web/tests/now-playing.spec.ts"] },
     "/addons": { "tests": ["e2e/web/tests/addons.spec.ts"] },
     "/addons/:node/:package": { "tests": ["e2e/web/tests/addon-setup.spec.ts"] },
+    "/addon-sign-in": { "tests": ["e2e/web/tests/addon-setup.spec.ts"] },
     "/inbox": { "tests": ["e2e/web/tests/inbox.spec.ts", "e2e/web/tests/household.spec.ts", "e2e/web/tests/inbox-alerts.spec.ts"] },
     "/errands": { "tests": ["e2e/web/tests/errands.spec.ts"] },
     "/memories": { "tests": ["e2e/web/tests/memories-phonebook.spec.ts"] },

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { Check, Copy, ExternalLink, KeyRound } from 'lucide-react'
-import { accountSetHome, accountSignOut, cancelAccount, confirmAccount, getPendingAccount, listAccounts, usedFor, type Account } from '@/api/accounts'
+import { accountSignOut, cancelAccount, confirmAccount, getPendingAccount, listAccounts, usedFor, type Account } from '@/api/accounts'
 import { putHouseholdSetting } from '@/api/household'
 import { browseStore, pantryOff, type StorePackage } from '@/api/store'
 import InstallDialog from '@/components/store/InstallDialog'
@@ -16,25 +16,22 @@ import { useAuth } from '@/hooks/useAuth'
 import { errorMessage } from '@/lib/errors'
 import { plainScopes } from '@/lib/scopes'
 
-function describe(a: Account, canSetUp: boolean): string {
+function describe(a: Account): string {
   // Google and Microsoft sign in with Jarvis Automation's app; until it's approved there is nothing to press (S6).
-  if (!a.ready && !a.signed_in && !a.public) return `${a.label} sign-in is coming soon`
-  if (!a.ready && !a.signed_in) return canSetUp ? 'Not set up yet' : `Ask an admin to set up ${a.label} sign-in`
-  if (!a.signed_in) return [a.home_set ? "Not signed in · speakers use the home's account for you" : 'Not signed in', usedFor(a)].filter(Boolean).join(' · ')
+  if (!a.ready && !a.signed_in) return `${a.label} sign-in is coming soon`
+  if (!a.signed_in) return ['Not signed in', usedFor(a)].filter(Boolean).join(' · ')
   const what = usedFor(a) || plainScopes(a.scopes)
-  const who = [a.email || 'Signed in', what, a.home && "the home's account"].filter(Boolean).join(' · ')
+  const who = [a.email || 'Signed in', what].filter(Boolean).join(' · ')
   return a.needs_more ? `${who} · an add-on needs more access` : who
 }
 
 /**
- * AccountsPage is Accounts (docs/SIMPLE-SETUP.md N1, N11): the caller's own Google, Microsoft and
- * Spotify sign-ins, one each, shared by every add-on that asks for them. Each person connects their
- * own; an admin can make their Spotify the home's, which shared speakers play as for anyone who
- * hasn't signed in. Google and Microsoft show Continue with Google/Microsoft (Jarvis Automation's
- * app, S6) or "coming soon", never a client ID form: an admin's own app for them is under Advanced
- * (Use your own Google app). Spotify, which has no Jarvis app, keeps Set up on its row. Both write
- * the household's accounts.<p>.client_id/secret; the raw keys and the OAuth relay addresses stay
- * under Advanced (superusers).
+ * AccountsPage is Accounts (docs/SIMPLE-SETUP.md N1): the caller's own Google and Microsoft sign-ins,
+ * one each, shared by every add-on that asks for them. Each person connects their own. They show
+ * Continue with Google/Microsoft (Jarvis Automation's app, S6) or "coming soon", never a client ID
+ * form: an admin's own app is under Advanced (Use your own Google app), which writes the household's
+ * accounts.<p>.client_id/secret; the raw keys and the OAuth relay addresses stay under Advanced
+ * (superusers). Spotify signs in on its add-on's page instead (docs/SETUP-PARITY.md A15).
  */
 export default function AccountsPage() {
   const { activeHouseholdId: hh, households, state } = useAuth()
@@ -96,16 +93,6 @@ export default function AccountsPage() {
     }
   }
 
-  async function setHome(a: Account, on: boolean) {
-    try {
-      await accountSetHome(hh, a.provider, on)
-      await reload()
-      toast(on ? `Speakers now use your ${a.label} for anyone who hasn't signed in` : `The home has no ${a.label} account now`)
-    } catch (err) {
-      toast.error(errorMessage(err, 'Could not change the home account'))
-    }
-  }
-
   async function signOut() {
     if (!leaving) return
     setBusy(true)
@@ -122,9 +109,7 @@ export default function AccountsPage() {
   }
 
   const accounts = list.data ?? []
-  const own = accounts.filter((a) => !a.public)
-  const callback = own[0]?.callback_url
-  const spotify = accounts.find((a) => a.provider === 'spotify')
+  const callback = accounts[0]?.callback_url
   const offered = offer ? accounts.find((a) => a.provider === offer) : undefined
 
   return (
@@ -141,17 +126,13 @@ export default function AccountsPage() {
               <ListItem
                 key={a.provider}
                 title={a.label}
-                description={describe(a, canSetUp)}
+                description={describe(a)}
                 leading={<KeyRound size={18} aria-hidden />}
                 trailing={
                   <AccountAction
                     account={a}
-                    isAdmin={isAdmin}
-                    canSetUp={canSetUp}
-                    onSetUp={() => setSettingUp(a)}
                     onSignIn={() => void signIn(a.provider)}
                     onSignOut={() => setLeaving(a)}
-                    onHome={(on) => void setHome(a, on)}
                   />
                 }
               />
@@ -160,38 +141,21 @@ export default function AccountsPage() {
         )}
       </Card>
       {superuser && offered && <UseWithOffer householdId={hh} isAdmin={isAdmin} account={offered} onClose={() => setOffer(null)} />}
-      {spotify?.ready && !spotify.signed_in && (
-        <p className="text-small text-text-muted">
-          Spotify lets in only the people your home has added to its Spotify app, up to 25. If Spotify turns you away, ask
-          an admin to add you.
-        </p>
-      )}
       <ScreenAdvanced screens={['accounts']}>
         {/* one child: ScreenAdvanced hides itself only when there is none */}
-        {canSetUp && (callback || spotify) && (
+        {canSetUp && callback && (
           <>
-            {callback && (
-              <>
-                <p className="text-small text-text-muted">
-                  Using your own Google or Microsoft app? Register this redirect URL in it:{' '}
-                  <code className="break-all text-text">{callback}</code>
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {own.map((a) => (
-                    <Button key={a.provider} size="sm" onClick={() => setSettingUp(a)}>
-                      Use your own {a.label} app
-                    </Button>
-                  ))}
-                </div>
-              </>
-            )}
-            {superuser && spotify && (
-              <p className="text-small text-text-muted">
-                Spotify needs your home's own app (developer.spotify.com): enter its client ID here, no secret. Register
-                this redirect URL in it: <code className="break-all text-text">{spotify.callback_url}</code>. Until Spotify
-                approves the app, add each person's Spotify email under its Users and Access, up to 25.
-              </p>
-            )}
+            <p className="text-small text-text-muted">
+              Using your own Google or Microsoft app? Register this redirect URL in it:{' '}
+              <code className="break-all text-text">{callback}</code>
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {accounts.map((a) => (
+                <Button key={a.provider} size="sm" onClick={() => setSettingUp(a)}>
+                  Use your own {a.label} app
+                </Button>
+              ))}
+            </div>
           </>
         )}
       </ScreenAdvanced>
@@ -348,31 +312,10 @@ function UseWithOffer({
   )
 }
 
-function AccountAction({
-  account: a,
-  isAdmin,
-  canSetUp,
-  onSetUp,
-  onSignIn,
-  onSignOut,
-  onHome,
-}: {
-  account: Account
-  isAdmin: boolean
-  canSetUp: boolean
-  onSetUp: () => void
-  onSignIn: () => void
-  onSignOut: () => void
-  onHome: (on: boolean) => void
-}) {
+function AccountAction({ account: a, onSignIn, onSignOut }: { account: Account; onSignIn: () => void; onSignOut: () => void }) {
   if (a.signed_in) {
     return (
       <>
-        {isAdmin && a.home_account && (
-          <Button size="sm" onClick={() => onHome(!a.home)}>
-            {a.home ? 'Stop using for the home' : 'Use for the home'}
-          </Button>
-        )}
         {a.needs_more && a.ready && (
           <Button size="sm" variant="primary" aria-label={`Sign in to ${a.label} again`} onClick={onSignIn}>
             Sign in again
@@ -384,23 +327,10 @@ function AccountAction({
       </>
     )
   }
-  if (!a.ready) {
-    return canSetUp && a.public ? (
-      <Button size="sm" variant="primary" aria-label={`Set up ${a.label} sign-in`} onClick={onSetUp}>
-        Set up
-      </Button>
-    ) : null
-  }
-  if (!a.public) {
-    return (
-      <Button size="sm" variant="primary" onClick={onSignIn}>
-        Continue with {a.label}
-      </Button>
-    )
-  }
+  if (!a.ready) return null
   return (
-    <Button size="sm" variant="primary" aria-label={`Sign in to ${a.label}`} onClick={onSignIn}>
-      Sign in
+    <Button size="sm" variant="primary" onClick={onSignIn}>
+      Continue with {a.label}
     </Button>
   )
 }
@@ -416,11 +346,6 @@ const SETUP: Record<string, { console: string; where: string; make: string }> = 
     console: 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade',
     where: 'Microsoft Entra app registrations',
     make: 'Register a new app for personal and work accounts, then add a client secret under "Certificates & secrets".',
-  },
-  spotify: {
-    console: 'https://developer.spotify.com/dashboard',
-    where: 'the Spotify developer dashboard',
-    make: 'Create an app that uses the Web API. Then add each person\'s Spotify email under "User Management", up to 25.',
   },
 }
 
@@ -440,13 +365,13 @@ function SetUpDialog({
   const [saving, setSaving] = useState(false)
   const [copied, setCopied] = useState(false)
   const how = SETUP[a.provider]
-  const valid = id.trim() !== '' && (a.public || secret.trim() !== '')
+  const valid = id.trim() !== '' && secret.trim() !== ''
 
   async function submit() {
     setSaving(true)
     try {
       // The secret first: the client ID is what makes the sign-in ready.
-      if (!a.public) await save(`accounts.${a.provider}.client_secret`, secret.trim())
+      await save(`accounts.${a.provider}.client_secret`, secret.trim())
       await save(`accounts.${a.provider}.client_id`, id.trim())
       onSaved()
     } catch (err) {
@@ -461,8 +386,8 @@ function SetUpDialog({
       open
       onClose={() => !saving && onClose()}
       dismissible={!saving}
-      title={a.public ? `Set up ${a.label} sign-in` : `Use your own ${a.label} app`}
-      description={`Your home signs in with its own ${a.label} app${a.public ? '' : " instead of Jarvis Automation's"}. It takes a few minutes, once.`}
+      title={`Use your own ${a.label} app`}
+      description={`Your home signs in with its own ${a.label} app instead of Jarvis Automation's. It takes a few minutes, once.`}
       footer={
         <>
           <Button disabled={saving} onClick={onClose}>
@@ -519,12 +444,10 @@ function SetUpDialog({
               </Button>
             </div>
           </li>
-          <li>{a.public ? 'Paste its client ID here.' : 'Paste its client ID and client secret here.'}</li>
+          <li>Paste its client ID and client secret here.</li>
         </ol>
         <Input label="Client ID" value={id} onChange={(e) => setId(e.target.value)} autoComplete="off" spellCheck={false} required />
-        {!a.public && (
-          <Input label="Client secret" type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" required />
-        )}
+        <Input label="Client secret" type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" required />
       </form>
     </Dialog>
   )
