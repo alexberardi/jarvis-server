@@ -39,6 +39,9 @@ type sealedEnvelope struct {
 	Keys      []string `json:"keys"`
 	Enc       string   `json:"enc"`
 	UserID    *int64   `json:"user_id"` // the sender, attached here
+	// Admin, attached here: the sender is a household admin or owner, or a superuser. The node lets
+	// only them change a household-wide key (nodesettings.ApplySealed); a member sets their own.
+	Admin bool `json:"admin"`
 }
 
 // decodeJSON reads r's JSON body (at most limit bytes) into v, unknown keys refused.
@@ -91,8 +94,18 @@ func (m *Module) handleCreateSealedWrite(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	uid := u.ID
+	admin := u.IsSuperuser
+	if !admin && n.householdID.Valid {
+		switch err := m.requireRole(ctx, u.ID, n.householdID.String, authn.RoleAdmin); {
+		case err == nil:
+			admin = true
+		case !errors.As(err, new(*statusErr)):
+			m.internalError(w, err)
+			return
+		}
+	}
 	env, err := json.Marshal(sealedEnvelope{Package: in.Package, RequestID: in.RequestID,
-		Keys: slices.Sorted(slices.Values(in.Keys)), Enc: in.Enc, UserID: &uid})
+		Keys: slices.Sorted(slices.Values(in.Keys)), Enc: in.Enc, UserID: &uid, Admin: admin})
 	if err != nil {
 		m.internalError(w, err)
 		return
@@ -106,7 +119,7 @@ func (m *Module) handleCreateSealedWrite(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	m.deps.Log.Info("cc: sealed secret write relayed", "node", id, "package", in.Package, "keys", in.Keys,
-		"user_id", u.ID, "bytes", len(in.Ciphertext))
+		"user_id", u.ID, "admin", admin, "bytes", len(in.Ciphertext))
 	if err := m.bus.Publish(id, "config/push", map[string]any{"push_id": pushID, "config_type": sealedConfigType, "node_id": id}); err != nil {
 		m.deps.Log.Warn("cc: config push not published; node must poll", "node", id, "err", err)
 	}

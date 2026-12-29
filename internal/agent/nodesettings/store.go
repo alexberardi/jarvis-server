@@ -93,6 +93,8 @@ type settingsFile struct {
 	// SealedSeen are the sealed writes applied lately (request id → sealed_at), so a replay is
 	// refused (ApplySealed); older than SealedMaxAge they are dropped.
 	SealedSeen map[string]int64 `json:"sealed_seen,omitempty"`
+	// SignInRefused is why a sealed sign-in in SealedSeen was refused (request id → message).
+	SignInRefused map[string]string `json:"sign_in_refused,omitempty"`
 }
 
 // OpenStore loads the store for nodeID from dir, with K2 in k2.json. Files written for another

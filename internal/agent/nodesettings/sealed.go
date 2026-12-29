@@ -47,6 +47,8 @@ type SealedPlain struct {
 	// are the authorization code, its PKCE verifier and the redirect URI, which the node exchanges
 	// for the person's tokens (ApplySignIn). The tokens never leave the node.
 	Provider string `json:"provider,omitempty"`
+	// Admin is the envelope's (CheckSealed copies it), never the sender's plaintext.
+	Admin bool `json:"-"`
 }
 
 // SealedEnvelope is what jarvisd relays in clear beside the ciphertext: what was written and by
@@ -58,6 +60,10 @@ type SealedEnvelope struct {
 	Enc       string   `json:"enc"` // base64, the HPKE encapsulated key
 	// UserID is the signed-in user who sent it, attached by jarvisd.
 	UserID *int64 `json:"user_id"`
+	// Admin, attached by jarvisd, says the sender is a household admin or owner, or a superuser: only
+	// they may change a household-wide key (ApplySealed). An older jarvisd sends none, so its writes
+	// of household keys are refused (fail closed); a person's own keys and sign-ins still go through.
+	Admin bool `json:"admin,omitempty"`
 }
 
 // SealSecrets seals p to the node's public key: enc and ciphertext, standard base64. The web and
@@ -141,13 +147,14 @@ func CheckSealed(priv *ecdh.PrivateKey, nodeID string, env SealedEnvelope, ct st
 	case at.Sub(now) > SealedMaxSkew:
 		return p, errors.New("sealed: dated in the future")
 	}
+	p.Admin = env.Admin
 	return p, nil
 }
 
 // ApplySealed stores p's values for its package: each key must be one the package (cmds grouped
 // by service, as the local page) declares, stored under its declared scope; a scope user key
-// needs p's user. Every value is checked before any is stored, and a request id already applied
-// is refused (replay). null or "" clears.
+// needs p's user, any other scope an admin sender (p.Admin). Every value is checked before any
+// is stored, and a request id already applied is refused (replay). null or "" clears.
 func (st *Store) ApplySealed(cmds []Command, p SealedPlain, now time.Time) error {
 	specs := map[string]SecretSpec{}
 	for _, c := range cmds {
@@ -175,6 +182,9 @@ func (st *Store) ApplySealed(cmds []Command, p SealedPlain, now time.Time) error
 		if s.Scope == "user" && p.UserID == nil {
 			return fmt.Errorf("%s is per person and the write names no person", k)
 		}
+		if s.Scope != "user" && !p.Admin {
+			return fmt.Errorf("only a household admin can change %s", k)
+		}
 		if v != nil {
 			vals[k] = *v
 		}
@@ -191,8 +201,10 @@ func (st *Store) ApplySealed(cmds []Command, p SealedPlain, now time.Time) error
 	return st.markSeen(p, now)
 }
 
-// ApplySignIn finishes a sealed sign-in with store (as the person who signed in), once: a sign-in
-// names a person and every value, and a request id already applied is refused (replay).
+// ApplySignIn finishes a sealed sign-in with store (as the person who signed in), at most once: a
+// sign-in names a person and every value, and its request id is kept as used before the code is
+// exchanged, so a one-time code is never sent twice (RFC 6749 4.1.2), also after a refusal or a
+// restart. Why it was refused is kept with it (SignInRefused).
 func (st *Store) ApplySignIn(p SealedPlain, now time.Time, store func(values map[string]string, uid int64) error) error {
 	if p.UserID == nil {
 		return errors.New("sealed: a sign-in names no person")
@@ -207,10 +219,29 @@ func (st *Store) ApplySignIn(p SealedPlain, now time.Time, store func(values map
 		}
 		vals[k] = *v
 	}
-	if err := store(vals, *p.UserID); err != nil {
+	if err := st.markSeen(p, now); err != nil {
 		return err
 	}
-	return st.markSeen(p, now)
+	err := store(vals, *p.UserID)
+	if err != nil {
+		st.mu.Lock()
+		if st.s.SignInRefused == nil {
+			st.s.SignInRefused = map[string]string{}
+		}
+		st.s.SignInRefused[p.RequestID] = err.Error()
+		if serr := st.saveLocked(); serr != nil {
+			err = errors.Join(err, serr)
+		}
+		st.mu.Unlock()
+	}
+	return err
+}
+
+// SignInRefused is why a sealed sign-in tried once was refused ("" if it wasn't).
+func (st *Store) SignInRefused(requestID string) string {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.s.SignInRefused[requestID]
 }
 
 func (st *Store) notSeen(requestID string) error {
@@ -232,6 +263,7 @@ func (st *Store) markSeen(p SealedPlain, now time.Time) error {
 	for rid, at := range st.s.SealedSeen {
 		if now.Sub(time.Unix(at, 0)) > SealedMaxAge+SealedMaxSkew {
 			delete(st.s.SealedSeen, rid) // CheckSealed refuses it as too old by now
+			delete(st.s.SignInRefused, rid)
 		}
 	}
 	st.s.SealedSeen[p.RequestID] = p.SealedAt

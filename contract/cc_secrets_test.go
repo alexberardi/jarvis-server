@@ -40,7 +40,7 @@ func TestCCSealedSecrets(t *testing.T) {
 	tg.Get(t, CommandCenter, "/api/v0/nodes/"+n.ID+"/config/pending", n.APIKeyH()).
 		Expect(http.StatusOK, ArrayOf(Obj{"id": UUID, "config_type": String, "ciphertext": String, "nonce": String,
 			"tag": String, "created_at": TimestampNaive, "sealed": Obj{"package": String, "request_id": String,
-				"keys": ArrayOf(String), "enc": String, "user_id": Int}}))
+				"keys": ArrayOf(String), "enc": String, "user_id": Int, "admin": Bool}}))
 	tg.Post(t, CommandCenter, "/api/v0/nodes/"+n.ID+"/config/"+created.(map[string]any)["id"].(string)+"/ack", nil, n.APIKeyH()).
 		Expect(http.StatusOK, Obj{"status": String})
 
