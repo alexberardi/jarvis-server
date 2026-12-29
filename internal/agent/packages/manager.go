@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/alexberardi/jarvis-server/internal/agent/nodesettings"
 	"github.com/alexberardi/jarvis-server/internal/agent/sidecar"
 )
 
@@ -149,7 +150,7 @@ func (m *Manager) Report() []map[string]any {
 	}
 	out := []map[string]any{}
 	for _, in := range m.List() {
-		e := map[string]any{"name": in.Manifest.Name, "version": in.Manifest.Version, "health": "ok"}
+		e := map[string]any{"name": in.Manifest.Name, "title": in.Manifest.Title(), "version": in.Manifest.Version, "health": "ok"}
 		if in.PreviousVersion != "" {
 			e["previous_version"] = in.PreviousVersion
 		}
@@ -160,6 +161,18 @@ func (m *Manager) Report() []map[string]any {
 		out = append(out, e)
 	}
 	return out
+}
+
+// Setup is an installed package's title and shared sign-ins, for its Secrets page.
+func (m *Manager) Setup(name string) (string, []nodesettings.SignIn, bool) {
+	if !nameRE.MatchString(name) {
+		return "", nil, false
+	}
+	man, err := LoadManifest(m.dir(name))
+	if err != nil || man.Name != name {
+		return "", nil, false
+	}
+	return man.Title(), man.SignIns, true
 }
 
 // sdkUpdateTimeout bounds Boot's SDK update: the desktop agent waits for Boot before serving.

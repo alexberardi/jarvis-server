@@ -52,3 +52,23 @@ func TestCCSealedSecrets(t *testing.T) {
 		Expect(http.StatusOK, Obj{"node_id": NonEmptyString, "has_key": Bool, "updated_at": TimestampNaive,
 			"packages": ArrayOf(Open{"name": String, "secrets": ArrayOf(Open{"key": String, "is_set": Bool})})})
 }
+
+// TestCCAddonSetup freezes what the add-on's Secrets page gets from jarvisd itself
+// (docs/SETUP-PARITY.md, build item 3): who may ask, a bad body, and the answer for a device that is
+// off. A live device's answer is its own (internal/agent/nodesettings, internal/modules/cc tests).
+func TestCCAddonSetup(t *testing.T) {
+	if !Jarvisd() {
+		t.Skip("contract: the add-on's Secrets page is jarvisd-only (no legacy equivalent); set " + EnvImpl + "=jarvisd")
+	}
+	tg := T(t)
+	u := SharedUser(t)
+	n := NewCCNode(t, u)
+	other := NewUser(t)
+	for _, op := range []string{"setup", "check"} {
+		path := "/api/v0/nodes/" + n.ID + "/packages/email/" + op
+		tg.Post(t, CommandCenter, path, map[string]any{}, other.H()).ExpectStatus(http.StatusForbidden)
+		tg.Post(t, CommandCenter, path, map[string]any{"draft": 1, "request_id": 1}, u.H()).ExpectStatus(http.StatusUnprocessableEntity)
+		tg.Post(t, CommandCenter, path, map[string]any{}, u.H()).
+			Expect(http.StatusOK, Obj{"ok": Bool, "code": Eq("no_answer"), "error": NonEmptyString})
+	}
+}

@@ -512,6 +512,19 @@ func TestMemberTiersEndToEnd(t *testing.T) {
 			t.Fatalf("tab matches on %s, not the member's: %d %v", n, code, out)
 		}
 	}
+	// An add-on's Secrets page: another household's node is refused, whichever way it is asked.
+	for _, p := range []string{"/packages/email/setup", "/packages/email/check", "/secrets/sealed"} {
+		body := map[string]any{}
+		if p == "/secrets/sealed" {
+			body = map[string]any{"package": "email", "request_id": "r1", "keys": []string{"A"}, "enc": strings.Repeat("A", 43) + "=", "ciphertext": "eA=="}
+		}
+		if code, out := call(t, "POST", base+"/api/cc/api/v0/nodes/node-h2"+p, body, bearer(m1)...); code != 403 {
+			t.Fatalf("%s on another household's node: %d %v", p, code, out)
+		}
+	}
+	if code, out := call(t, "POST", base+"/api/cc/api/v0/nodes/node-h1/package-uninstall", map[string]any{"command_name": "email"}, bearer(m1)...); code != 403 {
+		t.Fatalf("a member uninstalling: %d %v", code, out)
+	}
 
 	// G10: a member's own account.
 	if code, out := call(t, "GET", base+"/api/auth/me", nil, bearer(m1)...); code != 200 || obj(t, out)["email"] != "m1@example.com" {

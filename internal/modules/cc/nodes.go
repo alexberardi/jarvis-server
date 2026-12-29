@@ -165,7 +165,9 @@ func (m *Module) nodeNames(ctx context.Context, rows ...*nodeRow) map[string]str
 
 // nodeResponse is one node's response, with its registered name.
 func (m *Module) nodeResponse(ctx context.Context, n *nodeRow) map[string]any {
-	return n.response(m.now(), m.nodeNames(ctx, n)[n.nodeID])
+	out := n.response(m.now(), m.nodeNames(ctx, n)[n.nodeID])
+	out["connected"] = m.nodeReachable(n)
+	return out
 }
 
 // --- GET /admin/nodes, GET /admin/nodes/{id} ---
@@ -238,7 +240,11 @@ func (m *Module) handleListNodes(w http.ResponseWriter, r *http.Request, u authn
 				continue
 			}
 		}
-		out = append(out, n.response(now, names[n.nodeID]))
+		row := n.response(now, names[n.nodeID])
+		// online is "heard from in the last 15 minutes", which registering counts as; connected is
+		// whether a request to it would be answered now (setup waits on this one).
+		row["connected"] = m.nodeReachableAt(n, now)
+		out = append(out, row)
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 }

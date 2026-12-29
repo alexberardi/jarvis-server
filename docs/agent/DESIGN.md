@@ -1164,7 +1164,8 @@ step 3, as a page in the user's own browser (open question 1). Code: `internal/a
   (the family only, coming), Help on this computer (Allow turns on agent.json
   `computer_control` as the menu's switch does, `POST /api/computer`, then lists what the OS
   must still allow: the permissions and the portal of 4.), Use your browser, Done. *AgentSettings*
-  (opened again once set up): the same rows as switches, Saved passwords and keys for add-ons,
+  (opened again once set up): the same rows as switches, Passwords, keys and choices for add-ons
+  (the words of the web's Secrets page: Passwords and keys, Choices, Set, Save),
   and an Advanced fold with the server address, the browser extension, the desktop settings
   form, Restart, where the log is, and Remove (`#advanced` opens it unfolded).
 - **Verified (2026-10-14).** Handler tests for every route and check. Headless Chromium against a
@@ -2283,6 +2284,13 @@ did not respond in time" (jarvis-node-mobile #105 fixes it: it says the key is m
 - Who: reading a snapshot needs **power_user** in the node's household at command-center, and
   the app shows node settings to household admins; pushing and K2 provisioning need a member
   (cc's existing checks, unchanged).
+
+**An add-on's Secrets page (item #262).** `setup/describe` and `setup/check`
+([cc/12](../cc/12-packages-and-command-data.md) §3.4a) are plain JSON with no secret in them:
+`nodesettings.Setup` answers with the package's fields as the asking person sees them, whether each is
+set, and a real check. The sidecar runs the package's code (`package_setup`, `package_check`) and masks
+the person's sensitive values out of any error it quotes. Values only ever arrive sealed ("The node
+key"); `check` first applies the write it names, so "ready" is about what was just saved.
 
 **Stored data (the app's command-data browser).** The app's "Stored data" tab lists, shows,
 edits, creates and deletes the records a command keeps through `JarvisStorage`. Command-center

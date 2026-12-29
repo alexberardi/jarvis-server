@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/alexberardi/jarvis-server/internal/agent/node"
+	"github.com/alexberardi/jarvis-server/internal/agent/nodesettings"
 	"github.com/alexberardi/jarvis-server/internal/agent/packages"
 	"github.com/alexberardi/jarvis-server/internal/agent/sdkhost"
 	"github.com/alexberardi/jarvis-server/internal/agent/sidecar"
@@ -68,6 +69,24 @@ func wirePackages(r *node.Runner, pm *packages.Manager, live *sidecar.Live, log 
 			<-ctx.Done()
 		}
 	}
+}
+
+// wireSetup answers an add-on's Secrets page (nodesettings.Setup) and lets a sealed write set what
+// the package declares for the person it is for.
+func wireSetup(r *node.Runner, h *nodesettings.Handler, pm *packages.Manager, live *sidecar.Live, log *slog.Logger) {
+	if pm == nil || live == nil {
+		return
+	}
+	h.PackageFields = func(ctx context.Context, pkg string, uid *int64, draft map[string]string) ([]nodesettings.SecretSpec, error) {
+		d, err := live.PackageSetup(ctx, pkg, uid, draft, true)
+		out := make([]nodesettings.SecretSpec, 0, len(d.Fields))
+		for _, f := range d.Fields {
+			out = append(out, f.SecretSpec)
+		}
+		return out, err
+	}
+	s := &nodesettings.Setup{Handler: h, Source: live, Manifest: pm.Setup, Log: log}
+	r.Requests[nodesettings.TopicSetup] = s.Handle
 }
 
 // agentContextWait bounds how long a conversation start or tool report waits for the agents'

@@ -361,6 +361,9 @@ func recordPackageStore(ctx context.Context, tx *sql.Tx, op pkgOp, p *pkgRequest
 		if _, err := tx.ExecContext(ctx, `DELETE FROM cc_settings_requests WHERE node_id = ? AND status = 'fulfilled'`, p.nodeID); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM cc_addon_checks WHERE node_id = ? AND package = ?`, p.nodeID, p.commandName); err != nil {
+			return err
+		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM cc_node_package_stores WHERE node_id = ? AND command_name = ?`,
 			p.nodeID, p.commandName)
 		return err

@@ -174,6 +174,8 @@ class AgentStorage(StorageBackend):
         return int(_ask("storage.delete_all", {"command": command_name}) or 0)
 
     def get_secret(self, key, scope, user_id=None):
+        if key in _DRAFT:  # the Secrets page's choices, not saved yet (package_setup)
+            return _DRAFT[key] or None
         return _ask("storage.get_secret", {"key": key, "scope": scope, "user_id": user_id})
 
     def set_secret(self, key, value, scope, value_type="string", user_id=None):
@@ -186,6 +188,9 @@ class AgentStorage(StorageBackend):
 
 # The loaded commands, by name: CommandInvoker's lookup.
 COMMANDS: dict = {}
+
+# The values package_setup reads a package's fields with before they are saved. Empty otherwise.
+_DRAFT: dict = {}
 
 
 def _log_client_shim():
@@ -590,7 +595,8 @@ def secret_keys(params: dict) -> dict:
         if not package:
             continue  # the node's built-in commands
         try:
-            declared = owner.required_secrets or []
+            # all_possible_secrets too: fields that follow a person's own setting (Calendar's CalDAV server)
+            declared = list(owner.required_secrets or []) + list(getattr(owner, "all_possible_secrets", None) or [])
         except Exception:
             continue
         keys = out.setdefault(package, [])
@@ -2260,6 +2266,165 @@ def _secrets_of(obj, name: str) -> list:
     return out
 
 
+def _package_owners(package: str) -> list:
+    """The package's commands, device families, managers and agents: what declares its settings."""
+    out = [o for n, o in COMMANDS.items() if PACKAGE_OF.get(n) == package]
+    out += [o for n, o in FAMILIES.items() if FAMILY_PACKAGE.get(n) == package]
+    out += [o for n, o in MANAGERS.items() if MANAGER_PACKAGE.get(n) == package]
+    return out + [o for n, o in AGENTS.items() if AGENT_PACKAGE.get(n) == package]
+
+
+def _package_fields(owners: list) -> list:
+    out, seen = [], set()
+    for owner in owners:
+        for field in _secrets_of(owner, type(owner).__name__):
+            if field["key"] not in seen:
+                seen.add(field["key"])
+                out.append(field)
+    return out
+
+
+MAX_OPTIONS = 200  # a picker's choices
+
+
+def _setup_options(owners: list, key: str) -> list:
+    """The real choices for one setting (the person's calendars), from the package's optional
+    setup_options(key): strings, or {"value", "label"}. None or a failure leaves a text field."""
+    for owner in owners:
+        hook = getattr(owner, "setup_options", None)
+        if not callable(hook):
+            continue
+        try:
+            out = []
+            for o in list(hook(key) or [])[:MAX_OPTIONS]:
+                value = str(o["value"] if isinstance(o, dict) else o)
+                out.append({"value": value, "label": str(o.get("label") or value) if isinstance(o, dict) else value})
+        except Exception as exc:
+            print(f"sidecar: setup_options({key}) failed: {type(exc).__name__}", file=sys.stderr)
+            continue
+        if out:
+            return out
+    return []
+
+
+def _shared_sign_in(owner):
+    """The shared sign-in provider (Accounts) an owner uses, or None."""
+    try:
+        auth = getattr(owner, "authentication", None)
+        return auth.provider if auth and auth.provider in SIGN_IN_PROVIDERS else None
+    except Exception:
+        return None
+
+
+def package_setup(params: dict) -> dict:
+    """An add-on's Secrets page (docs/SETUP-PARITY.md build item 3) as one person sees it: every
+    setting its parts declare (fields that follow another setting included), a picker's real
+    choices, its setup guide, the shared sign-ins it uses now and something to say to it. "draft"
+    holds values picked on the page but not saved, which the fields then follow."""
+    owners = _package_owners(params.get("package") or "")
+    if not owners:
+        return {"missing": True}
+    set_current_user_id(params.get("user_id"))
+    _DRAFT.update(params.get("draft") or {})
+    try:
+        fields = _package_fields(owners)
+        if params.get("fields_only"):
+            return {"fields": fields}
+        for f in fields:
+            if not f["is_sensitive"] and not f["enum_values"]:
+                f["options"] = _setup_options(owners, f["key"])
+        guides = [_guard([], "setup_guide", lambda o=o: getattr(o, "setup_guide", None), None) for o in owners]
+        return {"fields": fields, "setup_guide": next((g for g in guides if g), None),
+                "sign_ins": list(dict.fromkeys(p for p in map(_shared_sign_in, owners) if p)),
+                "example": _setup_example(owners)}
+    finally:
+        _DRAFT.clear()
+        set_current_user_id(None)
+
+
+def _setup_example(owners: list) -> str:
+    """The package's first example sentence, for "Try: ..."."""
+    for owner in owners:
+        try:
+            examples = owner.generate_prompt_examples()
+        except Exception:  # a family, manager or agent has none
+            continue
+        for ex in sorted(examples, key=lambda e: not getattr(e, "is_primary", False)):
+            if ex.voice_command:
+                return str(ex.voice_command)
+    return ""
+
+
+def package_check(params: dict) -> dict:
+    """The Secrets page's real check, as one person: {"state": "ready"}, {"state": "failed",
+    "message"} or {"state": "unchecked"} (nothing in the package can be checked).
+
+    A part with setup_check() decides for itself: None is fine, a sentence says what is wrong, and
+    so does a raise. Any other command is checked by reading what it reads for the person anyway:
+    its check-in items (their events, their unread email) and every board tile that needs no
+    settings, whose notice ("Connect your calendar ...") means it isn't set up. A family or manager
+    without setup_check fails while validate_secrets() names something missing."""
+    owners = _package_owners(params.get("package") or "")
+    if not owners:
+        return {"state": "failed", "message": "This add-on isn't running on this device."}
+    uid = params.get("user_id")
+    set_current_user_id(uid)
+    checked, problem = False, None
+    try:
+        secrets = _values_to_mask(_package_fields(owners), uid)
+        _seed_home_context()
+        for owner in owners:
+            try:
+                ran, problem = _check_owner(owner, uid)
+            except Exception as exc:
+                problem = str(exc) or type(exc).__name__
+            if problem:
+                return {"state": "failed", "message": _mask(str(problem), secrets)[:500]}
+            checked = checked or ran
+    finally:
+        set_current_user_id(None)
+    return {"state": "ready" if checked else "unchecked"}
+
+
+def _values_to_mask(fields: list, uid) -> list:
+    """The person's sensitive values, longest first: an error a package raises may quote one."""
+    from jarvis_command_sdk.storage import get_backend
+
+    backend, values = get_backend(), set()
+    for f in fields:
+        if f["is_sensitive"] and backend is not None:
+            value = backend.get_secret(f["key"], f["scope"], uid if f["scope"] == "user" else None)
+            if value and len(str(value)) >= 4:
+                values.add(str(value))
+    return sorted(values, key=len, reverse=True)
+
+
+def _check_owner(owner, uid) -> tuple:
+    """(whether anything was checked, what is wrong or None)."""
+    hook = getattr(owner, "setup_check", None)
+    if callable(hook):
+        return True, hook() or None
+    if not hasattr(owner, "command_name"):
+        missing = owner.validate_secrets() if hasattr(owner, "validate_secrets") else []
+        return False, f"Still needed: {', '.join(map(str, missing))}" if missing else None
+    ran = False
+    if any(op.get("name") == "checkin_items" for op in _context_ops(owner)):
+        ran = True
+        error = getattr(owner.execute_context_operation("checkin_items", {}), "error", None)
+        if error:
+            return True, error
+    tiles = getattr(owner, "get_board_tiles", None)
+    for tile_id, tile in (tiles() if callable(tiles) else {}).items():
+        if any(getattr(p, "required", False) for p in tile.params):
+            continue
+        ran = True
+        ri = RequestInformation(voice_command="", conversation_id="setup", user_id=uid)
+        notice = owner.get_tile_data(tile_id, {}, ri).get("notice")
+        if notice:
+            return True, notice
+    return ran, None
+
+
 def user_secrets(commands: dict, params: dict) -> dict:
     """Every command's required_secrets as the requesting user, for that user's settings
     snapshot (N:'s build_snapshot sets the user too): a package whose fields follow a user-scoped
@@ -2617,6 +2782,10 @@ def main() -> None:
                 reply = {"id": msg_id, "result": {"packages": provider_scopes(commands)}}
             elif method == "user_secrets":
                 reply = {"id": msg_id, "result": user_secrets(commands, msg.get("params") or {})}
+            elif method == "package_setup":
+                reply = {"id": msg_id, "result": package_setup(msg.get("params") or {})}
+            elif method == "package_check":
+                reply = {"id": msg_id, "result": package_check(msg.get("params") or {})}
             elif method == "context_query":
                 reply = {"id": msg_id, "result": context_query(commands, msg.get("params") or {})}
             elif method == "tile_data":

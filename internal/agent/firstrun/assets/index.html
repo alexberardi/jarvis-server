@@ -164,7 +164,7 @@
         <div class="perm-box" data-perm-box hidden></div>
       </li>
       <li class="row-item" data-row="secrets">
-        <div class="row-text"><strong>Saved passwords and keys for add-ons</strong><span>Kept on this computer only.</span></div>
+        <div class="row-text"><strong>Passwords, keys and choices for add-ons</strong><span>Kept on this computer only.</span></div>
         <button type="button" class="secondary" id="secrets-open" aria-expanded="false" aria-controls="secrets-step">Manage</button>
       </li>
     </ul>
@@ -172,8 +172,8 @@
     <p class="error" id="settings-view-error" role="alert" hidden></p>
 
     <section class="card" id="secrets-step" aria-labelledby="secrets-title" hidden>
-      <h2 id="secrets-title">Saved passwords and keys for add-ons</h2>
-      <p class="muted">Accounts, keys and options for the add-ons on this computer. They stay on this computer, never on your Jarvis server, and the Jarvis app shows the same values. A saved password or key is never shown again.</p>
+      <h2 id="secrets-title">Passwords, keys and choices for add-ons</h2>
+      <p class="muted">The same as each add-on's page in Jarvis, for when you're at this computer. Jarvis keeps these on this computer only. A saved password or key is never shown again.</p>
       <p id="secrets-loading" role="status">Loading…</p>
       <p id="secrets-stopped" class="muted" hidden>Start Jarvis to see and change its add-ons' settings.</p>
       <p id="secrets-none" class="muted" hidden>No add-on on this computer has settings.</p>
@@ -181,7 +181,7 @@
       <form id="secrets-form" autocomplete="off" hidden>
         <div id="secrets-fields"></div>
         <div class="inline">
-          <button type="submit" id="secrets-save" disabled>Save changes</button>
+          <button type="submit" id="secrets-save" disabled>Save</button>
           <button type="button" class="link" id="secrets-reload">Reload</button>
         </div>
       </form>

@@ -72,7 +72,7 @@ test('the wizard sets up an empty install', async ({ freshPage }) => {
   const code = await startSimNode('wiz-agent', 'desktop', env('E2E_SETUP_SANDBOX'))
   await page.getByLabel('Code shown on the computer').fill(code)
   await page.getByRole('button', { name: 'Approve', exact: true }).click()
-  await expect(page.getByText('wiz-agent is connected.')).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByText('wiz-agent is online.')).toBeVisible({ timeout: 60_000 })
   await page.screenshot({ path: test.info().outputPath('setup-agent-paired.png'), fullPage: true })
   await click('Next')
 

@@ -10,6 +10,8 @@ import AccountsPage from './AccountsPage'
 const api = vi.hoisted(() => ({
   listAccounts: vi.fn(), accountSignIn: vi.fn(), accountSignOut: vi.fn(), accountSetHome: vi.fn(), getPendingAccount: vi.fn(), confirmAccount: vi.fn(), cancelAccount: vi.fn(),
 }))
+const addons = vi.hoisted(() => ({ useInstalledAddons: vi.fn() }))
+vi.mock('@/hooks/useInstalledAddons', () => addons)
 vi.mock('@/api/accounts', async (orig) => ({ ...(await orig<typeof import('@/api/accounts')>()), ...api }))
 const settings = vi.hoisted(() => ({ getAllSettings: vi.fn(), updateSetting: vi.fn() }))
 vi.mock('@/api/settings', async (orig) => ({ ...(await orig<typeof import('@/api/settings')>()), ...settings }))
@@ -234,14 +236,12 @@ describe('AccountsPage', () => {
     expect(screen.queryByRole('list', { name: 'Use your Microsoft account with' })).toBeNull()
   })
 
-  it('offers Connect Gmail for Email after a Google sign-in', async () => {
+  it('sends Gmail to the Email add-on’s page after a Google sign-in', async () => {
     auth.superuser = true
     api.getPendingAccount.mockResolvedValueOnce({ provider: 'google', label: 'Google', email: 'sam@gmail.com', user: 'sam@home.example', household: 'Home' })
     api.getPendingAccount.mockRejectedValue(new AxiosError('gone', '404', undefined, undefined, { status: 404, data: { code: 'not_found' } } as AxiosResponse))
     api.confirmAccount.mockResolvedValue(undefined)
-    api.accountSignIn.mockResolvedValue('https://accounts.google.com/o/oauth2/v2/auth?scope=gmail')
-    const win = { closed: false, close: vi.fn(), location: { href: '' }, opener: {} }
-    vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window)
+    addons.useInstalledAddons.mockReturnValue({ addons: [{ node: { node_id: 'pc1' }, nodeName: 'Office PC', name: 'email', title: 'Email' }], offline: [], failed: [], isLoading: false })
     api.listAccounts.mockResolvedValue([
       acct({ provider: 'google', label: 'Google', signed_in: true, gmail_connectable: true,
         package_scopes: [{ scope: 'https://www.googleapis.com/auth/gmail.readonly', package: 'email' }] }),
@@ -250,9 +250,8 @@ describe('AccountsPage', () => {
     renderPage('/accounts?confirm=c1')
     fireEvent.click(await screen.findByRole('button', { name: 'Link' }))
     const offer = await screen.findByRole('list', { name: 'Use your Google account with' })
-    fireEvent.click(await within(offer).findByRole('button', { name: 'Connect Gmail' }))
-    await waitFor(() => expect(win.location.href).toBe('https://accounts.google.com/o/oauth2/v2/auth?scope=gmail'))
-    expect(api.accountSignIn).toHaveBeenCalledWith('h1', 'google', 'email')
+    expect(await within(offer).findByRole('link', { name: 'Set up Email' })).toHaveAttribute('href', '/addons/pc1/email')
+    expect(screen.queryByRole('button', { name: 'Connect Gmail' })).toBeNull()
   })
 
   it('offers a member nothing: the web Store is for superusers, members get it in the app', async () => {

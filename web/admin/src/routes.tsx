@@ -5,6 +5,7 @@ import RequireSuperuser from '@/auth/RequireSuperuser'
 import AppShell from '@/components/layout/AppShell'
 import ToAdmin from '@/components/layout/ToAdmin'
 import AccountPage from '@/pages/AccountPage'
+import AddonSetupPage from '@/pages/AddonSetupPage'
 import AddonsPage from '@/pages/AddonsPage'
 import BoardPage from '@/pages/BoardPage'
 import CameraAddPage from '@/pages/CameraAddPage'
@@ -131,6 +132,7 @@ export function shellRoutes() {
       <Route path="/devices/:id/live" element={<CameraLivePage />} />
       <Route path="/devices/:id/areas" element={<CameraAreasPage />} />
       <Route path="/addons" element={<AddonsPage />} />
+      <Route path="/addons/:node/:package" element={<AddonSetupPage />} />
       <Route path="/inbox" element={<InboxPage />} />
       <Route path="/routines" element={<RoutinesPage />} />
       <Route path="/memories" element={<MemoriesPage />} />

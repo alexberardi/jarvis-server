@@ -16,6 +16,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/alexberardi/jarvis-server/internal/agent/nodesettings"
 )
 
 // ManifestFile is the package manifest at the root of a Pantry package repository; a
@@ -34,11 +36,23 @@ type Manifest struct {
 	Targets     []string    `yaml:"targets"`
 	Components  []Component `yaml:"components"`
 	Packages    []PipDep    `yaml:"packages"`
+	// SignIns are the shared sign-ins (Accounts) it can use, each with the setting that picks it.
+	SignIns []nodesettings.SignIn `yaml:"sign_ins"`
 	// Pi-only system setup, run by the Pi profile's System: a desktop agent installs no system
 	// packages and runs no post-install steps, so a package that needs them is refused there.
 	AptPackages []string         `yaml:"apt_packages"`
 	AptSources  []AptSource      `yaml:"apt_sources"`
 	PostInstall []map[string]any `yaml:"post_install"`
+}
+
+// Title is what people call the package: its display name without the services in brackets
+// ("Calendar (iCloud, Google & Outlook)" is "Calendar"), else its name.
+func (m *Manifest) Title() string {
+	name, _, _ := strings.Cut(m.DisplayName, " (")
+	if name = strings.TrimSpace(name); name == "" {
+		return m.Name
+	}
+	return name
 }
 
 // AptSource is a third-party apt repository a package needs (its signing key and its line).

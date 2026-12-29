@@ -1,4 +1,4 @@
-// Add-ons: the user's desktop agents, and signing one out.
+// Add-ons: the user's desktop agents, and signing one out. An add-on's own page is addon-setup.spec.ts.
 import { call, newUser, provisionNode, unique } from '../helpers/api'
 import { env } from '../helpers/env'
 import { expect, test } from '../helpers/fixtures'

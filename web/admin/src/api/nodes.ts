@@ -8,6 +8,8 @@ export interface NodeLiveness {
   room: string
   household_id: string | null
   online: boolean
+  /** Connected right now, where online is "heard from in the last 15 minutes"; absent from an older jarvisd. */
+  connected?: boolean
   last_seen: string | null
   last_seen_version: string | null
   is_busy: boolean
@@ -28,7 +30,12 @@ export interface NodeLiveness {
    * that shows it; null until the node registered one.
    */
   key_fingerprint?: string | null
+  /** That key (base64), which an add-on's values are sealed to. */
+  public_key?: string | null
 }
+
+/** isConnected: a request to the node would be answered now. */
+export const isConnected = (n: NodeLiveness | undefined) => n?.connected ?? n?.online ?? false
 
 /** extensionState is a desktop agent's browser-extension row, or null when it reported none. */
 export function extensionState(n: NodeLiveness | undefined): 'connected' | 'disconnected' | 'disabled' | null {

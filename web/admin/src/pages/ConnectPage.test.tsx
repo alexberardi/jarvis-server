@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { ConnectAccount, ConnectApple, ConnectOther, ConnectPick } from './ConnectPage'
 
-const createSigninCode = vi.hoisted(() => vi.fn())
+const addons = vi.hoisted(() => ({ useInstalledAddons: vi.fn() }))
+vi.mock('@/hooks/useInstalledAddons', () => addons)
 const api = vi.hoisted(() => ({ listAccounts: vi.fn(), accountSignIn: vi.fn(), lookupMailSettings: vi.fn() }))
 vi.mock('@/api/accounts', async (orig) => ({ ...(await orig<typeof import('@/api/accounts')>()), ...api }))
-vi.mock('@/api/auth', async (orig) => ({ ...(await orig<typeof import('@/api/auth')>()), createSigninCode }))
 const auth = vi.hoisted(() => ({ superuser: false }))
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({ activeHouseholdId: 'h1', households: [{ id: 'h1', name: 'Home', role: 'member' }], state: { user: { id: 7, is_superuser: auth.superuser } } }),
@@ -20,10 +20,27 @@ const mail = (over: Record<string, unknown>) => ({
   smtp_host: 'smtp.mail.yahoo.com', smtp_port: 465, smtp_security: 'ssl', needs_app_password: true, help_url: 'https://help.yahoo.com/kb/SLN15241.html', ...over,
 })
 
+/** Landed shows where a link went and what it carried. */
+function Landed() {
+  const { pathname, state } = useLocation()
+  return <p data-testid="landed">{pathname + ' ' + JSON.stringify(state)}</p>
+}
+const landed = () => {
+  const [path, ...rest] = screen.getByTestId('landed').textContent!.split(' ')
+  return { path, prefill: (JSON.parse(rest.join(' ')) as { prefill?: Record<string, string> } | null)?.prefill }
+}
+const on = (name: string, nodeName = 'Office PC', id = 'pc1') => ({ node: { node_id: id }, nodeName, name, title: name })
+const installed = (...list: ReturnType<typeof on>[]) => addons.useInstalledAddons.mockReturnValue({ addons: list, offline: [], failed: [], isLoading: false })
+
 function renderAt(node: ReactNode) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter>{node}</MemoryRouter>
+      <MemoryRouter>
+        <Routes>
+          <Route path="/" element={node} />
+          <Route path="/addons/:node/:package" element={<Landed />} />
+        </Routes>
+      </MemoryRouter>
     </QueryClientProvider>,
   )
 }
@@ -31,7 +48,7 @@ function renderAt(node: ReactNode) {
 beforeEach(() => {
   vi.clearAllMocks()
   auth.superuser = false
-  createSigninCode.mockResolvedValue({ code: 'c', expires_at: new Date(Date.now() + 3e5).toISOString(), url: 'jarvis://signin', qr_svg: '<svg/>' })
+  installed()
   api.listAccounts.mockResolvedValue([acct({}), acct({ provider: 'microsoft', label: 'Microsoft' })])
 })
 
@@ -69,7 +86,7 @@ describe('ConnectAccount', () => {
     expect(api.accountSignIn).toHaveBeenCalledWith('h1', 'microsoft', undefined)
   })
 
-  it('lists email for Microsoft, and the calendar for Google with Connect Gmail for the Email add-on', async () => {
+  it('lists email for Microsoft, and the calendar for Google with Gmail on the Email add-on’s page', async () => {
     renderAt(<ConnectAccount provider="microsoft" />)
     expect(screen.getByText('Email')).toBeInTheDocument()
     expect(screen.queryByText(/Gmail/)).toBeNull()
@@ -78,26 +95,25 @@ describe('ConnectAccount', () => {
     expect(screen.queryByText('Email')).toBeNull()
     expect(screen.getByText('Calendar')).toBeInTheDocument()
     expect(screen.getByText(/Gmail is one more step/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Connect Gmail' })).toBeInTheDocument()
-    expect(await screen.findByRole('link', { name: 'Get the Email add-on' })).toHaveAttribute('href', '/addons')
+    expect(screen.getByText('Ask whoever set up Jarvis to add the Email add-on.')).toBeInTheDocument()
+    cleanup()
+    auth.superuser = true
+    renderAt(<ConnectAccount provider="google" />)
+    expect(screen.getByRole('link', { name: 'Get the Email add-on' })).toHaveAttribute('href', '/admin/store/email')
   })
 
-  it('connects Gmail with the Email add-on’s permissions, and says when it is connected', async () => {
-    const win = { closed: false, close: vi.fn(), location: { href: '' }, opener: {} }
-    vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window)
-    api.accountSignIn.mockResolvedValue('https://accounts.google.com/o/oauth2/v2/auth?scope=gmail')
+  it('opens the Email add-on for Gmail, and says when it is connected', async () => {
+    installed(on('email'))
     api.listAccounts.mockResolvedValue([acct({ signed_in: true, gmail_connectable: true })])
     renderAt(<ConnectAccount provider="google" />)
     expect(await screen.findByText('Google is connected')).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Get the Email add-on' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Connect Gmail' }))
-    await vi.waitFor(() => expect(win.location.href).toBe('https://accounts.google.com/o/oauth2/v2/auth?scope=gmail'))
-    expect(api.accountSignIn).toHaveBeenCalledWith('h1', 'google', 'email')
+    expect(screen.queryByRole('button', { name: 'Connect Gmail' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Set up Email' })).toHaveAttribute('href', '/addons/pc1/email')
     cleanup()
     api.listAccounts.mockResolvedValue([acct({ signed_in: true, gmail_connectable: true, gmail_connected: true })])
     renderAt(<ConnectAccount provider="google" />)
     expect(await screen.findByText('Gmail is connected for the Email add-on.')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Connect Gmail' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Set up Email' })).toBeNull()
   })
 
   it('says under Continue what the sign-in would be used for, and once connected what it is (item 254)', async () => {
@@ -138,28 +154,23 @@ describe('ConnectAccount', () => {
 })
 
 describe('ConnectApple', () => {
-  it('shows the steps and finishes on the phone, with no password field', async () => {
+  it('shows the steps, then the pages the password goes on', () => {
+    installed(on('email'), on('get_calendar_events'), on('get_calendar_events', 'Kitchen', 'pi'))
     renderAt(<ConnectApple />)
     expect(screen.getByRole('heading', { name: 'Connect iCloud', level: 1 })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Open Apple’s page/ })).toHaveAttribute('href', 'https://account.apple.com/account/manage')
-    expect(screen.getByRole('heading', { name: 'Finish on your phone' })).toBeInTheDocument()
     expect(document.querySelector('input[type=password]')).toBeNull()
-  })
-
-  it('makes a phone sign-in code only while its dialog is open', async () => {
-    renderAt(<ConnectApple />)
-    expect(screen.queryByAltText('Sign-in code for the Jarvis app')).toBeNull()
-    expect(createSigninCode).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Show code' }))
-    const dialog = screen.getByRole('dialog', { name: 'Finish on your phone' })
-    expect(await within(dialog).findByAltText('Sign-in code for the Jarvis app')).toBeInTheDocument()
-    expect(createSigninCode).toHaveBeenCalledTimes(1)
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
-    expect(screen.queryByAltText('Sign-in code for the Jarvis app')).toBeNull()
+    expect(screen.queryByText(/phone/i)).toBeNull()
+    expect(screen.getByRole('link', { name: 'Set up Email' })).toBeInTheDocument()
+    // On two devices: which one is said.
+    fireEvent.click(screen.getByRole('link', { name: 'Set up Calendar on Kitchen' }))
+    expect(landed()).toEqual({ path: '/addons/pi/get_calendar_events', prefill: { CALENDAR_TYPE: 'icloud' } })
   })
 })
 
 describe('ConnectOther', () => {
+  beforeEach(() => installed(on('email')))
+
   const find = (address: string) => {
     fireEvent.change(screen.getByLabelText(/Email/), { target: { value: address } })
     fireEvent.click(screen.getByRole('button', { name: 'Find settings' }))
@@ -178,13 +189,15 @@ describe('ConnectOther', () => {
     expect(await screen.findByText('Found Yahoo Mail’s settings')).toBeInTheDocument()
     expect(api.lookupMailSettings).toHaveBeenCalledWith('h1', 'sam@yahoo.com')
     expect(screen.getByRole('link', { name: 'Show me how' })).toHaveAttribute('href', 'https://help.yahoo.com/kb/SLN15241.html')
-    expect(screen.getByRole('heading', { name: 'Finish on your phone' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Show code' })).toBeInTheDocument()
-    expect(createSigninCode).not.toHaveBeenCalled()
     const advanced = screen.getByText('Incoming server (IMAP)').closest('details')!
     expect(advanced).not.toHaveAttribute('open')
     expect(within(advanced).getByText(/imap\.mail\.yahoo\.com:993/)).toBeInTheDocument()
     expect(document.querySelector('input[type=password]')).toBeNull()
+    fireEvent.click(screen.getByRole('link', { name: 'Set up Email' }))
+    expect(landed()).toEqual({
+      path: '/addons/pc1/email',
+      prefill: { EMAIL_PROVIDER: 'imap', IMAP_USERNAME: 'sam@yahoo.com', IMAP_HOST: 'imap.mail.yahoo.com', IMAP_PORT: '993', IMAP_USE_SSL: 'true', SMTP_HOST: 'smtp.mail.yahoo.com', SMTP_PORT: '465' },
+    })
   })
 
   it('does not claim the sign-in password works when the server does not know', async () => {
@@ -201,7 +214,7 @@ describe('ConnectOther', () => {
     renderAt(<ConnectOther />)
     find('me@outlook.com')
     expect(await screen.findByRole('link', { name: 'Use Microsoft instead' })).toHaveAttribute('href', '/connect/microsoft')
-    expect(screen.queryByRole('heading', { name: 'Finish on your phone' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Set up Email' })).toBeNull()
   })
 
   it('sends a Google address to Google, for the calendar and then Connect Gmail', async () => {
@@ -211,7 +224,7 @@ describe('ConnectOther', () => {
     expect(await screen.findByText(/then choose Connect Gmail for your mail/)).toBeInTheDocument()
     expect(screen.queryByText(/connects with one sign-in/)).toBeNull()
     expect(screen.getByRole('link', { name: 'Connect Google' })).toHaveAttribute('href', '/connect/google')
-    expect(screen.queryByRole('heading', { name: 'Finish on your phone' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Set up Email' })).toBeNull()
   })
 
   it('says plainly when nothing was found', async () => {
@@ -219,6 +232,7 @@ describe('ConnectOther', () => {
     renderAt(<ConnectOther />)
     find('me@tiny.example')
     expect(await screen.findByText('Jarvis couldn’t find the settings for tiny.example')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Finish on your phone' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('link', { name: 'Set up Email' }))
+    expect(landed().prefill).toEqual({ EMAIL_PROVIDER: 'imap', IMAP_USERNAME: 'me@tiny.example' })
   })
 })

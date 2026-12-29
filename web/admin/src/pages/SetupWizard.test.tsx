@@ -402,7 +402,7 @@ describe('first run (S4)', () => {
     expect(api.startInstall).not.toHaveBeenCalled()
   })
 
-  it('Get the Jarvis agent offers this computer\'s build and says when a new computer joins', async () => {
+  it('Get the Jarvis agent offers this computer\'s build and waits for a new computer to come online', async () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15')
     const old = { node_id: 'n-old', room: 'office', household_id: 'hh1', online: true, last_seen: null, last_seen_version: null, is_busy: false, node_kind: 'desktop', name: 'Old PC' }
     const nodes = vi.mocked(nodesApi.getNodeLiveness)
@@ -414,16 +414,21 @@ describe('first run (S4)', () => {
     expect(screen.getByRole('link', { name: /Install guide/ })).toHaveAttribute('target', '_blank')
     // A desktop that was already there does not count.
     await waitFor(() => expect(nodes).toHaveBeenCalled())
-    expect(screen.queryByText(/is connected/)).toBeNull()
+    expect(screen.queryByText(/is online|come online/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Later' })).toBeInTheDocument()
+
+    nodes.mockResolvedValue([old, { ...old, node_id: 'n-new', name: 'Studio Mac', connected: false }])
+    expect(await screen.findByText('Waiting for Studio Mac to come online', {}, { timeout: 5000 })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Next' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Later' })).toBeInTheDocument()
 
     nodes.mockResolvedValue([old, { ...old, node_id: 'n-new', name: 'Studio Mac' }])
-    expect(await screen.findByText('Studio Mac is connected.', {}, { timeout: 5000 })).toBeInTheDocument()
+    expect(await screen.findByText('Studio Mac is online.', {}, { timeout: 5000 })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Later' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     expect(await screen.findByRole('heading', { name: 'Say hi to Jarvis' })).toBeInTheDocument()
     vi.restoreAllMocks()
-  })
+  }, 15_000)
 
   // A10 rehearsal: a refused setup (a .local email → 422) blanked the whole form and showed
   // nothing, because the wizard unmounted while the auth call was in flight.

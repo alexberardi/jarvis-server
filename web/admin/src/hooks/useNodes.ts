@@ -10,13 +10,13 @@ export function useNodesView() {
   })
 }
 
-/** useNodeLiveness is optional decoration: the page still renders when cc is unavailable. */
-export function useNodeLiveness() {
+/** useNodeLiveness is optional decoration: the page still renders when cc is unavailable. everyMs: how often it is read again. */
+export function useNodeLiveness(everyMs = 30_000) {
   return useQuery<NodeLiveness[]>({
     queryKey: ['node-liveness'],
     queryFn: getNodeLiveness,
     staleTime: 15_000,
-    refetchInterval: 30_000,
+    refetchInterval: everyMs,
     retry: false,
   })
 }

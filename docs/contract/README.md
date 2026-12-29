@@ -42,6 +42,13 @@ body, 201 `{id, node_id, config_type, status, created_at}`), the `sealed` envelo
 `settings:sealed` item carries in `GET …/config/pending`, and `PUT`/`GET …/secrets/status`
 (204; `{node_id, has_key, updated_at, packages}`) (docs/SETUP-PARITY.md build item 2).
 
+The add-on's Secrets page is **jarvisd-only**: `TestCCAddonSetup` freezes
+`POST /api/v0/nodes/{node_id}/packages/{package}/setup` (`{draft?}`) and `…/check` (`{request_id?}`):
+403 for someone outside the home, 422 on a bad body, and a 200 `{ok: false, code: "no_answer", error}`
+when the device is off. With the device on they relay its answer, `{ok, name, title, fields, sign_ins,
+setup_guide, example}` and `{ok, state, message}` ([cc/12](../cc/12-packages-and-command-data.md) §3.4a;
+build item 3). `GET /admin/nodes` rows gain `connected`.
+
 LAN discovery is **jarvisd-only**: `TestCCLANDevices` freezes
 `GET /api/v0/households/{household_id}/lan-devices` (rows of `kind`, `name`, `address`,
 `port`, `service`, plus an optional `error` when jarvisd can't listen for mDNS; still 200)

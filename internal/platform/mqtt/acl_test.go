@@ -56,6 +56,11 @@ func TestCanPublish(t *testing.T) {
 		{"jarvis/nodes/n1/tiles/data/response/c1", true},
 		{"jarvis/nodes/n2/tiles/data/response/c1", false},
 		{"jarvis/nodes/n1/tiles/bogus/response/c1", false},
+		// An add-on's Secrets page asks a node what the add-on needs, and to check it (docs/SETUP-PARITY.md).
+		{"jarvis/nodes/n1/setup/describe/response/c1", true},
+		{"jarvis/nodes/n1/setup/check/response/c1", true},
+		{"jarvis/nodes/n2/setup/check/response/c1", false},
+		{"jarvis/nodes/n1/setup/bogus/response/c1", false},
 		{"jarvis/nodes/n1/tiles/data", false},
 		{"jarvis/nodes/n1/command-data/get/response/", false},
 		{"jarvis/nodes/n1/command-data/get/response/c1/x", false},

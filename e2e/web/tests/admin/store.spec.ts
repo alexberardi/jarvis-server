@@ -1,10 +1,12 @@
 // /admin/store (decision 2026-10-30-admin-store-page): the superuser browses its household's
 // Pantry, keeps the default bundle and installs a package on a node it picks. The Pantry is a fake
-// served by this spec, set for the household only; the test plays the node's side of the install
-// (verify, then its result), so the page's progress comes from cc as it would from a real node.
+// served by this spec, set for the household only; a disposable node (helpers/addonnode) plays the
+// other side of the install (verify, then its result), so the page's progress comes from cc as it
+// would from a real node. One package on one node then opens its Secrets page (addon-setup.spec.ts).
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { call, householdOf, must, provisionNode, tokenOf } from '../../helpers/api'
+import { registerComputer, startAddonNode } from '../../helpers/addonnode'
+import { call, householdOf, must, tokenOf, unique } from '../../helpers/api'
 import { env, stateFile } from '../../helpers/env'
 import { expect, test } from '../../helpers/fixtures'
 
@@ -80,31 +82,31 @@ test("opens a package's page from the list", async ({ page }) => {
   await expect(page).toHaveURL(/\/admin\/store$/)
 })
 
-test('installs a package on a chosen node', async ({ page }) => {
-  const nodeId = crypto.randomUUID()
-  const nodeKey = await provisionNode(tokenOf('superuser'), hh, { id: nodeId, name: 'store pi', room: 'store_room' })
-
+test('installs a package on a chosen node, then opens its page', async ({ page }) => {
+  const name = unique('store pc')
+  // Not on yet: it is listed, and can't be picked until it is.
+  const computer = await registerComputer(tokenOf('superuser'), hh, name)
   await page.goto('/admin/store')
   await page.getByRole('button', { name: 'Get Hello' }).click()
   const dialog = page.getByRole('dialog')
   // The superuser may be in more than one household: keep its own, then pick the node.
   if (await dialog.getByRole('button', { name: 'Next' }).isVisible()) await dialog.getByRole('button', { name: 'Next' }).click()
-  await dialog.getByRole('checkbox', { name: /store pi/ }).check()
-  const [created] = await Promise.all([
-    page.waitForResponse((r) => r.url().endsWith(`/nodes/${nodeId}/package-install`) && r.request().method() === 'POST'),
-    dialog.getByRole('button', { name: 'Install on 1 node' }).click(),
-  ])
-  expect(created.status()).toBe(201)
-  expect(created.request().postDataJSON()).toEqual({ command_name: 'e2e_hello', github_repo_url: 'https://github.com/e2e/hello', git_tag: COMMIT })
-  const { id } = await created.json()
-  await expect(dialog.getByTestId('install-job')).toContainText('Installing')
-
-  // The node's side: verify, then report success.
-  const node = { 'X-API-Key': `${nodeId}:${nodeKey}` }
-  const base = `${env('SBX_CC')}/api/v0/nodes/${nodeId}/package-install/${id}`
-  await must('GET', `${base}/verify`, { headers: node })
-  await must('POST', `${base}/results`, { headers: node, body: { success: true } })
-  await expect(dialog.getByTestId('install-job')).toContainText('Installed')
+  const pick = dialog.getByRole('checkbox', { name: new RegExp(name) })
+  await expect(pick).toBeDisabled()
+  const node = await startAddonNode(computer, { installed: false })
+  try {
+    await expect(pick).toBeEnabled({ timeout: 15_000 })
+    await pick.check()
+    const [created] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith(`/nodes/${node.id}/package-install`) && r.request().method() === 'POST'),
+      dialog.getByRole('button', { name: 'Install on 1 node' }).click(),
+    ])
+    expect(created.status()).toBe(201)
+    expect(created.request().postDataJSON()).toEqual({ command_name: 'e2e_hello', github_repo_url: 'https://github.com/e2e/hello', git_tag: COMMIT })
+    await expect(page).toHaveURL(new RegExp(`/addons/${node.id}/e2e_hello$`), { timeout: 15_000 })
+  } finally {
+    await node.stop()
+  }
 })
 
 // Several pantries (decision 2026-11-11-several-pantries): with two stores the page offers a picker,

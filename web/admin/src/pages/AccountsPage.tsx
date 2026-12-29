@@ -6,7 +6,8 @@ import { accountSetHome, accountSignOut, cancelAccount, confirmAccount, getPendi
 import { putHouseholdSetting } from '@/api/household'
 import { browseStore, pantryOff, type StorePackage } from '@/api/store'
 import InstallDialog from '@/components/store/InstallDialog'
-import ConnectGmailButton from '@/components/accounts/ConnectGmailButton'
+import AddonLinks from '@/components/addons/AddonLinks'
+import { EMAIL } from '@/lib/addonSetup'
 import { updateSetting } from '@/api/settings'
 import ScreenAdvanced from '@/components/settings/ScreenAdvanced'
 import { Badge, Button, Card, Dialog, ErrorState, Input, List, ListItem, PageHeader, SkeletonList, toast } from '@/components/ui'
@@ -253,8 +254,8 @@ export default function AccountsPage() {
  * UseWithOffer lists the Pantry add-ons that use a sign-in just made, each with Install, or On when
  * this member's add-ons already use it. With the household's Pantry off it says so, with Turn on
  * Pantry (the household switch Privacy has). Nothing shows when there are none or the Pantry can't
- * be read otherwise: the sign-in itself went through. The web sets no package setting (Calendar picks the one
- * sign-in itself; the app sets it when there are two).
+ * be read otherwise: the sign-in itself went through. Installing one opens its Secrets page,
+ * which picks this sign-in in its settings.
  */
 function UseWithOffer({
   householdId,
@@ -321,9 +322,9 @@ function UseWithOffer({
             title={p.display_name}
             description={p.description}
             trailing={
-              // Email on with Google: Gmail is its own consent (item 232), asked only from here or Connect
+              // Email on with Google: Gmail is its own consent (item 232), asked on the add-on's own page
               p.command_name === 'email' && account.gmail_connectable && !account.gmail_connected ? (
-                <ConnectGmailButton size="sm" />
+                <AddonLinks addon={EMAIL} primary />
               ) : on.has(p.command_name) ? (
                 <Badge tone="success">On</Badge>
               ) : (

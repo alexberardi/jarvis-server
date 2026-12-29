@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { AlertTriangle, Info } from 'lucide-react'
-import type { NodeLiveness } from '@/api/nodes'
+import { AlertTriangle } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { addonPath } from '@/api/addonSetup'
+import { isConnected, type NodeLiveness } from '@/api/nodes'
 import { getStorePackage, pollInstall, requestInstall } from '@/api/store'
 import type { PantryStore, StoreDetail } from '@/api/store'
-import { Badge, Banner, Button, Dialog, Skeleton } from '@/components/ui'
+import { Badge, Banner, Button, buttonStyles, Dialog, Skeleton, Spinner } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
 import { useNodeLiveness } from '@/hooks/useNodes'
 import { nodeLabel } from '@/lib/chatNode'
@@ -36,10 +38,13 @@ type Step = 'households' | 'nodes' | 'progress'
 /**
  * InstallDialog installs packages on nodes the admin picks: first the households (skipped with
  * only one), then their nodes, then each node's progress. Each install is the ordinary per-node
- * request, so cc applies its household, role and Pantry checks to every one.
+ * request, so cc applies its household, role and Pantry checks to every one. With one node that
+ * can run it there is nothing to pick, so it is chosen; one package on one node opens its Secrets
+ * page once it is installed (docs/SETUP-PARITY.md).
  */
 export default function InstallDialog({ names, label, householdId, store, onClose }: InstallDialogProps) {
   const { households } = useAuth()
+  const navigate = useNavigate()
   const [step, setStep] = useState<Step>(households.length > 1 ? 'households' : 'nodes')
   const [chosenHH, setChosenHH] = useState<Set<string>>(() => new Set([householdId]))
   const [chosenNodes, setChosenNodes] = useState<Set<string>>(new Set())
@@ -54,16 +59,20 @@ export default function InstallDialog({ names, label, householdId, store, onClos
   })
   const pkgs = details.flatMap((d) => (d.data ? [d.data] : []))
   const detailsError = details.find((d) => d.isError)?.error
-  const nodes = useNodeLiveness()
+  const nodes = useNodeLiveness(5_000)
   const apt = aptPackages(pkgs)
   const labels = nodeNames(nodes.data ?? [])
 
   /** runnable is what of the chosen packages a node can run (a computer can't run every one). */
   const runnable = (n: NodeLiveness) => (n.node_kind === 'desktop' ? pkgs.filter((p) => !notForComputer(p)) : pkgs)
 
+  const candidates = (nodes.data ?? []).filter((n) => chosenHH.has(n.household_id ?? '') && households.some((h) => h.id === n.household_id) && runnable(n).length > 0)
+  /** The only node that can run it: chosen without asking. */
+  const only = pkgs.length === names.length && candidates.length === 1 ? candidates[0] : undefined
+  const picked = only ? [only].filter(isConnected) : candidates.filter((n) => isConnected(n) && chosenNodes.has(n.node_id))
+
   const start = async () => {
     setStarting(true)
-    const picked = (nodes.data ?? []).filter((n) => chosenNodes.has(n.node_id) && chosenHH.has(n.household_id ?? ''))
     const planned = picked.flatMap((node) => runnable(node).map((pkg) => ({ node, pkg })))
     const started = await Promise.all(
       planned.map(async (j): Promise<Job> => {
@@ -142,10 +151,10 @@ export default function InstallDialog({ names, label, householdId, store, onClos
               job={j}
               name={labels.get(j.node.node_id) ?? nodeLabel(j.node)}
               showPackage={names.length > 1}
+              onInstalled={jobs.length === 1 ? () => navigate(addonPath(j.node.node_id, j.pkg.command_name)) : undefined}
             />
           ))}
         </ul>
-        <SetupNote />
       </Dialog>
     )
   }
@@ -159,14 +168,14 @@ export default function InstallDialog({ names, label, householdId, store, onClos
       open
       onClose={onClose}
       title={title}
-      description={store ? `From ${store.name}. Choose the nodes to install on.` : 'Choose the nodes to install on.'}
+      description={[store && `From ${store.name}.`, !only && 'Choose the nodes to install on.'].filter(Boolean).join(' ') || undefined}
       footer={
         <>
           <Button variant="ghost" onClick={households.length > 1 ? () => setStep('households') : onClose}>
             {households.length > 1 ? 'Back' : 'Cancel'}
           </Button>
-          <Button variant="primary" disabled={chosenNodes.size === 0 || pkgs.length === 0} loading={starting} onClick={start}>
-            {chosenNodes.size === 0 ? 'Install' : chosenNodes.size === 1 ? 'Install on 1 node' : `Install on ${chosenNodes.size} nodes`}
+          <Button variant="primary" disabled={picked.length === 0 || pkgs.length === 0} loading={starting} onClick={start}>
+            {only || picked.length === 0 ? 'Install' : picked.length === 1 ? 'Install on 1 node' : `Install on ${picked.length} nodes`}
           </Button>
         </>
       }
@@ -182,13 +191,19 @@ export default function InstallDialog({ names, label, householdId, store, onClos
         </div>
       ) : (
         <div className="space-y-4">
-          {byHousehold.map(({ h, nodes: list }) => (
+          {only && (
+            <p role="status" className="flex items-center gap-3 text-body text-text">
+              {!isConnected(only) && <Spinner />}
+              {isConnected(only) ? `It goes on ${labels.get(only.node_id) ?? nodeLabel(only)}.` : `Waiting for ${labels.get(only.node_id) ?? nodeLabel(only)} to come online`}
+            </p>
+          )}
+          {!only && byHousehold.map(({ h, nodes: list }) => (
             <fieldset key={h.id} className="space-y-1">
               <legend className="mb-1 text-small font-medium text-text-muted">{h.name}</legend>
               {list.length === 0 && <p className="px-2 text-small text-text-muted">No nodes in this household.</p>}
               {list.map((n) => {
                 const can = runnable(n)
-                const why = !n.online
+                const why = !isConnected(n)
                   ? 'Offline'
                   : can.length === 0
                     ? pkgs.length === 1
@@ -197,7 +212,7 @@ export default function InstallDialog({ names, label, householdId, store, onClos
                     : can.length < pkgs.length
                       ? `${pkgs.length - can.length} of ${pkgs.length} are Pi-only; they are skipped here`
                       : null
-                const disabled = !n.online || can.length === 0
+                const disabled = !isConnected(n) || can.length === 0
                 return (
                   <label
                     key={n.node_id}
@@ -226,7 +241,6 @@ export default function InstallDialog({ names, label, householdId, store, onClos
               {apt.join(', ')}
             </Banner>
           )}
-          <SetupNote />
         </div>
       )}
     </Dialog>
@@ -236,7 +250,7 @@ export default function InstallDialog({ names, label, householdId, store, onClos
 const DONE = new Set(['completed', 'failed', 'expired'])
 
 /** JobRow is one install's progress, polled until the node reports. */
-function JobRow({ job, name, showPackage }: { job: Job; name: string; showPackage: boolean }) {
+function JobRow({ job, name, showPackage, onInstalled }: { job: Job; name: string; showPackage: boolean; onInstalled?: () => void }) {
   const poll = useQuery({
     queryKey: ['install', job.node.node_id, job.requestId],
     queryFn: () => pollInstall(job.node.node_id, job.requestId!),
@@ -244,6 +258,12 @@ function JobRow({ job, name, showPackage }: { job: Job; name: string; showPackag
     refetchInterval: (q) => (q.state.data && DONE.has(q.state.data.status) ? false : 2000),
   })
   const status = poll.data?.status
+  const opened = useRef(false)
+  useEffect(() => {
+    if (status !== 'completed' || !onInstalled || opened.current) return
+    opened.current = true
+    onInstalled()
+  }, [status, onInstalled])
   const failed = !!job.error || status === 'failed' || status === 'expired' || poll.isError
   const text = job.error
     ? job.error
@@ -263,22 +283,14 @@ function JobRow({ job, name, showPackage }: { job: Job; name: string; showPackag
         {showPackage && <span className="block text-small text-text-muted">{job.pkg.display_name || job.pkg.command_name}</span>}
         {failed && <span className="block text-small text-danger">{text}</span>}
       </span>
+      {status === 'completed' && !onInstalled && (
+        <Link className={buttonStyles({ size: 'sm' })} to={addonPath(job.node.node_id, job.pkg.command_name)} aria-label={`Set up ${job.pkg.display_name || job.pkg.command_name} on ${name}`}>
+          Set up
+        </Link>
+      )}
       <Badge tone={status === 'completed' ? 'success' : failed ? 'danger' : 'neutral'} dot={!failed && status !== 'completed'}>
         {status === 'completed' ? 'Installed' : failed ? 'Failed' : text}
       </Badge>
     </li>
-  )
-}
-
-/** SetupNote: a package's secrets stay with the mobile app (decision 2026-10-14 K2). */
-function SetupNote() {
-  return (
-    <p className="mt-3 flex gap-2 text-small text-text-muted">
-      <Info size={16} aria-hidden className="mt-0.5 shrink-0" />
-      <span>
-        A package that needs accounts or keys is set up in the mobile app, under the node's settings. Use Sync to copy
-        them from a node that already has them.
-      </span>
-    </p>
   )
 }
