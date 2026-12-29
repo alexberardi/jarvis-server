@@ -177,7 +177,7 @@ func (m mergedData) UpdateRecord(command, key string, patch nodesettings.Object,
 // families and managers (a Pi's sidecar); nil reports none, as a computer has none. secrets,
 // when set, runs after the app pushes secrets (a Pi describes its families again).
 func wireNodeSettings(r *node.Runner, st *nodesettings.Store, tools node.Multi, nodeConfig func() map[string]any,
-	devs func(context.Context) nodesettings.Devices, secrets func(), log *slog.Logger) {
+	devs func(context.Context) nodesettings.Devices, secrets func(), log *slog.Logger) *nodesettings.Handler {
 	h := &nodesettings.Handler{NodeID: r.Creds.NodeID, Store: st, Commands: settingsCommands(tools),
 		UserSecrets: userSecrets(tools), NodeConfig: nodeConfig, Log: log,
 		Devices: devs, SecretsChanged: secrets, KeyChanged: r.BeatNow} // the app sees needs_k2: false within seconds
@@ -219,4 +219,5 @@ func wireNodeSettings(r *node.Runner, st *nodesettings.Store, tools node.Multi, 
 		}
 	}
 	r.NeedsK2 = func() bool { return !st.HasK2() }
+	return h
 }

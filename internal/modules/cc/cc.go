@@ -488,6 +488,10 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	mux.HandleFunc("POST "+v0+"/nodes/{node_id}/config/push", m.handleCreateConfigPush)
 	mux.HandleFunc("GET "+v0+"/nodes/{node_id}/config/pending", m.node(m.handlePendingConfig))
 	mux.HandleFunc("POST "+v0+"/nodes/{node_id}/config/{push_id}/ack", m.node(m.handleAckConfig))
+	// Sealed secret writes and which secrets are set (sealedsecrets.go).
+	mux.HandleFunc("POST "+v0+"/nodes/{node_id}/secrets/sealed", m.user(m.handleCreateSealedWrite))
+	mux.HandleFunc("PUT "+v0+"/nodes/{node_id}/secrets/status", m.node(m.handlePutSecretsStatus))
+	mux.HandleFunc("GET "+v0+"/nodes/{node_id}/secrets/status", m.user(m.handleGetSecretsStatus))
 
 	// Commands and result sinks (node_commands.py, smart_home.py, node_tools.py, ...).
 	mux.HandleFunc("POST "+v0+"/nodes/{node_id}/actions", m.user(m.handleNodeAction))

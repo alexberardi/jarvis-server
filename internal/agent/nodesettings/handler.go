@@ -2,6 +2,7 @@ package nodesettings
 
 import (
 	"context"
+	"crypto/ecdh"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // MQTT sub-topics under jarvis/nodes/{id}/ that this package answers. Each message is a nudge
@@ -50,6 +52,12 @@ type Handler struct {
 	// SecretsChanged, if set, runs after a secrets push is applied (a Pi's device families
 	// read their secrets to say whether they are configured).
 	SecretsChanged func()
+
+	// NodeKey is the node's own X25519 key (nodekey.Load): it opens sealed secret writes
+	// (SealedConfigType). nil: they wait, unapplied.
+	NodeKey *ecdh.PrivateKey
+	// Now is the clock for sealed writes' age (nil: time.Now).
+	Now func() time.Time
 
 	pushMu sync.Mutex // one config-push pass at a time (a nudge and the backstop can overlap)
 }
@@ -248,6 +256,8 @@ type pending struct {
 	PushID     string `json:"push_id"`
 	ConfigType string `json:"config_type"`
 	Sealed
+	// Envelope is a sealed secret write's clear part (SealedConfigType only).
+	Envelope *SealedEnvelope `json:"sealed,omitempty"`
 }
 
 // ConfigPush is process_pending_configs: fetch what waits, decrypt, apply, ack. A push that
@@ -269,6 +279,15 @@ func (h *Handler) ConfigPush(ctx context.Context) int {
 		id := it.ID
 		if id == "" {
 			id = it.PushID
+		}
+		if it.ConfigType == SealedConfigType {
+			if h.applySealed(ctx, it) {
+				if err := h.API.Do(ctx, http.MethodPost, h.path("/config/%s/ack", id), map[string]any{}, nil); err != nil {
+					h.Log.Warn("config: ack failed", "err", err)
+				}
+				n++
+			}
+			continue
 		}
 		if key == nil {
 			h.Log.Warn("config: push waiting but no K2 is provisioned", "config_type", it.ConfigType)
@@ -296,7 +315,57 @@ func (h *Handler) ConfigPush(ctx context.Context) int {
 		n++
 		h.Log.Info("config: push applied", "config_type", it.ConfigType)
 	}
+	if n > 0 {
+		h.ReportStatus(ctx) // the web and the phone see what is set now
+	}
 	return n
+}
+
+// applySealed opens, checks and stores one sealed secret write. One that fails isn't acked: it
+// stays pending until jarvisd drops it (SealedMaxAge).
+func (h *Handler) applySealed(ctx context.Context, it pending) bool {
+	if h.NodeKey == nil || it.Envelope == nil {
+		h.Log.Warn("config: sealed write waiting but this node has no key to open it", "has_envelope", it.Envelope != nil)
+		return false
+	}
+	now := time.Now()
+	if h.Now != nil {
+		now = h.Now()
+	}
+	p, err := CheckSealed(h.NodeKey, h.NodeID, *it.Envelope, it.Ciphertext, now)
+	if err == nil {
+		var cmds []Command
+		if h.Commands != nil {
+			cmds = h.Commands(ctx)
+		}
+		err = h.Store.ApplySealed(cmds, p, now)
+	}
+	if err != nil {
+		h.Log.Error("config: sealed write not applied", "package", it.Envelope.Package, "request_id", it.Envelope.RequestID, "err", err)
+		return false
+	}
+	h.Log.Info("config: sealed write applied", "package", p.Package, "keys", keysOf(p), "personal", p.UserID != nil)
+	if h.SecretsChanged != nil {
+		h.SecretsChanged()
+	}
+	return true
+}
+
+// ReportStatus tells jarvisd which of the packages' secrets are set and the non-sensitive
+// values (SecretsStatus), never a sensitive value. It runs on every connect, after pushes are
+// applied and after a package is installed or removed.
+func (h *Handler) ReportStatus(ctx context.Context) {
+	if h.API == nil {
+		return
+	}
+	var cmds []Command
+	if h.Commands != nil {
+		cmds = h.Commands(ctx)
+	}
+	body := map[string]any{"packages": h.Store.SecretsStatus(cmds)}
+	if err := h.API.Do(ctx, http.MethodPut, h.path("/secrets/status"), body, nil); err != nil {
+		h.Log.Warn("settings: secrets status not reported", "err", err)
+	}
 }
 
 // text is Python's str(value) for a decoded JSON scalar (the node stores str(value)).
@@ -436,5 +505,7 @@ func (h *Handler) Backstop(ctx context.Context) {
 			h.snapshot(ctx, r.RequestID, r.IncludeValues, optUser(r.UserID))
 		}
 	}
-	h.ConfigPush(ctx)
+	if h.ConfigPush(ctx) == 0 {
+		h.ReportStatus(ctx) // ConfigPush reported it when it applied something
+	}
 }

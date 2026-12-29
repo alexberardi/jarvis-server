@@ -37,6 +37,9 @@ type LocalSecret struct {
 	ShowWhen     map[string][]string          `json:"show_when,omitempty"`
 	IsSet        bool                         `json:"is_set"`
 	Value        string                       `json:"value,omitempty"` // never for a sensitive one
+	// UsersSet are the people a per-person (scope user) key is set for: only in the status the
+	// node reports to jarvisd (SecretsStatus), which shows each person their own.
+	UsersSet []int64 `json:"users_set,omitempty"`
 }
 
 // MaxLocalSecret bounds one value set from the page.
@@ -51,7 +54,23 @@ func groupName(c Command) string {
 
 // LocalSecrets lists the secrets cmds declare, by package, in their order. A key two commands
 // of a package declare is listed once; packages with nothing to set are left out.
-func (st *Store) LocalSecrets(cmds []Command) []LocalPackage {
+func (st *Store) LocalSecrets(cmds []Command) []LocalPackage { return st.packages(cmds, false) }
+
+// SecretsStatus is what the node reports to jarvisd (docs/SETUP-PARITY.md, build item 2): the
+// packages' secrets as LocalSecrets, which are set and the non-sensitive values (Q2), and the
+// per-person keys with the people they are set for. Never a sensitive value.
+func (st *Store) SecretsStatus(cmds []Command) []LocalPackage { return st.packages(cmds, true) }
+
+func (st *Store) packages(cmds []Command, personal bool) []LocalPackage {
+	var users map[string][]int64
+	if personal {
+		users = map[string][]int64{}
+		for _, r := range st.Secrets("user", nil) {
+			if r.UserID != nil {
+				users[r.Key] = append(users[r.Key], *r.UserID)
+			}
+		}
+	}
 	out := []LocalPackage{}
 	at := map[string]int{}
 	seen := map[string]bool{}
@@ -75,6 +94,13 @@ func (st *Store) LocalSecrets(cmds []Command) []LocalPackage {
 			seen[id] = true
 			if s.Scope == "user" {
 				p.Personal++
+				if personal {
+					// shortcut: no per-person value, even a non-sensitive one; add one if a package needs it.
+					p.Secrets = append(p.Secrets, LocalSecret{Key: s.Key, Scope: s.Scope, Description: s.Description,
+						ValueType: s.ValueType, Required: s.Required, IsSensitive: s.IsSensitive, FriendlyName: s.FriendlyName,
+						EnumValues: s.EnumValues, Presets: s.Presets, ShowWhen: s.ShowWhen,
+						IsSet: len(users[s.Key]) > 0, UsersSet: users[s.Key]})
+				}
 				continue
 			}
 			value := st.Secret(s.Key, s.Scope, nil)
