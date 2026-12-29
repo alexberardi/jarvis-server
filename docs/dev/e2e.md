@@ -13,7 +13,7 @@ scripts/e2e web --filter 'inbox'      # only tests whose title matches (Playwrig
 scripts/e2e web --keep                # leave the sandboxes up to poke at afterwards
 scripts/e2e web --name loop-142       # pick the sandbox name (default e2e-<run>); never default
 scripts/e2e computer --llm scripted   # the computer-task suite's plumbing (below; not in all)
-scripts/e2e journey --name loop-250   # fresh install to installed add-ons (below; not in all)
+scripts/e2e journey --name loop-257   # fresh install to set-up add-ons (below; not in all)
 ```
 
 Exit status: 0 when every test passed, 1 when one failed or a suite could not run.
@@ -525,9 +525,17 @@ sandbox** (`--llm shared` by default, `--llm scripted` to check the lane itself)
 1. first run through the wizard (the brain step skipped; the sandbox's model is wired already),
    pairing a `node-sim` desktop agent (`journey-agent`) on the agent step;
 2. that agent is online, and still online 30 s later (paired is not running, #248);
-3. Calendar, then Email, installed from the **real Pantry** through the Store page onto it,
-   until the dialog says Installed (up to 14 min each);
-4. the real-Google steps (the test account's sign-in by `tools/journeyseed signin`, its
+3. Calendar, then Email, installed from the **real Pantry** through the Store page onto it
+   (the dialog picks the one computer and opens the add-on's page once installed; up to 14 min
+   each);
+4. on the add-on pages (Add-ons → Your add-ons), each value checked after a reload and in the
+   agent's own report (`GET /api/v0/nodes/{id}/secrets/status`): Email's provider set to
+   Gmail, cleared (Not set) and set again; Calendar set to iCloud with an Apple ID, a password
+   and a Default Calendar; Calendar **uninstalled** from its page; reinstalled from the Pantry
+   with **nothing set** (no field Set, the report lists none); then set to Google, with
+   Default Calendar `primary` (the package declares it required). Gmail and Google are what
+   the shared Google sign-in needs (#224);
+5. the real-Google steps (the test account's sign-in by `tools/journeyseed signin`, its
    `loop-journey-<date>` events and mail by `journeyseed google`, the chat about them, and
    `journeyseed scan` of the run's files for the token): **skipped, with the reason**, until
    `loop google-consent` has written `google-journey.env` (its path in `E2E_GOOGLE_ENV`, read by
