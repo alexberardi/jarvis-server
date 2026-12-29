@@ -125,7 +125,8 @@ test.describe('superuser', () => {
     try {
       node = await startAddonNode(await registerComputer(token, hh, name), { installed: false })
       const me = await must('GET', `${env('SBX_AUTH')}/auth/me`, { token })
-      const page = await asUser({ id: me.id, email: me.email, password: '', token, refreshToken: '', householdId: hh, me })
+      // switch-household mints no refresh token; the SPA wants one stored but only refreshes every 10 minutes.
+      const page = await asUser({ id: me.id, email: me.email, password: '', token, refreshToken: 'unused', householdId: hh, me })
       await page.goto('/admin/store')
       await page.getByRole('button', { name: 'Get Email' }).click()
       const install = page.getByRole('dialog')
