@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Page, Request } from '@playwright/test'
-import { householdOf, must, newUser, switchHousehold, createHousehold, tokenOf, unique } from '../helpers/api'
+import { householdOf, joinHousehold, must, newUser, switchHousehold, createHousehold, tokenOf, unique } from '../helpers/api'
 import { registerComputer, startAddonNode, type AddonNode } from '../helpers/addonnode'
 import { env, stateFile } from '../helpers/env'
 import { expect, test } from '../helpers/fixtures'
@@ -126,20 +126,28 @@ test('a member signs in to an add-on’s own provider from the browser, sealed t
     })
   })
   await new Promise<void>((ok) => provider.listen(0, '127.0.0.1', ok))
-  const u = await newUser('ownsignin')
+  const owner = await newUser('ownsignin')
+  const u = await joinHousehold(owner, await newUser('ownsignin-m'))
   const name = unique('Den PC')
-  const computer = await registerComputer(u.token, u.householdId, name)
-  const page = await asUser(u)
+  const computer = await registerComputer(owner.token, owner.householdId, name)
   const sent: Request[] = []
-  page.on('request', (r) => sent.push(r))
   let node: AddonNode | undefined
   try {
     node = await startAddonNode(computer, { oauth: `http://127.0.0.1:${(provider.address() as AddressInfo).port}` })
+    // The household's owner (an admin, not a superuser) sets the home's client ID.
+    const ownerPage = await asUser(owner)
+    await ownerPage.goto(`/addons/${computer.id}/music`)
+    await expect(ownerPage.getByLabel('Music Client ID')).toBeVisible({ timeout: 15_000 })
+    await expect(ownerPage.getByText(/An admin sets up the rest/)).toHaveCount(0)
+
+    const page = await asUser(u)
+    page.on('request', (r) => sent.push(r))
     await page.goto(`/addons/${computer.id}/music`)
     const signIn = page.getByRole('region', { name: 'Sign in' })
     await expect(signIn.getByText(`only ${name} keeps the sign-in`, { exact: false })).toBeVisible({ timeout: 15_000 })
     // The client ID is the home's: an admin's to set, not a member's.
     await expect(page.getByLabel('Music Client ID')).toHaveCount(0)
+    await expect(page.getByText('An admin sets up the rest of Music for the whole home.')).toBeVisible()
     await shot(page, 'addon-own-sign-in')
 
     await signIn.getByRole('button', { name: 'Connect Music' }).click()

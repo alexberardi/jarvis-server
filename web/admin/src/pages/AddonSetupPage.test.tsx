@@ -10,13 +10,13 @@ const api = vi.hoisted(() => ({ getAddonSetup: vi.fn(), checkAddon: vi.fn(), sav
 const accounts = vi.hoisted(() => ({ listAccounts: vi.fn(), accountSignIn: vi.fn(), accountSignOut: vi.fn() }))
 const nodes = vi.hoisted(() => ({ getNodeLiveness: vi.fn() }))
 const household = vi.hoisted(() => ({ listMembers: vi.fn() }))
-const auth = vi.hoisted(() => ({ superuser: false }))
+const auth = vi.hoisted(() => ({ superuser: false, role: 'member' }))
 vi.mock('@/api/addonSetup', async (orig) => ({ ...(await orig<typeof import('@/api/addonSetup')>()), ...api }))
 vi.mock('@/api/accounts', async (orig) => ({ ...(await orig<typeof import('@/api/accounts')>()), ...accounts }))
 vi.mock('@/api/nodes', async (orig) => ({ ...(await orig<typeof import('@/api/nodes')>()), ...nodes }))
 vi.mock('@/api/household', async (orig) => ({ ...(await orig<typeof import('@/api/household')>()), ...household }))
 vi.mock('@/hooks/useAuth', () => ({
-  useAuth: () => ({ activeHouseholdId: 'h1', households: [{ id: 'h1', name: 'Home', role: 'member' }], state: { user: { id: 7, is_superuser: auth.superuser } } }),
+  useAuth: () => ({ activeHouseholdId: 'h1', households: [{ id: 'h1', name: 'Home', role: auth.role }], state: { user: { id: 7, is_superuser: auth.superuser } } }),
 }))
 
 const pc = { node_id: 'pc1', node_kind: 'desktop', room: 'office', name: 'Office PC', household_id: 'h1', online: true, last_seen: null, last_seen_version: null, is_busy: false, public_key: 'KEY', key_fingerprint: 'copy gossip cereal alter' }
@@ -48,6 +48,7 @@ const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 beforeEach(() => {
   vi.resetAllMocks()
   auth.superuser = false
+  auth.role = 'member'
   nodes.getNodeLiveness.mockResolvedValue([pc])
   api.getAddonSetup.mockResolvedValue(setup())
   api.saveAddonValues.mockResolvedValue('r1')
@@ -273,17 +274,44 @@ describe('AddonSetupPage', () => {
     vi.unstubAllGlobals()
   })
 
-  it('shows an admin the client ID and the developer-dashboard steps', async () => {
+  it('shows an admin the client ID with the developer-dashboard steps beside it', async () => {
     auth.superuser = true
     api.getAddonSetup.mockResolvedValue(setup({ name: 'spotify', title: 'Spotify', fields: [clientId], own_sign_ins: [spotify({ signed_in: true })] }))
     renderPage('spotify')
     expect(await screen.findByLabelText('Spotify Client ID')).toHaveValue('spot-id')
+    expect(screen.getByRole('link', { name: 'the Spotify developer dashboard' })).toHaveAttribute('href', 'https://developer.spotify.com/dashboard')
+    expect(screen.getByText(/User Management, up to 25/)).toBeInTheDocument()
+    expect(screen.getByText(/\/addon-sign-in$/)).toBeInTheDocument()
     const region = screen.getByRole('region', { name: 'Sign in' })
-    expect(within(region).getByRole('link', { name: 'the Spotify developer dashboard' })).toHaveAttribute('href', 'https://developer.spotify.com/dashboard')
-    expect(within(region).getByText(/User Management, up to 25/)).toBeInTheDocument()
-    expect(within(region).getByText(/\/addon-sign-in$/)).toBeInTheDocument()
     expect(within(region).getByText(/Signed in on Office PC/)).toBeInTheDocument()
     expect(within(region).getByRole('button', { name: 'Sign in again' })).toBeInTheDocument()
+  })
+
+  // Spotify declares its sign-in only once its client ID is set: the steps to get one show before that.
+  const unsetId = field('SPOTIFY_CLIENT_ID', { scope: 'integration', friendly_name: 'Spotify Client ID' })
+
+  it('shows a household admin (not a superuser) the dashboard steps before the client ID is set', async () => {
+    auth.role = 'admin'
+    api.getAddonSetup.mockResolvedValue(setup({ name: 'spotify', title: 'Spotify', fields: [unsetId], own_sign_ins: [] }))
+    renderPage('spotify')
+    expect(await screen.findByLabelText('Spotify Client ID')).toHaveValue('')
+    expect(screen.getByRole('link', { name: 'the Spotify developer dashboard' })).toBeInTheDocument()
+    expect(screen.getByText(/\/addon-sign-in$/)).toBeInTheDocument()
+    const region = screen.getByRole('region', { name: 'Sign in' })
+    expect(within(region).getByText(/Put the Spotify client ID in below first/)).toBeInTheDocument()
+    expect(within(region).queryByRole('button')).toBeNull()
+    expect(screen.queryByText(/An admin sets up the rest/)).toBeNull()
+  })
+
+  it('tells a member an admin sets Spotify up first, with no dead button', async () => {
+    api.getAddonSetup.mockResolvedValue(setup({ name: 'spotify', title: 'Spotify', fields: [unsetId], own_sign_ins: [] }))
+    renderPage('spotify')
+    const region = await screen.findByRole('region', { name: 'Sign in' })
+    expect(within(region).getByText('An admin has to set up Spotify for this home before you can sign in.')).toBeInTheDocument()
+    expect(within(region).queryByRole('button')).toBeNull()
+    expect(screen.queryByText(/phone app/)).toBeNull()
+    expect(screen.queryByLabelText('Spotify Client ID')).toBeNull()
+    expect(screen.queryByText(/developer dashboard/)).toBeNull()
   })
 
   it('says plainly when only the phone app can sign in, with no button', async () => {

@@ -237,9 +237,16 @@ needs no developer app and is unaffected either way.
 computer, sealed to it like any A15 provider: each person signs in on every computer that has the Spotify
 add-on. Spotify is no longer a shared sign-in (out of cc's providers and the sidecar's `SIGN_IN_PROVIDERS`;
 the household client ID setting, the home account and its routes are gone, and a migration drops the tokens
-jarvisd held). Its client ID is the add-on's own `SPOTIFY_CLIENT_ID` setting, shown to admins only on its
-page, with the developer-dashboard steps and the redirect URI to register; there is no Accounts entry.
-cmd-spotify still keeps one household token (scope integration): making it per person is a cmd-spotify item.
+jarvisd held). Its client ID is the add-on's own `SPOTIFY_CLIENT_ID` setting, shown on its page to a
+household admin or owner (or a superuser) with the developer-dashboard steps and the redirect URI
+(`<origin>/addon-sign-in`) beside it, also before it is set (the package declares its sign-in only once it is);
+a member sees that an admin sets Spotify up first. There is no Accounts entry. Only an admin's write of a
+household-wide key is stored: jarvisd marks the sealed write's envelope `admin`, and the node refuses a
+household key without it (an older jarvisd's envelope has none, so it fails closed). A sealed sign-in's
+one-time code is exchanged at most once, whatever comes of it.
+**Left to #269 (jarvis-cmd-spotify):** cmd-spotify still keeps one household token (scope integration), so it
+becomes per person; #137's playback path reads the node's tokens instead of jarvisd's `oauth.token`; and the
+package's setup guide drops the relay's redirect URI and its "Authenticate" steps for this page's.
 
 The options as they were put to the user:
 

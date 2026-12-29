@@ -96,3 +96,19 @@ export function finishOwnSignIn(params: URLSearchParams): OwnSignInDone {
   const p = JSON.parse(raw) as Pending
   return { nodeId: p.nodeId, pkg: p.pkg, provider: p.provider, values: { code, code_verifier: p.verifier, redirect_uri: p.redirect } }
 }
+
+/**
+ * What an admin does in a provider's developer dashboard, for the providers whose steps are known, by
+ * the add-on's client ID setting. The add-on declares its sign-in only once that is set, so the steps
+ * go beside the setting, not on the sign-in.
+ */
+export const DASHBOARD: Record<string, { provider: string; name: string; url: string; where: string; steps: string }> = {
+  SPOTIFY_CLIENT_ID: {
+    provider: 'spotify',
+    name: 'Spotify',
+    url: 'https://developer.spotify.com/dashboard',
+    where: 'the Spotify developer dashboard',
+    steps:
+      'Create an app that uses the Web API, put its client ID in Spotify Client ID, and add the redirect URI. Spotify takes only an https:// address or http://127.0.0.1. Until Spotify approves the app, add each person’s Spotify email under User Management, up to 25.',
+  },
+}

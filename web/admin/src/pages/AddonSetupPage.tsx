@@ -6,14 +6,14 @@ import { listAccounts } from '@/api/accounts'
 import { checkAddon, getAddonSetup, saveAddonValues, type AddonCheckOk, type AddonSetupOk, type SealedValues, type SetupField } from '@/api/addonSetup'
 import { getNodeLiveness, isConnected, type NodeLiveness } from '@/api/nodes'
 import { ChoiceField, SecretField } from '@/components/addons/AddonFields'
-import AddonOwnSignInRow from '@/components/addons/AddonOwnSignInRow'
+import AddonOwnSignInRow, { ClientIdSteps } from '@/components/addons/AddonOwnSignInRow'
 import AddonSignInRow from '@/components/addons/AddonSignInRow'
 import UninstallAddon from '@/components/addons/UninstallAddon'
 import Markdown from '@/components/chat/Markdown'
 import { Alert, Button, buttonStyles, Card, CardHeader, ErrorState, PageHeader, SkeletonList, Spinner, toast } from '@/components/ui'
 import { useAccountSignIn } from '@/hooks/useAccountSignIn'
 import { useAuth } from '@/hooks/useAuth'
-import { startOwnSignIn } from '@/lib/addonOAuth'
+import { DASHBOARD, startOwnSignIn } from '@/lib/addonOAuth'
 import { isGmail, missing, pick, signInState, toSave, usesSignIn, visibleFields, type Edits } from '@/lib/addonSetup'
 import { nodeLabel } from '@/lib/chatNode'
 import { errorMessage } from '@/lib/errors'
@@ -71,7 +71,7 @@ export default function AddonSetupPage() {
 type Outcome = AddonCheckOk | { ok: false; error: string }
 
 function AddonSetup({ node, pkg }: { node: NodeLiveness; pkg: string }) {
-  const { state } = useAuth()
+  const { state, households } = useAuth()
   const user = state.user
   const hh = node.household_id ?? ''
   const nodeName = nodeLabel(node)
@@ -81,8 +81,11 @@ function AddonSetup({ node, pkg }: { node: NodeLiveness; pkg: string }) {
   const located = useLocation().state as (AddonSetupState & Partial<AddonSignedIn>) | null
   const prefill = located?.prefill ?? {}
   const superuser = Boolean(user?.is_superuser)
+  const role = households.find((h) => h.id === hh)?.role
+  /** A household admin or owner, or a superuser (the computer refuses anyone else's household-wide write). */
+  const admin = superuser || role === 'admin' || role === 'owner'
   /** Household-wide settings (Spotify's client ID) are an admin's; each person sets their own. */
-  const forMe = (f: SetupField) => superuser || f.scope === 'user'
+  const forMe = (f: SetupField) => admin || f.scope === 'user'
 
   const [edits, setEdits] = useState<Edits>(prefill)
   // The choices other fields follow, sent so those show before anything is saved. Never a secret.
@@ -104,7 +107,9 @@ function AddonSetup({ node, pkg }: { node: NodeLiveness; pkg: string }) {
   const setup = setupQ.data?.ok ? setupQ.data : undefined
   const hasShared = Boolean(setup?.sign_ins.length)
   const own = setup?.own_sign_ins ?? []
-  const hasSignIns = hasShared || own.length > 0
+  // An add-on declares its own sign-in only once its client ID is set (Spotify): until then, say who sets it.
+  const unset = (setup?.fields ?? []).flatMap((f) => (DASHBOARD[f.key] && !own.some((o) => o.provider === DASHBOARD[f.key].provider) ? [DASHBOARD[f.key]] : []))
+  const hasSignIns = hasShared || own.length > 0 || unset.length > 0
   const accounts = useQuery({ queryKey: ['accounts', hh], queryFn: () => listAccounts(hh), enabled: hasShared, retry: false })
 
   /** seal saves values on the device, or throws. */
@@ -259,14 +264,14 @@ function AddonSetup({ node, pkg }: { node: NodeLiveness; pkg: string }) {
         {hasSignIns && (
           <Card as="section" aria-labelledby="addon-sign-in">
             <CardHeader id="addon-sign-in" title="Sign in" />
-            {own.length > 0 && (
+            {own.length + unset.length > 0 && (
               <ul className="divide-y divide-border">
                 {own.map((o) => (
                   <AddonOwnSignInRow
                     key={o.provider}
                     signIn={o}
                     nodeName={nodeName}
-                    superuser={superuser}
+                    admin={admin}
                     disabled={busy || !node.public_key}
                     onSignIn={() => {
                       try {
@@ -276,6 +281,16 @@ function AddonSetup({ node, pkg }: { node: NodeLiveness; pkg: string }) {
                       }
                     }}
                   />
+                ))}
+                {unset.map((d) => (
+                  <li key={d.provider} className="py-3 first:pt-0 last:pb-0">
+                    <p className="text-subheading text-text">{d.name}</p>
+                    <p className="text-small break-words text-text-muted">
+                      {admin
+                        ? `Put the ${d.name} client ID in below first (the steps are beside it), then sign in here.`
+                        : `An admin has to set up ${d.name} for this home before you can sign in.`}
+                    </p>
+                  </li>
                 ))}
               </ul>
             )}
@@ -330,7 +345,10 @@ function AddonSetup({ node, pkg }: { node: NodeLiveness; pkg: string }) {
             )}
             <div className="space-y-4">
               {secrets.map((f) => (
-                <SecretField key={f.key} {...field(f)} />
+                <div key={f.key} className="space-y-1">
+                  <SecretField {...field(f)} />
+                  {admin && <ClientIdSteps fieldKey={f.key} />}
+                </div>
               ))}
             </div>
           </Card>
@@ -340,7 +358,10 @@ function AddonSetup({ node, pkg }: { node: NodeLiveness; pkg: string }) {
             <CardHeader id="addon-choices" title="Choices" />
             <div className="space-y-4">
               {choices.map((f) => (
-                <ChoiceField key={f.key} {...field(f)} onPick={choose} householdId={hh} />
+                <div key={f.key} className="space-y-1">
+                  <ChoiceField {...field(f)} onPick={choose} householdId={hh} />
+                  {admin && <ClientIdSteps fieldKey={f.key} />}
+                </div>
               ))}
             </div>
           </Card>
