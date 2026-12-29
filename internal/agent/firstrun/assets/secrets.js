@@ -16,10 +16,46 @@ function secretChanged(s, value) {
 }
 // A setup guide is whatever the package wrote: text, a list of steps, or {title, description,
 // steps, url}. Shown as text only.
+// A package's setup_guide is Markdown: the little the guides use (headings, lists, bold,
+// italics, code, https links) built as DOM nodes, never innerHTML.
+function mdInline(text) {
+  const out = [];
+  const re = /\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\((https:\/\/[^)\s]+)\)|\*([^*]+)\*/g;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push(document.createTextNode(text.slice(last, m.index)));
+    let el;
+    if (m[1] !== undefined) { el = document.createElement("strong"); el.append(...mdInline(m[1])); }
+    else if (m[2] !== undefined) { el = document.createElement("code"); el.textContent = m[2]; }
+    else if (m[3] !== undefined) { el = document.createElement("a"); el.href = m[4]; el.target = "_blank"; el.rel = "noopener noreferrer"; el.textContent = m[3]; }
+    else { el = document.createElement("em"); el.textContent = m[5]; }
+    out.push(el); last = re.lastIndex;
+  }
+  if (last < text.length) out.push(document.createTextNode(text.slice(last)));
+  return out;
+}
+function mdBlock(block) {
+  if (!block) return [];
+  const lines = block.split("\n");
+  const item = /^\s*(?:[-*]|\d+\.)\s+/;
+  if (lines.every(l => item.test(l))) {
+    const list = document.createElement(/^\s*\d+\./.test(lines[0]) ? "ol" : "ul");
+    for (const l of lines) { const li = document.createElement("li"); li.append(...mdInline(l.replace(item, ""))); list.append(li); }
+    return [list];
+  }
+  const h = /^#{1,6}\s+(.*)$/.exec(lines[0]);
+  if (h) {
+    const el = document.createElement("h4"); el.append(...mdInline(h[1]));
+    return [el, ...mdBlock(lines.slice(1).join("\n").trim())];
+  }
+  const p = document.createElement("p");
+  p.append(...mdInline(lines.map(l => l.replace(/^>\s?/, "")).join(" ")));
+  return [p];
+}
 function guideNodes(g) {
   const out = [];
   if (typeof g === "string") {
-    for (const para of g.split(/\n\s*\n/)) { const p = document.createElement("p"); p.textContent = para.trim(); out.push(p); }
+    for (const block of g.split(/\n\s*\n/)) out.push(...mdBlock(block.trim()));
   } else if (Array.isArray(g)) {
     const ol = document.createElement("ol");
     for (const step of g) {
