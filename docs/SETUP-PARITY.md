@@ -327,7 +327,15 @@ wait for the user's review.
    [agent DESIGN, "The node key"](agent/DESIGN.md).
 2. **Sealed secret writes and settings status** (M–L, *held*). The relay route for web and phone, the node opening
    and storing under the right scope, "which secrets are set", and (Q2, decided yes) non-sensitive choices in clear. A golden
-   HPKE vector in `testdata/` the web and phone both test against.
+   HPKE vector in `testdata/` the web and phone both test against. *Built (item #261)*: `POST
+   /api/v0/nodes/{id}/secrets/sealed` (a member's sealed write, relayed as a `settings:sealed` config push, deleted
+   on ack, dropped after 24 h), `PUT`/`GET …/secrets/status` (the node's report: which secrets are set, per person
+   only for the caller, and the non-sensitive values). Suite DHKEM(X25519, HKDF-SHA256) / HKDF-SHA256 /
+   AES-128-GCM, info `jarvis sealed secrets v1`, AAD the node id; plaintext `{node_id, package, user_id,
+   request_id, sealed_at, values}` (null clears). The node stores each key under the scope its package declares and
+   refuses another node, package, key set, person or request id than the relay's, a replay, or a write older than
+   24 h. Choices go through the same sealed route (one route for both). Code and vector:
+   `internal/agent/nodesettings/sealed.go`, `testdata/hpke_golden.json`; `internal/modules/cc/sealedsecrets.go`.
 3. **Web: the add-on's Secrets page** (M). Sign in, Passwords and keys, Choices (pickers of the real options
    where the add-on can list them), the real check before "ready", opened after Install (computer picked
    automatically when there is one); Add your computers waits for the computer to come online. Deletes

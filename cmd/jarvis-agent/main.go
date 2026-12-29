@@ -904,10 +904,11 @@ func runAgent(ctx context.Context, args []string) error {
 	tf.routine.Tools = served // a step the household turned off doesn't run
 	r := &node.Runner{Creds: c, Tools: served, Version: version, InstallMode: p.installMode, NodeKind: p.nodeKind, DeviceID: deviceid.Get(), Log: log}
 	// The node's X25519 key (SETUP-PARITY Q1 b): jarvisd pins its public half on first sight.
-	if k, err := nodekey.Load(filepath.Dir(path), c.NodeID, agentKeyring, log); err != nil {
+	nodeKey, err := nodekey.Load(filepath.Dir(path), c.NodeID, agentKeyring, log)
+	if err != nil {
 		log.Warn("no node key this run: web and phone can't seal secrets to this node yet", "err", err)
 	} else {
-		r.PublicKey = k.PublicKey().Bytes()
+		r.PublicKey = nodeKey.PublicKey().Bytes()
 	}
 	runner.Store(r)
 	sp, err := settingsPath(*f.config)
@@ -1022,9 +1023,19 @@ func runAgent(ctx context.Context, args []string) error {
 			tf.daemons.Restart()
 		}
 	}
-	wireNodeSettings(r, st, tools, nodeConfig, devs, secrets, log)
+	nsh := wireNodeSettings(r, st, tools, nodeConfig, devs, secrets, log)
+	nsh.NodeKey = nodeKey // opens the web's and the phone's sealed secret writes
 	secretsReady.Store(&localSecrets{store: st, commands: settingsCommands(tools), changed: secrets, log: log})
 	wirePackages(r, tf.pkgs, tf.live, log)
+	for _, topic := range packages.Topics {
+		// After an install, uninstall or revert, jarvisd's secrets status follows the packages.
+		if handle := r.Topics[topic]; handle != nil {
+			r.Topics[topic] = func(ctx context.Context, cc *node.CC, payload []byte) {
+				handle(ctx, cc, payload)
+				nsh.ReportStatus(ctx)
+			}
+		}
+	}
 	if tf.agents != nil {
 		// The Forge test page's "Run agents now" (jarvisd's run_test_agents).
 		addVerbs(r, map[string]func(context.Context, *node.CC, map[string]any){

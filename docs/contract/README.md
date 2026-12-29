@@ -36,6 +36,12 @@ first_user_text, started_at, last_at, open}], next_before}`) and the 404 `Conver
 of `GET …/conversations/{conversation_id}` (docs/autonomy/ALWAYS-ON.md G3). The mobile chat SSE
 stream has no contract test; its `done` gains an optional `tools_changed` (same doc).
 
+Sealed secret writes are **jarvisd-only**: `TestCCSealedSecrets` freezes
+`POST /api/v0/nodes/{node_id}/secrets/sealed` (409 before the node has a pinned key, 422 on a bad
+body, 201 `{id, node_id, config_type, status, created_at}`), the `sealed` envelope a
+`settings:sealed` item carries in `GET …/config/pending`, and `PUT`/`GET …/secrets/status`
+(204; `{node_id, has_key, updated_at, packages}`) (docs/SETUP-PARITY.md build item 2).
+
 LAN discovery is **jarvisd-only**: `TestCCLANDevices` freezes
 `GET /api/v0/households/{household_id}/lan-devices` (rows of `kind`, `name`, `address`,
 `port`, `service`, plus an optional `error` when jarvisd can't listen for mDNS; still 200)

@@ -538,7 +538,7 @@ func (m *Module) handlePendingConfig(w http.ResponseWriter, r *http.Request, n *
 		m.internalError(w, err)
 		return
 	}
-	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT id, config_type, ciphertext, nonce, tag, created_at FROM cc_config_pushes
+	rows, err := m.deps.DB.Read.QueryContext(ctx, `SELECT id, config_type, ciphertext, nonce, tag, created_at, sealed FROM cc_config_pushes
 		WHERE node_id = ? AND status = 'pending' AND (expires_at IS NULL OR expires_at >= ?) ORDER BY created_at, rowid`, id, now)
 	if err != nil {
 		m.internalError(w, err)
@@ -548,12 +548,17 @@ func (m *Module) handlePendingConfig(w http.ResponseWriter, r *http.Request, n *
 	out := []map[string]any{}
 	for rows.Next() {
 		var pid, ctype, ct, nonce, tag, created string
-		if err := rows.Scan(&pid, &ctype, &ct, &nonce, &tag, &created); err != nil {
+		var sealed sql.NullString
+		if err := rows.Scan(&pid, &ctype, &ct, &nonce, &tag, &created, &sealed); err != nil {
 			m.internalError(w, err)
 			return
 		}
-		out = append(out, map[string]any{"id": pid, "config_type": ctype, "ciphertext": ct, "nonce": nonce, "tag": tag,
-			"created_at": pyNaive(parseTS(created))})
+		item := map[string]any{"id": pid, "config_type": ctype, "ciphertext": ct, "nonce": nonce, "tag": tag,
+			"created_at": pyNaive(parseTS(created))}
+		if sealed.Valid {
+			item["sealed"] = json.RawMessage(sealed.String) // sealedsecrets.go: the write's clear envelope
+		}
+		out = append(out, item)
 	}
 	if err := rows.Err(); err != nil {
 		m.internalError(w, err)
@@ -584,8 +589,8 @@ func (m *Module) handleAckConfig(w http.ResponseWriter, r *http.Request, n *node
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"status": "already_consumed"})
 		return
 	}
-	// Auth pushes carry tokens: deleted on ack, never kept.
-	if strings.HasPrefix(ctype, "auth:") {
+	// Auth pushes carry tokens, sealed writes secrets: deleted on ack, never kept.
+	if strings.HasPrefix(ctype, "auth:") || ctype == sealedConfigType {
 		if _, err := m.deps.DB.Write.ExecContext(ctx, `DELETE FROM cc_config_pushes WHERE id = ?`, pushID); err != nil {
 			m.internalError(w, err)
 			return

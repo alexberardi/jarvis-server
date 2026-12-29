@@ -90,6 +90,9 @@ type settingsFile struct {
 	NoContextSharing []string                     `json:"context_sharing_disabled,omitempty"`
 	Data             map[string]map[string]record `json:"command_data"`
 	NextSeq          int64                        `json:"next_seq,omitempty"`
+	// SealedSeen are the sealed writes applied lately (request id → sealed_at), so a replay is
+	// refused (ApplySealed); older than SealedMaxAge they are dropped.
+	SealedSeen map[string]int64 `json:"sealed_seen,omitempty"`
 }
 
 // OpenStore loads the store for nodeID from dir, with K2 in k2.json. Files written for another

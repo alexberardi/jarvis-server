@@ -1,0 +1,26 @@
+{
+  "suite": {
+    "kem_id": 32,
+    "kdf_id": 1,
+    "aead_id": 1
+  },
+  "info": "jarvis sealed secrets v1",
+  "aad": "node-golden",
+  "recipient_private_key": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=",
+  "recipient_public_key": "B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9/AsrhtHHw=",
+  "enc": "riScyg0ugLUTh7DzVxWJzZkqCunn3rtN/362PZm70S8=",
+  "ciphertext": "uIBXnmy91CNy8nefUjHLCqiXr576wfMI0v6eW+ELWtVepcnUSb7lxCVCZ6P718auPVCLWG0lKTxAFsDiJdaoj3OAQjw0dwRUxu1sKoWjOluD6lbVufgP5OgYuZSJYx95Xb/v9zZW/zAAexYNKzBSSws7ZTDN4v7WCSdmSKfHxBDjaogw/hX/5sfyM2TdJiG3a5z3vvt31/KJoR6BFrnPKXBImRntsuyF0M3s3WUm/D2hzqmuwju2DxD4Gijo8fMoYwb2yJvScdZcHIJWEXFRe4Q7kjZ382n2iYhL8z4uIGbG4NsQNw==",
+  "plaintext": "{\"node_id\":\"node-golden\",\"package\":\"weather\",\"user_id\":7,\"request_id\":\"4a5b7c1e-0d6f-4e43-9b1a-2f6c1d9e8a70\",\"sealed_at\":1798416000,\"values\":{\"OLD_TOKEN\":null,\"UNITS\":\"metric\",\"WEATHER_API_KEY\":\"s3cr3t-ключ\"}}",
+  "envelope": {
+    "package": "weather",
+    "request_id": "4a5b7c1e-0d6f-4e43-9b1a-2f6c1d9e8a70",
+    "keys": [
+      "OLD_TOKEN",
+      "UNITS",
+      "WEATHER_API_KEY"
+    ],
+    "enc": "riScyg0ugLUTh7DzVxWJzZkqCunn3rtN/362PZm70S8=",
+    "user_id": 7
+  },
+  "now": 1798416060
+}
