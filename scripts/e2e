@@ -28,7 +28,9 @@
 #            asked (the real model, many minutes): overnight
 #   journey  a household's first hour on a fresh install (e2e/web/journey/, Playwright): one
 #            --profile empty sandbox; first run through the wizard, a paired agent (node-sim) that
-#            stays online, Calendar and Email installed from the real Pantry onto it. The real-Google
+#            stays online, Calendar and Email installed from the real Pantry onto it, their values
+#            set and cleared on the add-on pages, Calendar uninstalled and reinstalled with nothing
+#            set (docs/dev/e2e.md). The real-Google
 #            steps are reported as skipped, with the reason, until they can run (E2E_GOOGLE_ENV:
 #            the google-journey.env `loop google-consent` writes; read by path, never printed).
 #            Only when asked (the real Pantry, minutes); never against default or a staging name
