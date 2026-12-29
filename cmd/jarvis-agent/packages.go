@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -84,6 +85,17 @@ func wireSetup(r *node.Runner, h *nodesettings.Handler, pm *packages.Manager, li
 			out = append(out, f.SecretSpec)
 		}
 		return out, err
+	}
+	h.StoreAuth = func(_ context.Context, pkg, provider string, values map[string]string, uid int64) error {
+		vals := make(map[string]any, len(values))
+		for k, v := range values {
+			vals[k] = v
+		}
+		who, err := live.StorePackageAuth(pkg, provider, vals, uid)
+		if err == nil && who == "" {
+			err = fmt.Errorf("nothing in %s signs in with %s", pkg, provider)
+		}
+		return err
 	}
 	s := &nodesettings.Setup{Handler: h, Source: live, Manifest: pm.Setup, Log: log}
 	r.Requests[nodesettings.TopicSetup] = s.Handle

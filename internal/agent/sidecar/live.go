@@ -253,6 +253,14 @@ func (l *Live) ProviderScopes() (map[string]map[string][]string, bool) {
 	return map[string]map[string][]string{}, true
 }
 
+// StorePackageAuth is Sidecar.StorePackageAuth on the sidecar in service.
+func (l *Live) StorePackageAuth(pkg, provider string, values map[string]any, uid any) (string, error) {
+	if sc := l.Current(); sc != nil {
+		return sc.StorePackageAuth(pkg, provider, values, uid)
+	}
+	return "", ErrNoPackages
+}
+
 // StoreAuth is Sidecar.StoreAuth on the sidecar in service.
 func (l *Live) StoreAuth(provider string, values map[string]any, uid any) (string, error) {
 	if sc := l.Current(); sc != nil {

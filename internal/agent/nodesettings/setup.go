@@ -37,7 +37,10 @@ type PackageSetup struct {
 	Fields     []SetupField    `json:"fields"`
 	SetupGuide json.RawMessage `json:"setup_guide"`
 	SignIns    []string        `json:"sign_ins"` // the shared sign-ins it uses with its settings as they are
-	Example    string          `json:"example"`
+	// OwnSignIns are its own OAuth providers (A15), as the page's browser signs in to them: the
+	// authentication's fields without a client secret, "browser" and "signed_in".
+	OwnSignIns []map[string]any `json:"own_sign_ins"`
+	Example    string           `json:"example"`
 }
 
 // SignIn is a shared sign-in the package's manifest offers, and the setting that picks it.
@@ -159,8 +162,12 @@ func (s *Setup) describe(ctx context.Context, pkg string, uid *int64, draft map[
 			signIns = append(signIns, SignIn{Provider: p})
 		}
 	}
+	own := d.OwnSignIns
+	if own == nil {
+		own = []map[string]any{}
+	}
 	return map[string]any{"ok": true, "name": pkg, "title": title, "fields": fields, "sign_ins": signIns,
-		"setup_guide": d.SetupGuide, "example": d.Example}, nil
+		"own_sign_ins": own, "setup_guide": d.SetupGuide, "example": d.Example}, nil
 }
 
 // check first applies what waits when requestID names a write, so "ready" is about the values

@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -256,5 +257,77 @@ func TestSealedWriteWaitsWithoutANodeKey(t *testing.T) {
 	h.Handle(context.Background(), TopicConfigPush, nil)
 	if f.called("POST /api/v0/nodes/n1/config/s1/ack") {
 		t.Error("acked without a key to open it")
+	}
+}
+
+// A package's own sign-in (SETUP-PARITY A15, build item 4): the browser seals the token response
+// to the node, which hands it to the package as the person who signed in, once.
+func TestConfigPushHandsASealedSignInToItsPackage(t *testing.T) {
+	h, f, _ := newHandler(t, "n1")
+	k, p, seal := sealedFixture(t)
+	h.NodeKey = k
+	type call struct {
+		pkg, provider string
+		values        map[string]string
+		uid           int64
+	}
+	var got []call
+	h.StoreAuth = func(_ context.Context, pkg, provider string, values map[string]string, uid int64) error {
+		got = append(got, call{pkg, provider, values, uid})
+		return nil
+	}
+	seven := int64(7)
+	access, refresh := "at", "rt"
+	p.Package, p.Provider, p.UserID = "spotify", "spotify", &seven
+	p.Values = map[string]*string{"access_token": &access, "refresh_token": &refresh}
+	e, ct := seal(p)
+	f.pending = []map[string]any{{"id": "s1", "config_type": SealedConfigType, "ciphertext": ct, "nonce": "", "tag": "", "sealed": e}}
+	h.Handle(context.Background(), TopicConfigPush, nil)
+	if !f.called("POST /api/v0/nodes/n1/config/s1/ack") {
+		t.Fatal("sign-in not acked")
+	}
+	if len(got) != 1 || got[0].pkg != "spotify" || got[0].provider != "spotify" || got[0].uid != 7 ||
+		got[0].values["access_token"] != "at" || got[0].values["refresh_token"] != "rt" {
+		t.Fatalf("store_auth calls = %+v", got)
+	}
+	if applied, _ := h.sealedOutcome("r1"); !applied {
+		t.Error("the page's check doesn't see the sign-in applied")
+	}
+	if h.Store.Secret("access_token", "user", &seven) != "" {
+		t.Error("the token was kept as a plain setting too")
+	}
+	// A replay is refused.
+	f.calls = nil
+	h.Handle(context.Background(), TopicConfigPush, nil)
+	if len(got) != 1 || f.called("POST /api/v0/nodes/n1/config/s1/ack") {
+		t.Error("a replayed sign-in was applied")
+	}
+
+	// No person, a cleared value, or a package that doesn't take it: refused, not acked.
+	for name, mutate := range map[string]func(p *SealedPlain){
+		"no person":     func(p *SealedPlain) { p.UserID = nil },
+		"cleared value": func(p *SealedPlain) { p.Values = map[string]*string{"access_token": nil} },
+	} {
+		q := p
+		q.RequestID = "r-" + name
+		mutate(&q)
+		e, ct := seal(q)
+		f.pending = []map[string]any{{"id": "s2", "config_type": SealedConfigType, "ciphertext": ct, "sealed": e}}
+		f.calls = nil
+		h.Handle(context.Background(), TopicConfigPush, nil)
+		if f.called("POST /api/v0/nodes/n1/config/s2/ack") {
+			t.Errorf("%s: applied", name)
+		}
+	}
+	h.StoreAuth = func(context.Context, string, string, map[string]string, int64) error {
+		return errors.New("nothing in spotify signs in with spotify")
+	}
+	q := p
+	q.RequestID = "r3"
+	e, ct = seal(q)
+	f.pending = []map[string]any{{"id": "s3", "config_type": SealedConfigType, "ciphertext": ct, "sealed": e}}
+	h.Handle(context.Background(), TopicConfigPush, nil)
+	if _, refused := h.sealedOutcome("r3"); !strings.Contains(refused, "signs in") {
+		t.Errorf("refusal = %q", refused)
 	}
 }

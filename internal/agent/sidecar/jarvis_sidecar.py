@@ -44,7 +44,7 @@ Python node posts to jarvisd (docs/agent/go-pi-node.md §3.17):
     -> {"method": "device_list", "params": {"manager_name"}}  <- {"devices", "manager_name", "can_edit_devices"} | {"error"}
     -> {"method": "device_state", "params": {"details": {...}}}  <- {"entity_id", "domain", "state", "ui_hints"} | {..., "error"}
     -> {"method": "device_removed", "params": {"details": {...}}}  <- {"ran": bool}
-    -> {"method": "store_auth", "params": {"provider", "values", "user_id"}}  <- {"stored": "family x" | null}
+    -> {"method": "store_auth", "params": {"provider", "values", "user_id", "package"?}}  <- {"stored": "family x" | null}
     -> {"method": "device_families"}                          <- {"families": [...], "managers": [...]}
 
 Storage (JarvisStorage: command secrets and command data) is the agent's, not this process's
@@ -1552,7 +1552,8 @@ def describe(commands: dict) -> dict:
 
 
 # The providers jarvisd signs people in to (cc signInProviders); it refuses a report naming another.
-SIGN_IN_PROVIDERS = ("google", "microsoft", "spotify")
+# Spotify isn't one: each person signs in with the package's own OAuth on each computer (A15).
+SIGN_IN_PROVIDERS = ("google", "microsoft")
 
 
 MAX_SCOPES, MAX_SCOPE_BYTES = 100, 512  # per package and provider; per scope (cc handleProviderScopes)
@@ -2172,12 +2173,16 @@ def device_live_stream(params: dict) -> dict:
 
 
 def store_auth(commands: dict, params: dict) -> dict:
-    """OAuth credentials jarvisd holds for provider, stored by the command or family whose
-    authentication names it (N:'s _pull_auth_credentials), as the user who ran the flow."""
+    """OAuth credentials for provider, stored by the command or family whose authentication names
+    it (N:'s _pull_auth_credentials), as the user who ran the flow: the ones jarvisd holds, or a
+    sign-in sealed to this node from the package's page ("package" names it)."""
     provider = params.get("provider") or ""
     values = params.get("values") or {}
     owners = [("command", c.command_name, c) for c in commands.values()]
     owners += [("family", name, f) for name, f in FAMILIES.items()]
+    if params.get("package"):  # a sign-in on the package's page: only its own parts take it
+        mine = [id(o) for o in _package_owners(params["package"])]
+        owners = [o for o in owners if id(o[2]) in mine]
     for kind, name, owner in owners:
         try:
             auth = owner.authentication
@@ -2336,10 +2341,37 @@ def package_setup(params: dict) -> dict:
         guides = [_guard([], "setup_guide", lambda o=o: getattr(o, "setup_guide", None), None) for o in owners]
         return {"fields": fields, "setup_guide": next((g for g in guides if g), None),
                 "sign_ins": list(dict.fromkeys(p for p in map(_shared_sign_in, owners) if p)),
+                "own_sign_ins": _own_sign_ins(owners, params.get("user_id")),
                 "example": _setup_example(owners)}
     finally:
         _DRAFT.clear()
         set_current_user_id(None)
+
+
+def _own_sign_ins(owners: list, uid) -> list:
+    """The package's own OAuth sign-ins (A15), one per provider: what the page's browser needs to
+    sign in (never a client secret), whether a browser can (PKCE to a full token URL, no secret;
+    else only the phone app can) and whether the person is signed in (a token of theirs is kept)."""
+    from jarvis_command_sdk.storage import get_backend
+
+    out, seen = [], set()
+    for owner in owners:
+        try:
+            auth = getattr(owner, "authentication", None)
+            if not auth or auth.provider in SIGN_IN_PROVIDERS or auth.provider in seen or auth.type != "oauth":
+                continue
+            d = {k: v for k, v in auth.to_dict().items() if k != "client_secret"}
+        except Exception:
+            continue
+        seen.add(auth.provider)
+        d["browser"] = bool(auth.client_id and auth.authorize_url and auth.exchange_url and auth.supports_pkce
+                            and not auth.client_secret)
+        backend = get_backend()
+        d["signed_in"] = backend is not None and any(
+            backend.get_secret(k["key"], k["scope"], uid if k["scope"] == "user" else None)
+            for k in _auth_keys(owner) if not k["key"].startswith("TOKEN_EXPIRES_AT_"))
+        out.append(d)
+    return out
 
 
 def _setup_example(owners: list) -> str:

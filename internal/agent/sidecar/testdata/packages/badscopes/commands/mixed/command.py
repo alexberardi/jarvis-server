@@ -30,7 +30,7 @@ class Mixed(IJarvisCommand):
 
     @property
     def authentication(self) -> AuthenticationConfig:
-        return AuthenticationConfig(type="oauth", provider="spotify", friendly_name="Spotify", client_id="bad",
+        return AuthenticationConfig(type="oauth", provider="microsoft", friendly_name="Microsoft", client_id="bad",
                                     scopes=["streaming user-top-read", 1, None, "", " \t", "é" * 257, "streaming"]
                                     + [f"extra-{i}" for i in range(120)])
 

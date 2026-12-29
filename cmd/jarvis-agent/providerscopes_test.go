@@ -144,7 +144,7 @@ func TestProviderScopesReportedOnceLoaded(t *testing.T) {
 	}
 	t.Cleanup(func() { sc.Close() })
 	n.live.Swap(sc)
-	want := `PUT /api/v0/node/provider-scopes {"packages":{"tunes":{"spotify":["user-modify-playback-state","user-read-playback-state"]}}}`
+	want := `PUT /api/v0/node/provider-scopes {"packages":{"tunes":{"microsoft":["user-modify-playback-state","user-read-playback-state"]}}}`
 	n.next("loaded", want)
 	n.connect()
 	n.next("connected again", want)

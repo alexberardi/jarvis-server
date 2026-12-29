@@ -43,6 +43,9 @@ type SealedPlain struct {
 	RequestID string             `json:"request_id"`
 	SealedAt  int64              `json:"sealed_at"` // unix seconds
 	Values    map[string]*string `json:"values"`
+	// Provider, when set, makes this a sign-in with the package's own OAuth provider (A15): Values
+	// are the token response's, handed to the package's store_auth_values as UserID (ApplySignIn).
+	Provider string `json:"provider,omitempty"`
 }
 
 // SealedEnvelope is what jarvisd relays in clear beside the ciphertext: what was written and by
@@ -159,11 +162,8 @@ func (st *Store) ApplySealed(cmds []Command, p SealedPlain, now time.Time) error
 	if len(specs) == 0 {
 		return fmt.Errorf("no package %q with settings on this node", p.Package)
 	}
-	st.mu.Lock()
-	_, seen := st.s.SealedSeen[p.RequestID]
-	st.mu.Unlock()
-	if seen {
-		return errors.New("sealed: request already applied (replay)")
+	if err := st.notSeen(p.RequestID); err != nil {
+		return err
 	}
 	vals := map[string]string{}
 	for k, v := range p.Values {
@@ -187,6 +187,43 @@ func (st *Store) ApplySealed(cmds []Command, p SealedPlain, now time.Time) error
 			return err
 		}
 	}
+	return st.markSeen(p, now)
+}
+
+// ApplySignIn hands a sealed sign-in's token values to its package (store, as the person who
+// signed in), once: a sign-in names a person and every value, and a request id already applied
+// is refused (replay).
+func (st *Store) ApplySignIn(p SealedPlain, now time.Time, store func(values map[string]string, uid int64) error) error {
+	if p.UserID == nil {
+		return errors.New("sealed: a sign-in names no person")
+	}
+	if err := st.notSeen(p.RequestID); err != nil {
+		return err
+	}
+	vals := map[string]string{}
+	for k, v := range p.Values {
+		if v == nil || *v == "" {
+			return fmt.Errorf("sealed: a sign-in has no %s", k)
+		}
+		vals[k] = *v
+	}
+	if err := store(vals, *p.UserID); err != nil {
+		return err
+	}
+	return st.markSeen(p, now)
+}
+
+func (st *Store) notSeen(requestID string) error {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if _, seen := st.s.SealedSeen[requestID]; seen {
+		return errors.New("sealed: request already applied (replay)")
+	}
+	return nil
+}
+
+// markSeen remembers p's request id until CheckSealed refuses it as too old anyway.
+func (st *Store) markSeen(p SealedPlain, now time.Time) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	if st.s.SealedSeen == nil {
