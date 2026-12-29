@@ -83,8 +83,13 @@ export function signInState(pkg: string, a: Account): 'not-ready' | 'signed-out'
 }
 
 /** usesSignIn: the add-on's settings pick this sign-in (or it has no such setting). */
-export function usesSignIn(setup: AddonSetupOk, provider: string, edits: Edits): boolean {
+export function usesSignIn(setup: AddonSetupOk, provider: string, edits: Edits, signedIn: string[] = []): boolean {
   const setting = setup.sign_ins.find((s) => s.provider === provider)?.setting
   const f = setting && setup.fields.find((x) => x.key === setting.key)
-  return !f || valueOf(f, edits) === setting.value
+  if (!f) return true
+  const v = valueOf(f, edits)
+  if (v) return v === setting.value
+  // Unset: the add-on uses the person's only sign-in among the ones it offers (as the packages do).
+  const mine = setup.sign_ins.filter((s) => signedIn.includes(s.provider))
+  return mine.length === 1 && mine[0].provider === provider
 }

@@ -310,7 +310,7 @@ function AddonSetup({ node, pkg }: { node: NodeLiveness; pkg: string }) {
                       pkg={pkg}
                       title={title}
                       account={account}
-                      used={usesSignIn(setup, s.provider, edits)}
+                      used={usesSignIn(setup, s.provider, edits, accounts.data.filter((x) => x.signed_in).map((x) => x.provider))}
                       superuser={superuser}
                       disabled={busy}
                       onConnect={() => connect(setup, s.provider)}
