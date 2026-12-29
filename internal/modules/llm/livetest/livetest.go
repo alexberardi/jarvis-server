@@ -57,9 +57,14 @@ type Busy struct{ last atomic.Int32 }
 // unreachable is Busy's status for a request that got no HTTP answer.
 const unreachable = -1
 
+// ProviderTimeout bounds each provider request. It is under the tests' own client timeout on
+// jarvisd (cc's testClient, 30 s), so a provider that hangs fails the check with an error
+// Retry retries (and then skips as unreachable) instead of the test client failing it outright.
+var ProviderTimeout = 20 * time.Second
+
 // Client is the HTTP client for the llm.Service under test.
 func (b *Busy) Client() *http.Client {
-	return &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+	return &http.Client{Timeout: ProviderTimeout, Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
 		resp, err := http.DefaultTransport.RoundTrip(r)
 		if err != nil {
 			b.last.Store(unreachable)
