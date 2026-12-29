@@ -21,7 +21,7 @@
       }
     ],
     "function": {
-      "description": "Read out or dismiss pending alerts (news, calendar).",
+      "description": "Read out or dismiss pending alerts (notices add-ons raised). Alerts are not the calendar or the inbox: never answer what is on a calendar or in an inbox from them; when no calendar or email tool is offered, say that add-on is not set up yet.",
       "name": "check_alerts",
       "parameters": {
         "properties": {
@@ -51,7 +51,7 @@
   "command": {
     "allow_direct_answer": false,
     "command_name": "check_alerts",
-    "description": "Read out or dismiss pending alerts (news, calendar).",
+    "description": "Read out or dismiss pending alerts (notices add-ons raised). Alerts are not the calendar or the inbox: never answer what is on a calendar or in an inbox from them; when no calendar or email tool is offered, say that add-on is not set up yet.",
     "examples": [
       {
         "expected_parameters": {},

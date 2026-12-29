@@ -5,6 +5,7 @@ import PendingPairings from '@/components/nodes/PendingPairings'
 import WaitForComputer from '@/components/nodes/WaitForComputer'
 import { Button, buttonStyles } from '@/components/ui'
 import { useNewComputer } from '@/hooks/useNewComputer'
+import { useNodeLiveness } from '@/hooks/useNodes'
 import { LINKS } from '@/lib/addons'
 import { StepActions, StepHeader } from './StepFrame'
 
@@ -15,6 +16,8 @@ import { StepActions, StepHeader } from './StepFrame'
  */
 export default function AgentStep({ onNext, onBack }: { onNext: () => void; onBack: () => void }) {
   const paired = useNewComputer()
+  // A computer that joined before this page opened (a reload, a second visit) counts too.
+  const anyOnline = (useNodeLiveness(3_000).data ?? []).some((n) => n.node_kind === 'desktop' && isConnected(n))
 
   return (
     <div className="space-y-5">
@@ -30,7 +33,7 @@ export default function AgentStep({ onNext, onBack }: { onNext: () => void; onBa
       </div>
       {paired ? <WaitForComputer node={paired} /> : <PendingPairings />}
       <StepActions back={<Button onClick={onBack}>Back</Button>}>
-        {isConnected(paired) ? (
+        {isConnected(paired) || (!paired && anyOnline) ? (
           <Button variant="primary" onClick={onNext}>
             Next
           </Button>

@@ -37,6 +37,7 @@ export default function StorePage() {
     queryKey: ['store', hh, pantry.storeId, term],
     queryFn: () => browseStore(hh, term, pantry.storeId),
     enabled: !!hh && pantry.ready,
+    retry: (n, err) => !pantryOff(err) && n < 3, // turned off is an answer: show it now
   })
   const { bundle, canEdit } = useBundle()
   const items = list.data ?? []
