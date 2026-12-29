@@ -5,6 +5,9 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -88,9 +91,23 @@ func TestPackageSetupAndCheck(t *testing.T) {
 }
 
 // A package's own OAuth (A15): the page learns how its browser signs in (never a client secret),
-// and a sealed sign-in reaches only that package's store_auth_values, as the person.
+// and the code the browser sealed here is exchanged at the package's own token URL with its PKCE
+// verifier; only that package keeps the tokens, as the person.
 func TestPackageOwnSignIn(t *testing.T) {
 	py := python(t)
+	var forms []url.Values
+	tokenURL := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		forms = append(forms, r.PostForm)
+		if r.PostForm.Get("code") != "good-code" {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":"invalid_grant","error_description":"Invalid authorization code"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"access_token":"at","refresh_token":"rt","expires_in":3600,"token_type":"Bearer"}`))
+	}))
+	defer tokenURL.Close()
+	t.Setenv("JUKEBOX_TOKEN_URL", tokenURL.URL)
 	ctx := context.Background()
 	st, err := nodesettings.OpenStore(t.TempDir(), "n1")
 	if err != nil {
@@ -111,7 +128,7 @@ func TestPackageOwnSignIn(t *testing.T) {
 		return d.OwnSignIns[0]
 	}
 	o := own()
-	if o["provider"] != "jukebox" || o["client_id"] != "jb-client" || o["exchange_url"] != "https://jukebox.example/token" ||
+	if o["provider"] != "jukebox" || o["client_id"] != "jb-client" || o["exchange_url"] != tokenURL.URL ||
 		o["browser"] != true || o["signed_in"] != false {
 		t.Fatalf("own sign-in = %v", o)
 	}
@@ -119,12 +136,22 @@ func TestPackageOwnSignIn(t *testing.T) {
 		t.Fatalf("a shared sign-in is not the package's own: %v", d.OwnSignIns)
 	}
 
-	// Another package doesn't take it; this one does, as the person.
-	if who, err := sc.StorePackageAuth("diary", "jukebox", map[string]any{"refresh_token": "rt"}, seven); err != nil || who != "" {
-		t.Fatalf("diary took jukebox's sign-in: %q, %v", who, err)
+	// Another package doesn't take it; a code the provider refuses says why; this one is kept, as the person.
+	signIn := map[string]string{"code": "good-code", "code_verifier": "v-123", "redirect_uri": "https://jarvis.example/addon-sign-in"}
+	if err := sc.PackageSignIn("diary", "jukebox", signIn, seven); err == nil || len(forms) != 0 {
+		t.Fatalf("diary took jukebox's sign-in: %v", err)
 	}
-	if who, err := sc.StorePackageAuth("jukebox", "jukebox", map[string]any{"access_token": "at", "refresh_token": "rt"}, seven); err != nil || who != "command jukebox" {
-		t.Fatalf("stored by %q, %v", who, err)
+	bad := map[string]string{"code": "old-code", "code_verifier": "v", "redirect_uri": "x"}
+	if err := sc.PackageSignIn("jukebox", "jukebox", bad, seven); err == nil || !strings.Contains(err.Error(), "Invalid authorization code") {
+		t.Fatalf("a refused code: %v", err)
+	}
+	if err := sc.PackageSignIn("jukebox", "jukebox", signIn, seven); err != nil {
+		t.Fatal(err)
+	}
+	f := forms[len(forms)-1]
+	if f.Get("grant_type") != "authorization_code" || f.Get("client_id") != "jb-client" || f.Get("code_verifier") != "v-123" ||
+		f.Get("redirect_uri") != "https://jarvis.example/addon-sign-in" || f.Has("client_secret") {
+		t.Fatalf("exchange form = %v", f)
 	}
 	if st.Secret("JUKEBOX_REFRESH_TOKEN", "user", &seven) != "rt" {
 		t.Fatal("the token isn't the person's")
@@ -139,5 +166,8 @@ func TestPackageOwnSignIn(t *testing.T) {
 	}
 	if o := own(); o["browser"] != false || o["client_secret"] != nil {
 		t.Fatalf("with a client secret: %v", o)
+	}
+	if err := sc.PackageSignIn("jukebox", "jukebox", signIn, seven); err == nil || !strings.Contains(err.Error(), "phone app") {
+		t.Fatalf("a sign-in only the phone can do: %v", err)
 	}
 }

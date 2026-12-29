@@ -44,7 +44,9 @@ Python node posts to jarvisd (docs/agent/go-pi-node.md §3.17):
     -> {"method": "device_list", "params": {"manager_name"}}  <- {"devices", "manager_name", "can_edit_devices"} | {"error"}
     -> {"method": "device_state", "params": {"details": {...}}}  <- {"entity_id", "domain", "state", "ui_hints"} | {..., "error"}
     -> {"method": "device_removed", "params": {"details": {...}}}  <- {"ran": bool}
-    -> {"method": "store_auth", "params": {"provider", "values", "user_id", "package"?}}  <- {"stored": "family x" | null}
+    -> {"method": "store_auth", "params": {"provider", "values", "user_id"}}  <- {"stored": "family x" | null}
+    -> {"method": "sign_in", "params": {"package", "provider", "values": {"code", "code_verifier", "redirect_uri"}, "user_id"}}
+       <- {"stored": "..."} | {"error": "..."}
     -> {"method": "device_families"}                          <- {"families": [...], "managers": [...]}
 
 Storage (JarvisStorage: command secrets and command data) is the agent's, not this process's
@@ -2173,16 +2175,12 @@ def device_live_stream(params: dict) -> dict:
 
 
 def store_auth(commands: dict, params: dict) -> dict:
-    """OAuth credentials for provider, stored by the command or family whose authentication names
-    it (N:'s _pull_auth_credentials), as the user who ran the flow: the ones jarvisd holds, or a
-    sign-in sealed to this node from the package's page ("package" names it)."""
+    """OAuth credentials jarvisd holds for provider, stored by the command or family whose
+    authentication names it (N:'s _pull_auth_credentials), as the user who ran the flow."""
     provider = params.get("provider") or ""
     values = params.get("values") or {}
     owners = [("command", c.command_name, c) for c in commands.values()]
     owners += [("family", name, f) for name, f in FAMILIES.items()]
-    if params.get("package"):  # a sign-in on the package's page: only its own parts take it
-        mine = [id(o) for o in _package_owners(params["package"])]
-        owners = [o for o in owners if id(o[2]) in mine]
     for kind, name, owner in owners:
         try:
             auth = owner.authentication
@@ -2197,6 +2195,64 @@ def store_auth(commands: dict, params: dict) -> dict:
             set_current_user_id(None)
         return {"stored": f"{kind} {name}"}
     return {"stored": None}
+
+
+def _browser_sign_in(auth) -> bool:
+    """A browser can run this provider's sign-in (A15): PKCE to a full URL, and no client secret."""
+    return bool(auth.client_id and auth.authorize_url and auth.exchange_url and auth.supports_pkce
+                and not auth.client_secret)
+
+
+def sign_in(params: dict) -> dict:
+    """A package's own sign-in from its page (A15): the browser ran PKCE and sealed the code, its
+    verifier and the redirect URI here; this exchanges them at the provider's token URL (from the
+    package's own code, never from the write) and hands the tokens to store_auth_values as the person.
+    {"stored": "command x"}, or {"error": why} (never a token)."""
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+
+    package, provider, uid = params.get("package") or "", params.get("provider") or "", params.get("user_id")
+    values = params.get("values") or {}
+    set_current_user_id(uid)
+    try:
+        for owner in _package_owners(package):
+            try:
+                auth = getattr(owner, "authentication", None)
+                if not auth or auth.provider != provider or not hasattr(owner, "store_auth_values"):
+                    continue
+            except Exception:
+                continue
+            if not _browser_sign_in(auth):
+                return {"error": f"{auth.friendly_name} can only be signed in to from the Jarvis phone app"}
+            form = {**(auth.extra_exchange_params or {}), "grant_type": "authorization_code",
+                    "code": values.get("code") or "", "client_id": auth.client_id,
+                    "code_verifier": values.get("code_verifier") or ""}
+            if auth.send_redirect_uri_in_exchange:
+                form["redirect_uri"] = values.get("redirect_uri") or ""
+            req = urllib.request.Request(auth.exchange_url, data=urllib.parse.urlencode(form).encode(),
+                                         headers={"Content-Type": "application/x-www-form-urlencoded",
+                                                  "Accept": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=15) as resp:
+                    data = json.loads(resp.read().decode() or "{}")
+            except urllib.error.HTTPError as exc:
+                try:
+                    why = json.loads(exc.read().decode() or "{}")
+                    why = why.get("error_description") or why.get("error") or ""
+                except Exception:
+                    why = ""
+                return {"error": f"{auth.friendly_name} refused the sign-in ({exc.code}){': ' + str(why)[:200] if why else ''}"}
+            except Exception as exc:  # the URL and body carry the code, not a token; say only what failed
+                return {"error": f"{auth.friendly_name} didn't answer ({type(exc).__name__})"}
+            if not data.get("access_token"):
+                return {"error": f"{auth.friendly_name} sent no access token"}
+            tokens = {k: str(data[k]) for k in list(auth.keys or []) + ["expires_in"] if data.get(k) not in (None, "")}
+            owner.store_auth_values(tokens)
+            return {"stored": f"{type(owner).__name__} {provider}"}
+        return {"error": f"nothing in {package} signs in with {provider}"}
+    finally:
+        set_current_user_id(None)
 
 
 def _guard(errors: list, what: str, fn, default):
@@ -2364,8 +2420,7 @@ def _own_sign_ins(owners: list, uid) -> list:
         except Exception:
             continue
         seen.add(auth.provider)
-        d["browser"] = bool(auth.client_id and auth.authorize_url and auth.exchange_url and auth.supports_pkce
-                            and not auth.client_secret)
+        d["browser"] = _browser_sign_in(auth)
         backend = get_backend()
         d["signed_in"] = backend is not None and any(
             backend.get_secret(k["key"], k["scope"], uid if k["scope"] == "user" else None)
@@ -2808,6 +2863,8 @@ def main() -> None:
                 reply = {"id": msg_id, "result": data_create(commands, msg.get("params") or {})}
             elif method in DEVICE_METHODS:
                 reply = {"id": msg_id, "result": DEVICE_METHODS[method](msg.get("params") or {})}
+            elif method == "sign_in":
+                reply = {"id": msg_id, "result": sign_in(msg.get("params") or {})}
             elif method == "store_auth":
                 reply = {"id": msg_id, "result": store_auth(commands, msg.get("params") or {})}
             elif method == "provider_scopes":

@@ -1,8 +1,8 @@
-// /accounts (docs/SIMPLE-SETUP.md N1, N11): each person's Google, Microsoft and Spotify sign-ins, shared by add-ons.
+// /accounts (docs/SIMPLE-SETUP.md N1): each person's Google and Microsoft sign-ins, shared by add-ons.
 // With no OAuth relay set, Google's and Microsoft's built-in Jarvis apps (items 201, 202) say sign-in is
-// coming soon, with no button for anyone and never a client ID form (item 197); Spotify gives an admin Set up (item 190) and tells a member to ask
-// an admin. Settings home opens the page, and a search for an OAuth setting opens it with Advanced unfolded;
-// a member gets no Advanced.
+// coming soon, with no button for anyone and never a client ID form (item 197). Spotify isn't here: it signs
+// in on its add-on's page (docs/SETUP-PARITY.md A15). Settings home opens the page, and a search for an OAuth
+// setting opens it with Advanced unfolded; a member gets no Advanced.
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { registerComputer, startAddonNode, type AddonNode } from '../helpers/addonnode'
@@ -10,7 +10,7 @@ import { call, householdOf, joinHousehold, must, newUser, provisionNode, setSett
 import { env, stateFile } from '../helpers/env'
 import { expect, sidebar, test } from '../helpers/fixtures'
 
-test('a member sees Google and Microsoft coming soon, asks an admin to set up Spotify, and no Advanced', async ({ asUser }) => {
+test('a member sees Google and Microsoft coming soon, no Spotify, and no Advanced', async ({ asUser }) => {
   const owner = await newUser('acctsowner')
   const page = await asUser(await joinHousehold(owner, await newUser('accts')))
   await page.goto('/')
@@ -24,9 +24,8 @@ test('a member sees Google and Microsoft coming soon, asks an admin to set up Sp
     await expect(row).toContainText(`${name} sign-in is coming soon`)
     await expect(row.getByRole('button')).toHaveCount(0)
   }
-  const spotify = list.getByRole('listitem').filter({ hasText: 'Spotify' })
-  await expect(spotify).toContainText('Ask an admin to set up Spotify sign-in')
-  await expect(spotify.getByRole('button')).toHaveCount(0)
+  await expect(list.getByRole('listitem')).toHaveCount(2)
+  await expect(list.getByRole('listitem').filter({ hasText: 'Spotify' })).toHaveCount(0)
   await expect(page.getByTestId('advanced-accounts')).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath('accounts-member.png'), fullPage: true })
 })
@@ -49,7 +48,6 @@ test('an admin uses their own Google app from Advanced, and Continue with Google
     await expect(row.getByRole('button')).toHaveCount(0)
   }
   await expect(page.getByLabel('Client ID')).toHaveCount(0)
-  await expect(list.getByRole('listitem').filter({ hasText: 'Spotify' }).getByRole('button', { name: 'Set up Spotify sign-in' })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath('accounts-admin-before.png'), fullPage: true })
 
   const advanced = page.getByTestId('advanced-accounts')
@@ -112,10 +110,8 @@ test.describe('superuser', () => {
     await expect(page).toHaveURL(/\/accounts\?advanced=accounts&q=oauth\.relay_url$/)
     const advanced = page.getByTestId('advanced-accounts')
     await expect(advanced).toHaveAttribute('open', '')
-    await expect(advanced.getByText(/accounts\/oauth\/callback/)).toHaveCount(2) // Google or Microsoft, and Spotify (no relay set)
+    await expect(advanced.getByText(/accounts\/oauth\/callback/)).toHaveCount(1) // Google or Microsoft
     await expect(advanced.getByText('oauth.relay_url', { exact: true })).toBeVisible()
-    // Spotify: the home's own app, a client ID and no secret (no client_secret setting: the Go tests).
-    await expect(advanced.getByText(/client ID here, no secret/)).toBeVisible()
     await expect(advanced.getByRole('button', { name: 'Use your own Google app' })).toBeVisible()
   })
 })

@@ -60,9 +60,10 @@ type Handler struct {
 	// sealed write is checked against these, so one write can pick a calendar type and fill in the
 	// password only that type has. nil, or a package it doesn't know: Commands' own.
 	PackageFields func(ctx context.Context, pkg string, uid *int64, draft map[string]string) ([]SecretSpec, error)
-	// StoreAuth, if set, hands a sealed sign-in's tokens (SealedPlain.Provider) to the part of pkg
-	// that signs in with provider, as uid (the sidecar's store_auth). nil: sign-ins are refused.
-	StoreAuth func(ctx context.Context, pkg, provider string, values map[string]string, uid int64) error
+	// SignIn, if set, finishes a sealed sign-in (SealedPlain.Provider) with pkg's own provider as
+	// uid: values are the code, its PKCE verifier and the redirect URI; it exchanges them and hands
+	// the tokens to the package (the sidecar's sign_in). nil: sign-ins are refused.
+	SignIn func(ctx context.Context, pkg, provider string, values map[string]string, uid int64) error
 	// Now is the clock for sealed writes' age (nil: time.Now).
 	Now func() time.Time
 
@@ -344,11 +345,11 @@ func (h *Handler) applySealed(ctx context.Context, it pending) bool {
 	}
 	p, err := CheckSealed(h.NodeKey, h.NodeID, *it.Envelope, it.Ciphertext, now)
 	switch {
-	case err == nil && p.Provider != "" && h.StoreAuth == nil:
+	case err == nil && p.Provider != "" && h.SignIn == nil:
 		err = errors.New("this device can't take a sign-in yet")
 	case err == nil && p.Provider != "":
 		err = h.Store.ApplySignIn(p, now, func(values map[string]string, uid int64) error {
-			return h.StoreAuth(ctx, p.Package, p.Provider, values, uid)
+			return h.SignIn(ctx, p.Package, p.Provider, values, uid)
 		})
 	case err == nil:
 		var cmds []Command

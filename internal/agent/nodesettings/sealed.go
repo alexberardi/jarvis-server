@@ -44,7 +44,8 @@ type SealedPlain struct {
 	SealedAt  int64              `json:"sealed_at"` // unix seconds
 	Values    map[string]*string `json:"values"`
 	// Provider, when set, makes this a sign-in with the package's own OAuth provider (A15): Values
-	// are the token response's, handed to the package's store_auth_values as UserID (ApplySignIn).
+	// are the authorization code, its PKCE verifier and the redirect URI, which the node exchanges
+	// for the person's tokens (ApplySignIn). The tokens never leave the node.
 	Provider string `json:"provider,omitempty"`
 }
 
@@ -190,9 +191,8 @@ func (st *Store) ApplySealed(cmds []Command, p SealedPlain, now time.Time) error
 	return st.markSeen(p, now)
 }
 
-// ApplySignIn hands a sealed sign-in's token values to its package (store, as the person who
-// signed in), once: a sign-in names a person and every value, and a request id already applied
-// is refused (replay).
+// ApplySignIn finishes a sealed sign-in with store (as the person who signed in), once: a sign-in
+// names a person and every value, and a request id already applied is refused (replay).
 func (st *Store) ApplySignIn(p SealedPlain, now time.Time, store func(values map[string]string, uid int64) error) error {
 	if p.UserID == nil {
 		return errors.New("sealed: a sign-in names no person")

@@ -1,6 +1,8 @@
-"""An add-on with its own OAuth (A15): the page's browser signs in with PKCE and seals the tokens to
-the node, which hands them to store_auth_values as the person who signed in. With JUKEBOX_MODE
-"secret" its provider needs a client secret, so only the phone app can sign in."""
+"""An add-on with its own OAuth (A15): the page's browser runs PKCE and seals the code to the node,
+which exchanges it at JUKEBOX_TOKEN_URL and hands the tokens to store_auth_values as the person.
+With JUKEBOX_MODE "secret" its provider needs a client secret, so only the phone app can sign in."""
+
+import os
 
 from jarvis_command_sdk import CommandResponse, IJarvisCommand, JarvisSecret, JarvisStorage
 from jarvis_command_sdk.authentication import AuthenticationConfig
@@ -26,7 +28,7 @@ class JukeboxCommand(IJarvisCommand):
         return AuthenticationConfig(type="oauth", provider="jukebox", friendly_name="Jukebox", client_id="jb-client",
                                     keys=["access_token", "refresh_token"],
                                     authorize_url="https://jukebox.example/authorize",
-                                    exchange_url="https://jukebox.example/token", scopes=["play"],
+                                    exchange_url=os.environ.get("JUKEBOX_TOKEN_URL", "https://jukebox.example/token"), scopes=["play"],
                                     supports_pkce=True, client_secret="shh" if secret else None,
                                     requires_background_refresh=True, refresh_token_secret_key="JUKEBOX_REFRESH_TOKEN")
 

@@ -260,8 +260,8 @@ func TestSealedWriteWaitsWithoutANodeKey(t *testing.T) {
 	}
 }
 
-// A package's own sign-in (SETUP-PARITY A15, build item 4): the browser seals the token response
-// to the node, which hands it to the package as the person who signed in, once.
+// A package's own sign-in (SETUP-PARITY A15, build item 4): the browser seals the code and its PKCE
+// verifier to the node, which finishes the sign-in for the package as the person, once.
 func TestConfigPushHandsASealedSignInToItsPackage(t *testing.T) {
 	h, f, _ := newHandler(t, "n1")
 	k, p, seal := sealedFixture(t)
@@ -272,14 +272,14 @@ func TestConfigPushHandsASealedSignInToItsPackage(t *testing.T) {
 		uid           int64
 	}
 	var got []call
-	h.StoreAuth = func(_ context.Context, pkg, provider string, values map[string]string, uid int64) error {
+	h.SignIn = func(_ context.Context, pkg, provider string, values map[string]string, uid int64) error {
 		got = append(got, call{pkg, provider, values, uid})
 		return nil
 	}
 	seven := int64(7)
-	access, refresh := "at", "rt"
+	code, verifier := "at", "rt"
 	p.Package, p.Provider, p.UserID = "spotify", "spotify", &seven
-	p.Values = map[string]*string{"access_token": &access, "refresh_token": &refresh}
+	p.Values = map[string]*string{"code": &code, "code_verifier": &verifier}
 	e, ct := seal(p)
 	f.pending = []map[string]any{{"id": "s1", "config_type": SealedConfigType, "ciphertext": ct, "nonce": "", "tag": "", "sealed": e}}
 	h.Handle(context.Background(), TopicConfigPush, nil)
@@ -287,14 +287,14 @@ func TestConfigPushHandsASealedSignInToItsPackage(t *testing.T) {
 		t.Fatal("sign-in not acked")
 	}
 	if len(got) != 1 || got[0].pkg != "spotify" || got[0].provider != "spotify" || got[0].uid != 7 ||
-		got[0].values["access_token"] != "at" || got[0].values["refresh_token"] != "rt" {
-		t.Fatalf("store_auth calls = %+v", got)
+		got[0].values["code"] != "at" || got[0].values["code_verifier"] != "rt" {
+		t.Fatalf("sign-in calls = %+v", got)
 	}
 	if applied, _ := h.sealedOutcome("r1"); !applied {
 		t.Error("the page's check doesn't see the sign-in applied")
 	}
-	if h.Store.Secret("access_token", "user", &seven) != "" {
-		t.Error("the token was kept as a plain setting too")
+	if h.Store.Secret("code", "user", &seven) != "" {
+		t.Error("the code was kept as a plain setting too")
 	}
 	// A replay is refused.
 	f.calls = nil
@@ -306,7 +306,7 @@ func TestConfigPushHandsASealedSignInToItsPackage(t *testing.T) {
 	// No person, a cleared value, or a package that doesn't take it: refused, not acked.
 	for name, mutate := range map[string]func(p *SealedPlain){
 		"no person":     func(p *SealedPlain) { p.UserID = nil },
-		"cleared value": func(p *SealedPlain) { p.Values = map[string]*string{"access_token": nil} },
+		"cleared value": func(p *SealedPlain) { p.Values = map[string]*string{"code": nil} },
 	} {
 		q := p
 		q.RequestID = "r-" + name
@@ -319,7 +319,7 @@ func TestConfigPushHandsASealedSignInToItsPackage(t *testing.T) {
 			t.Errorf("%s: applied", name)
 		}
 	}
-	h.StoreAuth = func(context.Context, string, string, map[string]string, int64) error {
+	h.SignIn = func(context.Context, string, string, map[string]string, int64) error {
 		return errors.New("nothing in spotify signs in with spotify")
 	}
 	q := p

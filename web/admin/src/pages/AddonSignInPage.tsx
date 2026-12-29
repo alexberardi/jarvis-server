@@ -13,8 +13,8 @@ export interface AddonSignedIn {
 }
 
 /**
- * AddonSignInPage is where an add-on's own provider sends the browser back (A15): it exchanges the
- * code here, seals the tokens to the add-on's computer and returns to the add-on's page, which
+ * AddonSignInPage is where an add-on's own provider sends the browser back (A15): it seals the code
+ * and its PKCE verifier to the add-on's computer, which exchanges them, and returns to the page, which
  * checks that the add-on works.
  */
 export default function AddonSignInPage() {
@@ -31,7 +31,7 @@ export default function AddonSignInPage() {
     started.current = true // the code works once
     void (async () => {
       try {
-        const done = await finishOwnSignIn(params)
+        const done = finishOwnSignIn(params)
         const node = (await getNodeLiveness()).find((n) => n.node_id === done.nodeId)
         if (!node?.public_key) throw new Error('That computer can’t take a sign-in from here yet. Update Jarvis on it, then try again.')
         const requestId = await saveAddonValues({ nodeId: node.node_id, publicKey: node.public_key }, done.pkg, user.id, done.values, Date.now(), done.provider)

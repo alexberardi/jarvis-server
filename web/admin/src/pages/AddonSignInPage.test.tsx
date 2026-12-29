@@ -39,12 +39,18 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('AddonSignInPage', () => {
-  it('exchanges the code, seals the tokens to the computer as a sign-in, and goes back to check', async () => {
+  it('seals the code and its verifier to the computer as a sign-in, never asks for a token, and goes back to check', async () => {
     const state = new URL(startOwnSignIn(spotify, { nodeId: 'pc1', pkg: 'spotify' }, 'http://jarvis.local')).searchParams.get('state')!
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ access_token: 'at', refresh_token: 'rt', expires_in: 3600 }))))
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
     renderAt(`code=c1&state=${state}`)
     expect(await screen.findByText(/landed/)).toHaveTextContent('{"signedIn":{"requestId":"r9","name":"Spotify"}}')
-    expect(api.saveAddonValues).toHaveBeenCalledWith({ nodeId: 'pc1', publicKey: 'KEY' }, 'spotify', 7, { access_token: 'at', refresh_token: 'rt', expires_in: '3600' }, expect.any(Number), 'spotify')
+    expect(api.saveAddonValues).toHaveBeenCalledWith(
+      { nodeId: 'pc1', publicKey: 'KEY' }, 'spotify', 7,
+      { code: 'c1', code_verifier: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/), redirect_uri: 'http://jarvis.local/addon-sign-in' },
+      expect.any(Number), 'spotify',
+    )
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('says what went wrong and links back to the add-on', async () => {

@@ -1,7 +1,9 @@
 package sidecar
 
 import (
+	"cmp"
 	"encoding/json"
+	"errors"
 	"sort"
 
 	"github.com/alexberardi/jarvis-server/internal/agent/nodesettings"
@@ -106,26 +108,33 @@ func (s *Sidecar) DeviceCall(method string, params map[string]any) (map[string]a
 // one took them ("" for none). A family that takes them is described again: with its token
 // set it is configured and joins the scans and the heartbeat's protocols.
 func (s *Sidecar) StoreAuth(provider string, values map[string]any, uid any) (string, error) {
-	return s.StorePackageAuth("", provider, values, uid)
-}
-
-// StorePackageAuth is StoreAuth limited to pkg's own parts ("" for any): a sign-in sealed to this
-// node from pkg's page (nodesettings.SealedPlain.Provider).
-func (s *Sidecar) StorePackageAuth(pkg, provider string, values map[string]any, uid any) (string, error) {
 	var res struct {
 		Stored *string `json:"stored"`
 	}
-	params := map[string]any{"provider": provider, "values": values, "user_id": uid}
-	if pkg != "" {
-		params["package"] = pkg
-	}
-	if err := s.roundTrip("store_auth", params, &res); err != nil {
+	if err := s.roundTrip("store_auth", map[string]any{"provider": provider, "values": values, "user_id": uid}, &res); err != nil {
 		return "", err
 	}
 	if res.Stored == nil {
 		return "", nil
 	}
 	return *res.Stored, s.RefreshDevices()
+}
+
+// PackageSignIn finishes a sign-in with pkg's own OAuth provider from its page (A15): values are the
+// code, its PKCE verifier and the redirect URI the browser sealed here. The sidecar exchanges them at
+// the provider's token URL (the package's own) and hands the tokens to the package as uid.
+func (s *Sidecar) PackageSignIn(pkg, provider string, values map[string]string, uid int64) error {
+	var res struct {
+		Stored string `json:"stored"`
+		Error  string `json:"error"`
+	}
+	if err := s.roundTrip("sign_in", map[string]any{"package": pkg, "provider": provider, "values": values, "user_id": uid}, &res); err != nil {
+		return err
+	}
+	if res.Stored == "" {
+		return errors.New(cmp.Or(res.Error, "the sign-in wasn't kept"))
+	}
+	return s.RefreshDevices()
 }
 
 // CameraWatcher is a configured camera family whose watch_events() the node runs (camera-link
