@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { AuthProvider } from '@/auth/AuthContext'
@@ -48,7 +48,10 @@ function renderPage() {
     <QueryClientProvider client={qc}>
       <AuthProvider>
         <MemoryRouter>
-          <StorePage />
+          <Routes>
+            <Route path="/" element={<StorePage />} />
+            <Route path="/addons/:node/:package" element={<h1>Secrets page</h1>} />
+          </Routes>
         </MemoryRouter>
       </AuthProvider>
     </QueryClientProvider>,
@@ -142,8 +145,30 @@ describe('StorePage', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Install on 1 node' }))
     await waitFor(() => expect(store.requestInstall).toHaveBeenCalledWith('kitchen', pkgs.doorbell, undefined))
     expect(store.requestInstall).toHaveBeenCalledTimes(1)
-    const job = await within(dialog).findByTestId('install-job')
-    await waitFor(() => expect(job).toHaveTextContent('kitchenInstalled'))
+    // One add-on on one device: its page opens once it is there.
+    expect(await screen.findByRole('heading', { name: 'Secrets page' })).toBeInTheDocument()
+  })
+
+  it('picks the only node that can run it, and waits for it to come online', async () => {
+    nodes.getNodeLiveness.mockResolvedValue([node('kitchen', { online: false }), node('laptop', { node_kind: 'desktop', name: 'Laptop' }), node('elsewhere', { household_id: 'h9' })])
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Get Doorbell' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText('Waiting for kitchen to come online')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('checkbox')).toBeNull()
+    expect(within(dialog).getByRole('button', { name: 'Install' })).toBeDisabled()
+    expect(within(dialog).queryByText(/mobile app/)).toBeNull()
+  })
+
+  it('installs on the only node without asking which', async () => {
+    nodes.getNodeLiveness.mockResolvedValue([node('kitchen')])
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Get Doorbell' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText('It goes on kitchen.')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Install' }))
+    await waitFor(() => expect(store.requestInstall).toHaveBeenCalledWith('kitchen', pkgs.doorbell, undefined))
+    expect(await screen.findByRole('heading', { name: 'Secrets page' })).toBeInTheDocument()
   })
 
   it('installs the bundle, and shows a node that refused', async () => {

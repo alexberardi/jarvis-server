@@ -65,8 +65,10 @@ wherever add-ons are listed. Title: the add-on's name. Top sentence: "Set up {na
    real options** wherever the add-on can list them; free text only where it cannot.
 
 One **Save** at the bottom. After Save the page runs a **real check** (for a calendar add-on, read one event;
-for email, read one email) and says the add-on is ready only when it passes. What the page says when the check
-fails is to be specified with build item 3. The phone renders the same parts from the same package manifest, so the two cannot
+for email, read one email) and says the add-on is ready only when it passes. When the check fails the page
+says "{name} isn't working yet." with the add-on's own sentence about what is wrong, and what was saved stays
+to be corrected. An add-on that can't be checked says "Saved. Jarvis can't check {name} by itself. Ask
+it for something to see that it works.", never "ready". The phone renders the same parts from the same package manifest, so the two cannot
 drift. The page has no "set this up on your phone" anywhere.
 
 ## The path, on the web
@@ -340,7 +342,28 @@ wait for the user's review.
    where the add-on can list them), the real check before "ready", opened after Install (computer picked
    automatically when there is one); Add your computers waits for the computer to come online. Deletes
    `SetupNote`, `SETTINGS_NOTE`, `FinishOnPhone`; moves `ConnectGmailButton` off Accounts and Add-ons. The agent
-   page's Secrets section takes the same words.
+   page's Secrets section takes the same words. *Built (item #262)*: `/addons/{node}/{package}` on the web, opened
+   from Install, Add-ons ("Your add-ons"), Connect and Accounts. The add-on is named by its **package name**
+   (`email`), the same name the sealed write carries.
+   - *What it shows* comes live from the device: `POST /api/v0/nodes/{id}/packages/{package}/setup` asks it for the
+     fields, choices and sign-ins as the person on the page (`draft` carries unsaved choices, never a secret, so the
+     fields that follow a choice show at once). Sensitive values are never answered.
+   - *Save* seals every value in the browser (`web/admin/src/lib/hpke.ts`, tested against the vector of item 2; pure
+     JavaScript, because browsers have no WebCrypto on a plain-http home address), then
+     `POST …/packages/{package}/check` with that write's `request_id`: the device applies it, then tries the add-on
+     as that person. Ready, failed (with the add-on's words), unchecked, refused, or waiting.
+   - *The check* is the add-on's own `setup_check()` when it has one. Otherwise the device reads what the add-on
+     already reads for a briefing or a board (one person's events, their unread mail), whose notice says what is
+     missing. *Pickers* come from the add-on's `setup_options(key)`; without it a choice is its declared values, or
+     text. Both hooks are optional and new: no released package has them yet, so today Calendar's "which calendar"
+     and Email's folder stay text until those packages add `setup_options`.
+   - *Online* means connected: `GET /admin/nodes` gains `connected`, because `online` ("heard from within 15
+     minutes") is true from the moment a computer registers, before it can take an install.
+   - *Uninstall* is there for superusers, as Install is, and deletes the add-on's settings, secrets and saved data.
+   - The home checklist's inbox item is also done once Email or Calendar passed its check for that person, for
+     the inboxes that have no shared sign-in (iCloud, Yahoo).
+   - *Left for other repos*: `setup_options` / `setup_check` in the Calendar and Email packages, and their setup
+     guides, which still send people to Accounts.
 4. **Package's own OAuth on the web** (S–M). A15 through the browser, sealed to the node.
 5. **One setup checklist** (S–M). jarvisd keeps the steps and their states; both surfaces render it.
 6. **Invite QR** (S). People and the phone's members screen.

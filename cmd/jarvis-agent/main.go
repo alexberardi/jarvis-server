@@ -1027,6 +1027,7 @@ func runAgent(ctx context.Context, args []string) error {
 	nsh.NodeKey = nodeKey // opens the web's and the phone's sealed secret writes
 	secretsReady.Store(&localSecrets{store: st, commands: settingsCommands(tools), changed: secrets, log: log})
 	wirePackages(r, tf.pkgs, tf.live, log)
+	wireSetup(r, nsh, tf.pkgs, tf.live, log)
 	for _, topic := range packages.Topics {
 		// After an install, uninstall or revert, jarvisd's secrets status follows the packages.
 		if handle := r.Topics[topic]; handle != nil {

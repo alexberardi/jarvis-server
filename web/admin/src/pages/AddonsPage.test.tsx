@@ -11,8 +11,8 @@ const chatApi = vi.hoisted(() => ({ getThisDevice: vi.fn() }))
 const households = vi.hoisted(() => ({ list: vi.fn() }))
 vi.mock('@/api/nodes', async (orig) => ({ ...(await orig<typeof import('@/api/nodes')>()), ...api }))
 vi.mock('@/api/chat', async (orig) => ({ ...(await orig<typeof import('@/api/chat')>()), ...chatApi }))
-const accountsApi = vi.hoisted(() => ({ listAccounts: vi.fn(), accountSignIn: vi.fn() }))
-vi.mock('@/api/accounts', async (orig) => ({ ...(await orig<typeof import('@/api/accounts')>()), ...accountsApi }))
+const addons = vi.hoisted(() => ({ listInstalledAddons: vi.fn() }))
+vi.mock('@/api/addonSetup', async (orig) => ({ ...(await orig<typeof import('@/api/addonSetup')>()), ...addons }))
 vi.mock('@/api/system', async (orig) => ({ ...(await orig<typeof import('@/api/system')>()), getSystemInfo: api.getSystemInfo }))
 vi.mock('@/api/auth', async (orig) => ({
   ...(await orig<typeof import('@/api/auth')>()),
@@ -54,7 +54,7 @@ beforeEach(() => {
   households.list.mockResolvedValue([{ id: 'h1', name: 'Home', role: 'member' }])
   chatApi.getThisDevice.mockResolvedValue({ node_id: null, reason: 'no_match' })
   api.signOutDevice.mockResolvedValue(undefined)
-  accountsApi.listAccounts.mockResolvedValue([])
+  addons.listInstalledAddons.mockResolvedValue([])
   api.getNodeLiveness.mockResolvedValue([
     { ...node('a', 'office', true, 'connected'), owner_user_id: 7 },
     node('b', 'laptop', false, 'disconnected'),
@@ -64,32 +64,24 @@ beforeEach(() => {
 })
 
 describe('AddonsPage', () => {
-  const google = (over: Record<string, unknown>) => ({ provider: 'google', label: 'Google', ready: true, signed_in: true, email: 'sam@gmail.com', scopes: [], package_scopes: [], needs_more: false, ...over })
-
-  it('shows Email with Connect Gmail once Email asks for Gmail, and that it is connected after', async () => {
-    const win = { closed: false, close: vi.fn(), location: { href: '' }, opener: {} }
-    vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window)
-    accountsApi.accountSignIn.mockResolvedValue('https://accounts.google.com/o/oauth2/v2/auth?scope=gmail')
-    accountsApi.listAccounts.mockResolvedValue([google({ gmail_connectable: true })])
-    localStorage.setItem('jarvis-admin:access_token', `a.${btoa('{"household_id":"h1"}')}.s`)
-    const { unmount } = renderPage()
-    const card = await screen.findByRole('region', { name: 'Email' })
-    fireEvent.click(within(card).getByRole('button', { name: 'Connect Gmail' }))
-    await waitFor(() => expect(win.location.href).toBe('https://accounts.google.com/o/oauth2/v2/auth?scope=gmail'))
-    expect(accountsApi.accountSignIn).toHaveBeenCalledWith('h1', 'google', 'email')
-    unmount()
-    accountsApi.listAccounts.mockResolvedValue([google({ gmail_connectable: true, gmail_connected: true })])
+  it('lists every add-on on the home’s devices, each opening its page, and says which devices are offline', async () => {
+    addons.listInstalledAddons.mockImplementation((id: string) => Promise.resolve(id === 'pi' ? [{ name: 'get_weather' }] : [{ name: 'email', title: 'Email' }]))
     renderPage()
-    expect(await screen.findByText('Gmail is connected as sam@gmail.com.')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Connect Gmail' })).toBeNull()
+    const list = await screen.findByRole('list', { name: 'Your add-ons' })
+    expect(within(list).getByRole('link', { name: /Email.*On office/ })).toHaveAttribute('href', '/addons/a/email')
+    expect(within(list).getByRole('link', { name: /get_weather.*On kitchen/ })).toHaveAttribute('href', '/addons/pi/get_weather')
+    expect(screen.getByText('Add-ons on laptop show here when it is online.')).toBeInTheDocument()
+    expect(addons.listInstalledAddons).not.toHaveBeenCalledWith('x')
+    // Gmail is connected on the add-on's own page.
+    expect(screen.queryByRole('button', { name: /Gmail/ })).toBeNull()
   })
 
-  it('shows no Email card while Email asks no Gmail', async () => {
-    accountsApi.listAccounts.mockResolvedValue([google({})])
+  it('waits for a computer that just joined to come online', async () => {
+    api.getNodeLiveness.mockResolvedValueOnce([node('a', 'office', true)])
     renderPage()
     await screen.findByRole('list', { name: 'Your devices' })
-    await waitFor(() => expect(accountsApi.listAccounts).toHaveBeenCalled())
-    expect(screen.queryByRole('region', { name: 'Email' })).toBeNull()
+    api.getNodeLiveness.mockResolvedValue([node('a', 'office', true), { ...node('new', 'study', false), name: 'Studio PC' }])
+    expect(await screen.findByText('Waiting for Studio PC to come online', {}, { timeout: 4500 })).toBeInTheDocument()
   })
 
   it("lists the user's desktop agents with online and extension state", async () => {
@@ -212,11 +204,10 @@ describe('AddonsPage', () => {
     expect(await screen.findByTestId('this-computer')).toHaveTextContent("We can't tell which of your computers this is")
   })
 
-  it('offers ordinary settings while keeping secrets in the mobile app', async () => {
+  it('offers voice settings on each device', async () => {
     renderPage()
     const list = await screen.findByRole('list', { name: 'Your devices' })
     for (const row of within(list).getAllByRole('listitem')) {
-      expect(row).toHaveTextContent('Voice settings are available here. Package secrets stay in the mobile app.')
       expect(within(row).getByRole('button', { name: 'Settings' })).toBeInTheDocument()
     }
   })
@@ -243,10 +234,11 @@ describe('AddonsPage', () => {
   })
 
   it("says when your devices couldn't load, and loads them again on Try again", async () => {
-    api.getNodeLiveness.mockRejectedValueOnce(new Error('connection refused'))
+    api.getNodeLiveness.mockRejectedValue(new Error('connection refused'))
     renderPage()
     const section = (await screen.findByRole('heading', { name: 'Your devices' })).closest('section')!
     expect(await within(section).findByRole('alert')).toHaveTextContent("Couldn't load your devices")
+    api.getNodeLiveness.mockResolvedValue([node('a', 'office', true)])
     fireEvent.click(within(section).getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('list', { name: 'Your devices' })).toBeInTheDocument()
   })

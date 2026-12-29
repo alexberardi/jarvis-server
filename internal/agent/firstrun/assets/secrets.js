@@ -1,5 +1,6 @@
-// The packages' secrets (accounts, keys, options), kept on this computer by the running agent.
-// The phone's app sees the same values. A sensitive value never comes back to the page.
+// The add-ons' passwords, keys and choices, kept on this computer by the running agent: the same
+// parts and words as an add-on's Secrets page (docs/SETUP-PARITY.md, build item 3), here for when
+// jarvisd can't be reached. A sensitive value never comes back to the page.
 "use strict";
 let secretsView = null;
 let secretsPatch = {};
@@ -56,7 +57,7 @@ function secretInput(s, id) {
     input.autocomplete = s.is_sensitive ? "new-password" : "off";
     input.spellcheck = false;
     input.value = s.is_sensitive ? "" : (s.value || "");
-    if (s.is_sensitive && s.is_set) input.placeholder = "Saved. Type a new value to replace it.";
+    if (s.is_sensitive && s.is_set) input.placeholder = "Type a new one to change it";
   }
   input.id = id; input.name = s.key; input.dataset.key = s.key;
   input.addEventListener(choices ? "change" : "input", () => {
@@ -87,12 +88,17 @@ function renderSecrets(view) {
     section.append(legend);
     if (pkg.setup_guide) {
       const det = document.createElement("details");
-      const sum = document.createElement("summary"); sum.textContent = "How to set this up";
+      const sum = document.createElement("summary"); sum.textContent = "Where to get these";
       det.append(sum, ...guideNodes(pkg.setup_guide));
       det.open = !pkg.secrets.some(s => s.is_set);
       section.append(det);
     }
-    for (const s of pkg.secrets) {
+    let part = "";
+    for (const s of [...pkg.secrets.filter(x => x.is_sensitive), ...pkg.secrets.filter(x => !x.is_sensitive)]) {
+      const heading = s.is_sensitive ? "Passwords and keys" : "Choices";
+      if (heading !== part) {
+        const h = document.createElement("h3"); h.textContent = part = heading; section.append(h);
+      }
       const id = "secret-" + s.key;
       const row = document.createElement("div");
       row.className = "row";
@@ -103,7 +109,7 @@ function renderSecrets(view) {
       label.textContent = (s.friendly_name || s.key) + (s.required ? " (required)" : "");
       const state = document.createElement("span");
       state.className = "secret-state" + (s.is_set ? " set" : "");
-      state.textContent = s.is_set ? "Set" : "Not set";
+      state.textContent = s.is_set ? "Set" : "";
       head.append(label, state);
       const input = secretInput(s, id);
       const line = document.createElement("div");
@@ -111,10 +117,10 @@ function renderSecrets(view) {
       line.append(input);
       if (s.is_set) {
         const clear = document.createElement("button");
-        clear.type = "button"; clear.className = "link danger"; clear.textContent = "Clear";
-        clear.setAttribute("aria-label", "Clear " + (s.friendly_name || s.key));
+        clear.type = "button"; clear.className = "link danger"; clear.textContent = "Remove";
+        clear.setAttribute("aria-label", "Remove " + (s.friendly_name || s.key));
         clear.addEventListener("click", () => {
-          secretsPatch[s.key] = ""; input.value = ""; state.textContent = "Will be cleared"; state.className = "secret-state";
+          secretsPatch[s.key] = ""; input.value = ""; state.textContent = "Removed when you save"; state.className = "secret-state";
           secretsDirty();
         });
         line.append(clear);
@@ -128,8 +134,8 @@ function renderSecrets(view) {
     }
     if (pkg.personal) {
       const p = document.createElement("p"); p.className = "muted";
-      p.textContent = pkg.personal === 1 ? "1 personal setting is set by each person in the Jarvis app."
-        : pkg.personal + " personal settings are set by each person in the Jarvis app.";
+      p.textContent = "Only for you: " + (pkg.personal === 1 ? "1 more setting is" : pkg.personal + " more settings are")
+        + " each person's own. Set yours on this add-on's page in Jarvis, under Add-ons.";
       section.append(p);
     }
     root.append(section);
@@ -151,7 +157,7 @@ document.addEventListener("DOMContentLoaded", () => {
     setError("secrets-error", "");
     try {
       renderSecrets(await api("secrets", {secrets: secretsPatch}));
-      $("secrets-result").textContent = "Saved on this computer. The Jarvis app sees the same values.";
+      $("secrets-result").textContent = "Saved on this computer.";
     } catch(e) { setError("secrets-error", e.message); }
     finally { $("secrets-form").querySelectorAll("input,select,button").forEach(el => { el.disabled = false; }); secretsDirty(); }
   });

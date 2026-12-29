@@ -145,6 +145,11 @@ var passRoutes = []passRoute{
 	ccUserRoute("GET /api/cc/api/v0/mobile/chat/capabilities"),
 	ccUserRoute("GET /api/cc/api/v0/mobile/nodes/{node_id}/tools"),
 	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/actions"),
+	// The add-on's Secrets page (docs/SETUP-PARITY.md item 3): what it needs from the caller, the
+	// caller's sealed values, and the check. cc requires membership of the node's household.
+	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/packages/{package}/setup"),
+	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/packages/{package}/check"),
+	ccUserRoute("POST /api/cc/api/v0/nodes/{node_id}/secrets/sealed"),
 	// The inbox's cards (docs/webapp/03): a tap's callback job and its status; cc checks
 	// membership of the target node's (or the named) household and of the job's.
 	ccUserRoute("POST /api/cc/api/v0/callbacks"),
@@ -406,6 +411,8 @@ var passRoutes = []passRoute{
 	ccStoreRoute("GET /api/cc/api/v0/households/{household_id}/pantry/commands/{command_name}"),
 	ccStoreRoute("POST /api/cc/api/v0/nodes/{node_id}/package-install"),
 	ccStoreRoute("GET /api/cc/api/v0/nodes/{node_id}/package-install/{request_id}"),
+	ccStoreRoute("POST /api/cc/api/v0/nodes/{node_id}/package-uninstall"),
+	ccStoreRoute("GET /api/cc/api/v0/nodes/{node_id}/package-uninstall/{request_id}"),
 	// The Nodes page's Forge test (decision 2026-11-09-web-forge-test): the same tier and the
 	// same cc checks, plus the household's Pantry switch, as mobile's test install.
 	ccStoreRoute("POST /api/cc/api/v0/nodes/{node_id}/test-install"),

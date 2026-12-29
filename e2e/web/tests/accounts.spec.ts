@@ -5,6 +5,7 @@
 // a member gets no Advanced.
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { registerComputer, startAddonNode, type AddonNode } from '../helpers/addonnode'
 import { call, householdOf, joinHousehold, must, newUser, provisionNode, setSetting, tokenOf } from '../helpers/api'
 import { env, stateFile } from '../helpers/env'
 import { expect, sidebar, test } from '../helpers/fixtures'
@@ -141,7 +142,7 @@ const STORE = [
 ]
 
 // Item 232: Connect Gmail is the built-in Google sign-in again with the Gmail scopes the Email package reports (never
-// another package's), asked only when the member presses it. reportScopes plays a node of the member's that has
+// another package's), asked only when the member presses it on Email's own page (item 262). reportScopes plays a node of the member's that has
 // Email (asking Gmail) and another package that asks a Gmail scope too.
 const GMAIL = ['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.send']
 async function reportScopes(token: string, householdId: string, packages: Record<string, { google: string[] }>): Promise<Record<string, string>> {
@@ -161,6 +162,15 @@ const stubGoogle = async (page: import('@playwright/test').Page, seen: (u: URL) 
     back.searchParams.set('state', authorize.searchParams.get('state')!)
     return r.fulfill({ status: 302, headers: { location: back.toString() } })
   })
+/** pressConnectGmail presses it on Email's page, and gives back the sign-in window once it is home again. */
+const pressConnectGmail = async (page: import('@playwright/test').Page) => {
+  await expect(page).toHaveURL(/\/addons\/[^/]+\/email$/)
+  const popup = page.waitForEvent('popup')
+  await page.getByRole('region', { name: 'Sign in' }).getByRole('button', { name: 'Connect Gmail' }).click()
+  const win = await popup
+  await win.waitForURL(/\/accounts\?confirm=/, { timeout: 30_000 }) // the computer takes the setting first
+  return win
+}
 const expectGmailAsked = (authorize: URL | undefined) => {
   const scope = authorize?.searchParams.get('scope')?.split(' ') ?? []
   expect(scope).toEqual(expect.arrayContaining(GMAIL))
@@ -202,7 +212,9 @@ test.describe('the OAuth relay is live', () => {
     test.use({ storageState: stateFile('superuser') })
     let hh = ''
     let node: Record<string, string> | undefined
+    let computer: AddonNode | undefined
     test.afterAll(async () => {
+      await computer?.stop()
       if (node) await call('PUT', `${env('SBX_CC')}/api/v0/node/provider-scopes`, { headers: node, body: { packages: {} } })
       if (!hh) return
       await call('DELETE', `${env('SBX_ADMIN')}/api/cc/api/v0/mobile/household/${hh}/accounts/microsoft`, { token: tokenOf('superuser') })
@@ -247,10 +259,11 @@ test.describe('the OAuth relay is live', () => {
       await win.close()
     })
 
-    test('after linking Google, the offer has Connect Gmail for Email', async ({ page }) => {
+    test('after linking Google, the offer opens Email\'s page, which has Connect Gmail', async ({ page }) => {
       hh = await householdOf(tokenOf('superuser'))
       await usePantry(hh)
       node = await reportScopes(tokenOf('superuser'), hh, emailScopes)
+      computer = await startAddonNode(await registerComputer(tokenOf('superuser'), hh, 'E2E study'), { gmail: GMAIL })
       let authorize: URL | undefined
       await stubGoogle(page, (u) => (authorize = u))
       await page.goto('/accounts')
@@ -265,52 +278,51 @@ test.describe('the OAuth relay is live', () => {
       await expect(link).toHaveCount(0)
       const offer = win.getByRole('list', { name: 'Use your Google account with' })
       const email = offer.getByRole('listitem').filter({ hasText: 'Email' })
-      await expect(email.getByRole('button', { name: 'Connect Gmail' })).toBeVisible()
+      await expect(email.getByRole('link', { name: 'Set up Email' })).toBeVisible()
+      await expect(win.getByRole('button', { name: 'Connect Gmail' })).toHaveCount(0)
       await win.waitForTimeout(400) // the Link dialog's fade-out, for the screenshot
-      await win.screenshot({ path: test.info().outputPath('accounts-google-offer-connect-gmail.png'), fullPage: true })
-      const again = win.waitForEvent('popup')
-      await email.getByRole('button', { name: 'Connect Gmail' }).click()
-      const gmail = await again
-      await gmail.waitForURL(/\/accounts\?confirm=/)
+      await win.screenshot({ path: test.info().outputPath('accounts-google-offer-email.png'), fullPage: true })
+      await email.getByRole('link', { name: 'Set up Email' }).click()
+      const gmail = await pressConnectGmail(win)
       expectGmailAsked(authorize)
       await gmail.close()
       await win.close()
     })
   })
 
-  test('Connect Gmail on Connect and Add-ons asks Email\'s Gmail scopes through the relay and comes back to Accounts', async ({ asUser }) => {
+  test('Connect Gmail on Email\'s page asks Email\'s Gmail scopes through the relay and comes back to Accounts', async ({ asUser }) => {
     const user = await newUser('acctgmail')
-    await reportScopes(user.token, user.householdId, emailScopes)
-    const page = await asUser(user)
-    let authorize: URL | undefined
-    await stubGoogle(page, (u) => (authorize = u))
+    // Another package asks a Gmail scope too; Email asks its own once Gmail is picked.
+    await reportScopes(user.token, user.householdId, { e2e_other: emailScopes.e2e_other })
+    const computer = await startAddonNode(await registerComputer(user.token, user.householdId, 'Study PC'), { gmail: GMAIL })
+    try {
+      const page = await asUser(user)
+      let authorize: URL | undefined
+      await stubGoogle(page, (u) => (authorize = u))
 
-    await page.goto('/connect/google')
-    const gmail = page.getByRole('region', { name: 'Gmail' })
-    await expect(gmail.getByRole('button', { name: 'Connect Gmail' })).toBeVisible()
-    await expect(gmail.getByRole('link', { name: 'Get the Email add-on' })).toHaveCount(0) // Email already asks Gmail
-    await page.screenshot({ path: test.info().outputPath('connect-google-connect-gmail.png'), fullPage: true })
-    const popup = page.waitForEvent('popup')
-    await gmail.getByRole('button', { name: 'Connect Gmail' }).click()
-    const win = await popup
-    await win.waitForURL(/\/accounts\?confirm=/)
-    expectGmailAsked(authorize)
-    const dialog = win.getByRole('dialog', { name: relayed[0].link })
-    await dialog.getByRole('button', { name: 'Link' }).click()
-    await expect(dialog).toHaveCount(0)
-    await win.close()
+      await page.goto('/connect/google')
+      const gmail = page.getByRole('region', { name: 'Gmail' })
+      await expect(gmail.getByRole('link', { name: 'Set up Email' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Connect Gmail' })).toHaveCount(0)
+      await page.screenshot({ path: test.info().outputPath('connect-google-set-up-email.png'), fullPage: true })
+      await gmail.getByRole('link', { name: 'Set up Email' }).click()
+      const win = await pressConnectGmail(page)
+      expectGmailAsked(authorize)
+      const dialog = win.getByRole('dialog', { name: relayed[0].link })
+      await dialog.getByRole('button', { name: 'Link' }).click()
+      await expect(dialog).toHaveCount(0)
+      await win.close()
+      // The fake relay grants no Gmail, so it isn't connected and the button stays.
+      await expect(page.getByRole('region', { name: 'Sign in' }).getByRole('button', { name: 'Connect Gmail' })).toBeVisible()
+      await page.screenshot({ path: test.info().outputPath('addon-email-connect-gmail.png'), fullPage: true })
 
-    await page.goto('/addons')
-    const card = page.getByRole('region', { name: 'Email' })
-    await expect(card.getByRole('button', { name: 'Connect Gmail' })).toBeVisible() // the fake relay grants no Gmail
-    await page.screenshot({ path: test.info().outputPath('addons-email-connect-gmail.png'), fullPage: true })
-    authorize = undefined
-    const again = page.waitForEvent('popup')
-    await card.getByRole('button', { name: 'Connect Gmail' }).click()
-    const win2 = await again
-    await win2.waitForURL(/\/accounts\?confirm=/)
-    expectGmailAsked(authorize)
-    await win2.close()
+      // Add-ons lists Email and opens its page; the button is nowhere else.
+      await page.goto('/addons')
+      await expect(page.getByRole('list', { name: 'Your add-ons' }).getByRole('link', { name: /Email/ })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Connect Gmail' })).toHaveCount(0)
+    } finally {
+      await computer.stop()
+    }
   })
 
   // Item 254: before a sign-in, Accounts and Connect say what the member's add-ons would use it for. The built-in

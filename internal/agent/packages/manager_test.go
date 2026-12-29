@@ -43,7 +43,7 @@ func TestInstallServesThePackage(t *testing.T) {
 		!reflect.DeepEqual(list[0].Commands, []string{"commands/get_weather/command.py"}) {
 		t.Fatalf("commands.json = %+v", list)
 	}
-	if rep := m.Report(); !reflect.DeepEqual(rep, []map[string]any{{"name": "get_weather_meteo", "version": "1.0.0", "health": "ok"}}) {
+	if rep := m.Report(); !reflect.DeepEqual(rep, []map[string]any{{"name": "get_weather_meteo", "title": "Weather", "version": "1.0.0", "health": "ok"}}) {
 		t.Fatalf("report = %v", rep)
 	}
 	// Staging leaves nothing behind.

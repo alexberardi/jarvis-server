@@ -37,8 +37,10 @@ func (m *Module) handleSetupChecklist(w http.ResponseWriter, r *http.Request, u 
 		(SELECT COUNT(*) FROM auth_household_memberships m WHERE m.household_id = ?
 			AND NOT (m.role = 'guest' AND (m.expires_at IS NULL OR m.expires_at <= ?))),
 		EXISTS (SELECT 1 FROM notifications_device_tokens WHERE household_id = ? AND user_id = ? AND is_active = 1),
-		EXISTS (SELECT 1 FROM cc_account_signins WHERE household_id = ? AND user_id = ? AND provider IN ('google', 'microsoft'))`,
-		hh, now, hh, u.ID, hh, u.ID).Scan(&members, &phone, &inbox)
+		EXISTS (SELECT 1 FROM cc_account_signins WHERE household_id = ? AND user_id = ? AND provider IN ('google', 'microsoft'))
+		OR EXISTS (SELECT 1 FROM cc_addon_checks c JOIN cc_nodes n USING (node_id)
+			WHERE n.household_id = ? AND c.user_id = ? AND c.package IN ('email', 'get_calendar_events'))`,
+		hh, now, hh, u.ID, hh, u.ID, hh, u.ID).Scan(&members, &phone, &inbox)
 	if err != nil {
 		m.internalError(w, err)
 		return

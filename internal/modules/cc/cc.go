@@ -518,6 +518,7 @@ func (m *Module) Register(mux *http.ServeMux, deps module.Deps) {
 	m.registerVoice(mux)
 	m.registerPlayback(mux)     // docs/agent/PLAYBACK.md piece 3
 	m.registerBrowserMatch(mux) // docs/webapp/03 step 3
+	m.registerAddonSetup(mux)   // docs/SETUP-PARITY.md build item 3
 	// Phase 5d: mobile chat (doc 13 §3.1-3.2) and the mobile voice-profile routes (doc 06 V1/V6).
 	m.registerMobileChat(mux)
 	m.registerVoiceProfiles(mux)
@@ -739,6 +740,7 @@ func (m *Module) PurgeUser(ctx context.Context, tx *sql.Tx, userID int64) error 
 		// sessions (their provider tokens) go, and voice-scan rows forget them.
 		`DELETE FROM cc_auth_sessions WHERE user_id = ?`,
 		`DELETE FROM cc_account_signins WHERE user_id = ?`, // their Google and Microsoft sign-ins
+		`DELETE FROM cc_addon_checks WHERE user_id = ?`,
 		`UPDATE cc_bluetooth_scan_requests SET user_id = NULL WHERE user_id = ?`,
 		// Their standing tasks' approvals go with the schedules (ALWAYS-ON.md G9).
 		`DELETE FROM cc_tool_rules WHERE scope_kind = 'schedule' AND scope_id IN (SELECT id FROM cc_schedules WHERE user_id = ?)`,

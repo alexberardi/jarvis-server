@@ -25,6 +25,7 @@ var expectedTables = []string{
 	"cc_thread_messages",                                       // one thread per member (ALWAYS-ON.md G3)
 	"cc_node_board_tiles",                                      // each node's last board tiles (PACKAGE-TILES.md P4)
 	"cc_node_secrets_status",                                   // which package secrets each node has set (SETUP-PARITY.md item 2)
+	"cc_addon_checks",                                          // an add-on's passed check per person (SETUP-PARITY.md item 3)
 	"cc_tile_data",                                             // package tile data cache (PACKAGE-TILES.md P5)
 	"cc_recorded_sensors", "cc_readings", "cc_readings_hourly", // sensor history for charts (CHART-TILES.md C2-C4)
 	// 05 nodes

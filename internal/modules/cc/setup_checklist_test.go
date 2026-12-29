@@ -21,6 +21,25 @@ func checklistStates(t *testing.T, e *env, tok string) (map[string]string, map[s
 	return out, b
 }
 
+// A node that has only registered counts as online (last_seen), but nothing would answer yet:
+// connected says so, and setup waits on it.
+func TestNodeConnected(t *testing.T) {
+	e := newEnv(t)
+	member := e.auth.addUser(7, "hh1", "member")
+	n := e.createNode("n1", "hh1")
+	row := func() map[string]any {
+		t.Helper()
+		return e.do("GET", "/api/v0/admin/nodes?household_id=hh1", nil, bearer(member)).want(200).list()[0].(map[string]any)
+	}
+	if r := row(); r["connected"] != false {
+		t.Fatalf("only registered: %v", r)
+	}
+	e.dialNode(n)
+	if r := row(); r["connected"] != true {
+		t.Fatalf("on MQTT: %v", r)
+	}
+}
+
 // The checklist is jarvisd's: each step's state from what it knows of the household and the caller.
 func TestSetupChecklist(t *testing.T) {
 	e := newEnv(t, envOpts{noMQTT: true})
@@ -102,6 +121,15 @@ func TestSetupChecklist(t *testing.T) {
 	got, _ = checklistStates(t, e, "tok-7")
 	if got["phone"] != "todo" || got["inbox"] != "todo" {
 		t.Fatalf("inactive phone / spotify: %v", got)
+	}
+
+	// An inbox with an app password leaves no sign-in: its add-on's passed check counts, for that person.
+	exec(`INSERT INTO cc_addon_checks (node_id, package, user_id, passed_at) VALUES ('desk-1', 'get_weather', 7, ''), ('desk-1', 'email', 7, '')`)
+	if got, _ = checklistStates(t, e, "tok-7"); got["inbox"] != "done" {
+		t.Fatalf("a passed email check: %v", got)
+	}
+	if got, _ = checklistStates(t, e, "tok-8"); got["inbox"] != "todo" {
+		t.Fatalf("someone else's check: %v", got)
 	}
 
 	// Another household's member is refused.

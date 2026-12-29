@@ -389,6 +389,27 @@ func (s *Sidecar) UserSecrets(_ context.Context, uid int64) (map[string][]nodese
 	return res.Secrets, nil
 }
 
+// PackageSetup is a package's Secrets page as uid sees it, its fields read with draft's values in
+// place of the saved ones. fieldsOnly skips the pickers' choices, which may ask a server.
+func (s *Sidecar) PackageSetup(_ context.Context, pkg string, uid *int64, draft map[string]string, fieldsOnly bool) (nodesettings.PackageSetup, error) {
+	var res struct {
+		nodesettings.PackageSetup
+		Missing bool `json:"missing"`
+	}
+	err := s.roundTrip("package_setup", map[string]any{"package": pkg, "user_id": uid, "draft": draft, "fields_only": fieldsOnly}, &res)
+	if err == nil && res.Missing {
+		err = nodesettings.ErrNoPackage
+	}
+	return res.PackageSetup, err
+}
+
+// PackageCheck reads something real with the package as uid (their events, their email).
+func (s *Sidecar) PackageCheck(_ context.Context, pkg string, uid *int64) (nodesettings.CheckResult, error) {
+	var res nodesettings.CheckResult
+	err := s.roundTrip("package_check", map[string]any{"package": pkg, "user_id": uid}, &res)
+	return res, err
+}
+
 // SecretKey is one secret a package declares (its key and scope).
 type SecretKey struct {
 	Key   string `json:"key"`

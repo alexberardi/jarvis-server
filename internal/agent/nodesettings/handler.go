@@ -56,8 +56,15 @@ type Handler struct {
 	// NodeKey is the node's own X25519 key (nodekey.Load): it opens sealed secret writes
 	// (SealedConfigType). nil: they wait, unapplied.
 	NodeKey *ecdh.PrivateKey
+	// PackageFields, if set, are the settings a package declares for uid once draft is saved: a
+	// sealed write is checked against these, so one write can pick a calendar type and fill in the
+	// password only that type has. nil, or a package it doesn't know: Commands' own.
+	PackageFields func(ctx context.Context, pkg string, uid *int64, draft map[string]string) ([]SecretSpec, error)
 	// Now is the clock for sealed writes' age (nil: time.Now).
 	Now func() time.Time
+
+	refusedMu sync.Mutex
+	refused   map[string]string // why a sealed write was refused, by request id (sealedOutcome)
 
 	pushMu sync.Mutex // one config-push pass at a time (a nudge and the backstop can overlap)
 }
@@ -338,8 +345,12 @@ func (h *Handler) applySealed(ctx context.Context, it pending) bool {
 		if h.Commands != nil {
 			cmds = h.Commands(ctx)
 		}
+		if specs := h.packageFields(ctx, p); len(specs) > 0 {
+			cmds = []Command{{Name: p.Package, Secrets: specs}}
+		}
 		err = h.Store.ApplySealed(cmds, p, now)
 	}
+	h.noteSealed(it.Envelope.RequestID, err)
 	if err != nil {
 		h.Log.Error("config: sealed write not applied", "package", it.Envelope.Package, "request_id", it.Envelope.RequestID, "err", err)
 		return false
@@ -349,6 +360,51 @@ func (h *Handler) applySealed(ctx context.Context, it pending) bool {
 		h.SecretsChanged()
 	}
 	return true
+}
+
+func (h *Handler) packageFields(ctx context.Context, p SealedPlain) []SecretSpec {
+	if h.PackageFields == nil {
+		return nil
+	}
+	draft := map[string]string{}
+	for k, v := range p.Values {
+		draft[k] = ""
+		if v != nil {
+			draft[k] = *v
+		}
+	}
+	specs, err := h.PackageFields(ctx, p.Package, p.UserID, draft)
+	if err != nil && !errors.Is(err, ErrNoPackage) {
+		h.Log.Warn("config: a package's fields weren't read", "package", p.Package, "err", err)
+	}
+	return specs
+}
+
+// noteSealed remembers why a sealed write was refused, for the page that sent it.
+func (h *Handler) noteSealed(requestID string, err error) {
+	h.refusedMu.Lock()
+	defer h.refusedMu.Unlock()
+	if err == nil {
+		delete(h.refused, requestID)
+		return
+	}
+	if h.refused == nil || len(h.refused) > 100 {
+		h.refused = map[string]string{}
+	}
+	h.refused[requestID] = err.Error()
+}
+
+// sealedOutcome is whether a sealed write was applied, or why it was refused.
+func (h *Handler) sealedOutcome(requestID string) (applied bool, refused string) {
+	h.Store.mu.Lock()
+	_, applied = h.Store.s.SealedSeen[requestID]
+	h.Store.mu.Unlock()
+	if applied {
+		return true, ""
+	}
+	h.refusedMu.Lock()
+	defer h.refusedMu.Unlock()
+	return false, h.refused[requestID]
 }
 
 // ReportStatus tells jarvisd which of the packages' secrets are set and the non-sensitive

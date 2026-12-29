@@ -1,17 +1,17 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { AlertTriangle, ExternalLink, Laptop, LogOut, Mail, Monitor, PackagePlus, Play, Puzzle, Smartphone } from 'lucide-react'
+import { AlertTriangle, Blocks, ExternalLink, Laptop, LogOut, Monitor, PackagePlus, Play, Puzzle, Smartphone } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { listAccounts } from '@/api/accounts'
+import { addonPath } from '@/api/addonSetup'
 import { getThisDevice } from '@/api/chat'
-import ConnectGmailButton from '@/components/accounts/ConnectGmailButton'
 import { extensionState, getNodeLiveness, signOutDevice, websiteAccessState } from '@/api/nodes'
 import type { NodeLiveness } from '@/api/nodes'
 import NodeSettings from '@/components/nodes/NodeSettings'
 import NodePlacement from '@/components/nodes/NodePlacement'
 import AgentDownload from '@/components/addons/AgentDownload'
 import PendingPairings from '@/components/nodes/PendingPairings'
+import WaitForComputer from '@/components/nodes/WaitForComputer'
 import {
   Badge,
   Banner,
@@ -21,10 +21,14 @@ import {
   CardHeader,
   EmptyState,
   ErrorState,
+  List,
+  ListItem,
   PageHeader,
   Skeleton,
 } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
+import { useNewComputer } from '@/hooks/useNewComputer'
+import { useInstalledAddons } from '@/hooks/useInstalledAddons'
 import {
   AGENT_START_URL,
   canSignOut,
@@ -87,9 +91,6 @@ function WebsiteAccessSteps({ families }: { families: BrowserFamily[] }) {
   )
 }
 
-/** Ordinary config has a separate view; package secrets remain encrypted. */
-export const SETTINGS_NOTE = 'Voice settings are available here. Package secrets stay in the mobile app.'
-
 function DeviceRow({ n, here, maySignOut }: { n: NodeLiveness; here: boolean; maySignOut: boolean }) {
   const ext = extensionState(n)
   const accessOff = ext === 'connected' && websiteAccessState(n) === 'off'
@@ -99,7 +100,7 @@ function DeviceRow({ n, here, maySignOut }: { n: NodeLiveness; here: boolean; ma
     mutationFn: () => signOutDevice(n.node_id),
     onSuccess: () => {
       setConfirming(false)
-      void qc.invalidateQueries({ queryKey: ['addons-nodes'] })
+      void qc.invalidateQueries({ queryKey: ['node-liveness'] })
       void qc.invalidateQueries({ queryKey: ['this-device'] })
     },
   })
@@ -123,7 +124,6 @@ function DeviceRow({ n, here, maySignOut }: { n: NodeLiveness; here: boolean; ma
               {accessOff ? 'Website access is off' : extensionLabel(ext)}
             </span>
           </p>
-          <p className="text-small text-text-muted">{SETTINGS_NOTE}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <NodeSettings nodeId={n.node_id} name={label} online={n.online} desktop />
@@ -212,30 +212,45 @@ function ThisComputer({ device, cantTell, os }: { device: NodeLiveness | null; c
   )
 }
 
-/**
- * AddonsPage is where a member adds Jarvis to their computers, browsers and phone (install plan
- * §3.2). Minimal for v1: device status from cc's node list (scoped to the caller's households),
- * download links, store links (no extension detection, decided) and pairing approval.
- */
-/** EmailAddon is the Email add-on's Gmail, once it asks for it: Connect Gmail (item 232). */
-function EmailAddon() {
-  const { activeHouseholdId: hh } = useAuth()
-  const accounts = useQuery({ queryKey: ['accounts', hh], queryFn: () => listAccounts(hh), retry: false })
-  const google = accounts.data?.find((a) => a.provider === 'google')
-  if (!google?.gmail_connectable) return null
+/** YourAddons is every add-on installed on the home's devices, each opening its Secrets page. */
+function YourAddons() {
+  const { addons, offline, failed, isLoading } = useInstalledAddons()
+  const silent = [...failed, ...offline].map(nodeLabel)
+  if (isLoading) {
+    return (
+      <div role="status" aria-label="Loading your add-ons" className="space-y-2">
+        <Skeleton className="w-3/5" />
+        <Skeleton className="w-2/5" />
+      </div>
+    )
+  }
+  if (addons.length === 0 && silent.length === 0) return null
   return (
-    <AddonCard id="addon-email" title="Email" icon={<Mail size={18} />} description="Jarvis reads and sorts your Gmail, and asks before sending.">
-      {google.gmail_connected ? (
-        <p className="text-small text-text-muted">Gmail is connected{google.email ? ` as ${google.email}` : ''}.</p>
-      ) : (
-        <ConnectGmailButton size="sm" />
+    <AddonCard id="addon-installed" title="Your add-ons" icon={<Blocks size={18} />} description="Sign in, change a password or make a choice.">
+      {addons.length > 0 && (
+        <List label="Your add-ons" className="-mx-4 md:-mx-5">
+          {addons.map((a) => (
+            <ListItem key={`${a.node.node_id}/${a.name}`} to={addonPath(a.node.node_id, a.name)} title={a.title} description={`On ${a.nodeName}`} />
+          ))}
+        </List>
+      )}
+      {silent.length > 0 && (
+        <p className={cn('text-small text-text-muted', addons.length > 0 && 'mt-3')}>
+          Add-ons on {silent.join(', ')} show here when {silent.length > 1 ? 'they are' : 'it is'} online.
+        </p>
       )}
     </AddonCard>
   )
 }
 
+/**
+ * AddonsPage is where a member adds Jarvis to their computers, browsers and phone (install plan
+ * §3.2). Minimal for v1: device status from cc's node list (scoped to the caller's households),
+ * download links, store links (no extension detection, decided) and pairing approval.
+ */
 export default function AddonsPage() {
   const { state, households } = useAuth()
+  const joined = useNewComputer()
   const hereQ = useQuery({
     queryKey: ['this-device'],
     queryFn: () => getThisDevice(),
@@ -244,7 +259,7 @@ export default function AddonsPage() {
   })
   const os = detectOS(navigator.userAgent, navigator.platform)
   const nodesQ = useQuery({
-    queryKey: ['addons-nodes'],
+    queryKey: ['node-liveness'],
     queryFn: getNodeLiveness,
     refetchInterval: DEVICE_POLL_MS,
     retry: false,
@@ -282,7 +297,7 @@ export default function AddonsPage() {
             Music, smart home, cooking, news and more, from the Jarvis store.
           </Banner>
         )}
-        <EmailAddon />
+        <YourAddons />
         <AddonCard id="addon-this-computer" title="This computer" icon={<Monitor size={18} />}>
           {hereQ.isLoading || nodesQ.isLoading ? (
             loadingLine('Checking this computer')
@@ -338,6 +353,7 @@ export default function AddonsPage() {
           )}
         </AddonCard>
 
+        {joined && <WaitForComputer node={joined} />}
         <PendingPairings systemInfo={Boolean(state.user?.is_superuser)} />
 
         <AddonCard

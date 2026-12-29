@@ -3,21 +3,20 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, ExternalLink } from 'lucide-react'
 import { listAccounts, lookupMailSettings, usedFor, type Account, type MailSettings } from '@/api/accounts'
-import PhoneSignInQR from '@/components/setup/PhoneSignInQR'
+import AddonLinks from '@/components/addons/AddonLinks'
 import ScreenAdvanced from '@/components/settings/ScreenAdvanced'
-import { Alert, Button, buttonStyles, Card, Dialog, ErrorState, Input, List, ListItem, PageHeader, SkeletonList } from '@/components/ui'
-import ConnectGmailButton from '@/components/accounts/ConnectGmailButton'
+import { Alert, Button, buttonStyles, Card, ErrorState, Input, List, ListItem, PageHeader, SkeletonList } from '@/components/ui'
 import { useAccountSignIn } from '@/hooks/useAccountSignIn'
 import { useAuth } from '@/hooks/useAuth'
+import { CALENDAR, EMAIL } from '@/lib/addonSetup'
 import { errorMessage } from '@/lib/errors'
 
 /*
  * Connect your inbox and calendar (docs/SIMPLE-SETUP.md, Connect 1–4). Google and Microsoft are
  * one shared sign-in (N1). The Google one covers the calendar; Gmail is asked only when the member
- * presses Connect Gmail (item 232), the same sign-in again with the Email add-on's Gmail permissions,
- * so a Calendar-only member never sees a Gmail consent. Apple and other inboxes need an app password, which is only ever typed
- * in the phone app: it is sealed for the node there, and the web never holds it (decision
- * 2026-10-14), so those screens show the steps and finish on the phone.
+ * presses Connect Gmail on the Email add-on's page (item 232), so a Calendar-only member never sees a
+ * Gmail consent. Apple and other inboxes need an app password: these screens find the steps and the
+ * servers, and the add-on's Secrets page takes the password (docs/SETUP-PARITY.md, build item 3).
  */
 
 const options = [
@@ -73,12 +72,6 @@ const uses = {
   ],
   google: [calendar, { name: 'Morning briefing', sub: 'Include today’s events in your briefing.' }],
 }
-
-const emailAddon = (
-  <Link className="underline" to="/addons">
-    Get the Email add-on
-  </Link>
-)
 
 /** ConnectAccount is ConnectGoogle, and the same for Microsoft: one sign-in through Accounts (N1). */
 export function ConnectAccount({ provider }: { provider: 'google' | 'microsoft' }) {
@@ -168,10 +161,9 @@ export function ConnectAccount({ provider }: { provider: 'google' | 'microsoft' 
         ) : (
           <section aria-label="Gmail" className="flex flex-wrap items-center gap-3 rounded-card border border-border p-4">
             <p className="min-w-0 flex-1 basis-60 text-small text-text-muted">
-              Gmail is one more step: Google asks you to approve reading and sending your mail for the Email add-on.
-              {!a?.gmail_connectable && <> {emailAddon}</>}
+              Gmail is one more step, on the Email add-on’s page: Google asks you to approve reading and sending your mail.
             </p>
-            <ConnectGmailButton size="sm" />
+            <AddonLinks addon={EMAIL} />
           </section>
         ))}
       <div className="space-y-3">{action}</div>
@@ -179,42 +171,10 @@ export function ConnectAccount({ provider }: { provider: 'google' | 'microsoft' 
   )
 }
 
-/**
- * FinishOnPhone ends the app-password screens: the password goes in the phone app, never here.
- * The code signs a phone in as the caller, so it exists only while its dialog is open.
- */
-function FinishOnPhone() {
-  const [showCode, setShowCode] = useState(false)
-  return (
-    <section aria-labelledby="finish-on-phone" className="flex flex-col items-start gap-4 rounded-card border border-border p-4 sm:flex-row sm:items-center">
-      <div className="min-w-0 flex-1 space-y-1">
-        <h2 id="finish-on-phone" className="text-body font-semibold text-text">
-          Finish on your phone
-        </h2>
-        <p className="text-small text-text-muted">
-          To keep it safe, the password only goes in the Jarvis app on your phone. Show a code to scan with your phone’s camera, then open
-          Connect your inbox and calendar in the app.
-        </p>
-      </div>
-      <Button className="shrink-0" onClick={() => setShowCode(true)}>
-        Show code
-      </Button>
-      <Dialog
-        open={showCode}
-        onClose={() => setShowCode(false)}
-        title="Finish on your phone"
-        description="Scan this with your phone’s camera. It opens the Jarvis app already signed in."
-      >
-        <div className="flex justify-center">{showCode && <PhoneSignInQR />}</div>
-      </Dialog>
-    </section>
-  )
-}
-
 const appleSteps = [
   'Open Apple’s page below and sign in.',
   'Choose “App-Specific Passwords”, then “+”, and name it Jarvis.',
-  'Copy the password Apple shows, then paste it in the Jarvis app on your phone.',
+  'Copy the password Apple shows, then paste it on the add-on’s page below.',
 ]
 
 const external = (href: string, label: string) => (
@@ -223,6 +183,16 @@ const external = (href: string, label: string) => (
     <ExternalLink size={16} aria-hidden />
   </a>
 )
+
+// Apple's published servers for iCloud Mail.
+const icloudMail = {
+  EMAIL_PROVIDER: 'imap',
+  IMAP_HOST: 'imap.mail.me.com',
+  IMAP_PORT: '993',
+  IMAP_USE_SSL: 'true',
+  SMTP_HOST: 'smtp.mail.me.com',
+  SMTP_PORT: '587',
+}
 
 /** ConnectApple: Apple's app-specific password, with the steps. */
 export function ConnectApple() {
@@ -240,12 +210,32 @@ export function ConnectApple() {
         </ol>
       </Card>
       {external('https://account.apple.com/account/manage', 'Open Apple’s page')}
-      <FinishOnPhone />
+      <section aria-label="Where to paste it" className="space-y-3 rounded-card border border-border p-4">
+        <p className="text-small text-text-muted">The same password works for your calendar and your mail. For mail, your iCloud Mail address is the user name.</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <AddonLinks addon={CALENDAR} prefill={{ CALENDAR_TYPE: 'icloud' }} primary />
+          <AddonLinks addon={EMAIL} prefill={icloudMail} primary />
+        </div>
+      </section>
     </div>
   )
 }
 
-function Found({ s }: { s: MailSettings }) {
+/** mailPrefill is what the Email add-on's page starts with: the servers found, never a password. */
+function mailPrefill(address: string, s: MailSettings): Record<string, string> {
+  const base = { EMAIL_PROVIDER: 'imap', IMAP_USERNAME: address }
+  if (!s.found) return base
+  return {
+    ...base,
+    IMAP_HOST: s.imap_host,
+    IMAP_PORT: String(s.imap_port),
+    IMAP_USE_SSL: String(s.imap_security === 'ssl'),
+    SMTP_HOST: s.smtp_host,
+    SMTP_PORT: String(s.smtp_port),
+  }
+}
+
+function Found({ s, address }: { s: MailSettings; address: string }) {
   const name = s.provider_name || s.domain
   if (s.provider === 'google') {
     return (
@@ -271,9 +261,9 @@ function Found({ s }: { s: MailSettings }) {
     return (
       <>
         <Alert tone="warning" title={`Jarvis couldn’t find the settings for ${s.domain}`}>
-          You can type them in the Jarvis app on your phone. Your email provider’s help pages list them.
+          You can type them on the Email add-on’s page. Your email provider’s help pages list them.
         </Alert>
-        <FinishOnPhone />
+        <AddonLinks addon={EMAIL} prefill={mailPrefill(address, s)} primary />
       </>
     )
   }
@@ -296,7 +286,7 @@ function Found({ s }: { s: MailSettings }) {
           'Use your email password. If it is refused, make an app password in your account’s security settings.'
         )}
       </Alert>
-      <FinishOnPhone />
+      <AddonLinks addon={EMAIL} prefill={mailPrefill(address, s)} primary />
       <ScreenAdvanced screens={[]}>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-small">
           <dt className="text-text-muted">Incoming server (IMAP)</dt>
@@ -308,13 +298,13 @@ function Found({ s }: { s: MailSettings }) {
             {s.smtp_host}:{s.smtp_port} · {secure(s.smtp_security)}
           </dd>
         </dl>
-        <p className="mt-2 text-small text-text-muted">Filled in for you. You can change them in the phone app.</p>
+        <p className="mt-2 text-small text-text-muted">Filled in for you on the Email add-on’s page, where you can change them.</p>
       </ScreenAdvanced>
     </>
   )
 }
 
-/** ConnectOther: an address finds its mail servers (N9); the password goes in on the phone. */
+/** ConnectOther: an address finds its mail servers (N9); the password goes in on the Email add-on's page. */
 export function ConnectOther() {
   const { activeHouseholdId: hh } = useAuth()
   const [address, setAddress] = useState('')
@@ -342,7 +332,7 @@ export function ConnectOther() {
         </p>
       </Card>
       {found.isError && <Alert tone="danger">{errorMessage(found.error, 'Couldn’t look that address up. Try again.')}</Alert>}
-      {found.data && <Found s={found.data} />}
+      {found.data && <Found s={found.data} address={asked} />}
     </div>
   )
 }

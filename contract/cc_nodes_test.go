@@ -118,6 +118,9 @@ func nodeResponseShape() Obj {
 		// four-word fingerprint; null until the node registers one (PUT /node/public-key).
 		shape["public_key"] = NullOr(String)
 		shape["key_fingerprint"] = NullOr(String)
+		// SETUP-PARITY item 3, additive: a request to the node would be answered now (online is
+		// "heard from in the last 15 minutes", true from the moment it registers).
+		shape["connected"] = Bool
 	}
 	return shape
 }

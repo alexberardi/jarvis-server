@@ -121,6 +121,7 @@ The caller is mobile `api/commandDataApi.ts`, from the screens in `screens/Comma
 | `jarvis/nodes/{id}/commands` | `[{"command":"report_tools","details":{"reply_request_id":R,"trusted":true,"request_id":R}}]` | `node_tools.py:78-82` via `node_command_service.py:64-68` |
 | `jarvis/nodes/{id}/command-data/{op}` | see §3.4 | `mobile_command_data.py:126` |
 | node → CC: `jarvis/nodes/{id}/command-data/{op}/response/{correlation_id}` | see §3.4 | node `command_data_handler.py:58` |
+| `jarvis/nodes/{id}/setup/{describe,check}` and `…/response/{correlation_id}` (jarvisd only) | see §3.4a | `internal/modules/cc/addonsetup.go`; agent `internal/agent/nodesettings/setup.go` |
 
 All publishes use QoS 1 (`core/mqtt_client.py:154`, `:251-254`).
 
@@ -271,6 +272,22 @@ Every route:
 - Rows with `user_id` are visible only to that user; rows without one are "legacy, visible to all" (`command_data_handler.py:87-91`).
 - Updates are filtered to `editable` fields, and `data_key` is always dropped (`:314-318`).
 - Create accepts `editable ∪ create_only` fields, and `data_browser_create` stamps the owner (SDK `command.py:572-607`). It fails closed when `requesting_user_id` is None.
+
+### 3.4a An add-on's Secrets page (jarvisd only)
+
+`POST /api/v0/nodes/{node_id}/packages/{package}/setup` and `…/check` (household member) each relay one MQTT
+request and return the node's answer as it is (docs/SETUP-PARITY.md build item 3). `package` is the manifest's name.
+
+| Request | Sent to the node | Answer |
+|---|---|---|
+| `setup/describe` (15 s) | `{correlation_id, package, user_id, draft}` | `{ok, name, title, fields[], sign_ins[], setup_guide, example}`; a field is the SDK's secret spec plus `options[{value,label}]?`, `is_set` and, when not sensitive, `value` |
+| `setup/check` (45 s) | `{correlation_id, package, user_id, request_id}` | `{ok, state, message}`: `ready`, `failed`, `unchecked`, `refused` (the sealed write `request_id` named) or `waiting` (it hasn't arrived) |
+
+`{ok: false, code, error}` is `not_installed`, `failed`, or jarvisd's own `no_answer` (off, or an agent from before
+this). `user_id` is always the caller's, set by jarvisd. `cc_addon_checks` keeps when each person's add-on last
+passed: a `ready` writes the row, `failed` and an uninstall delete it. The broker lets a node publish only its own
+answers. A package can add `setup_options(key)` (the picker's choices) and `setup_check()` (None, or what is wrong);
+without them the agent uses the declared values and the package's check-in items and board tiles.
 
 ### 3.5 FieldSpec and storage schema (SDK, frozen)
 

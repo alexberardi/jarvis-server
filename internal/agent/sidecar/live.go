@@ -96,6 +96,22 @@ func (l *Live) UserSecrets(ctx context.Context, uid int64) (map[string][]nodeset
 	return nil, ErrNoPackages
 }
 
+// PackageSetup is Sidecar.PackageSetup on the sidecar in service.
+func (l *Live) PackageSetup(ctx context.Context, pkg string, uid *int64, draft map[string]string, fieldsOnly bool) (nodesettings.PackageSetup, error) {
+	if sc := l.Current(); sc != nil {
+		return sc.PackageSetup(ctx, pkg, uid, draft, fieldsOnly)
+	}
+	return nodesettings.PackageSetup{}, nodesettings.ErrNoPackage
+}
+
+// PackageCheck is Sidecar.PackageCheck on the sidecar in service.
+func (l *Live) PackageCheck(ctx context.Context, pkg string, uid *int64) (nodesettings.CheckResult, error) {
+	if sc := l.Current(); sc != nil {
+		return sc.PackageCheck(ctx, pkg, uid)
+	}
+	return nodesettings.CheckResult{}, nodesettings.ErrNoPackage
+}
+
 func (l *Live) Summaries(ctx context.Context, command string, records []nodesettings.Object) ([]map[string]any, error) {
 	if sc := l.Current(); sc != nil {
 		return sc.Summaries(ctx, command, records)
