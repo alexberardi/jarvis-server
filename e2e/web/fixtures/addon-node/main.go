@@ -15,6 +15,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -67,10 +68,25 @@ func (a api) Do(ctx context.Context, method, path string, body, out any) error {
 	return nil
 }
 
-// mailbox is the add-on: which fields it has follows the provider picked, as the Email package's do.
-type mailbox struct{ store *nodesettings.Store }
+// music is the add-on with its own OAuth provider (A15), when the config names one: the page's
+// browser signs in and seals the tokens here; its check passes once the person's token is kept.
+const music = "music"
 
-func (m mailbox) PackageSetup(_ context.Context, _ string, uid *int64, draft map[string]string, _ bool) (nodesettings.PackageSetup, error) {
+// mailbox is the add-on: which fields it has follows the provider picked, as the Email package's do.
+type mailbox struct {
+	store *nodesettings.Store
+	oauth string // the stub provider's base URL; "" for no Music add-on
+}
+
+func (m mailbox) PackageSetup(_ context.Context, pkg string, uid *int64, draft map[string]string, _ bool) (nodesettings.PackageSetup, error) {
+	if pkg == music {
+		id := nodesettings.SetupField{SecretSpec: nodesettings.SecretSpec{Key: "MUSIC_CLIENT_ID", Scope: "integration", FriendlyName: "Music Client ID", ValueType: "string"}}
+		return nodesettings.PackageSetup{Fields: []nodesettings.SetupField{id}, Example: "play some music",
+			OwnSignIns: []map[string]any{{"type": "oauth", "provider": music, "friendly_name": "Music", "client_id": "e2e-client",
+				"keys": []string{"access_token", "refresh_token"}, "authorize_url": m.oauth + "/authorize", "exchange_url": m.oauth + "/token",
+				"scopes": []string{"play"}, "supports_pkce": true, "browser": true,
+				"signed_in": m.store.Secret("MUSIC_REFRESH_TOKEN", "user", uid) != ""}}}, nil
+	}
 	f := func(key, name, help string) nodesettings.SetupField {
 		return nodesettings.SetupField{SecretSpec: nodesettings.SecretSpec{Key: key, Scope: "user", FriendlyName: name, Description: help, ValueType: "string"}}
 	}
@@ -92,7 +108,13 @@ func (m mailbox) PackageSetup(_ context.Context, _ string, uid *int64, draft map
 	return d, nil
 }
 
-func (m mailbox) PackageCheck(_ context.Context, _ string, uid *int64) (nodesettings.CheckResult, error) {
+func (m mailbox) PackageCheck(_ context.Context, pkg string, uid *int64) (nodesettings.CheckResult, error) {
+	if pkg == music {
+		if m.store.Secret("MUSIC_REFRESH_TOKEN", "user", uid) == "e2e-refresh-token" {
+			return nodesettings.CheckResult{State: nodesettings.CheckReady}, nil
+		}
+		return nodesettings.CheckResult{State: nodesettings.CheckFailed, Message: "Sign in to Music first."}, nil
+	}
 	if m.store.Secret("EMAIL_PROVIDER", "user", uid) == "imap" && m.store.Secret("IMAP_PASSWORD", "user", uid) == "right-password" {
 		return nodesettings.CheckResult{State: nodesettings.CheckReady}, nil
 	}
@@ -105,6 +127,8 @@ func run() error {
 		Installed                 bool
 		// Gmail is what the add-on asks of Google once Gmail is picked; none unless given.
 		Gmail []string
+		// OAuth is a stub provider's base URL: with it, the Music add-on is installed too.
+		OAuth string
 	}
 	if err := json.Unmarshal([]byte(os.Getenv("ADDON_NODE_CONFIG")), &cfg); err != nil {
 		return err
@@ -126,8 +150,34 @@ func run() error {
 	}
 	var installed atomic.Bool
 	installed.Store(cfg.Installed)
-	box := mailbox{store}
+	box := mailbox{store, cfg.OAuth}
 	h := &nodesettings.Handler{NodeID: cfg.ID, API: cc, Store: store, NodeKey: key, Log: log}
+	// The agent's sidecar exchanges a sealed sign-in's code at the package's own token URL and hands
+	// the tokens to its store_auth_values; Music keeps them per person.
+	h.SignIn = func(ctx context.Context, pkg, provider string, values map[string]string, uid int64) error {
+		if pkg != music || provider != music || cfg.OAuth == "" {
+			return fmt.Errorf("nothing in %s signs in with %s", pkg, provider)
+		}
+		form := url.Values{"grant_type": {"authorization_code"}, "client_id": {"e2e-client"}, "code": {values["code"]},
+			"code_verifier": {values["code_verifier"]}, "redirect_uri": {values["redirect_uri"]}}
+		r, err := http.NewRequestWithContext(ctx, "POST", cfg.OAuth+"/token", strings.NewReader(form.Encode()))
+		if err != nil {
+			return err
+		}
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		resp, err := http.DefaultClient.Do(r)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		var tok struct {
+			RefreshToken string `json:"refresh_token"`
+		}
+		if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&tok) != nil || tok.RefreshToken == "" {
+			return fmt.Errorf("Music refused the sign-in (%d)", resp.StatusCode)
+		}
+		return store.SetSecret("MUSIC_REFRESH_TOKEN", tok.RefreshToken, "user", "string", &uid)
+	}
 	h.PackageFields = func(ctx context.Context, pkg string, uid *int64, draft map[string]string) ([]nodesettings.SecretSpec, error) {
 		d, err := box.PackageSetup(ctx, pkg, uid, draft, true)
 		var out []nodesettings.SecretSpec
@@ -144,6 +194,9 @@ func run() error {
 		}
 	}
 	setup := &nodesettings.Setup{Handler: h, Source: box, Log: log, Manifest: func(pkg string) (string, []nodesettings.SignIn, bool) {
+		if pkg == music {
+			return "Music", nil, cfg.OAuth != ""
+		}
 		return "Email", []nodesettings.SignIn{{Provider: "google", Setting: &nodesettings.SignInSetting{Key: "EMAIL_PROVIDER", Value: "gmail"}}}, pkg == addon && installed.Load()
 	}}
 
@@ -192,6 +245,9 @@ func run() error {
 		list := []any{}
 		if installed.Load() {
 			list = append(list, map[string]any{"name": addon, "title": "Email", "version": "1.0.0", "health": "ok"})
+		}
+		if cfg.OAuth != "" {
+			list = append(list, map[string]any{"name": music, "title": "Music", "version": "1.0.0", "health": "ok"})
 		}
 		return cc.Do(ctx, "POST", "/api/v0/mobile/node-tool-reports/"+commands[0].Details.ReplyTo,
 			map[string]any{"client_tools": []any{}, "available_commands": []any{}, "installed_packages": list}, nil)

@@ -85,6 +85,9 @@ func wireSetup(r *node.Runner, h *nodesettings.Handler, pm *packages.Manager, li
 		}
 		return out, err
 	}
+	h.SignIn = func(_ context.Context, pkg, provider string, values map[string]string, uid int64) error {
+		return live.PackageSignIn(pkg, provider, values, uid)
+	}
 	s := &nodesettings.Setup{Handler: h, Source: live, Manifest: pm.Setup, Log: log}
 	r.Requests[nodesettings.TopicSetup] = s.Handle
 }

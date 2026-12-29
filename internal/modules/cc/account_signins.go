@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -50,17 +49,10 @@ type signInProvider struct {
 	// Jarvis Automation's own app, used unless the household enters its own (Advanced).
 	// shortcut: empty until the user registers and verifies the apps; fill them in then.
 	ClientID, ClientSecret string
-	// Public: PKCE alone, no client secret (Spotify: each home registers its own app, N11).
-	Public bool
 	// Relay: with oauth.relay_url set, the provider redirects to the relay, which bounces the
-	// browser to this install's callback (Spotify takes only HTTPS or loopback redirect URIs). A
-	// provider that isn't Public relays only its built-in client, which also exchanges and refreshes
-	// through the relay (relayExchange): the relay holds that client's secret, no home does.
+	// browser to this install's callback. It relays only its built-in client, which also exchanges
+	// and refreshes through the relay (relayExchange): the relay holds that client's secret, no home does.
 	Relay bool
-	// ProfileURL names who signed in when the token has no id token: its "email", else "display_name".
-	ProfileURL string
-	// HomeAccount: a member who hasn't signed in gets the household's home sign-in on a shared node.
-	HomeAccount bool
 }
 
 // Jarvis Automation's own Google and Microsoft app IDs. Both are public; their secrets are the relay's
@@ -90,16 +82,12 @@ var signInProviders = map[string]signInProvider{
 		Scopes: []string{"openid", "profile", "email", "offline_access", "User.Read"},
 		Params: []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("prompt", "select_account")},
 		Relay:  true},
-	// No Jarvis-owned app: Spotify's policy has each home register its own (decision 2026-12-24-shared-sign-in).
-	"spotify": {Label: "Spotify",
-		Endpoint: oauth2.Endpoint{AuthURL: "https://accounts.spotify.com/authorize", TokenURL: "https://accounts.spotify.com/api/token",
-			AuthStyle: oauth2.AuthStyleInParams},
-		ProfileURL: "https://api.spotify.com/v1/me",
-		Public:     true, Relay: true, HomeAccount: true},
+	// Spotify isn't one: each person signs in with the Spotify add-on's own OAuth on each computer,
+	// sealed to it (docs/SETUP-PARITY.md, Spotify option 2).
 }
 
 // signInOrder is the order the accounts list shows them in.
-var signInOrder = []string{"google", "microsoft", "spotify"}
+var signInOrder = []string{"google", "microsoft"}
 
 func accountClientIDKey(p string) string     { return "accounts." + p + ".client_id" }
 func accountClientSecretKey(p string) string { return "accounts." + p + ".client_secret" }
@@ -109,16 +97,10 @@ func accountDefinitions() []settings.Definition {
 	for _, p := range signInOrder {
 		prov := signInProviders[p]
 		l := prov.Label
-		empty := "Empty: Jarvis Automation's app."
-		if prov.ClientID == "" && prov.Public {
-			empty = "Empty: nobody can sign in with " + l + " yet."
-		}
 		out = append(out, settings.Definition{Key: accountClientIDKey(p), Category: "accounts", Screen: settings.ScreenAccounts, Type: settings.String, Default: "",
-			Description: "Your own " + l + " app's client ID, for signing in with " + l + ". " + empty})
-		if !prov.Public {
-			out = append(out, settings.Definition{Key: accountClientSecretKey(p), Category: "accounts", Screen: settings.ScreenAccounts, Type: settings.String, Default: "", IsSecret: true,
+			Description: "Your own " + l + " app's client ID, for signing in with " + l + ". Empty: Jarvis Automation's app."},
+			settings.Definition{Key: accountClientSecretKey(p), Category: "accounts", Screen: settings.ScreenAccounts, Type: settings.String, Default: "", IsSecret: true,
 				Description: "Your own " + l + " app's client secret. Write-only. Used only with your own client ID."})
-		}
 	}
 	return out
 }
@@ -128,9 +110,6 @@ func accountDefinitions() []settings.Definition {
 func (m *Module) accountClient(ctx context.Context, hh, p string) (id, secret string) {
 	sc := settings.Scope{HouseholdID: hh}
 	if id := strings.TrimSpace(m.settings.String(ctx, accountClientIDKey(p), sc)); id != "" {
-		if signInProviders[p].Public {
-			return id, ""
-		}
 		return id, strings.TrimSpace(m.settings.String(ctx, accountClientSecretKey(p), sc))
 	}
 	prov := signInProviders[p]
@@ -144,7 +123,7 @@ func (m *Module) accountClient(ctx context.Context, hh, p string) (id, secret st
 // the relay (POST <relay>/oauth/token?provider=p), which holds its secret.
 func relayExchange(p, id string) bool {
 	prov := signInProviders[p]
-	return prov.Relay && !prov.Public && id != "" && id == prov.ClientID
+	return prov.Relay && id != "" && id == prov.ClientID
 }
 
 // oauthRelay is oauth.relay_url without a trailing slash, or "".
@@ -285,7 +264,6 @@ type accountSignIn struct {
 // accountRow is a stored sign-in.
 type accountRow struct {
 	email, scopes, secretEnc string
-	home                     bool // the household's home sign-in for this provider
 }
 
 var (
@@ -298,13 +276,6 @@ func (m *Module) registerAccountRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+path, m.user(m.handleListAccounts))
 	mux.HandleFunc("POST "+path+"/{provider}/sign-in", m.user(m.handleAccountSignIn))
 	mux.HandleFunc("DELETE "+path+"/{provider}", m.user(m.handleAccountSignOut))
-	for _, p := range signInOrder { // named: {provider}/home would clash with pending/{confirm} below
-		if signInProviders[p].HomeAccount {
-			h := m.user(func(w http.ResponseWriter, r *http.Request, u authn.User) { m.handleAccountHome(w, r, u, p) })
-			mux.HandleFunc("PUT "+path+"/"+p+"/home", h)
-			mux.HandleFunc("DELETE "+path+"/"+p+"/home", h)
-		}
-	}
 	mux.HandleFunc("GET "+path+"/pending/{confirm}", m.user(m.handlePendingAccount))
 	mux.HandleFunc("POST "+path+"/pending/{confirm}/confirm", m.user(m.handleConfirmAccount))
 	mux.HandleFunc("DELETE "+path+"/pending/{confirm}", m.user(m.handleCancelAccount))
@@ -386,8 +357,8 @@ func (m *Module) memberScopes(ctx context.Context, hh string, uid int64, p strin
 
 func (m *Module) accountRow(ctx context.Context, hh string, uid int64, p string) (accountRow, error) {
 	var a accountRow
-	err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT email, scopes, secret_enc, home FROM cc_account_signins
-		WHERE household_id = ? AND user_id = ? AND provider = ?`, hh, uid, p).Scan(&a.email, &a.scopes, &a.secretEnc, &a.home)
+	err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT email, scopes, secret_enc FROM cc_account_signins
+		WHERE household_id = ? AND user_id = ? AND provider = ?`, hh, uid, p).Scan(&a.email, &a.scopes, &a.secretEnc)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, errNotSignedIn
 	}
@@ -430,16 +401,7 @@ func (m *Module) handleListAccounts(w http.ResponseWriter, r *http.Request, u au
 		id, _ := m.accountClient(ctx, hh, p)
 		redirect, _ := m.accountRedirect(ctx, r, p, "")
 		a := map[string]any{"provider": p, "label": prov.Label, "ready": id != "", "signed_in": false,
-			"email": "", "scopes": []string{}, "needs_more": false, "callback_url": redirect, // what an own app registers
-			"public": prov.Public, "home_account": prov.HomeAccount, "home": false, "home_set": false}
-		if prov.HomeAccount {
-			set, err := m.hasHomeAccount(ctx, hh, p)
-			if err != nil {
-				m.internalError(w, err)
-				return
-			}
-			a["home_set"] = set
-		}
+			"email": "", "scopes": []string{}, "needs_more": false, "callback_url": redirect} // what an own app registers
 		ps, err := m.memberPackageScopes(ctx, hh, u.ID, p)
 		if err != nil {
 			m.internalError(w, err)
@@ -464,7 +426,7 @@ func (m *Module) handleListAccounts(w http.ResponseWriter, r *http.Request, u au
 			return
 		default:
 			granted := strings.Fields(row.scopes)
-			a["signed_in"], a["email"], a["scopes"], a["home"] = true, row.email, granted, row.home
+			a["signed_in"], a["email"], a["scopes"] = true, row.email, granted
 			a["used_for"] = usedFor(ps, granted)
 			a["needs_more"] = slices.ContainsFunc(ps, func(s packageScope) bool { // Gmail is asked only on Connect Gmail: no nag
 				return !slices.Contains(granted, s.Scope) && !(relayExchange(p, id) && isGmailScope(s.Scope))
@@ -506,11 +468,8 @@ func (m *Module) handleAccountSignIn(w http.ResponseWriter, r *http.Request, u a
 	prov := signInProviders[p]
 	id, secret := m.accountClient(ctx, hh, p)
 	if id == "" {
-		where := "Accounts > Advanced" // Google and Microsoft: the home's own app is the Advanced option (item 197)
-		if prov.Public {
-			where = "Accounts"
-		}
-		detailCode(w, http.StatusConflict, prov.Label+" sign-in isn't set up yet. An admin can set it up under "+where+".",
+		// The home's own app is the Advanced option (item 197).
+		detailCode(w, http.StatusConflict, prov.Label+" sign-in isn't set up yet. An admin can set it up under Accounts > Advanced.",
 			"account_provider_not_set_up")
 		return
 	}
@@ -567,10 +526,10 @@ func (m *Module) handleAccountSignIn(w http.ResponseWriter, r *http.Request, u a
 }
 
 // accountRedirect is the redirect URI p's sign-in with client id uses: the OAuth relay's bounce
-// for a Relay provider (a Public one, or its built-in client) when the relay is set (relayed),
+// for a Relay provider's built-in client when the relay is set (relayed),
 // else jarvisd's own callback.
 func (m *Module) accountRedirect(ctx context.Context, r *http.Request, p, id string) (string, bool) {
-	if prov := signInProviders[p]; prov.Relay && (prov.Public || relayExchange(p, id)) {
+	if prov := signInProviders[p]; prov.Relay && relayExchange(p, id) {
 		if relay := m.oauthRelay(ctx); relay != "" {
 			return relay + "/oauth/bounce", true
 		}
@@ -656,9 +615,6 @@ func (m *Module) handleAccountCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	who := idTokenEmail(tok)
-	if who == "" {
-		who = m.profileName(ctx, s.provider, tok)
-	}
 	// Not saved here: whoever started it may have sent the link to someone else. The member
 	// confirms it from their own Jarvis session; the id goes only to this browser.
 	s.tokens.Token, s.email, s.granted, s.expires = tok, who, granted, m.now().Add(accountConfirmTTL)
@@ -778,78 +734,6 @@ func idTokenEmail(tok *oauth2.Token) string {
 		return c.Email
 	}
 	return c.PreferredUsername
-}
-
-// profileName is who signed in by p's profile endpoint (email, else display name), best effort.
-func (m *Module) profileName(ctx context.Context, p string, tok *oauth2.Token) string {
-	u := signInProviders[p].ProfileURL
-	if u == "" {
-		return ""
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return ""
-	}
-	tok.SetAuthHeader(req)
-	res, err := m.connectorClient().HTTP.Do(req)
-	if err != nil {
-		m.deps.Log.Warn("cc: account profile not read", "provider", p, "err", err)
-		return ""
-	}
-	defer res.Body.Close()
-	var me struct {
-		Email       string `json:"email"`
-		DisplayName string `json:"display_name"`
-	}
-	if res.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(res.Body, 1<<16)).Decode(&me) != nil {
-		return ""
-	}
-	return cmp.Or(me.Email, me.DisplayName)
-}
-
-// hasHomeAccount reports whether the household has a home sign-in for p.
-func (m *Module) hasHomeAccount(ctx context.Context, hh, p string) (bool, error) {
-	var n int
-	err := m.deps.DB.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM cc_account_signins
-		WHERE household_id = ? AND provider = ? AND home = 1`, hh, p).Scan(&n)
-	return n > 0, err
-}
-
-// PUT …/accounts/<p>/home: an admin makes their own sign-in the household's home account,
-// the one shared nodes use for a member who hasn't signed in (N11). DELETE: no home account.
-// The mark is on the sign-in's row, so signing out or leaving the household clears it.
-func (m *Module) handleAccountHome(w http.ResponseWriter, r *http.Request, u authn.User, p string) {
-	hh := r.PathValue("household_id")
-	if err := m.requireRole(r.Context(), u.ID, hh, authn.RoleAdmin); err != nil {
-		m.writeErr(w, err)
-		return
-	}
-	err := m.deps.DB.Tx(r.Context(), func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(r.Context(), `UPDATE cc_account_signins SET home = 0
-			WHERE household_id = ? AND provider = ? AND home = 1`, hh, p); err != nil {
-			return err
-		}
-		if r.Method != http.MethodPut {
-			return nil
-		}
-		res, err := tx.ExecContext(r.Context(), `UPDATE cc_account_signins SET home = 1
-			WHERE household_id = ? AND user_id = ? AND provider = ?`, hh, u.ID, p)
-		if err != nil {
-			return err
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return errNotSignedIn
-		}
-		return nil
-	})
-	switch {
-	case errors.Is(err, errNotSignedIn):
-		detail(w, http.StatusConflict, "Sign in with "+signInProviders[p].Label+" first")
-	case err != nil:
-		m.internalError(w, err)
-	default:
-		w.WriteHeader(http.StatusNoContent)
-	}
 }
 
 // DELETE …/accounts/{provider}: signs the caller out, telling the provider when it can be told.
@@ -1049,20 +933,7 @@ func (m *Module) handleProviderToken(w http.ResponseWriter, r *http.Request, n *
 		return
 	}
 	label := signInProviders[p].Label
-	account := "own"
 	tok, scopes, err := m.accountToken(r.Context(), n.HouseholdID, uid, p)
-	// Not signed in: a shared node (never a personal one or a computer) plays as the home's account.
-	if errors.Is(err, errNotSignedIn) && signInProviders[p].HomeAccount && n.row.shared && !n.row.desktop() {
-		var home int64
-		switch qerr := m.deps.DB.Read.QueryRowContext(r.Context(), `SELECT user_id FROM cc_account_signins
-			WHERE household_id = ? AND provider = ? AND home = 1`, n.HouseholdID, p).Scan(&home); {
-		case qerr == nil:
-			account = "home"
-			tok, scopes, err = m.accountToken(r.Context(), n.HouseholdID, home, p)
-		case !errors.Is(qerr, sql.ErrNoRows):
-			err = qerr
-		}
-	}
 	switch {
 	case errors.Is(err, errNotSignedIn):
 		detailCode(w, http.StatusNotFound, "This person hasn't signed in with "+label+". They can under Accounts.", "account_not_signed_in")
@@ -1076,7 +947,7 @@ func (m *Module) handleProviderToken(w http.ResponseWriter, r *http.Request, n *
 			expires = tok.Expiry.UTC().Format(time.RFC3339)
 		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"access_token": tok.AccessToken, "expires_at": expires,
-			"scopes": strings.Fields(scopes), "account": account}) // account "home": the household's, not this person's
+			"scopes": strings.Fields(scopes), "account": "own"}) // never "home" since the home account (Spotify's, N11) went
 	}
 }
 

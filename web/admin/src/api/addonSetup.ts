@@ -1,3 +1,4 @@
+import type { OwnSignIn } from '@/lib/addonOAuth'
 import { hpkeSeal, randomId, SEALED_INFO } from '@/lib/hpke'
 import { apiClient } from './client'
 import type { InstallStatus } from './store'
@@ -41,6 +42,8 @@ export interface AddonSetupOk {
   title: string
   fields: SetupField[]
   sign_ins: AddonSignIn[]
+  /** The add-on's own sign-ins (Spotify's): this browser signs in and seals the tokens to the device. */
+  own_sign_ins?: OwnSignIn[]
   /** Markdown, as the add-on wrote it. */
   setup_guide?: unknown
   example?: string
@@ -74,13 +77,17 @@ export async function checkAddon(nodeId: string, pkg: string, requestId?: string
 
 export type SealedValues = Record<string, string | null>
 
-/** saveAddonValues seals values (null clears one) to the node's key and sends them; it returns the write's request id. */
+/**
+ * saveAddonValues seals values (null clears one) to the node's key and sends them; it returns the write's request id.
+ * With provider, values are a sign-in's tokens for the add-on's own provider: the device hands them to the add-on.
+ */
 export async function saveAddonValues(
   to: { nodeId: string; publicKey: string },
   pkg: string,
   userId: number,
   values: SealedValues,
   now = Date.now(),
+  provider?: string,
 ): Promise<string> {
   const requestId = randomId()
   const plaintext = JSON.stringify({
@@ -90,6 +97,7 @@ export async function saveAddonValues(
     request_id: requestId,
     sealed_at: Math.floor(now / 1000),
     values,
+    ...(provider ? { provider } : {}),
   })
   await apiClient.post(`${node(to.nodeId)}/secrets/sealed`, {
     package: pkg,

@@ -86,7 +86,6 @@ var householdControllable = []householdSetting{
 	{key: accountClientSecretKey("google"), typ: "string", own: true, secret: true},
 	{key: accountClientIDKey("microsoft"), typ: "string", own: true},
 	{key: accountClientSecretKey("microsoft"), typ: "string", own: true, secret: true},
-	{key: accountClientIDKey("spotify"), typ: "string", own: true}, // public: PKCE, no secret
 }
 
 func householdSettingType(key string) (householdSetting, bool) {

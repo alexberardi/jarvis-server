@@ -20,6 +20,8 @@ interface Options {
   installed?: boolean
   /** What the add-on asks of Google once Gmail is picked. */
   gmail?: string[]
+  /** A stub OAuth provider's base URL: the computer has the Music add-on too, which signs in with it. */
+  oauth?: string
 }
 
 /** registerComputer adds a computer that isn't on yet; startAddonNode turns it on. */
@@ -28,11 +30,11 @@ export async function registerComputer(token: string, householdId: string, name:
   return { id, key: await provisionNode(token, householdId, { id, name, room: 'office', kind: 'desktop' }) }
 }
 
-export async function startAddonNode(node: { id: string; key: string }, { installed = true, gmail = [] }: Options = {}): Promise<AddonNode> {
+export async function startAddonNode(node: { id: string; key: string }, { installed = true, gmail = [], oauth = '' }: Options = {}): Promise<AddonNode> {
   const scratch = mkdtempSync(path.join(tmpdir(), 'jarvis-addon-node-'))
   const binary = path.join(scratch, 'addon-node')
   execFileSync('bash', ['-c', '. scripts/lib/go.sh; CGO_ENABLED=0 go build -o "$1" ./e2e/web/fixtures/addon-node', 'addon-fixture', binary], { cwd: repoRoot })
-  const config = { URL: env('SBX_CC'), Broker: env('SBX_MQTT'), ID: node.id, Key: node.key, Dir: scratch, Installed: installed, Gmail: gmail }
+  const config = { URL: env('SBX_CC'), Broker: env('SBX_MQTT'), ID: node.id, Key: node.key, Dir: scratch, Installed: installed, Gmail: gmail, OAuth: oauth }
   const child = spawn(binary, [], { env: { ...process.env, ADDON_NODE_CONFIG: JSON.stringify(config) }, stdio: ['ignore', 'pipe', 'inherit'] })
   const stop = async () => {
     if (child.exitCode === null && child.signalCode === null) {

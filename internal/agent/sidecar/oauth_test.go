@@ -15,7 +15,7 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/agent/sdkhost"
 )
 
-// A package's get_access_token_info("spotify") is the token jarvisd hands the node for the
+// A package's get_access_token_info("microsoft") is the token jarvisd hands the node for the
 // person who asked (GET provider-token?user_id=), with whose it is; none without a user or a
 // sign-in, and the token never reaches the log. The package's scopes are in its description.
 func TestPackageGetsTheAskersProviderToken(t *testing.T) {
@@ -48,7 +48,7 @@ func TestPackageGetsTheAskersProviderToken(t *testing.T) {
 	defer sc.Close()
 
 	want := []string{"user-modify-playback-state", "user-read-playback-state"}
-	if got := sc.ProviderScopes(); len(got) != 1 || strings.Join(got["tunes"]["spotify"], ",") != strings.Join(want, ",") {
+	if got := sc.ProviderScopes(); len(got) != 1 || strings.Join(got["tunes"]["microsoft"], ",") != strings.Join(want, ",") {
 		t.Fatalf("scopes = %v", got)
 	}
 
@@ -68,7 +68,7 @@ func TestPackageGetsTheAskersProviderToken(t *testing.T) {
 		t.Fatalf("home token = %v", out)
 	}
 	mu.Lock()
-	if len(asked) != 2 || asked[0] != "GET /api/v0/node/provider-token/spotify?user_id=7" {
+	if len(asked) != 2 || asked[0] != "GET /api/v0/node/provider-token/microsoft?user_id=7" {
 		t.Fatalf("asked = %v", asked)
 	}
 	asked = nil
@@ -130,7 +130,7 @@ func TestTwoProviderTokensAtOnce(t *testing.T) {
 		if !ok {
 			t.Fatalf("call %d = %v", i, out)
 		}
-		for _, provider := range []string{"spotify", "google"} {
+		for _, provider := range []string{"microsoft", "google"} {
 			if info, _ := out[provider].(map[string]any); info["token"] != "sekrit-"+provider || info["account"] != "home" {
 				t.Errorf("call %d: %s = %v", i, provider, out[provider])
 			}

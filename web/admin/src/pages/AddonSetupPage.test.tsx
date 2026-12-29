@@ -3,19 +3,20 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import type { AddonSetupOk, SetupField } from '@/api/addonSetup'
+import type { OwnSignIn } from '@/lib/addonOAuth'
 import AddonSetupPage from './AddonSetupPage'
 
 const api = vi.hoisted(() => ({ getAddonSetup: vi.fn(), checkAddon: vi.fn(), saveAddonValues: vi.fn(), requestUninstall: vi.fn(), pollUninstall: vi.fn() }))
 const accounts = vi.hoisted(() => ({ listAccounts: vi.fn(), accountSignIn: vi.fn(), accountSignOut: vi.fn() }))
 const nodes = vi.hoisted(() => ({ getNodeLiveness: vi.fn() }))
 const household = vi.hoisted(() => ({ listMembers: vi.fn() }))
-const auth = vi.hoisted(() => ({ superuser: false }))
+const auth = vi.hoisted(() => ({ superuser: false, role: 'member' }))
 vi.mock('@/api/addonSetup', async (orig) => ({ ...(await orig<typeof import('@/api/addonSetup')>()), ...api }))
 vi.mock('@/api/accounts', async (orig) => ({ ...(await orig<typeof import('@/api/accounts')>()), ...accounts }))
 vi.mock('@/api/nodes', async (orig) => ({ ...(await orig<typeof import('@/api/nodes')>()), ...nodes }))
 vi.mock('@/api/household', async (orig) => ({ ...(await orig<typeof import('@/api/household')>()), ...household }))
 vi.mock('@/hooks/useAuth', () => ({
-  useAuth: () => ({ activeHouseholdId: 'h1', households: [{ id: 'h1', name: 'Home', role: 'member' }], state: { user: { id: 7, is_superuser: auth.superuser } } }),
+  useAuth: () => ({ activeHouseholdId: 'h1', households: [{ id: 'h1', name: 'Home', role: auth.role }], state: { user: { id: 7, is_superuser: auth.superuser } } }),
 }))
 
 const pc = { node_id: 'pc1', node_kind: 'desktop', room: 'office', name: 'Office PC', household_id: 'h1', online: true, last_seen: null, last_seen_version: null, is_busy: false, public_key: 'KEY', key_fingerprint: 'copy gossip cereal alter' }
@@ -28,7 +29,7 @@ const password = (over: Partial<SetupField> = {}) =>
 const setup = (over: Partial<AddonSetupOk> = {}): AddonSetupOk => ({
   ok: true, name: 'email', title: 'Email', fields: [provider(), host(), password()], sign_ins: [], setup_guide: '**Yahoo** needs an app password.', example: 'check my email', ...over,
 })
-const google = (over: Record<string, unknown> = {}) => ({ provider: 'google', label: 'Google', ready: true, signed_in: false, email: '', scopes: [], package_scopes: [], needs_more: false, callback_url: '', public: false, ...over })
+const google = (over: Record<string, unknown> = {}) => ({ provider: 'google', label: 'Google', ready: true, signed_in: false, email: '', scopes: [], package_scopes: [], needs_more: false, callback_url: '', ...over })
 
 function renderPage(pkg = 'email', state?: unknown) {
   render(
@@ -47,6 +48,7 @@ const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 beforeEach(() => {
   vi.resetAllMocks()
   auth.superuser = false
+  auth.role = 'member'
   nodes.getNodeLiveness.mockResolvedValue([pc])
   api.getAddonSetup.mockResolvedValue(setup())
   api.saveAddonValues.mockResolvedValue('r1')
@@ -241,5 +243,91 @@ describe('AddonSetupPage', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('heading', { name: 'Add-ons list' })).toBeInTheDocument()
     expect(api.requestUninstall).toHaveBeenCalledWith('pc1', 'email')
+  })
+
+  // An add-on's own sign-in (A15): this browser signs in with PKCE and seals the tokens to the computer.
+  const spotify = (over: Partial<OwnSignIn> = {}): OwnSignIn => ({
+    type: 'oauth', provider: 'spotify', friendly_name: 'Spotify', client_id: 'spot-id', keys: ['access_token', 'refresh_token'],
+    authorize_url: 'https://accounts.spotify.com/authorize', exchange_url: 'https://accounts.spotify.com/api/token', scopes: ['streaming'],
+    supports_pkce: true, browser: true, signed_in: false, ...over,
+  })
+  const clientId = field('SPOTIFY_CLIENT_ID', { scope: 'integration', friendly_name: 'Spotify Client ID', value: 'spot-id', is_set: true })
+
+  it('signs in to an add-on’s own provider from this browser, and keeps its client ID for admins', async () => {
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign, origin: 'https://jarvis.example' })
+    api.getAddonSetup.mockResolvedValue(setup({ name: 'spotify', title: 'Spotify', fields: [clientId], own_sign_ins: [spotify()] }))
+    renderPage('spotify')
+    const region = await screen.findByRole('region', { name: 'Sign in' })
+    expect(within(region).getByText(/only Office PC keeps the sign-in/)).toBeInTheDocument()
+    // A member: no client ID field, no dashboard steps, and no shared sign-ins asked for.
+    expect(screen.queryByLabelText('Spotify Client ID')).toBeNull()
+    expect(screen.getByText('An admin sets up the rest of Spotify for the whole home.')).toBeInTheDocument()
+    expect(within(region).queryByText(/Redirect URI/)).toBeNull()
+    expect(accounts.listAccounts).not.toHaveBeenCalled()
+
+    fireEvent.click(within(region).getByRole('button', { name: 'Connect Spotify' }))
+    const url = new URL(assign.mock.calls[0][0])
+    expect(url.origin + url.pathname).toBe('https://accounts.spotify.com/authorize')
+    expect(url.searchParams.get('redirect_uri')).toBe('https://jarvis.example/addon-sign-in')
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256')
+    vi.unstubAllGlobals()
+  })
+
+  it('shows an admin the client ID with the developer-dashboard steps beside it', async () => {
+    auth.superuser = true
+    api.getAddonSetup.mockResolvedValue(setup({ name: 'spotify', title: 'Spotify', fields: [clientId], own_sign_ins: [spotify({ signed_in: true })] }))
+    renderPage('spotify')
+    expect(await screen.findByLabelText('Spotify Client ID')).toHaveValue('spot-id')
+    expect(screen.getByRole('link', { name: 'the Spotify developer dashboard' })).toHaveAttribute('href', 'https://developer.spotify.com/dashboard')
+    expect(screen.getByText(/User Management, up to 25/)).toBeInTheDocument()
+    expect(screen.getByText(/\/addon-sign-in$/)).toBeInTheDocument()
+    const region = screen.getByRole('region', { name: 'Sign in' })
+    expect(within(region).getByText(/Signed in on Office PC/)).toBeInTheDocument()
+    expect(within(region).getByRole('button', { name: 'Sign in again' })).toBeInTheDocument()
+  })
+
+  // Spotify declares its sign-in only once its client ID is set: the steps to get one show before that.
+  const unsetId = field('SPOTIFY_CLIENT_ID', { scope: 'integration', friendly_name: 'Spotify Client ID' })
+
+  it('shows a household admin (not a superuser) the dashboard steps before the client ID is set', async () => {
+    auth.role = 'admin'
+    api.getAddonSetup.mockResolvedValue(setup({ name: 'spotify', title: 'Spotify', fields: [unsetId], own_sign_ins: [] }))
+    renderPage('spotify')
+    expect(await screen.findByLabelText('Spotify Client ID')).toHaveValue('')
+    expect(screen.getByRole('link', { name: 'the Spotify developer dashboard' })).toBeInTheDocument()
+    expect(screen.getByText(/\/addon-sign-in$/)).toBeInTheDocument()
+    const region = screen.getByRole('region', { name: 'Sign in' })
+    expect(within(region).getByText(/Put the Spotify client ID in below first/)).toBeInTheDocument()
+    expect(within(region).queryByRole('button')).toBeNull()
+    expect(screen.queryByText(/An admin sets up the rest/)).toBeNull()
+  })
+
+  it('tells a member an admin sets Spotify up first, with no dead button', async () => {
+    api.getAddonSetup.mockResolvedValue(setup({ name: 'spotify', title: 'Spotify', fields: [unsetId], own_sign_ins: [] }))
+    renderPage('spotify')
+    const region = await screen.findByRole('region', { name: 'Sign in' })
+    expect(within(region).getByText('An admin has to set up Spotify for this home before you can sign in.')).toBeInTheDocument()
+    expect(within(region).queryByRole('button')).toBeNull()
+    expect(screen.queryByText(/phone app/)).toBeNull()
+    expect(screen.queryByLabelText('Spotify Client ID')).toBeNull()
+    expect(screen.queryByText(/developer dashboard/)).toBeNull()
+  })
+
+  it('says plainly when only the phone app can sign in, with no button', async () => {
+    api.getAddonSetup.mockResolvedValue(setup({ name: 'hub', title: 'Hub', fields: [], own_sign_ins: [spotify({ provider: 'hub', friendly_name: 'Hub', browser: false })] }))
+    renderPage('hub')
+    const region = await screen.findByRole('region', { name: 'Sign in' })
+    expect(within(region).getByText('Hub’s sign-in only works from the Jarvis phone app. Open the app, find this add-on on Office PC and sign in there.')).toBeInTheDocument()
+    expect(within(region).queryByRole('button')).toBeNull()
+  })
+
+  it('checks the add-on once it is back from its own sign-in', async () => {
+    api.getAddonSetup.mockResolvedValue(setup({ name: 'spotify', title: 'Spotify', fields: [], own_sign_ins: [spotify({ signed_in: true })] }))
+    renderPage('spotify', { signedIn: { requestId: 'r9', name: 'Spotify' } })
+    expect(await screen.findByText('Spotify is ready.')).toBeInTheDocument()
+    expect(api.checkAddon).toHaveBeenCalledWith('pc1', 'spotify', 'r9')
+    expect(api.checkAddon).toHaveBeenCalledTimes(1)
+    expect(api.saveAddonValues).not.toHaveBeenCalled()
   })
 })

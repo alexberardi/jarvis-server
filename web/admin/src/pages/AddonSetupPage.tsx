@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type SyntheticEvent } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, ChevronRight } from 'lucide-react'
@@ -6,15 +6,18 @@ import { listAccounts } from '@/api/accounts'
 import { checkAddon, getAddonSetup, saveAddonValues, type AddonCheckOk, type AddonSetupOk, type SealedValues, type SetupField } from '@/api/addonSetup'
 import { getNodeLiveness, isConnected, type NodeLiveness } from '@/api/nodes'
 import { ChoiceField, SecretField } from '@/components/addons/AddonFields'
+import AddonOwnSignInRow, { ClientIdSteps } from '@/components/addons/AddonOwnSignInRow'
 import AddonSignInRow from '@/components/addons/AddonSignInRow'
 import UninstallAddon from '@/components/addons/UninstallAddon'
 import Markdown from '@/components/chat/Markdown'
 import { Alert, Button, buttonStyles, Card, CardHeader, ErrorState, PageHeader, SkeletonList, Spinner, toast } from '@/components/ui'
 import { useAccountSignIn } from '@/hooks/useAccountSignIn'
 import { useAuth } from '@/hooks/useAuth'
+import { DASHBOARD, startOwnSignIn } from '@/lib/addonOAuth'
 import { isGmail, missing, pick, signInState, toSave, usesSignIn, visibleFields, type Edits } from '@/lib/addonSetup'
 import { nodeLabel } from '@/lib/chatNode'
 import { errorMessage } from '@/lib/errors'
+import type { AddonSignedIn } from './AddonSignInPage'
 
 /** A link here can fill in fields (Connect's mail servers). Never a password: it stays in the browser's history. */
 export interface AddonSetupState {
@@ -68,14 +71,21 @@ export default function AddonSetupPage() {
 type Outcome = AddonCheckOk | { ok: false; error: string }
 
 function AddonSetup({ node, pkg }: { node: NodeLiveness; pkg: string }) {
-  const { state } = useAuth()
+  const { state, households } = useAuth()
   const user = state.user
   const hh = node.household_id ?? ''
   const nodeName = nodeLabel(node)
   const online = isConnected(node)
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const prefill = (useLocation().state as AddonSetupState | null)?.prefill ?? {}
+  const located = useLocation().state as (AddonSetupState & Partial<AddonSignedIn>) | null
+  const prefill = located?.prefill ?? {}
+  const superuser = Boolean(user?.is_superuser)
+  const role = households.find((h) => h.id === hh)?.role
+  /** A household admin or owner, or a superuser (the computer refuses anyone else's household-wide write). */
+  const admin = superuser || role === 'admin' || role === 'owner'
+  /** Household-wide settings (Spotify's client ID) are an admin's; each person sets their own. */
+  const forMe = (f: SetupField) => admin || f.scope === 'user'
 
   const [edits, setEdits] = useState<Edits>(prefill)
   // The choices other fields follow, sent so those show before anything is saved. Never a secret.
@@ -95,8 +105,12 @@ function AddonSetup({ node, pkg }: { node: NodeLiveness; pkg: string }) {
     retry: false,
   })
   const setup = setupQ.data?.ok ? setupQ.data : undefined
-  const hasSignIns = Boolean(setup?.sign_ins.length)
-  const accounts = useQuery({ queryKey: ['accounts', hh], queryFn: () => listAccounts(hh), enabled: hasSignIns, retry: false })
+  const hasShared = Boolean(setup?.sign_ins.length)
+  const own = setup?.own_sign_ins ?? []
+  // An add-on declares its own sign-in only once its client ID is set (Spotify): until then, say who sets it.
+  const unset = (setup?.fields ?? []).flatMap((f) => (DASHBOARD[f.key] && !own.some((o) => o.provider === DASHBOARD[f.key].provider) ? [DASHBOARD[f.key]] : []))
+  const hasSignIns = hasShared || own.length > 0 || unset.length > 0
+  const accounts = useQuery({ queryKey: ['accounts', hh], queryFn: () => listAccounts(hh), enabled: hasShared, retry: false })
 
   /** seal saves values on the device, or throws. */
   async function seal(values: SealedValues): Promise<string> {
@@ -114,11 +128,12 @@ function AddonSetup({ node, pkg }: { node: NodeLiveness; pkg: string }) {
     }
   }
 
-  async function run(values: SealedValues) {
+  /** run saves values (or checks the write `sealed` names) and says how the add-on did. */
+  async function run(values: SealedValues, sealed?: string) {
     setBusy(true)
     setOutcome(null)
     try {
-      const requestId = Object.keys(values).length > 0 ? await seal(values) : undefined
+      const requestId = sealed ?? (Object.keys(values).length > 0 ? await seal(values) : undefined)
       const r = await check(requestId)
       setOutcome(r)
       if (r.ok && r.state !== 'refused' && r.state !== 'waiting') {
@@ -144,6 +159,18 @@ function AddonSetup({ node, pkg }: { node: NodeLiveness; pkg: string }) {
     if (setup && list.data?.some((a) => providers.includes(a.provider) && signInState(pkg, a) === 'connected') && Object.keys(toSave(setup.fields, edits)).length === 0) void run({})
   }
   const signIn = useAccountSignIn(hh, () => void afterSignIn())
+
+  // Back from the add-on's own sign-in (AddonSignInPage): check it, once.
+  const signedIn = located?.signedIn
+  const checkedSignIn = useRef(false)
+  useEffect(() => {
+    if (!signedIn || !online || checkedSignIn.current) return
+    checkedSignIn.current = true
+    toast(`Signed in to ${signedIn.name}`)
+    void run({}, signedIn.requestId)
+    navigate('.', { replace: true, state: null }) // a reload doesn't check it again
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the device is online
+  }, [signedIn, online])
 
   /** connect picks this sign-in in the add-on's settings first: only then does it ask for its permissions. */
   function connect(s: AddonSetupOk, provider: string) {
@@ -191,7 +218,7 @@ function AddonSetup({ node, pkg }: { node: NodeLiveness; pkg: string }) {
   function onSave(e: SyntheticEvent) {
     e.preventDefault()
     if (!setup) return
-    const lacking = missing(setup.fields, edits)
+    const lacking = missing(setup.fields, edits).filter((k) => setup.fields.some((f) => f.key === k && forMe(f)))
     setErrors(lacking)
     if (lacking.length > 0) {
       toast.error('Fill in what’s missing first.')
@@ -225,7 +252,9 @@ function AddonSetup({ node, pkg }: { node: NodeLiveness; pkg: string }) {
   } else if (!setup) {
     body = <SkeletonList rows={4} label="Loading the add-on" />
   } else {
-    const shown = visibleFields(setup.fields, edits)
+    const visible = visibleFields(setup.fields, edits)
+    const shown = visible.filter(forMe)
+    const adminOnly = visible.length - shown.length
     const secrets = shown.filter((f) => f.is_sensitive)
     const choices = shown.filter((f) => !f.is_sensitive)
     const guide = typeof setup.setup_guide === 'string' ? setup.setup_guide.trim() : ''
@@ -235,7 +264,37 @@ function AddonSetup({ node, pkg }: { node: NodeLiveness; pkg: string }) {
         {hasSignIns && (
           <Card as="section" aria-labelledby="addon-sign-in">
             <CardHeader id="addon-sign-in" title="Sign in" />
-            {accounts.isError ? (
+            {own.length + unset.length > 0 && (
+              <ul className="divide-y divide-border">
+                {own.map((o) => (
+                  <AddonOwnSignInRow
+                    key={o.provider}
+                    signIn={o}
+                    nodeName={nodeName}
+                    admin={admin}
+                    disabled={busy || !node.public_key}
+                    onSignIn={() => {
+                      try {
+                        window.location.assign(startOwnSignIn(o, { nodeId: node.node_id, pkg }, window.location.origin))
+                      } catch (err) {
+                        toast.error(errorMessage(err, 'Could not start the sign-in'))
+                      }
+                    }}
+                  />
+                ))}
+                {unset.map((d) => (
+                  <li key={d.provider} className="py-3 first:pt-0 last:pb-0">
+                    <p className="text-subheading text-text">{d.name}</p>
+                    <p className="text-small break-words text-text-muted">
+                      {admin
+                        ? `Put the ${d.name} client ID in below first (the steps are beside it), then sign in here.`
+                        : `An admin has to set up ${d.name} for this home before you can sign in.`}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {!hasShared ? null : accounts.isError ? (
               <ErrorState className="py-2" title="Couldn't check your sign-ins" message={errorMessage(accounts.error, 'The server did not answer.')} onRetry={() => void accounts.refetch()} />
             ) : !accounts.data ? (
               <SkeletonList rows={1} label="Checking your sign-ins" />
@@ -252,7 +311,7 @@ function AddonSetup({ node, pkg }: { node: NodeLiveness; pkg: string }) {
                       title={title}
                       account={account}
                       used={usesSignIn(setup, s.provider, edits)}
-                      superuser={Boolean(user?.is_superuser)}
+                      superuser={superuser}
                       disabled={busy}
                       onConnect={() => connect(setup, s.provider)}
                       onUse={() => {
@@ -286,7 +345,10 @@ function AddonSetup({ node, pkg }: { node: NodeLiveness; pkg: string }) {
             )}
             <div className="space-y-4">
               {secrets.map((f) => (
-                <SecretField key={f.key} {...field(f)} />
+                <div key={f.key} className="space-y-1">
+                  <SecretField {...field(f)} />
+                  {admin && <ClientIdSteps fieldKey={f.key} />}
+                </div>
               ))}
             </div>
           </Card>
@@ -296,12 +358,16 @@ function AddonSetup({ node, pkg }: { node: NodeLiveness; pkg: string }) {
             <CardHeader id="addon-choices" title="Choices" />
             <div className="space-y-4">
               {choices.map((f) => (
-                <ChoiceField key={f.key} {...field(f)} onPick={choose} householdId={hh} />
+                <div key={f.key} className="space-y-1">
+                  <ChoiceField {...field(f)} onPick={choose} householdId={hh} />
+                  {admin && <ClientIdSteps fieldKey={f.key} />}
+                </div>
               ))}
             </div>
           </Card>
         )}
-        {!hasSignIns && shown.length === 0 && <Alert title="Nothing to fill in">{title} works without a sign-in, a password or a choice.</Alert>}
+        {adminOnly > 0 && <p className="text-small text-text-muted">An admin sets up the rest of {title} for the whole home.</p>}
+        {!hasSignIns && shown.length === 0 && adminOnly === 0 && <Alert title="Nothing to fill in">{title} works without a sign-in, a password or a choice.</Alert>}
         <OutcomeNote outcome={outcome} title={title} example={setup.example} nodeName={nodeName} busy={busy} onAgain={() => void run({})} />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <Button type="submit" variant="primary" loading={busy} disabled={setupQ.isPlaceholderData}>

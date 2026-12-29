@@ -39,7 +39,9 @@ stream has no contract test; its `done` gains an optional `tools_changed` (same 
 Sealed secret writes are **jarvisd-only**: `TestCCSealedSecrets` freezes
 `POST /api/v0/nodes/{node_id}/secrets/sealed` (409 before the node has a pinned key, 422 on a bad
 body, 201 `{id, node_id, config_type, status, created_at}`), the `sealed` envelope a
-`settings:sealed` item carries in `GET …/config/pending`, and `PUT`/`GET …/secrets/status`
+`settings:sealed` item carries in `GET …/config/pending` (`{package, request_id, keys, enc, user_id,
+admin}`; `admin`: the sender is a household admin or owner, or a superuser, and only then does the node
+store a household-wide key; an envelope without it counts as a member's), and `PUT`/`GET …/secrets/status`
 (204; `{node_id, has_key, updated_at, packages}`) (docs/SETUP-PARITY.md build item 2).
 
 The add-on's Secrets page is **jarvisd-only**: `TestCCAddonSetup` freezes

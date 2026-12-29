@@ -1,4 +1,4 @@
-"""An installed package's command that plays as whoever asked: their Spotify token, or the home's."""
+"""An installed package's command that plays as whoever asked: their Microsoft token, or the home's."""
 
 import asyncio
 from typing import List
@@ -16,7 +16,7 @@ class Play(IJarvisCommand):
 
     @property
     def description(self) -> str:
-        return "Play music on the asker's Spotify."
+        return "Play music on the asker's account."
 
     @property
     def parameters(self) -> List[JarvisParameter]:
@@ -32,8 +32,8 @@ class Play(IJarvisCommand):
 
     @property
     def authentication(self) -> AuthenticationConfig:
-        # SDK 0.36.0 shares only Google and Microsoft, so Spotify still names itself here.
-        return AuthenticationConfig(type="oauth", provider="spotify", friendly_name="Spotify", client_id="tunes",
+        # SDK 0.36.0 shares only Google and Microsoft, so the provider names itself here.
+        return AuthenticationConfig(type="oauth", provider="microsoft", friendly_name="Microsoft", client_id="tunes",
                                     scopes=["user-modify-playback-state", "user-read-playback-state"])
 
     def generate_prompt_examples(self) -> List[CommandExample]:
@@ -45,11 +45,11 @@ class Play(IJarvisCommand):
     def run(self, request_info, **kwargs) -> CommandResponse:
         if kwargs.get("both"):
             async def both():
-                return await asyncio.gather(*(asyncio.to_thread(get_access_token_info, p) for p in ("spotify", "google")))
+                return await asyncio.gather(*(asyncio.to_thread(get_access_token_info, p) for p in ("microsoft", "google")))
 
-            spotify, google = asyncio.run(both())
-            return CommandResponse.success_response(context_data={"spotify": spotify, "google": google},
+            microsoft, google = asyncio.run(both())
+            return CommandResponse.success_response(context_data={"microsoft": microsoft, "google": google},
                                                     wait_for_input=False)
-        info = get_access_token_info("spotify")
-        return CommandResponse.success_response(context_data={"info": info, "token": get_access_token("spotify")},
+        info = get_access_token_info("microsoft")
+        return CommandResponse.success_response(context_data={"info": info, "token": get_access_token("microsoft")},
                                                 wait_for_input=False)

@@ -1,7 +1,9 @@
 package sidecar
 
 import (
+	"cmp"
 	"encoding/json"
+	"errors"
 	"sort"
 
 	"github.com/alexberardi/jarvis-server/internal/agent/nodesettings"
@@ -116,6 +118,27 @@ func (s *Sidecar) StoreAuth(provider string, values map[string]any, uid any) (st
 		return "", nil
 	}
 	return *res.Stored, s.RefreshDevices()
+}
+
+// PackageSignIn finishes a sign-in with pkg's own OAuth provider from its page (A15): values are the
+// code, its PKCE verifier and the redirect URI the browser sealed here. The sidecar exchanges them at
+// the provider's token URL (the package's own) and hands the tokens to the package as uid.
+func (s *Sidecar) PackageSignIn(pkg, provider string, values map[string]string, uid int64) error {
+	var res struct {
+		Stored string `json:"stored"`
+		Error  string `json:"error"`
+	}
+	if err := s.roundTrip("sign_in", map[string]any{"package": pkg, "provider": provider, "values": values, "user_id": uid}, &res); err != nil {
+		return err
+	}
+	if res.Stored == "" {
+		return errors.New(cmp.Or(res.Error, "the sign-in wasn't kept"))
+	}
+	// The tokens are kept: a refresh that fails now doesn't undo the sign-in (its code is spent).
+	if err := s.RefreshDevices(); err != nil {
+		s.log.Warn("sidecar: devices not refreshed after a sign-in", "package", pkg, "err", err)
+	}
+	return nil
 }
 
 // CameraWatcher is a configured camera family whose watch_events() the node runs (camera-link

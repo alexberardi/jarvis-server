@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 // fakeT records how a check ended; Fatalf and Skipf stop it as the real ones do (by panic here).
@@ -83,5 +84,30 @@ func TestBusyFatalf(t *testing.T) {
 		if f.end != want {
 			t.Errorf("%s: %s, want %s (%s)", path, f.end, want, f.reason)
 		}
+	}
+}
+
+// A provider that never answers is cut off before the tests' own client gives up on jarvisd
+// (cc's testClient, 30 s), so the check fails with an error Retry can retry and then skip.
+func TestBusyClientTimesOut(t *testing.T) {
+	hang := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-hang }))
+	defer srv.Close()
+	defer close(hang)
+	old := ProviderTimeout
+	ProviderTimeout = 50 * time.Millisecond
+	defer func() { ProviderTimeout = old }()
+	b := &Busy{}
+	if resp, err := b.Client().Get(srv.URL); err == nil {
+		resp.Body.Close()
+		t.Fatal("a hung provider answered")
+	}
+	f := &fakeT{TB: t}
+	run(f, func() { b.Fatalf(f, "check failed") })
+	if f.end != "skip" {
+		t.Errorf("%s, want skip (%s)", f.end, f.reason)
+	}
+	if old >= 30*time.Second {
+		t.Errorf("ProviderTimeout %v is not under cc's 30 s test client", old)
 	}
 }

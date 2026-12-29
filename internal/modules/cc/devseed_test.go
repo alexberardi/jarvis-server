@@ -12,7 +12,7 @@ import (
 )
 
 // The journey lane's seeded Google sign-in (item 250): sealed with the install's own key, it
-// refreshes with the test's app at Google's token endpoint and is the household's home sign-in.
+// refreshes with the test's app at Google's token endpoint.
 func TestSeedAccountSignIn(t *testing.T) {
 	e := newEnv(t, envOpts{noMQTT: true})
 	e.auth.addUser(7, "hh-1", authn.RoleMember)
@@ -32,8 +32,8 @@ func TestSeedAccountSignIn(t *testing.T) {
 		t.Fatalf("token %v scopes %q err %v, want the seeded app's refresh", tok, scopes, err)
 	}
 	row, err := e.m.accountRow(ctx, "hh-1", 7, "google")
-	if err != nil || !row.home || row.email != s.Email {
-		t.Fatalf("row %+v err %v, want the home sign-in", row, err)
+	if err != nil || row.email != s.Email {
+		t.Fatalf("row %+v err %v, want the seeded sign-in", row, err)
 	}
 	if strings.Contains(row.secretEnc, "rt-1") || strings.Contains(row.secretEnc, "own-secret") {
 		t.Fatal("the seeded tokens are stored in the clear")

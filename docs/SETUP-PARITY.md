@@ -153,8 +153,15 @@ on jarvisd: its callback (`/api/v0/accounts/oauth/callback`, `internal/modules/c
 the code (through jarvis-relay for the built-in apps), and the refresh token is stored in jarvisd encrypted with
 cc's token cipher; packages get a short-lived access token from jarvisd through their node when they run. That
 was decided on 2026-12-24 and moving the button to the Secrets page does not change it. Only a package's own
-OAuth (A15, Spotify) ends on the node: the browser does the PKCE exchange and seals the tokens to the node, as
-the phone does with K2 today.
+OAuth (A15, Spotify) ends on the node: the browser runs PKCE and seals the code to the node, as the phone does
+with K2 today. **As built (item #263):** the browser keeps the verifier, the provider sends it back to
+`/addon-sign-in`, and the page seals the code, its verifier and the redirect URI (a sealed write with
+`provider`); the node's sidecar (`sign_in`) exchanges them at the token URL from the package's own code and
+hands the tokens to `store_auth_values` as the person. The browser can't do the exchange itself: jarvisd's
+CSP is `connect-src 'self'`, and loosening it would weaken the page's guard against injected scripts. So the
+tokens never reach the page, and a provider's CORS doesn't matter. A provider that needs a client secret or a
+local discovery (Home Assistant) stays phone-only: the page says "…'s sign-in only works from the Jarvis phone
+app", with no button.
 
 **Today no node has such a key.** There is no X25519/HPKE code in the Go tree or the web; #949's design is not
 built (only `nodesettings/crypto.go`, K2's AES-GCM, exists). So this needs a node key on the agent, Pi and
@@ -226,7 +233,22 @@ the developer-dashboard step and adding each member's Spotify email by hand stay
 The Spotify Connect receiver (go-librespot, [2026-11-07](decisions/2026-11-07-provider-agnostic-playback.md))
 needs no developer app and is unaffected either way.
 
-Options for the user:
+**Decided (user, 2026-12-28, item #263): option (2), stronger than (b).** Spotify's tokens live on each
+computer, sealed to it like any A15 provider: each person signs in on every computer that has the Spotify
+add-on. Spotify is no longer a shared sign-in (out of cc's providers and the sidecar's `SIGN_IN_PROVIDERS`;
+the household client ID setting, the home account and its routes are gone, and a migration drops the tokens
+jarvisd held). Its client ID is the add-on's own `SPOTIFY_CLIENT_ID` setting, shown on its page to a
+household admin or owner (or a superuser) with the developer-dashboard steps and the redirect URI
+(`<origin>/addon-sign-in`) beside it, also before it is set (the package declares its sign-in only once it is);
+a member sees that an admin sets Spotify up first. There is no Accounts entry. Only an admin's write of a
+household-wide key is stored: jarvisd marks the sealed write's envelope `admin`, and the node refuses a
+household key without it (an older jarvisd's envelope has none, so it fails closed). A sealed sign-in's
+one-time code is exchanged at most once, whatever comes of it.
+**Left to #269 (jarvis-cmd-spotify):** cmd-spotify still keeps one household token (scope integration), so it
+becomes per person; #137's playback path reads the node's tokens instead of jarvisd's `oauth.token`; and the
+package's setup guide drops the relay's redirect URI and its "Authenticate" steps for this page's.
+
+The options as they were put to the user:
 
 - **(a) Keep the per-home app on Accounts**, with a guided setup (dashboard steps, redirect URI to copy, the
   member list), and the same Connect on the Spotify add-on's page. Keeps what #87/#138 built.

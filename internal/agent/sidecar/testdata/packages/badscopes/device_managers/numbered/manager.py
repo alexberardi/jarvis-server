@@ -8,7 +8,7 @@ class Numbered(IJarvisDeviceManager):
     name = "numbered"
     friendly_name = "Numbered"
     can_edit_devices = False
-    authentication = AuthenticationConfig(type="oauth", provider="microsoft", scopes=5)
+    authentication = AuthenticationConfig(type="oauth", provider="google", scopes=5)
 
     async def collect_devices(self) -> list:
         return []

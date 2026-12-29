@@ -1,10 +1,12 @@
 // An add-on's Secrets page (docs/SETUP-PARITY.md, build item 3): Install picks the only computer
 // and opens it; passwords and choices are saved sealed, a real check decides "ready"; Uninstall
-// deletes them. The computer is e2e/web/fixtures/addon-node: the agent's own key, store and checks.
+// deletes them. An add-on's own OAuth signs in from the browser, sealed to the computer (item 4).
+// The computer is e2e/web/fixtures/addon-node: the agent's own key, store and checks.
+import { createHash } from 'node:crypto'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Page, Request } from '@playwright/test'
-import { householdOf, must, newUser, switchHousehold, createHousehold, tokenOf, unique } from '../helpers/api'
+import { householdOf, joinHousehold, must, newUser, switchHousehold, createHousehold, tokenOf, unique } from '../helpers/api'
 import { registerComputer, startAddonNode, type AddonNode } from '../helpers/addonnode'
 import { env, stateFile } from '../helpers/env'
 import { expect, test } from '../helpers/fixtures'
@@ -93,6 +95,78 @@ test('a member sets up an inbox: passwords sealed, choices picked, and ready onl
     expect(consoleErrors).toEqual([])
   } finally {
     await node?.stop()
+  }
+})
+
+// A package's own OAuth (A15, build item 4): this browser signs in with PKCE at the add-on's provider
+// (a stub here) and seals the code and its verifier to the computer, which exchanges them; the add-on
+// is ready only once its check passes. jarvisd relays the sign-in sealed, and no token reaches the browser.
+test('a member signs in to an add-on’s own provider from the browser, sealed to the computer', async ({ asUser, consoleErrors }) => {
+  let challenge = ''
+  const tokensAsked: string[] = []
+  const provider = http.createServer((req, res) => {
+    const url = new URL(req.url ?? '/', 'http://x')
+    if (url.pathname === '/authorize') {
+      challenge = url.searchParams.get('code_challenge') ?? ''
+      const back = new URL(url.searchParams.get('redirect_uri') ?? '')
+      back.searchParams.set('code', 'e2e-code')
+      back.searchParams.set('state', url.searchParams.get('state') ?? '')
+      res.writeHead(302, { Location: back.toString() })
+      res.end()
+      return
+    }
+    let body = ''
+    req.on('data', (c) => (body += c))
+    req.on('end', () => {
+      const form = new URLSearchParams(body)
+      tokensAsked.push(body)
+      const verified = createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url') === challenge
+      res.writeHead(verified && form.get('code') === 'e2e-code' ? 200 : 400, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify(verified ? { access_token: 'e2e-access-token', refresh_token: 'e2e-refresh-token', expires_in: 3600 } : { error: 'invalid_grant' }))
+    })
+  })
+  await new Promise<void>((ok) => provider.listen(0, '127.0.0.1', ok))
+  const owner = await newUser('ownsignin')
+  const u = await joinHousehold(owner, await newUser('ownsignin-m'))
+  const name = unique('Den PC')
+  const computer = await registerComputer(owner.token, owner.householdId, name)
+  const sent: Request[] = []
+  let node: AddonNode | undefined
+  try {
+    node = await startAddonNode(computer, { oauth: `http://127.0.0.1:${(provider.address() as AddressInfo).port}` })
+    // The household's owner (an admin, not a superuser) sets the home's client ID.
+    const ownerPage = await asUser(owner)
+    await ownerPage.goto(`/addons/${computer.id}/music`)
+    await expect(ownerPage.getByLabel('Music Client ID')).toBeVisible({ timeout: 15_000 })
+    await expect(ownerPage.getByText(/An admin sets up the rest/)).toHaveCount(0)
+
+    const page = await asUser(u)
+    page.on('request', (r) => sent.push(r))
+    await page.goto(`/addons/${computer.id}/music`)
+    const signIn = page.getByRole('region', { name: 'Sign in' })
+    await expect(signIn.getByText(`only ${name} keeps the sign-in`, { exact: false })).toBeVisible({ timeout: 15_000 })
+    // The client ID is the home's: an admin's to set, not a member's.
+    await expect(page.getByLabel('Music Client ID')).toHaveCount(0)
+    await expect(page.getByText('An admin sets up the rest of Music for the whole home.')).toBeVisible()
+    await shot(page, 'addon-own-sign-in')
+
+    await signIn.getByRole('button', { name: 'Connect Music' }).click()
+    await expect(page.getByText('Music is ready.')).toBeVisible({ timeout: 20_000 })
+    await expect(page).toHaveURL(new RegExp(`/addons/${computer.id}/music$`))
+    await expect(signIn.getByText(`Signed in on ${name}`, { exact: false })).toBeVisible()
+    await shot(page, 'addon-own-sign-in-ready')
+
+    // The computer asked for the tokens once, with the browser's PKCE verifier; the browser sent the
+    // code only sealed, and never asked for a token itself.
+    expect(tokensAsked).toHaveLength(1)
+    const bodies = sent.map((r) => r.postData() ?? '').join('\n')
+    expect(bodies).toContain('"ciphertext"')
+    expect(bodies).not.toContain('e2e-code')
+    expect(sent.some((r) => r.url().endsWith('/token'))).toBe(false)
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await node?.stop()
+    provider.close()
   }
 })
 

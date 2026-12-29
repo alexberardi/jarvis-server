@@ -73,23 +73,21 @@ func TestMalformedScopesDontBreakTheOtherPackages(t *testing.T) {
 			"managers": []string{"device_managers/numbered/manager.py"}},
 		map[string]any{"name": "tunes", "commands": []string{"commands/play/command.py"}})
 	got := sc.ProviderScopes()
-	if want := map[string][]string{"spotify": {"user-modify-playback-state", "user-read-playback-state"}}; !reflect.DeepEqual(got["tunes"], want) {
+	if want := map[string][]string{"microsoft": {"user-modify-playback-state", "user-read-playback-state"}}; !reflect.DeepEqual(got["tunes"], want) {
 		t.Fatalf("the good package's scopes = %v, want %v", got["tunes"], want)
 	}
 	bad := got["badscopes"]
+	// Google's: the family's string, split; the manager's scopes, no list, add nothing.
 	if want := []string{"openid", "email"}; !reflect.DeepEqual(bad["google"], want) {
 		t.Fatalf("a string's scopes = %q, want %q", bad["google"], want)
 	}
-	if _, ok := bad["microsoft"]; ok {
-		t.Fatalf("scopes that are no list = %q", bad["microsoft"])
-	}
-	sp := bad["spotify"]
+	sp := bad["microsoft"]
 	if len(sp) != 100 || !reflect.DeepEqual(sp[:3], []string{"streaming", "user-top-read", "extra-0"}) || sp[99] != "extra-97" {
 		t.Fatalf("%d scopes = %q", len(sp), sp)
 	}
 	// The package is named on stderr, which reaches the log a moment later.
-	want := []string{"package badscopes: spotify scopes dropped", "not a string (int)", "not a string (NoneType)", "empty",
-		"longer than 512 bytes", "22 over the limit of 100", "package badscopes: microsoft scopes dropped: not a list (int)"}
+	want := []string{"package badscopes: microsoft scopes dropped", "not a string (int)", "not a string (NoneType)", "empty",
+		"longer than 512 bytes", "22 over the limit of 100", "package badscopes: google scopes dropped: not a list (int)"}
 	deadline := time.Now().Add(5 * time.Second)
 	for _, w := range want {
 		for !strings.Contains(logs.String(), w) {

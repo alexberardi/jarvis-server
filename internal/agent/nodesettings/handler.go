@@ -60,6 +60,10 @@ type Handler struct {
 	// sealed write is checked against these, so one write can pick a calendar type and fill in the
 	// password only that type has. nil, or a package it doesn't know: Commands' own.
 	PackageFields func(ctx context.Context, pkg string, uid *int64, draft map[string]string) ([]SecretSpec, error)
+	// SignIn, if set, finishes a sealed sign-in (SealedPlain.Provider) with pkg's own provider as
+	// uid: values are the code, its PKCE verifier and the redirect URI; it exchanges them and hands
+	// the tokens to the package (the sidecar's sign_in). nil: sign-ins are refused.
+	SignIn func(ctx context.Context, pkg, provider string, values map[string]string, uid int64) error
 	// Now is the clock for sealed writes' age (nil: time.Now).
 	Now func() time.Time
 
@@ -329,7 +333,7 @@ func (h *Handler) ConfigPush(ctx context.Context) int {
 }
 
 // applySealed opens, checks and stores one sealed secret write. One that fails isn't acked: it
-// stays pending until jarvisd drops it (SealedMaxAge).
+// stays pending until jarvisd drops it (SealedMaxAge); a sign-in whose code was tried is.
 func (h *Handler) applySealed(ctx context.Context, it pending) bool {
 	if h.NodeKey == nil || it.Envelope == nil {
 		h.Log.Warn("config: sealed write waiting but this node has no key to open it", "has_envelope", it.Envelope != nil)
@@ -340,7 +344,14 @@ func (h *Handler) applySealed(ctx context.Context, it pending) bool {
 		now = h.Now()
 	}
 	p, err := CheckSealed(h.NodeKey, h.NodeID, *it.Envelope, it.Ciphertext, now)
-	if err == nil {
+	switch {
+	case err == nil && p.Provider != "" && h.SignIn == nil:
+		err = errors.New("this device can't take a sign-in yet")
+	case err == nil && p.Provider != "":
+		err = h.Store.ApplySignIn(p, now, func(values map[string]string, uid int64) error {
+			return h.SignIn(ctx, p.Package, p.Provider, values, uid)
+		})
+	case err == nil:
 		var cmds []Command
 		if h.Commands != nil {
 			cmds = h.Commands(ctx)
@@ -353,7 +364,8 @@ func (h *Handler) applySealed(ctx context.Context, it pending) bool {
 	h.noteSealed(it.Envelope.RequestID, err)
 	if err != nil {
 		h.Log.Error("config: sealed write not applied", "package", it.Envelope.Package, "request_id", it.Envelope.RequestID, "err", err)
-		return false
+		// A sign-in tried once is done whatever came of it: acked, so its code isn't pushed again.
+		return p.Provider != "" && h.Store.notSeen(it.Envelope.RequestID) != nil
 	}
 	h.Log.Info("config: sealed write applied", "package", p.Package, "keys", keysOf(p), "personal", p.UserID != nil)
 	if h.SecretsChanged != nil {
@@ -396,6 +408,9 @@ func (h *Handler) noteSealed(requestID string, err error) {
 
 // sealedOutcome is whether a sealed write was applied, or why it was refused.
 func (h *Handler) sealedOutcome(requestID string) (applied bool, refused string) {
+	if why := h.Store.SignInRefused(requestID); why != "" {
+		return false, why // kept by the store, so a later replay's "already applied" doesn't hide it
+	}
 	h.Store.mu.Lock()
 	_, applied = h.Store.s.SealedSeen[requestID]
 	h.Store.mu.Unlock()
