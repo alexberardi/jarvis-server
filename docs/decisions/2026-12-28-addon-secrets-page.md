@@ -1,7 +1,7 @@
 # How the web's add-on page asks, checks and waits
 
 - **Date:** 2026-12-28 (made while building item #262; the page itself was approved by the user in
-  [SETUP-PARITY.md](../SETUP-PARITY.md))
+  [SETUP-PARITY.md](../SETUP-PARITY.md); see [the approval](2026-12-28-setup-parity-approved.md))
 
 SETUP-PARITY.md left open what the real check is, what the page says when it fails, and how the page learns the
 real options.

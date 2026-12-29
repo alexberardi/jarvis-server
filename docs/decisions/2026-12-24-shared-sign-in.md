@@ -97,7 +97,7 @@ jarvis-command-sdk 0.34.0: `AuthenticationConfig(provider="google", scopes=[…]
 
 **Superseded (2026-12-28, item #263, docs/SETUP-PARITY.md Spotify option 2):** Spotify is no longer a
 shared sign-in. It signs in with the Spotify add-on's own OAuth on its page, sealed to each computer; the
-household client ID, the home account and the tokens jarvisd held are gone. What follows is the history.
+household client ID, the home account and the tokens jarvisd held are gone. What follows is the history. See [the approval](2026-12-28-setup-parity-approved.md).
 
 - **No Jarvis-owned app.** Spotify's developer policy has each home register its own app, so
   `spotify` has no built-in client: sign-in answers that it isn't set up until an admin enters the
