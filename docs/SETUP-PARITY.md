@@ -1,11 +1,11 @@
 # Setup in one place: one add-on page, the same on the web and the phone
 
-Status: spec. **Q1 decided (b)** and **Q2 decided yes** by the user on 2026-12-28 (Q2 in item #253); **Q3 decided**
-(item #256): Accounts stays an active page; shared sign-ins rule decided (#255); Spotify: a shared sign-in is not
-feasible, recommendation recorded, the choice is the user's ([Spotify](#spotify)). Loop item #247, which replaces
-#241 (PR #1027); goal, path and build list corrected by #252 (the user's 12-28 clarification: first run stays on
-the web). Nothing here is built until the user approves this spec; the build items at the end are proposals only
-and are not filed (the user is reviewing the setup map first).
+Status: **approved by the user on 2026-12-28**, Spotify included: (b) approved, then tightened to option 2 by
+#263 ([decision](decisions/2026-12-28-setup-parity-approved.md)). **Q1 decided (b)** and **Q2 decided yes** (Q2 in
+item #253); **Q3 decided** (item #256): Accounts stays an active page; shared sign-ins rule decided (#255);
+Spotify decided option 2 ([Spotify](#spotify)). Loop item #247, which replaces #241 (PR #1027); goal, path and
+build list corrected by #252 (the user's 12-28 clarification: first run stays on the web). The build items at the
+end are filed; each says its item and state.
 
 ## The complaint and the goal
 
@@ -255,10 +255,12 @@ The options as they were put to the user:
 - **(b) The user's fallback: Spotify signs in on its add-on's page only, no Accounts entry.** The client ID
   (admin only) and the dashboard steps move to that page (A15, build item 4).
 
+*History:* the recommendation put to the user, approved as (b) and then tightened to option 2 above (#263).
+
 **Recommendation: (b).** Spotify cannot meet the bar for a shared sign-in, and only one add-on uses it, so an
 Accounts entry adds a second place without saving anyone a sign-in. Cost: it undoes built work (Spotify in
 `signInOrder` and the Advanced client ID, #87's home account, #138's phone row) and needs follow-up code items,
-not filed here (build item 7). **The choice is the user's.**
+not filed here (build item 7). **Approved (b), then option 2 (#263).**
 
 ## In-flight items this must fit
 
@@ -340,18 +342,18 @@ setup links to it, and it moves under the person's own settings (You). The admin
 Microsoft / Spotify app" moves to Advanced. The alternative, deleting it, leaves no place to sign out of a
 sign-in that several add-ons share.
 
-## Build items (proposed; filed only after the user approves this spec)
+## Build items (approved 2026-12-28; each with its item and state)
 
 Web and phone screens of a step land together. Items marked *held* add an `/api` route or touch auth, so they
 wait for the user's review.
 
 1. **Node key** (M, *held*). X25519 key pair on the Go agent and Pi (keychain, else 0600 file; wiped on sign-out,
    re-enrolment, factory reset, `uninstall --purge`), registered with jarvisd and pinned per node (Q1 b),
-   fingerprint on the node's page. Shared with #949's design. *Built (item #260)*: see
+   fingerprint on the node's page. Shared with #949's design. *Built (item #260, PR #1042)*: see
    [agent DESIGN, "The node key"](agent/DESIGN.md).
 2. **Sealed secret writes and settings status** (M–L, *held*). The relay route for web and phone, the node opening
    and storing under the right scope, "which secrets are set", and (Q2, decided yes) non-sensitive choices in clear. A golden
-   HPKE vector in `testdata/` the web and phone both test against. *Built (item #261)*: `POST
+   HPKE vector in `testdata/` the web and phone both test against. *Built (item #261, PR #1043)*: `POST
    /api/v0/nodes/{id}/secrets/sealed` (a member's sealed write, relayed as a `settings:sealed` config push, deleted
    on ack, dropped after 24 h), `PUT`/`GET …/secrets/status` (the node's report: which secrets are set, per person
    only for the caller, and the non-sensitive values). Suite DHKEM(X25519, HKDF-SHA256) / HKDF-SHA256 /
@@ -364,7 +366,7 @@ wait for the user's review.
    where the add-on can list them), the real check before "ready", opened after Install (computer picked
    automatically when there is one); Add your computers waits for the computer to come online. Deletes
    `SetupNote`, `SETTINGS_NOTE`, `FinishOnPhone`; moves `ConnectGmailButton` off Accounts and Add-ons. The agent
-   page's Secrets section takes the same words. *Built (item #262)*: `/addons/{node}/{package}` on the web, opened
+   page's Secrets section takes the same words. *Built (item #262, PR #1044)*: `/addons/{node}/{package}` on the web, opened
    from Install, Add-ons ("Your add-ons"), Connect and Accounts. The add-on is named by its **package name**
    (`email`), the same name the sealed write carries.
    - *What it shows* comes live from the device: `POST /api/v0/nodes/{id}/packages/{package}/setup` asks it for the
@@ -386,12 +388,18 @@ wait for the user's review.
      the inboxes that have no shared sign-in (iCloud, Yahoo).
    - *Left for other repos*: `setup_options` / `setup_check` in the Calendar and Email packages, and their setup
      guides, which still send people to Accounts.
-4. **Package's own OAuth on the web** (S–M). A15 through the browser, sealed to the node.
-5. **One setup checklist** (S–M). jarvisd keeps the steps and their states; both surfaces render it.
-6. **Invite QR** (S). People and the phone's members screen.
+4. **Package's own OAuth on the web** (S–M). A15 through the browser, sealed to the node. *Built (item #263, PR
+   #1046)*, with Spotify option 2 ([Spotify](#spotify)). The cmd-spotify side is follow-up item #269.
+5. **One setup checklist** (S–M). jarvisd keeps the steps and their states; both surfaces render it. *Built on the web
+   (PR #1041)*; the phone's is in item 8.
+6. **Invite QR** (S). People and the phone's members screen. *Built on the web (PR #1040)*; the phone's is in
+   item 8.
 7. **Accounts parity** (S). Q3 decided: Accounts has the same actions (Sign in, Sign in again, Sign out) and
-   "Used for" line on web and phone; checks what #91/#93/#138 (in qa) already cover. With Spotify (b), removes
-   the Spotify entry from Accounts on both.
+   "Used for" line on web and phone; checks what #91/#93/#138 (in qa) already cover. With Spotify option 2, removes
+   the Spotify entry from Accounts on both. *Partly done:* the "Used for" line is on the web (#254, PR #1036) and
+   Spotify left the web's Accounts with #263 (PR #1046). The phone's Spotify row (jarvis-node-mobile, not
+   checked here) and the parity check itself are not built and have no item yet.
 8. **jarvis-node-mobile, batched** (L): the same Secrets page on the sealed path (for edits after setup), the
-   checklist, the invite QR, pinning the node key. No first run on the phone. Shown on Android and iOS.
+   checklist, the invite QR, pinning the node key. No first run on the phone. Shown on Android and iOS. *Item #267 (in qa).*
 9. **Docs** (S): fold the answers into this file, STATUS.md's "Not ported, on purpose" and the decisions above.
+   *Done (item #268)*: [decision](decisions/2026-12-28-setup-parity-approved.md).

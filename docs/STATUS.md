@@ -12,7 +12,7 @@ Edit it only when the state changes: an item is ticked or added, or the Next lin
 
 Spec: [SIMPLE-SETUP.md](SIMPLE-SETUP.md) (S1–S8 decided; [decision](decisions/2026-12-24-jarvis-made-simple.md)). Mockups of every screen are done; new features and Q3–Q5 answered (N1–N13, N15 in; N14 not now); two non-technical testers reviewed (Q1). Building in the loop, feature `simple-setup`, in the spec's step order.
 
-Setup in one place (#247, replaces #241): [SETUP-PARITY.md](SETUP-PARITY.md), spec; Q1 decided (b), Q2 decided yes, Q3 decided: Accounts stays an active page, same sign-in as the add-on's page (#256); Spotify: decided option 2 (#263): signs in on its add-on's page only, sealed to each computer, no Accounts entry; a package's own OAuth on the web is built (#263, the computer exchanges the code); shared Google / Microsoft sign-ins stay shared, credentials once (#255); first run stays on the web (#252); nothing built or filed yet.
+Setup in one place (#247, replaces #241): [SETUP-PARITY.md](SETUP-PARITY.md), approved by the user 2026-12-28 ([decision](decisions/2026-12-28-setup-parity-approved.md)); Q1 decided (b), Q2 decided yes, Q3 decided: Accounts stays an active page, same sign-in as the add-on's page (#256); Spotify: decided option 2 (#263): signs in on its add-on's page only, sealed to each computer, no Accounts entry; a package's own OAuth on the web is built (#263, the computer exchanges the code); shared Google / Microsoft sign-ins stay shared, credentials once (#255); first run stays on the web (#252). Built on the web: node key (#1042), sealed secret writes (#1043), the add-on's Secrets page (#1044), a package's own OAuth (#1046), one setup checklist (#1041), invite QR (#1040); the phone's batch is #267 (in qa); cmd-spotify per person is #269; Accounts parity is not filed yet.
 
 ### Skills and Jarvis as an MCP server (2026-12-22)
 
@@ -53,11 +53,13 @@ Done. Not ported, on purpose: audio cards and the callback-result page (see the 
 Not ported, on purpose:
 - **Voice profile enrollment.** The phone records it well; the web would need the microphone for
   little gain.
-- **Anything that needs K2** (user, 2026-12-09: K2 never goes to the server):
-  - integration OAuth sign-in;
+- **Anything that needs K2** (user, 2026-12-09: K2 never goes to the server; still true):
   - the household credentials list;
   - fast-path toggles.
-  These read or write node data encrypted with K2, which only the phone holds.
+  These read or write node data encrypted with K2, which only the phone holds. An add-on's sign-in and its
+  secrets are no longer here: since SETUP-PARITY (Q1 b, [decision](decisions/2026-12-28-setup-parity-approved.md))
+  the web seals them to the computer's own key on the add-on's page, so neither K2 nor the plaintext reaches the
+  server.
 
 Next: full alarms. Spec and question queue: [ALARMS.md](ALARMS.md).
 
