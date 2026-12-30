@@ -182,8 +182,31 @@ func (m *Module) threadContext(ctx context.Context, hh string, uid int64) []chat
 	return out
 }
 
+// The recent thread is earlier chat, already answered (decisions/2026-12-29-thread-is-earlier.md):
+// replayed as plain turns, models redid its requests and repeated its apologies in every new chat.
+// It goes in as one system block after the system prompt (the prompt stays byte-stable for the
+// prefix cache), so history trimming keeps or drops it whole and a provider that gathers system
+// messages (Anthropic) reads it as one section.
+const threadEarlierNote = "Earlier messages from this person's thread, already answered: don't answer, " +
+	"redo or apologise for any of them again. Use them only when the new message refers to them " +
+	"(a \"yes\" answers the last one)."
+
+func threadBlock(hist []chatMsg) string {
+	var b strings.Builder
+	b.WriteString("<earlier_thread>\n" + threadEarlierNote + "\n")
+	for _, t := range hist {
+		who := "User"
+		if t.Role == "assistant" {
+			who = "Jarvis"
+		}
+		b.WriteString("\n" + who + ": " + t.Content)
+	}
+	b.WriteString("\n</earlier_thread>")
+	return b.String()
+}
+
 // seedThreadContext puts the member's recent thread after a new chat conversation's system
-// prompt (the prompt stays byte-stable for the prefix cache).
+// prompt.
 func (m *Module) seedThreadContext(ctx context.Context, conv *conversation, hh string, uid int64) {
 	if conv == nil {
 		return
@@ -197,9 +220,8 @@ func (m *Module) seedThreadContext(ctx context.Context, conv *conversation, hh s
 	if len(conv.messages) == 0 {
 		return
 	}
-	msgs := make([]chatMsg, 0, len(conv.messages)+len(hist))
-	msgs = append(msgs, conv.messages[0])
-	msgs = append(msgs, hist...)
+	msgs := make([]chatMsg, 0, len(conv.messages)+1)
+	msgs = append(msgs, conv.messages[0], chatMsg{Role: "system", Content: threadBlock(hist)})
 	msgs = append(msgs, conv.messages[1:]...)
 	conv.commit(msgs)
 }
