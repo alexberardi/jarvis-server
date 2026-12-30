@@ -2,6 +2,7 @@ package cc
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -69,18 +70,26 @@ func TestThreadChatInboxAndContext(t *testing.T) {
 		seen = append(seen, mm["role"].(string)+": "+c)
 	}
 	joined := strings.Join(seen, "\n")
-	for _, w := range []string{"user: what's the weather?", "assistant: It's sunny today.", "assistant: ☀️ Your morning\nDentist at 3 PM. Book a ride?"} {
-		if !strings.Contains(joined, w) {
-			t.Fatalf("context lacks %q:\n%s", w, joined)
-		}
+	// one system block, marked as earlier and already answered, before the new turn
+	block := "system: <earlier_thread>\n" + threadEarlierNote + "\n\nUser: what's the weather?\nJarvis: It's sunny today.\n" +
+		"Jarvis: ☀️ Your morning\nDentist at 3 PM. Book a ride?\n</earlier_thread>"
+	if !strings.Contains(joined, block) {
+		t.Fatalf("context lacks the earlier block:\n%s", joined)
 	}
-	if strings.Index(joined, "Book a ride?") > strings.LastIndex(joined, "yes please") {
+	if strings.Index(joined, block) > strings.LastIndex(joined, "yes please") {
 		t.Fatalf("history after the new turn:\n%s", joined)
 	}
-	// marked as earlier, already answered, and closed before the new message
-	if e, n := strings.Index(joined, "system: "+threadEarlierNote), strings.Index(joined, "system: "+threadNowNote); e < 0 || n < 0 ||
-		e > strings.Index(joined, "what's the weather?") || n < strings.Index(joined, "Book a ride?") || n > strings.LastIndex(joined, "yes please") {
-		t.Fatalf("earlier messages not marked:\n%s", joined)
+}
+
+// Trimming a long conversation keeps the earlier block whole: it sits with the system prompt.
+func TestThreadBlockSurvivesTrimming(t *testing.T) {
+	msgs := []chatMsg{{Role: "system", Content: "prompt"}, {Role: "system", Content: threadBlock([]chatMsg{{Role: "user", Content: "old"}})}}
+	for i := range 15 {
+		msgs = append(msgs, chatMsg{Role: "user", Content: fmt.Sprint("q", i)}, chatMsg{Role: "assistant", Content: fmt.Sprint("a", i)})
+	}
+	out := trimHistory(msgs, 10)
+	if len(out) != 2+20 || out[1].Content != msgs[1].Content || out[2].Content != "q5" {
+		t.Fatalf("trimmed = %+v", out[:3])
 	}
 }
 
