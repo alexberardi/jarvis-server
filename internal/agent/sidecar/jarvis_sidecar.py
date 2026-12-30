@@ -2458,7 +2458,8 @@ def package_check(params: dict) -> dict:
     set_current_user_id(uid)
     checked, problem = False, None
     try:
-        secrets = _values_to_mask(_package_fields(owners), uid)
+        # every sensitive value it keeps, the sign-in's tokens too (all_possible_secrets, _auth_keys)
+        secrets = _values_to_mask(_package_fields(owners) + _kept_secrets(owners), uid)
         _seed_home_context()
         for owner in owners:
             try:
@@ -2471,6 +2472,20 @@ def package_check(params: dict) -> dict:
     finally:
         set_current_user_id(None)
     return {"state": "ready" if checked else "unchecked"}
+
+
+def _kept_secrets(owners: list) -> list:
+    """The sensitive settings and tokens the owners keep beyond their setup fields, as fields."""
+    out = []
+    for owner in owners:
+        try:
+            for x in getattr(owner, "all_possible_secrets", None) or []:
+                out.append({"key": x.key, "scope": getattr(x, "scope", "integration"),
+                            "is_sensitive": getattr(x, "is_sensitive", True)})
+        except Exception:
+            pass
+        out += [dict(k, is_sensitive=True) for k in _auth_keys(owner)]
+    return out
 
 
 def _values_to_mask(fields: list, uid) -> list:
