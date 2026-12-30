@@ -77,6 +77,11 @@ func TestThreadChatInboxAndContext(t *testing.T) {
 	if strings.Index(joined, "Book a ride?") > strings.LastIndex(joined, "yes please") {
 		t.Fatalf("history after the new turn:\n%s", joined)
 	}
+	// marked as earlier, already answered, and closed before the new message
+	if e, n := strings.Index(joined, "system: "+threadEarlierNote), strings.Index(joined, "system: "+threadNowNote); e < 0 || n < 0 ||
+		e > strings.Index(joined, "what's the weather?") || n < strings.Index(joined, "Book a ride?") || n > strings.LastIndex(joined, "yes please") {
+		t.Fatalf("earlier messages not marked:\n%s", joined)
+	}
 }
 
 // Only recent messages reach the model: none older than two hours, at most ten.

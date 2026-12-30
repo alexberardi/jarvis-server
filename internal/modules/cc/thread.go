@@ -182,6 +182,14 @@ func (m *Module) threadContext(ctx context.Context, hh string, uid int64) []chat
 	return out
 }
 
+// The recent thread is earlier chat, already answered (decisions/2026-12-29-thread-is-earlier.md):
+// replayed as plain turns, models redid its requests and repeated its apologies in every new chat.
+const (
+	threadEarlierNote = "Earlier messages from this person's thread follow. They are already answered: " +
+		"don't answer, redo or apologise for any of them again. Use them only when the new message refers to them."
+	threadNowNote = "End of the earlier messages. The new message follows: answer only that."
+)
+
 // seedThreadContext puts the member's recent thread after a new chat conversation's system
 // prompt (the prompt stays byte-stable for the prefix cache).
 func (m *Module) seedThreadContext(ctx context.Context, conv *conversation, hh string, uid int64) {
@@ -197,9 +205,10 @@ func (m *Module) seedThreadContext(ctx context.Context, conv *conversation, hh s
 	if len(conv.messages) == 0 {
 		return
 	}
-	msgs := make([]chatMsg, 0, len(conv.messages)+len(hist))
-	msgs = append(msgs, conv.messages[0])
+	msgs := make([]chatMsg, 0, len(conv.messages)+len(hist)+2)
+	msgs = append(msgs, conv.messages[0], chatMsg{Role: "system", Content: threadEarlierNote})
 	msgs = append(msgs, hist...)
+	msgs = append(msgs, chatMsg{Role: "system", Content: threadNowNote})
 	msgs = append(msgs, conv.messages[1:]...)
 	conv.commit(msgs)
 }
