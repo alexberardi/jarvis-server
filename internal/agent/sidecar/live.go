@@ -96,6 +96,14 @@ func (l *Live) UserSecrets(ctx context.Context, uid int64) (map[string][]nodeset
 	return nil, ErrNoPackages
 }
 
+// UserAuth is Sidecar.UserAuth on the sidecar in service.
+func (l *Live) UserAuth(ctx context.Context, uid int64) (map[string]json.RawMessage, error) {
+	if sc := l.Current(); sc != nil {
+		return sc.UserAuth(ctx, uid)
+	}
+	return nil, ErrNoPackages
+}
+
 // PackageSetup is Sidecar.PackageSetup on the sidecar in service.
 func (l *Live) PackageSetup(ctx context.Context, pkg string, uid *int64, draft map[string]string, fieldsOnly bool) (nodesettings.PackageSetup, error) {
 	if sc := l.Current(); sc != nil {

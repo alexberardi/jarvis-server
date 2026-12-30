@@ -2524,6 +2524,25 @@ def user_secrets(commands: dict, params: dict) -> dict:
         set_current_user_id(None)
 
 
+def user_auth(commands: dict, params: dict) -> dict:
+    """Each command's own OAuth sign-in as the requesting user sees it (Spotify, once its client ID
+    is set), for that user's settings snapshot: the phone shows "Authenticate with" from it. Never
+    a client secret, nor a shared sign-in (Accounts > Google), which the phone signs in to there."""
+    set_current_user_id(params.get("user_id"))
+    out = {}
+    try:
+        for name, cmd in commands.items():
+            try:
+                auth = getattr(cmd, "authentication", None)
+                if auth and auth.type == "oauth" and auth.provider not in SIGN_IN_PROVIDERS:
+                    out[name] = {k: v for k, v in auth.to_dict().items() if k != "client_secret"}
+            except Exception:
+                continue
+        return {"auth": out}
+    finally:
+        set_current_user_id(None)
+
+
 def context_query(commands: dict, params: dict) -> dict:
     """Run one declared context operation (the agent has checked it is declared and its required
     params are there) as the requesting user, as on a voice turn. A raise comes back as
@@ -2871,6 +2890,8 @@ def main() -> None:
                 reply = {"id": msg_id, "result": {"packages": provider_scopes(commands)}}
             elif method == "user_secrets":
                 reply = {"id": msg_id, "result": user_secrets(commands, msg.get("params") or {})}
+            elif method == "user_auth":
+                reply = {"id": msg_id, "result": user_auth(commands, msg.get("params") or {})}
             elif method == "package_setup":
                 reply = {"id": msg_id, "result": package_setup(msg.get("params") or {})}
             elif method == "package_check":

@@ -41,6 +41,9 @@ type Handler struct {
 	// Commands' own, so fields that follow a user-scoped setting appear (N:'s build_snapshot
 	// sets the user too). A command missing from the map keeps its own.
 	UserSecrets func(ctx context.Context, uid int64) (map[string][]SecretSpec, error)
+	// UserAuth, if set, are the commands' own OAuth sign-ins as one user sees them (a package
+	// declares Spotify's only once its client ID is set): the snapshot's "authentication".
+	UserAuth func(ctx context.Context, uid int64) (map[string]json.RawMessage, error)
 	// Devices, if set, are the snapshot's device families and managers (a Pi's sidecar).
 	Devices func(ctx context.Context) Devices
 	// NodeConfig, if set, is the snapshot's node_config (a Pi's hardware and voice settings);
@@ -232,6 +235,15 @@ func (h *Handler) snapshot(ctx context.Context, rid string, include bool, uid *i
 				if s, ok := per[cmds[i].Name]; ok {
 					cmds[i].Secrets = s
 				}
+			}
+		}
+	}
+	if uid != nil && h.UserAuth != nil {
+		if auth, err := h.UserAuth(ctx, *uid); err != nil {
+			h.Log.Warn("settings: the user's sign-ins", "err", err)
+		} else {
+			for i := range cmds {
+				cmds[i].Authentication = auth[cmds[i].Name]
 			}
 		}
 	}

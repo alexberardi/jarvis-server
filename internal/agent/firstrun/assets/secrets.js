@@ -52,6 +52,26 @@ function mdBlock(block) {
   p.append(...mdInline(lines.map(l => l.replace(/^>\s?/, "")).join(" ")));
   return [p];
 }
+// guideButton opens the package's guide in a dialog, so a long guide doesn't push the fields away.
+function guideButton(name, guide) {
+  const dlg = document.createElement("dialog");
+  dlg.className = "guide";
+  const head = document.createElement("div"); head.className = "guide-head";
+  const title = document.createElement("h2"); title.textContent = name + ": where to get these";
+  const close = document.createElement("button"); close.type = "button"; close.className = "secondary"; close.textContent = "Close";
+  close.addEventListener("click", () => dlg.close());
+  head.append(title, close);
+  const body = document.createElement("div"); body.className = "guide-body";
+  body.append(...guideNodes(guide));
+  dlg.append(head, body);
+  dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); }); // a click outside it
+  const open = document.createElement("button"); open.type = "button"; open.className = "link"; open.textContent = "Where to get these";
+  open.addEventListener("click", () => dlg.showModal());
+  const wrap = document.createElement("div"); wrap.className = "guide-open";
+  wrap.append(open, dlg);
+  return wrap;
+}
+
 function guideNodes(g) {
   const out = [];
   if (typeof g === "string") {
@@ -122,13 +142,7 @@ function renderSecrets(view) {
     const legend = document.createElement("legend");
     legend.textContent = pkg.name;
     section.append(legend);
-    if (pkg.setup_guide) {
-      const det = document.createElement("details");
-      const sum = document.createElement("summary"); sum.textContent = "Where to get these";
-      det.append(sum, ...guideNodes(pkg.setup_guide));
-      det.open = !pkg.secrets.some(s => s.is_set);
-      section.append(det);
-    }
+    if (pkg.setup_guide) section.append(guideButton(pkg.name, pkg.setup_guide));
     let part = "";
     for (const s of [...pkg.secrets.filter(x => x.is_sensitive), ...pkg.secrets.filter(x => !x.is_sensitive)]) {
       const heading = s.is_sensitive ? "Passwords and keys" : "Choices";

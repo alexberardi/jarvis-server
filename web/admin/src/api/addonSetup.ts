@@ -44,6 +44,8 @@ export interface AddonSetupOk {
   sign_ins: AddonSignIn[]
   /** The add-on's own sign-ins (Spotify's): this browser signs in and seals the tokens to the device. */
   own_sign_ins?: OwnSignIn[]
+  /** The relay's https bounce an add-on's own sign-in returns through, when the install has one. */
+  sign_in_redirect?: string
   /** Markdown, as the add-on wrote it. */
   setup_guide?: unknown
   example?: string

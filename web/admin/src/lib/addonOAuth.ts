@@ -46,11 +46,13 @@ interface Pending {
 const b64url = (b: Uint8Array) => btoa(Array.from(b, (x) => String.fromCharCode(x)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 
 /** startOwnSignIn remembers the flow in this tab and returns the provider's sign-in page. */
-export function startOwnSignIn(s: OwnSignIn, to: { nodeId: string; pkg: string }, origin: string): string {
+export function startOwnSignIn(s: OwnSignIn, to: { nodeId: string; pkg: string }, origin: string, relay?: string): string {
   if (!s.browser || !s.authorize_url) throw new Error(`${s.friendly_name} can only be signed in to from the Jarvis phone app.`)
   const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)))
   const state = randomId()
-  const redirect = ownSignInRedirect(origin)
+  // Through the relay (relay: its https bounce) the state carries where it sends the browser on.
+  const redirect = relay || ownSignInRedirect(origin)
+  const sent = relay ? b64url(utf8ToBytes(JSON.stringify({ t: state, r: ownSignInRedirect(origin) }))) : state
   const pending: Pending = { ...to, provider: s.provider, friendly: s.friendly_name, redirect, verifier }
   sessionStorage.setItem(KEY + state, JSON.stringify(pending))
   const url = new URL(s.authorize_url)
@@ -60,15 +62,26 @@ export function startOwnSignIn(s: OwnSignIn, to: { nodeId: string; pkg: string }
   q.set('client_id', s.client_id)
   q.set('redirect_uri', redirect)
   if (s.scopes?.length) q.set('scope', s.scopes.join(' '))
-  q.set('state', state)
+  q.set('state', sent)
   q.set('code_challenge', b64url(sha256(utf8ToBytes(verifier))))
   q.set('code_challenge_method', 'S256')
   return url.toString()
 }
 
+/** ownState is this tab's key for a returned state: a relay state's "t", else the state itself. */
+function ownState(state: string): string {
+  try {
+    const t = JSON.parse(atob(state.replace(/-/g, '+').replace(/_/g, '/')))?.t
+    if (typeof t === 'string') return t
+  } catch {
+    // not a relay state
+  }
+  return state
+}
+
 /** peekOwnSignIn is which add-on page a sign-in in this tab came from, without using it up. */
 export function peekOwnSignIn(state: string): { nodeId: string; pkg: string; friendly: string } | null {
-  const raw = sessionStorage.getItem(KEY + state)
+  const raw = sessionStorage.getItem(KEY + ownState(state))
   if (!raw) return null
   const p = JSON.parse(raw) as Pending
   return { nodeId: p.nodeId, pkg: p.pkg, friendly: p.friendly }
@@ -84,7 +97,7 @@ export interface OwnSignInDone {
 
 /** finishOwnSignIn reads what the provider sent back, once: a sign-in this tab started, or why not. */
 export function finishOwnSignIn(params: URLSearchParams): OwnSignInDone {
-  const state = params.get('state') ?? ''
+  const state = ownState(params.get('state') ?? '')
   const raw = sessionStorage.getItem(KEY + state)
   sessionStorage.removeItem(KEY + state)
   if (params.get('error')) {

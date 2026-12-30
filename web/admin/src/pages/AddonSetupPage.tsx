@@ -148,6 +148,8 @@ function AddonSetup({ node, pkg }: { node: NodeLiveness; pkg: string }) {
       setOutcome({ ok: false, error: errorMessage(err, 'Could not save. Try again.') })
     } finally {
       setBusy(false)
+      // A saved setting can change what the page offers (a client ID brings its Connect button).
+      if (Object.keys(values).length > 0) void setupQ.refetch()
     }
   }
 
@@ -273,9 +275,10 @@ function AddonSetup({ node, pkg }: { node: NodeLiveness; pkg: string }) {
                     nodeName={nodeName}
                     admin={admin}
                     disabled={busy || !node.public_key}
+                    redirect={setup.sign_in_redirect}
                     onSignIn={() => {
                       try {
-                        window.location.assign(startOwnSignIn(o, { nodeId: node.node_id, pkg }, window.location.origin))
+                        window.location.assign(startOwnSignIn(o, { nodeId: node.node_id, pkg }, window.location.origin, setup.sign_in_redirect))
                       } catch (err) {
                         toast.error(errorMessage(err, 'Could not start the sign-in'))
                       }
@@ -347,7 +350,7 @@ function AddonSetup({ node, pkg }: { node: NodeLiveness; pkg: string }) {
               {secrets.map((f) => (
                 <div key={f.key} className="space-y-1">
                   <SecretField {...field(f)} />
-                  {admin && <ClientIdSteps fieldKey={f.key} />}
+                  {admin && <ClientIdSteps fieldKey={f.key} redirect={setup.sign_in_redirect} />}
                 </div>
               ))}
             </div>
@@ -360,7 +363,7 @@ function AddonSetup({ node, pkg }: { node: NodeLiveness; pkg: string }) {
               {choices.map((f) => (
                 <div key={f.key} className="space-y-1">
                   <ChoiceField {...field(f)} onPick={choose} householdId={hh} />
-                  {admin && <ClientIdSteps fieldKey={f.key} />}
+                  {admin && <ClientIdSteps fieldKey={f.key} redirect={setup.sign_in_redirect} />}
                 </div>
               ))}
             </div>

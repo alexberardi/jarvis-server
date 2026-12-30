@@ -389,6 +389,18 @@ func (s *Sidecar) UserSecrets(_ context.Context, uid int64) (map[string][]nodese
 	return res.Secrets, nil
 }
 
+// UserAuth are the commands' own OAuth sign-ins as uid sees them (no client secret), for that
+// user's settings snapshot: the phone's "Authenticate with" button.
+func (s *Sidecar) UserAuth(_ context.Context, uid int64) (map[string]json.RawMessage, error) {
+	var res struct {
+		Auth map[string]json.RawMessage `json:"auth"`
+	}
+	if err := s.roundTrip("user_auth", map[string]any{"user_id": uid}, &res); err != nil {
+		return nil, err
+	}
+	return res.Auth, nil
+}
+
 // PackageSetup is a package's Secrets page as uid sees it, its fields read with draft's values in
 // place of the saved ones. fieldsOnly skips the pickers' choices, which may ask a server.
 func (s *Sidecar) PackageSetup(_ context.Context, pkg string, uid *int64, draft map[string]string, fieldsOnly bool) (nodesettings.PackageSetup, error) {

@@ -1,10 +1,12 @@
 package cc
 
 import (
+	"context"
 	"testing"
 	"time"
 
 	"github.com/alexberardi/jarvis-server/internal/platform/authn"
+	"github.com/alexberardi/jarvis-server/internal/platform/settings"
 )
 
 func TestAddonSetupAndCheck(t *testing.T) {
@@ -42,6 +44,16 @@ func TestAddonSetupAndCheck(t *testing.T) {
 	draft, _ := p["draft"].(map[string]any)
 	if got["name"] != "email" || op != "describe" || p["package"] != "email" || p["user_id"] != float64(7) || draft["EMAIL_PROVIDER"] != "imap" {
 		t.Fatalf("setup: %v; node got %s %v", got, op, p)
+	}
+
+	if _, ok := got["sign_in_redirect"]; ok {
+		t.Fatalf("no relay set, yet setup names one: %v", got)
+	}
+	if err := e.m.Settings().Set(context.Background(), settingOAuthRelayURL, "https://relay.example/", settings.Scope{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.do("POST", base+"setup", map[string]any{}, bearer(member)).want(200).json(); got["sign_in_redirect"] != "https://relay.example/oauth/bounce" {
+		t.Fatalf("an add-on's own sign-in doesn't return through the relay: %v", got)
 	}
 
 	if got := e.do("POST", base+"check", map[string]any{"request_id": "r1"}, bearer(member)).want(200).json(); got["state"] != "ready" || checks() != 1 {

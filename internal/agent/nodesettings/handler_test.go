@@ -560,6 +560,39 @@ func TestSnapshotListsTheUsersSecretFields(t *testing.T) {
 	}
 }
 
+// A snapshot for a user carries each command's own sign-in as that user sees it (UserAuth): the
+// app's "Authenticate with Spotify" button. Without a user it carries none.
+func TestSnapshotCarriesACommandsOwnSignIn(t *testing.T) {
+	h, f, _ := newHandler(t, "n1")
+	h.Commands = func(context.Context) []Command { return []Command{{Name: "spotify"}, {Name: "get_weather"}} }
+	h.UserAuth = func(context.Context, int64) (map[string]json.RawMessage, error) {
+		return map[string]json.RawMessage{"spotify": json.RawMessage(`{"provider":"spotify","client_id":"abc"}`)}, nil
+	}
+	if err := h.Store.SaveK2(testKey, "kid", ""); err != nil {
+		t.Fatal(err)
+	}
+	authOf := func(snap map[string]any, name string) any {
+		for _, c := range snap["commands"].([]any) {
+			if c := c.(map[string]any); c["command_name"] == name {
+				return c["authentication"]
+			}
+		}
+		return nil
+	}
+	h.Handle(context.Background(), TopicSettingsRequest, []byte(`{"request_id":"r1","node_id":"n1","user_id":7}`))
+	snap := decryptUpload(t, f, h, "r1")
+	if a, _ := authOf(snap, "spotify").(map[string]any); a["provider"] != "spotify" || a["client_id"] != "abc" {
+		t.Fatalf("spotify's sign-in = %v", authOf(snap, "spotify"))
+	}
+	if a := authOf(snap, "get_weather"); a != nil {
+		t.Errorf("a command with no sign-in got %v", a)
+	}
+	h.Handle(context.Background(), TopicSettingsRequest, []byte(`{"request_id":"r2","node_id":"n1"}`))
+	if a := authOf(decryptUpload(t, f, h, "r2"), "spotify"); a != nil {
+		t.Errorf("no user, yet a sign-in: %v", a)
+	}
+}
+
 func TestSnapshotCarriesTheNodeConfig(t *testing.T) {
 	h, f, _ := newHandler(t, "n1")
 	h.Commands = func(context.Context) []Command { return nil }
