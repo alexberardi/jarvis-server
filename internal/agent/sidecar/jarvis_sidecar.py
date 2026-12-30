@@ -2458,7 +2458,8 @@ def package_check(params: dict) -> dict:
     set_current_user_id(uid)
     checked, problem = False, None
     try:
-        secrets = _values_to_mask(_package_fields(owners), uid)
+        # every sensitive value it keeps, the sign-in's tokens too (all_possible_secrets, _auth_keys)
+        secrets = _values_to_mask(_package_fields(owners) + _kept_secrets(owners), uid)
         _seed_home_context()
         for owner in owners:
             try:
@@ -2471,6 +2472,20 @@ def package_check(params: dict) -> dict:
     finally:
         set_current_user_id(None)
     return {"state": "ready" if checked else "unchecked"}
+
+
+def _kept_secrets(owners: list) -> list:
+    """The sensitive settings and tokens the owners keep beyond their setup fields, as fields."""
+    out = []
+    for owner in owners:
+        try:
+            for x in getattr(owner, "all_possible_secrets", None) or []:
+                out.append({"key": x.key, "scope": getattr(x, "scope", "integration"),
+                            "is_sensitive": getattr(x, "is_sensitive", True)})
+        except Exception:
+            pass
+        out += [dict(k, is_sensitive=True) for k in _auth_keys(owner)]
+    return out
 
 
 def _values_to_mask(fields: list, uid) -> list:
@@ -2520,6 +2535,25 @@ def user_secrets(commands: dict, params: dict) -> dict:
     set_current_user_id(params.get("user_id"))
     try:
         return {"secrets": {name: _secrets(cmd) for name, cmd in commands.items()}}
+    finally:
+        set_current_user_id(None)
+
+
+def user_auth(commands: dict, params: dict) -> dict:
+    """Each command's own OAuth sign-in as the requesting user sees it (Spotify, once its client ID
+    is set), for that user's settings snapshot: the phone shows "Authenticate with" from it. Never
+    a client secret, nor a shared sign-in (Accounts > Google), which the phone signs in to there."""
+    set_current_user_id(params.get("user_id"))
+    out = {}
+    try:
+        for name, cmd in commands.items():
+            try:
+                auth = getattr(cmd, "authentication", None)
+                if auth and auth.type == "oauth" and auth.provider not in SIGN_IN_PROVIDERS:
+                    out[name] = {k: v for k, v in auth.to_dict().items() if k != "client_secret"}
+            except Exception:
+                continue
+        return {"auth": out}
     finally:
         set_current_user_id(None)
 
@@ -2871,6 +2905,8 @@ def main() -> None:
                 reply = {"id": msg_id, "result": {"packages": provider_scopes(commands)}}
             elif method == "user_secrets":
                 reply = {"id": msg_id, "result": user_secrets(commands, msg.get("params") or {})}
+            elif method == "user_auth":
+                reply = {"id": msg_id, "result": user_auth(commands, msg.get("params") or {})}
             elif method == "package_setup":
                 reply = {"id": msg_id, "result": package_setup(msg.get("params") or {})}
             elif method == "package_check":

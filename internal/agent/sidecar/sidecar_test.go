@@ -278,6 +278,49 @@ func TestSidecarUserSecretsFollowTheUsersSettings(t *testing.T) {
 	}
 }
 
+// UserAuth is each command's own OAuth sign-in for the phone's "Authenticate with" button: declared
+// once its client ID is set, never with the client secret, and never a shared sign-in (Google),
+// which the phone signs in to under Accounts.
+func TestSidecarUserAuthLeavesOutSecretsAndSharedSignIns(t *testing.T) {
+	py := python(t)
+	ctx := context.Background()
+	st, err := nodesettings.OpenStore(t.TempDir(), "n1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc, err := Start(ctx, py, "testdata/userauth", slog.New(slog.NewTextHandler(io.Discard, nil)), st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sc.Close()
+
+	seven := int64(7)
+	auth, err := sc.UserAuth(ctx, seven)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(auth) != 0 {
+		t.Fatalf("no client ID yet, and no shared sign-in either: %s", auth)
+	}
+	_ = st.SetSecret("JUKEBOX_CLIENT_ID", "jb-client", "integration", "", nil)
+	if auth, err = sc.UserAuth(ctx, seven); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := auth["gcal"]; ok || len(auth) != 1 {
+		t.Fatalf("auth = %s", auth)
+	}
+	var jb map[string]any
+	if err := json.Unmarshal(auth["jukebox"], &jb); err != nil {
+		t.Fatal(err)
+	}
+	if jb["provider"] != "jukebox" || jb["client_id"] != "jb-client" || strings.Contains(string(auth["jukebox"]), "s3cret") {
+		t.Fatalf("jukebox = %s", auth["jukebox"])
+	}
+	if _, ok := jb["client_secret"]; ok {
+		t.Fatalf("the client secret left the node: %s", auth["jukebox"])
+	}
+}
+
 // describe carries each command's data-browser settings (a command whose settings fail stays
 // out), and get_all hands a command each record's key and expiry, as the Pi's repository does.
 func TestSidecarDataBrowserSettingsAndGetAll(t *testing.T) {

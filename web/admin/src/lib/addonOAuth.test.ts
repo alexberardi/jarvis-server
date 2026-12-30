@@ -55,6 +55,19 @@ describe('own sign-in (A15)', () => {
     expect(() => finishOwnSignIn(new URLSearchParams({ code: 'c1', state }))).toThrow(/start again/i)
   })
 
+  it('goes through the relay when the install has one: its bounce is the redirect, and the state names this page', () => {
+    const relay = 'https://relay.example/oauth/bounce'
+    const q = new URL(startOwnSignIn(jukebox, to, 'http://10.0.0.5:7710', relay)).searchParams
+    expect(q.get('redirect_uri')).toBe(relay)
+    const sent = JSON.parse(atob(q.get('state')!.replace(/-/g, '+').replace(/_/g, '/')))
+    expect(sent.r).toBe('http://10.0.0.5:7710/addon-sign-in')
+    expect(peekOwnSignIn(q.get('state')!)).toEqual({ nodeId: 'n1', pkg: 'jukebox', friendly: 'Jukebox' })
+    // The relay sends the browser on with the state as it was sent; the exchange names the bounce.
+    const done = finishOwnSignIn(new URLSearchParams({ code: 'c2', state: q.get('state')! }))
+    expect(done.values.redirect_uri).toBe(relay)
+    expect(done.values.code).toBe('c2')
+  })
+
   it('says what went wrong: a refusal, or a state it never sent', () => {
     expect(() => finishOwnSignIn(new URLSearchParams({ error: 'access_denied', state: 'x' }))).toThrow(/didn’t allow/)
     expect(() => finishOwnSignIn(new URLSearchParams({ error: 'server_error', error_description: 'Try later', state: 'x' }))).toThrow('The sign-in didn’t finish: Try later')

@@ -83,6 +83,15 @@ func userSecrets(tools node.Multi) func(context.Context, int64) (map[string][]no
 	return nil
 }
 
+func userAuth(tools node.Multi) func(context.Context, int64) (map[string]json.RawMessage, error) {
+	for _, t := range tools {
+		if sc, ok := t.(*sidecar.Live); ok {
+			return sc.UserAuth
+		}
+	}
+	return nil
+}
+
 // secretsDeclarer is a Go built-in with settings of its own (the shopping export's store).
 type secretsDeclarer interface {
 	Secrets(command string) []nodesettings.SecretSpec
@@ -179,7 +188,7 @@ func (m mergedData) UpdateRecord(command, key string, patch nodesettings.Object,
 func wireNodeSettings(r *node.Runner, st *nodesettings.Store, tools node.Multi, nodeConfig func() map[string]any,
 	devs func(context.Context) nodesettings.Devices, secrets func(), log *slog.Logger) *nodesettings.Handler {
 	h := &nodesettings.Handler{NodeID: r.Creds.NodeID, Store: st, Commands: settingsCommands(tools),
-		UserSecrets: userSecrets(tools), NodeConfig: nodeConfig, Log: log,
+		UserSecrets: userSecrets(tools), UserAuth: userAuth(tools), NodeConfig: nodeConfig, Log: log,
 		Devices: devs, SecretsChanged: secrets, KeyChanged: r.BeatNow} // the app sees needs_k2: false within seconds
 	var once sync.Once
 	bind := func(cc *node.CC) *nodesettings.Handler {

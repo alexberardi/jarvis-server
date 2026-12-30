@@ -75,6 +75,10 @@ func TestPackageSetupAndCheck(t *testing.T) {
 	if r := check("diary"); r.State != nodesettings.CheckFailed || r.Message != "The diary refused [secret]" {
 		t.Fatalf("wrong password: %+v", r)
 	}
+	set("DIARY_OLD", "legacy-token")
+	if r := check("diary"); r.Message != "The diary refused [secret] ([secret])" {
+		t.Fatalf("a kept token quoted in the message: %+v", r)
+	}
 	set("DIARY_PASSWORD", "right-password")
 	if r := check("diary"); r.State != nodesettings.CheckReady {
 		t.Fatalf("right password: %+v", r)

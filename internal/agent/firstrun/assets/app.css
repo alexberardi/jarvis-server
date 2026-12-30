@@ -283,3 +283,19 @@ button.secondary:hover:not(:disabled) { background: var(--color-surface-alt); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .actions { margin: 8px 0 0; }
 @media (max-width: 520px) { .qr-row { flex-direction: column; align-items: flex-start; } }
+
+/* A package's guide opens in a dialog (secrets.js guideButton). */
+.guide-open { margin: 0 0 12px; }
+dialog.guide {
+  width: min(640px, calc(100vw - 32px)); max-height: min(80vh, 720px); padding: 0;
+  background: var(--color-surface); color: var(--color-text);
+  border: 1px solid var(--color-border); border-radius: 12px;
+}
+dialog.guide::backdrop { background: var(--color-text); opacity: .4; }
+.guide-head {
+  position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 16px; background: var(--color-surface); border-bottom: 1px solid var(--color-border);
+}
+.guide-head h2 { margin: 0; font-size: 1rem; }
+.guide-body { padding: 4px 16px 16px; }
+.guide-body ol, .guide-body ul { padding-left: 1.25rem; }

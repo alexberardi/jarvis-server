@@ -52,6 +52,11 @@ func (m *Module) handleAddonSetup(w http.ResponseWriter, r *http.Request, u auth
 		return
 	}
 	if _, out := m.askAddon(w, r, u, "setup/describe", addonSetupTimeout, map[string]any{"draft": in.Draft}); out != nil {
+		// An add-on's own sign-in (Spotify) returns through the relay's https bounce when there is one:
+		// providers take only https or 127.0.0.1, and a LAN install is neither.
+		if relay := m.oauthRelay(r.Context()); relay != "" && out["ok"] == true {
+			out["sign_in_redirect"] = relay + "/oauth/bounce"
+		}
 		httpx.WriteJSON(w, http.StatusOK, out)
 	}
 }

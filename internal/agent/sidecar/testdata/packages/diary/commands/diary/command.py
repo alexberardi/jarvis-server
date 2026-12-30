@@ -47,7 +47,8 @@ class DiaryCommand(IJarvisCommand):
     def execute_context_operation(self, operation, params):
         password = self._get("DIARY_PASSWORD")
         if get_current_user_id() != 7 or password != "right-password":
-            return ContextResult.failed(f"The diary refused {password}")
+            old = self._get("DIARY_OLD")  # a kept secret that isn't a setup field (a sign-in's token)
+            return ContextResult.failed(f"The diary refused {password}" + (f" ({old})" if old else ""))
         return checkin_items_result([])
 
     def generate_prompt_examples(self):

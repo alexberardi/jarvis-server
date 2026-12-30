@@ -46,6 +46,9 @@ type Command struct {
 	// phone calls" switch with CallContextDescription (what it shares, for the user).
 	SharesContext          bool
 	CallContextDescription string
+	// Authentication is the command's own OAuth sign-in (no client secret), as the snapshot's user
+	// sees it: the app shows "Authenticate with" for it.
+	Authentication json.RawMessage
 }
 
 // FastPath is one fast-path pattern (jarvis_command_sdk's FastPathPattern).
@@ -142,6 +145,9 @@ func (st *Store) Snapshot(cmds []Command, dev Devices, nodeConfig map[string]any
 		}
 		if g := c.SetupGuide; len(g) > 0 && string(g) != "null" {
 			e["setup_guide"] = g
+		}
+		if a := c.Authentication; len(a) > 0 && string(a) != "null" {
+			e["authentication"] = a
 		}
 		if len(c.Parameters) > 0 {
 			e["parameters"] = c.Parameters
