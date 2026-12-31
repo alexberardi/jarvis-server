@@ -192,8 +192,7 @@ test('Calendar reinstalled from the Pantry starts with nothing set', async () =>
 
   // Back on Google for the Google steps that follow.
   await page.getByLabel('Calendar Type').selectOption('google')
-  // The package declares it required (the SDK's default), though its help says to leave it empty;
-  // an unknown name reads the main calendar, and "primary" is that calendar's id on Google.
+  // Optional: empty reads the main calendar; "primary" is that calendar's id on Google.
   await page.getByLabel('Calendar for new events').fill('primary')
   await save()
   await page.reload()

@@ -533,7 +533,7 @@ sandbox** (`--llm shared` by default, `--llm scripted` to check the lane itself)
    Gmail, cleared (Not set) and set again; Calendar set to iCloud with an Apple ID, a password
    and a Calendar for new events; Calendar **uninstalled** from its page; reinstalled from the Pantry
    with **nothing set** (no field Set, the report lists none); then set to Google, with
-   Calendar for new events `primary` (the package declares it required). Gmail and Google are what
+   Calendar for new events `primary`. Gmail and Google are what
    the shared Google sign-in needs (#224);
 5. the real-Google steps (the test account's sign-in by `tools/journeyseed signin`, its
    `loop-journey-<date>` events and mail by `journeyseed google`, the chat about them, and
