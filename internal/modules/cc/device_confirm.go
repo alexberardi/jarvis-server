@@ -16,8 +16,11 @@ import (
 
 var (
 	questionCueRE = regexp.MustCompile(`(?i)\?|\b(what|when|where|who|why|how|which|is it|are there|tell me|do i|did i)\b`)
-	numberRE      = regexp.MustCompile(`^\d+(?:\.\d+)?$`)
-	colorWordRE   = regexp.MustCompile(`^[a-zA-Z][a-zA-Z -]{1,30}$`)
+	// moreAskedRE: the request may need another call after this one ("...and text it to Sam"), so
+	// a final_reply doesn't end the turn. shortcut: also catches "Saturday and Sunday" (slower, not wrong).
+	moreAskedRE = regexp.MustCompile(`(?i)\b(and|then|also|after that)\b`)
+	numberRE    = regexp.MustCompile(`^\d+(?:\.\d+)?$`)
+	colorWordRE = regexp.MustCompile(`^[a-zA-Z][a-zA-Z -]{1,30}$`)
 )
 
 // deviceConfirmation is the spoken confirmation for a round of successful control_device
