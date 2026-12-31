@@ -690,6 +690,8 @@ cmd_up() {
   curl -sf "$(svc_url cc)/health" >/dev/null || die "not healthy after 30s (log: $LOG)"
 
   if [ "$PROFILE" = empty ]; then
+    # /health can answer before auth has written the token; the file is the readiness signal.
+    for _ in $(seq 1 40); do [ -f "$HOME_DIR/setup-token" ] && break; sleep 0.5; done
     [ -f "$HOME_DIR/setup-token" ] || die "--profile empty: $HOME_DIR/setup-token is missing (was this sandbox seeded before? down --purge it first)"
     say "not seeding (--profile empty): first-run setup is still to do"
   else

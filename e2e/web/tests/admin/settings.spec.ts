@@ -136,7 +136,7 @@ test.describe('admin settings', () => {
       const sw = page.getByRole('switch', { name: 'Hold back less urgent alerts' })
       const was = (await sw.getAttribute('aria-checked')) === 'true'
       await sw.click()
-      await expect(page.getByText('Saved')).toBeVisible()
+      await expect(page.getByText('Saved', { exact: true })).toBeVisible()
       await page.reload()
       await expect(sw).toHaveAttribute('aria-checked', String(!was))
       expect(ownValue(await setting(key), hh)).toBe(!was)
