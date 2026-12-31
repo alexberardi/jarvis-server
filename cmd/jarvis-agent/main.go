@@ -938,6 +938,12 @@ func runAgent(ctx context.Context, args []string) error {
 		duck.NormalizePGA(ctx) // a crash mid-music must not leave the mic at the music gain
 		duck.EC.Cleanup(ctx)   // nor the echo canceller loaded
 	}
+	var zone *zoneCache
+	if tf.alarm != nil {
+		// Before the reminder poller starts (startAlerts): the reminders read the alarms' zone.
+		zone = loadZone(filepath.Join(filepath.Dir(path), "timezone.json"), log)
+		tf.alarm.Loc = zone.Loc
+	}
 	var press func(*hat.LEDs) // the HAT button reads the Pi's alerts
 	var wakeReminders func()
 	if q := tf.alerts; q != nil {
@@ -951,7 +957,7 @@ func runAgent(ctx context.Context, args []string) error {
 		if tf.host != nil {
 			audio = tf.host.Audio
 		}
-		alarmsConnected = startAlarms(ctx, tf.alarm, mic, audio, filepath.Join(filepath.Dir(path), "timezone.json"), liveCC.Load, tilesChanged.Changed, ringing, served, log)
+		alarmsConnected = startAlarms(ctx, tf.alarm, mic, audio, zone, liveCC.Load, tilesChanged.Changed, ringing, served, log)
 	}
 	var ring *alarms.Runner
 	if tf.alarm != nil {
