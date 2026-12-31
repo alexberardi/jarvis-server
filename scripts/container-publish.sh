@@ -31,7 +31,7 @@ for arch in amd64 arm64; do
 	docker tag "jarvisd:release-$arch" "$IMAGE:$BASE-$arch"
 	out=$(docker push "$IMAGE:$BASE-$arch")
 	echo "$out"
-	digest=$(grep -oE 'digest: sha256:[0-9a-f]{64}' <<< "$out" | tail -1 | cut -d' ' -f2)
+	digest=$(grep -oE 'digest: sha256:[0-9a-f]{64}' <<< "$out" | tail -1 | cut -d' ' -f2 || true)
 	[ -n "$digest" ] || {
 		echo "no digest in the push of $IMAGE:$BASE-$arch" >&2
 		exit 1
@@ -43,6 +43,7 @@ for t in "$@"; do
 	tags+=(-t "$IMAGE:$t")
 done
 tries=${PUBLISH_TRIES:-12}
+[ "$tries" -ge 1 ] || tries=1
 for i in $(seq 1 "$tries"); do
 	docker buildx imagetools create "${tags[@]}" "${refs[@]}" && break
 	[ "$i" -lt "$tries" ] || {

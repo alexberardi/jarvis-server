@@ -66,7 +66,8 @@ if CREATE_FAILS=99 PUBLISH_TRIES=3 "$ROOT/scripts/container-publish.sh" "$t/img"
 fi
 # A push without a digest stops the publish before anything is joined.
 : > "$LOG"; rm -f "$COUNT"
-if NODIGEST=1 "$ROOT/scripts/container-publish.sh" "$t/img" dev dev > /dev/null 2>&1 || grep -q imagetools "$LOG"; then
+if NODIGEST=1 "$ROOT/scripts/container-publish.sh" "$t/img" dev dev > /dev/null 2> "$t/err" || grep -q imagetools "$LOG" ||
+	! grep -q 'no digest in the push' "$t/err"; then
 	echo "FAIL: no digest"; fail=1
 fi
 exit "$fail"
