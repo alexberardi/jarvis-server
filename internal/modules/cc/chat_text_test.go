@@ -41,7 +41,7 @@ func TestChatText(t *testing.T) {
 func TestCollectedTurnSkipsTheWordReplay(t *testing.T) {
 	ce := newChatEnv(t, prompts.Qwen3_8B)
 	var events int
-	ce.m.replayWords(context.Background(), &sseWriter{collect: func(*pyjson.Object) { events++ }}, "one two three four five")
+	ce.m.replayWords(&sseWriter{collect: func(*pyjson.Object) { events++ }}, "one two three four five")
 	if events != 0 {
 		t.Fatalf("replayed %d words", events)
 	}

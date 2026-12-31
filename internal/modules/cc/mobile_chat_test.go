@@ -83,9 +83,6 @@ func newChatEnv(t *testing.T, provider string) *chatEnv {
 	ve := newVoiceEnv(t, provider, func(m *Module) { m.Publisher = pub; pub.m = m })
 	ce := &chatEnv{voiceEnv: ve, pub: pub}
 	ce.setOnline(true)
-	old := chatWordPause
-	chatWordPause = time.Millisecond
-	t.Cleanup(func() { chatWordPause = old })
 	return ce
 }
 
@@ -178,20 +175,15 @@ func wantFrames(t *testing.T, got []string, want ...string) {
 }
 
 // TestMobileChatGoldenProse: a warm turn, byte-for-byte legacy framing (json.dumps, ASCII
-// escapes), one delta per word with the replay pause, then done.
+// escapes), one delta per word with no pause, then done.
 func TestMobileChatGoldenProse(t *testing.T) {
 	ce := newChatEnv(t, prompts.Qwen3_8B)
 	cid := ce.warm("tok-7")
 	if !regexp.MustCompile(`^mobile-[0-9a-f]{12}$`).MatchString(cid) {
 		t.Fatalf("conversation id %q", cid)
 	}
-	chatWordPause = 20 * time.Millisecond
 	ce.eng.say("Café opens at noon today.")
-	start := time.Now()
 	frames := ce.chat("tok-7", map[string]any{"message": "when does the café open", "conversation_id": cid})
-	if el := time.Since(start); el < 100*time.Millisecond {
-		t.Fatalf("5 words replayed in %v: the 20 ms pause per word is kept (D32)", el)
-	}
 	ack := event(t, frames[0])
 	wantFrames(t, frames,
 		`{"type": "acknowledgment", "text": `+pyjson.Dumps(ack["text"], true)+`}`,
@@ -235,8 +227,7 @@ func TestMobileChatGoldenProse(t *testing.T) {
 	if !strings.Contains(user, "[turn context: typed message") {
 		t.Fatalf("user message %q", user)
 	}
-	// Three-word answers are not paced; short replies are a single word frame each.
-	chatWordPause = time.Millisecond
+	// Short replies are a single word frame each.
 	ce.eng.say("Yes.")
 	wantFrames(t, normalize(ce.chat("tok-7", map[string]any{"message": "ok?", "conversation_id": cid}))[1:],
 		`{"type": "delta", "text": "Yes."}`,
@@ -313,7 +304,7 @@ func TestMobileChatNeverConnectedNodeFailsFast(t *testing.T) {
 
 // TestMobileChatNodeToolRoundTrip: tool_calls run headlessly on the selected node, actions
 // are harvested, the intermediate message is a vanishing delta, and the continue's answer is
-// streamed (native path).
+// replayed (text path, D23 fast path).
 // stepTraceClock makes every trace clock reading 1 ms later than the last, so each span has
 // a non-zero duration however fast the machine is.
 func stepTraceClock(t *testing.T) {
@@ -353,10 +344,8 @@ func TestMobileChatNodeToolRoundTrip(t *testing.T) {
 		types = append(types, fmt.Sprint(e["type"]))
 	}
 	// The intermediate message is one delta (with a trailing space) that done.full_text then
-	// replaces (D40 Q5). Both model replies stream as they are written, a sentence per delta,
-	// with no word replay after (reply_stream.go).
-	if strings.Join(types, ",") != "delta,status,delta,done" || n[1] != `{"type": "delta", "text": "Let me check. "}` ||
-		n[3] != `{"type": "delta", "text": "Draft ready: hi mom. "}` {
+	// replaces (D40 Q5).
+	if strings.Join(types, ",") != "delta,status,delta,delta,delta,delta,done" || n[1] != `{"type": "delta", "text": "Let me check. "}` {
 		t.Fatalf("event order %v", n)
 	}
 	last := n[len(n)-1]
@@ -819,34 +808,40 @@ func TestMobileChatToolBudget(t *testing.T) {
 	}
 }
 
-// TestMobileChatStreamsReply: a native-tools turn shows the model's reply sentence by
-// sentence while it is written, with no word replay after; markup is never streamed; a stream
-// that fails is asked again without streaming and replayed.
-func TestMobileChatStreamsReply(t *testing.T) {
+// TestMobileChatShowsOnlyCheckedText: the client sees text only after the tool loop's guards
+// have run. A reply claiming success over a failed tool is never sent (the failed-claim
+// retry's answer is), and narration repeated by a re-asked step is sent once.
+func TestMobileChatShowsOnlyCheckedText(t *testing.T) {
 	ce := newChatEnv(t, prompts.Qwen3_5_9B)
 	cid := ce.warm("tok-7")
-	ce.eng.say("It is sunny. Highs of 70 today.")
-	wantFrames(t, normalize(ce.chat("tok-7", map[string]any{"message": "weather?", "conversation_id": cid}))[1:],
-		`{"type": "delta", "text": "It is sunny. "}`,
-		`{"type": "delta", "text": "Highs of 70 today. "}`,
-		`{"type": "done", "conversation_id": "`+cid+`", "full_text": "It is sunny. Highs of 70 today.", "stop_reason": "complete", "trace_summary": "<ok>"}`)
-	if r := ce.eng.last(); r["stream"] != true {
-		t.Fatalf("the step was not streamed: %v", r["stream"])
+	call := func(id, dates string) engineReply {
+		return engineReply{content: "Let me check.", toolCalls: []map[string]any{{"id": id, "type": "function",
+			"function": map[string]any{"name": "get_weather", "arguments": `{"city": "Boston", "resolved_datetimes": ` + dates + `}`}}}}
 	}
 
-	// The sentinel is markup: nothing reaches the client before done (twice: the double check).
-	ce.eng.say("<not_for_me/>")
-	ce.eng.say("<not_for_me/>")
-	frames := normalize(ce.chat("tok-7", map[string]any{"message": "talking to my wife", "conversation_id": cid}))[1:]
-	if len(frames) != 1 || event(t, frames[0])["stop_reason"] != "not_for_me" {
-		t.Fatalf("not_for_me frames %v", frames)
+	// The tool fails; the first reply claims it worked and is re-asked.
+	ce.pub.toolReply = `{"output": {"success": false, "error": "the weather service is down"}}`
+	ce.eng.push(call("call_f1", `["2026-10-06"]`))
+	ce.eng.say("Done, I've saved the forecast for you.")
+	ce.eng.say("Sorry, the weather service is down right now.")
+	frames := normalize(ce.chat("tok-7", map[string]any{"message": "weather in boston", "conversation_id": cid}))
+	all := strings.Join(frames, "\n")
+	if strings.Contains(all, "Done") || strings.Count(all, `"delta", "text": "Let me check. "`) != 1 {
+		t.Fatalf("frames showed unchecked text:\n%s", all)
+	}
+	if done := event(t, frames[len(frames)-1]); done["full_text"] != "Sorry, the weather service is down right now." {
+		t.Fatalf("done %v", done)
 	}
 
-	// A stream that fails falls back to a plain call, whose answer is replayed.
-	ce.eng.push(engineReply{status: 500, content: "boom"})
-	ce.eng.say("Recovered fine.")
-	wantFrames(t, normalize(ce.chat("tok-7", map[string]any{"message": "again", "conversation_id": cid}))[1:],
-		`{"type": "delta", "text": "Recovered "}`,
-		`{"type": "delta", "text": "fine."}`,
-		`{"type": "done", "conversation_id": "`+cid+`", "full_text": "Recovered fine.", "stop_reason": "complete", "trace_summary": "<ok>"}`)
+	// A step re-asked for a bad date repeats its narration: the client sees it once.
+	ce.pub.toolReply = `{"output": {"success": true, "message": "Sunny."}}`
+	ce.eng.push(call("call_d1", `["next blursday"]`), call("call_d2", `["2026-10-07"]`))
+	ce.eng.say("Sunny tomorrow.")
+	frames = normalize(ce.chat("tok-7", map[string]any{"message": "weather in boston tomorrow", "conversation_id": cid}))
+	if all := strings.Join(frames, "\n"); strings.Count(all, `"delta", "text": "Let me check. "`) != 1 {
+		t.Fatalf("narration not sent exactly once:\n%s", all)
+	}
+	if n := len(ce.pub.commands("tool_call")); n != 2 {
+		t.Fatalf("%d tool calls reached the node", n)
+	}
 }

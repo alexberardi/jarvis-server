@@ -241,13 +241,7 @@ func (m *Module) runEngine(ctx context.Context, in engineInput) (engineResult, [
 		}
 		llmName := "llm_call_iter_" + strconv.Itoa(iter+1)
 		llmStart := tr.since()
-		var resp *llm.ChatResponse
-		var err error
-		if sink := replySinkFrom(ctx); sink != nil && native {
-			resp, err = m.streamedChat(ctx, req, sink) // a typed chat sees the reply as it is written
-		} else {
-			resp, err = m.LLM.Chat(ctx, req)
-		}
+		resp, err := m.LLM.Chat(ctx, req)
 		llmEnd := tr.since()
 		if err != nil {
 			tr.span(llmName, "llm_proxy", llmStart, llmEnd, err, nil)

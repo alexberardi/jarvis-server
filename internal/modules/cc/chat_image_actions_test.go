@@ -57,9 +57,6 @@ func newRecipeChatEnv(t *testing.T, provider string, imp RecipeImporter) (*chatE
 	ve := newVoiceEnv(t, provider, func(m *Module) { m.Publisher = pub; pub.m = m; m.Recipes = imp; withTraits(m, localTraits(provider)) })
 	ce := &chatEnv{voiceEnv: ve, pub: pub}
 	ce.setOnline(true)
-	old := chatWordPause
-	chatWordPause = time.Millisecond
-	t.Cleanup(func() { chatWordPause = old })
 	ce.eng.setVision(llm.LabelLive, true)
 	jl := &jobLog{}
 	ce.m.convJobHook = jl.hook

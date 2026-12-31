@@ -27,8 +27,8 @@ import (
 // the conversation (continueBlocking). The speaker is the authenticated user (JWT), never a
 // voice match.
 //
-// Kept exactly (D32): the answer is replayed word by word as `delta` events with a 20 ms
-// pause per word; the intermediate "Let me check…" delta vanishes when `done.full_text`
+// The answer goes out word by word as `delta` events once it is complete, with no pause since
+// 2026-12-31 (D32 kept a 20 ms one); the intermediate "Let me check…" delta vanishes when `done.full_text`
 // replaces the bubble (D40 Q5). Changed: the warmup's report_tools fetch is skipped for an
 // offline node (Q7), and node tools fail fast with a `status` event on an offline node (Q8).
 // Each SSE event is one write followed by one flush (Q12): both clients drop a `data:` line
@@ -48,9 +48,6 @@ const (
 		`now with what you found so far; if the task needs more steps, offer to finish it as an errand."}`
 	toolBudgetFallback = "I ran out of steps before finishing that. Ask me to run it as an errand and I'll keep going."
 )
-
-// chatWordPause is the fake-streaming pause per word (D32; a var for tests).
-var chatWordPause = 20 * time.Millisecond
 
 // chatToolWait bounds one headless node tool call (a var for tests). It is longer than a node
 // tool's own budget (the desktop agent's browser_fill and browser_click: 10 s), so a slow tool
@@ -469,21 +466,6 @@ func (m *Module) chatStream(ctx context.Context, sse *sseWriter, u authn.User, r
 	// Instant acknowledgment: keyword pools, no LLM, before the pipeline starts.
 	sse.send(servertools.Obj("type", "acknowledgment", "text", acknowledgment(req.Message, rand.IntN)))
 
-	// Someone is watching: the model's reply streams to them as it is written (reply_stream.go).
-	var sink *replySink
-	if req.routine == nil && !sse.silent && sse.collect == nil {
-		sink = &replySink{send: func(text string) { sse.send(servertools.Obj("type", "delta", "text", text)) }}
-		llmCtx = withReplySink(llmCtx, sink)
-	}
-	streamed := func() bool { return sink != nil && sink.sent }
-	// Before a step that may answer without the model (a fixed reply, the budget fallback):
-	// that answer is replayed.
-	unsent := func() {
-		if sink != nil {
-			sink.sent = false
-		}
-	}
-
 	end := tr.measure("process_command", "cc", nil)
 	out, err := m.processTurn(llmCtx, nil, turnInput{VoiceCommand: req.Message, ConversationID: cid, Source: "chat", Images: req.Images,
 		SameDevice: req.SameDevice})
@@ -510,9 +492,7 @@ func (m *Module) chatStream(ctx context.Context, sse *sseWriter, u authn.User, r
 				req.routine.finish(res, &st)
 			}
 			answer := stripToolData(res.Message)
-			if !streamed() {
-				m.replayWords(ctx, sse, answer)
-			}
+			m.replayWords(sse, answer)
 			done := servertools.Obj("type", "done", "conversation_id", cid, "full_text", answer,
 				"stop_reason", stopComplete, "trace_summary", tr.summary())
 			if len(st.actions) > 0 {
@@ -552,9 +532,6 @@ func (m *Module) chatStream(ctx context.Context, sse *sseWriter, u authn.User, r
 			if len(res.ToolCalls) == 0 {
 				break
 			}
-			if iter >= chatMaxToolIterations {
-				unsent()
-			}
 			if iter > chatMaxToolIterations {
 				res = engineResult{Stop: stopComplete, Message: toolBudgetFallback}
 				continue
@@ -568,12 +545,11 @@ func (m *Module) chatStream(ctx context.Context, sse *sseWriter, u authn.User, r
 				res, _, err = m.continueBlocking(llmCtx, cid, results)
 				end(err)
 				if err != nil {
-					unsent()
 					res = engineResult{Stop: stopComplete, Message: toolBudgetFallback}
 				}
 				continue
 			}
-			if intermediate := parse.PyStrip(res.Message); intermediate != "" && !streamed() {
+			if intermediate := parse.PyStrip(res.Message); intermediate != "" {
 				sse.send(servertools.Obj("type", "delta", "text", intermediate+" "))
 			}
 			results := m.runChatTools(ctx, sse, tr, u, row.nodeID, req.Message, res.ToolCalls, res.ImageArgs, &st)
@@ -591,7 +567,6 @@ func (m *Module) chatStream(ctx context.Context, sse *sseWriter, u authn.User, r
 				finish("", "client disconnected")
 				return
 			}
-			unsent()
 			end := tr.measure("continue_conversation", "cc", m.continueMeta(llmCtx, cid, results))
 			res, _, err = m.continueBlocking(llmCtx, cid, results)
 			end(err)
@@ -646,10 +621,11 @@ func stripToolData(s string) string {
 	return s
 }
 
-// replayWords is the fake streaming kept by D32: one delta per space-separated word (each but
-// the last with its trailing space), pausing chatWordPause after each when there are more
-// than 3 words.
-func (m *Module) replayWords(ctx context.Context, sse *sseWriter, answer string) {
+// replayWords sends the answer as one delta per space-separated word (each but the last with
+// its trailing space), all at once: the answer is complete and its guards have run. D32's
+// 20 ms pause per word is gone (decision 2026-12-31-chat-reply-no-pause): it added up to a
+// second to every turn.
+func (m *Module) replayWords(sse *sseWriter, answer string) {
 	if answer == "" || sse.silent || sse.collect != nil {
 		return
 	}
@@ -660,9 +636,6 @@ func (m *Module) replayWords(ctx context.Context, sse *sseWriter, answer string)
 			text += " "
 		}
 		sse.send(servertools.Obj("type", "delta", "text", text))
-		if len(words) > 3 && !sse.dead && ctx.Err() == nil {
-			time.Sleep(chatWordPause)
-		}
 	}
 }
 
