@@ -51,8 +51,8 @@ var alwaysThinkingModels = []string{"fable", "mythos", "opus-5-5"}
 // is every effort reasoning_effort carries here).
 var betweenToolsModels = []string{"sonnet-5-5"}
 
-// effortModels take output_config.effort, and every one of them takes "low", the only value
-// applyThinking sets. Older models (Haiku 4.5, Sonnet 4.5, 3.x) answer 400 to the key.
+// effortModels take output_config.effort; every one takes low, medium and high (the request's
+// Effort, sent only with thinking off). Older models (Haiku 4.5, Sonnet 4.5, 3.x) answer 400 to the key.
 // shortcut: matched by name; add new families here.
 var effortModels = []string{"opus-4-5", "opus-4-6", "opus-4-7", "opus-4-8", "sonnet-4-6",
 	"opus-5", "sonnet-5", "haiku-5", "fable", "mythos"}

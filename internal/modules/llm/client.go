@@ -77,7 +77,7 @@ type streamOptions struct {
 // ep.NoReasoningBudget). N>0 is also sent as reasoning_budget_tokens, which llama-server
 // enforces by closing the thinking block after N tokens. A remote gets none of these: they are
 // llama-server's, and OpenAI answers 400 to an unknown parameter.
-func (p *chatPayload) applyThinking(budget *int, ep Endpoint) {
+func (p *chatPayload) applyThinking(budget *int, effort string, ep Endpoint) {
 	if ep.Remote {
 		if ep.API != APIAnthropic { // anthropicBody reads MaxTokens
 			p.MaxCompletionTokens, p.MaxTokens = p.MaxTokens, nil
@@ -104,7 +104,7 @@ func (p *chatPayload) applyThinking(budget *int, ep Endpoint) {
 			p.Messages = withThoughtSignatures(p.Messages)
 		}
 		if ep.API == APIAnthropic && budget != nil && *budget == 0 {
-			p.ReasoningEffort = "low" // anthropicBody sends it as effort where the model takes one
+			p.ReasoningEffort = effort // anthropicBody sends it where the model takes an effort
 		}
 		if !ep.ThinkingControls || ep.API == APIAnthropic {
 			return

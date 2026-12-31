@@ -150,9 +150,10 @@ Models page ("Runs: Remote endpoint", "API") or `PUT /v1/models/labels`:
   is, except for models whose name contains `fable`, `mythos` or `opus-5-5` (always thinking,
   where `disabled` is a 400: no `thinking` key; their thinking blocks are not replayed on tool
   round trips) and `sonnet-5-5` (`disabled` is a 400; it gets `{"type":"between_tools"}`). A
-  thinking budget of 0 (the live label's default) also sends `output_config: {"effort":"low"}`
+  request's `effort` (command-center's conversation turns ask for `low`; computer rounds and
+  errand steps send none) goes as `output_config: {"effort": …}` when its thinking budget is 0,
   to the models that take an effort (Opus 4.5+, Sonnet 4.6+, Haiku 5+, Fable, Mythos; Haiku 4.5
-  answers 400 to the key); any other budget sends none, so the model's default applies. Data-URL images (with `remote_vision` on) become base64 `image` blocks.
+  answers 400 to the key); otherwise none is sent, so the model's default applies. Data-URL images (with `remote_vision` on) become base64 `image` blocks.
 - Response: text blocks concatenate, `tool_use` blocks become tool calls; `stop_reason`
   tool_use → `tool_calls`, max_tokens / model_context_window_exceeded → `length`, refusal →
   `content_filter`, else `stop` (refusal and pause_turn are logged). Prompt tokens include the

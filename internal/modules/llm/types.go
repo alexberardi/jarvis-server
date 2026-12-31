@@ -260,6 +260,9 @@ type ChatRequest struct {
 	ResponseFormat *ResponseFormat `json:"response_format,omitempty"`
 	// ReasoningBudget: 0 thinking off, -1 unrestricted, N on; nil uses the label's setting.
 	ReasoningBudget *int `json:"reasoning_budget,omitempty"`
+	// Effort ("low", …) is how much the model works on the answer, sent to a provider that takes
+	// one (Anthropic's output_config.effort) while thinking is off; empty leaves its default.
+	Effort string `json:"effort,omitempty"`
 	// WantDateKeys fills ChatResponse.DateKeys (the external include_date_context; in-process
 	// CC calls dates.Extract on the raw transcript instead, D40).
 	WantDateKeys bool `json:"want_date_keys,omitempty"`
