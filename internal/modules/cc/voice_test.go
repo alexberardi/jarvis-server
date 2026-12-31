@@ -87,7 +87,7 @@ func (ve *voiceEnv) transcribeOn(n testNode, cid string, speakerAudio bool) map[
 
 func (ve *voiceEnv) transcripts() []map[string]any {
 	ve.t.Helper()
-	rows, err := ve.d.Read.Query(`SELECT user_id, conversation_id, user_message, COALESCE(assistant_message,''), COALESCE(tool_calls_json,'') FROM cc_conversation_transcripts ORDER BY id`)
+	rows, err := ve.d.Read.Query(`SELECT user_id, conversation_id, user_message, COALESCE(assistant_message,''), COALESCE(tool_calls_json,''), is_processed FROM cc_conversation_transcripts ORDER BY id`)
 	if err != nil {
 		ve.t.Fatal(err)
 	}
@@ -96,10 +96,12 @@ func (ve *voiceEnv) transcripts() []map[string]any {
 	for rows.Next() {
 		var uid int64
 		var cid, um, am, tc string
-		if err := rows.Scan(&uid, &cid, &um, &am, &tc); err != nil {
+		var processed bool
+		if err := rows.Scan(&uid, &cid, &um, &am, &tc, &processed); err != nil {
 			ve.t.Fatal(err)
 		}
-		out = append(out, map[string]any{"user_id": uid, "conversation_id": cid, "user": um, "assistant": am, "tool_calls": tc})
+		out = append(out, map[string]any{"user_id": uid, "conversation_id": cid, "user": um, "assistant": am, "tool_calls": tc,
+			"processed": processed})
 	}
 	return out
 }
@@ -478,6 +480,53 @@ func TestVoiceTranscriptsD19D50(t *testing.T) {
 	}
 	if want := []string{"what time is it", "weather", "remember the plumber comes thursday", "goodbye", "hello again"}; !slices.Equal(said, want) {
 		t.Fatalf("thread said %q, want %q", said, want)
+	}
+}
+
+// An action the user asked for whose call failed or never finished is not a fact about them:
+// its transcript is logged already processed, so memory extraction never reads it.
+func TestVoiceTranscriptFailedActionNotExtracted(t *testing.T) {
+	ve := newVoiceEnv(t, prompts.Qwen3_8B)
+	alex := int64(7)
+	ve.stt.speaker = &alex
+	ve.stt.recognition = true
+	const addEvent = `[{"type":"function","function":{"name":"add_event","description":"Add a calendar event.",` +
+		`"parameters":{"type":"object","properties":{"title":{"type":"string"}},"required":["title"]}},` +
+		`"keywords":["calendar"],"allow_direct_answer":false}]`
+	ve.start("f1", addEvent)
+	ve.transcribe("f1", false)
+	call := func(utterance string) any {
+		t.Helper()
+		ve.eng.say(`<tool_call>{"name": "add_event", "arguments": {"title": "` + utterance + `"}}</tool_call>`)
+		return ve.turn("/api/v0/voice/command/stream", "f1", utterance, nil).want(202).json()["tool_calls"].([]any)[0].(map[string]any)["id"]
+	}
+	cont := func(id any, output map[string]any) {
+		t.Helper()
+		if output["success"] == false {
+			ve.eng.say("Sorry, I got stuck on that.") // a failed result goes back to the model
+		}
+		ve.do("POST", "/api/v0/voice/command/continue", map[string]any{"conversation_id": "f1",
+			"tool_results": []any{map[string]any{"tool_call_id": id, "output": output}}}, ve.node.h()).want(200)
+	}
+
+	// Failed: logged (Recent commands), never extracted.
+	cont(call("add lunch tomorrow at noon to my calendar"), map[string]any{"success": false, "error": "Calendar not connected"})
+	// Succeeded: extracted as before.
+	cont(call("add lunch on friday to my calendar"), map[string]any{"success": true, "message": "Added."})
+	// Never continued: flushed by the next turn, never extracted.
+	call("add a java test tomorrow at 3 pm")
+	ve.eng.say("Hi.")
+	ve.turn("/api/v0/voice/command", "f1", "hello", nil).want(200)
+
+	rows := ve.transcripts()
+	want := []bool{true, false, true, false}
+	if len(rows) != len(want) {
+		t.Fatalf("transcripts %v", rows)
+	}
+	for i, w := range want {
+		if rows[i]["processed"] != w {
+			t.Errorf("row %d (%q) processed=%v, want %v", i, rows[i]["user"], rows[i]["processed"], w)
+		}
 	}
 }
 

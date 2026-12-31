@@ -2,6 +2,7 @@ package cc
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/servertools"
@@ -23,6 +24,7 @@ type pendingTranscript struct {
 	userMessage string
 	startID     uint64 // the exchange's user message (conversation.messages id)
 	toolCalls   any    // ordered tool call list so far, for a flush
+	unfinished  bool   // a node's result so far failed or waits for a confirmation
 }
 
 // noteTranscript records a finished turn. startID is the id of the turn's user message: every
@@ -35,30 +37,36 @@ func (m *Module) noteTranscript(ctx context.Context, conv *conversation, utteran
 		conv.pendingTranscript = &pendingTranscript{userMessage: utterance, startID: startID, toolCalls: exchangeToolCalls(conv.messages, startID)}
 		return
 	}
-	m.writeTranscript(ctx, conv, utterance, res.Message, exchangeToolCalls(conv.messages, startID))
+	m.writeTranscript(ctx, conv, utterance, res.Message, exchangeToolCalls(conv.messages, startID), actionUnfinished(conv.messages, startID))
 }
 
-// completeTranscript finishes the pending exchange with the continue's answer.
-func (m *Module) completeTranscript(ctx context.Context, conv *conversation, res engineResult) {
+// completeTranscript finishes the pending exchange with the continue's answer. results are
+// the node's: text mode drops tool messages from the history, so they are read here.
+func (m *Module) completeTranscript(ctx context.Context, conv *conversation, results []toolResult, res engineResult) {
 	p := conv.pendingTranscript
 	if p == nil {
 		return
+	}
+	for _, r := range results {
+		p.unfinished = p.unfinished || resultUnfinished(toolMsg(r).Content)
 	}
 	if res.Stop == stopToolCalls { // native continue chained more client tools
 		return
 	}
 	conv.pendingTranscript = nil
+	unfinished := p.unfinished || actionUnfinished(conv.messages, p.startID)
 	if res.Stop == stopNotForMe || res.Stop == stopError {
 		res.Message = ""
+		unfinished = true // the continue didn't finish: nothing says the action happened
 	}
-	m.writeTranscript(ctx, conv, p.userMessage, res.Message, exchangeToolCalls(conv.messages, p.startID))
+	m.writeTranscript(ctx, conv, p.userMessage, res.Message, exchangeToolCalls(conv.messages, p.startID), unfinished)
 }
 
 // flushPendingTranscript writes an exchange whose continue never came.
 func (m *Module) flushPendingTranscript(ctx context.Context, conv *conversation) {
 	if p := conv.pendingTranscript; p != nil {
 		conv.pendingTranscript = nil
-		m.writeTranscript(ctx, conv, p.userMessage, "", p.toolCalls)
+		m.writeTranscript(ctx, conv, p.userMessage, "", p.toolCalls, true) // its calls never finished
 	}
 }
 
@@ -83,6 +91,26 @@ func exchangeToolCalls(msgs []chatMsg, start uint64) any {
 	return list
 }
 
+// actionUnfinished reports whether a tool result in the history after the message with id
+// start failed or waits for a confirmation. Such an exchange is not a fact about the user:
+// "add lunch at noon" whose add_event failed must not become the memory "Lunch at noon".
+func actionUnfinished(msgs []chatMsg, start uint64) bool {
+	after := false
+	for _, mm := range msgs {
+		if mm.id == start {
+			after = true
+		} else if after && mm.Role == "tool" && resultUnfinished(mm.Content) {
+			return true
+		}
+	}
+	return false
+}
+
+// resultUnfinished is a tool result that failed or is parked waiting for the user's yes.
+func resultUnfinished(content string) bool {
+	return toolResultFailed(content) || strings.Contains(content, `"awaiting_confirmation"`)
+}
+
 func toolCallObject(id, name, args, failure string) *pyjson.Object {
 	var fm any
 	if failure != "" {
@@ -92,8 +120,9 @@ func toolCallObject(id, name, args, failure string) *pyjson.Object {
 		"function", servertools.Obj("name", name, "arguments", args), "failure_message", fm)
 }
 
-// writeTranscript inserts the row. Failures are logged, never surfaced.
-func (m *Module) writeTranscript(ctx context.Context, conv *conversation, user, assistant string, toolCalls any) {
+// writeTranscript inserts the row. Failures are logged, never surfaced. A row with noExtract
+// is stored already processed: Recent commands lists it, memory extraction never reads it.
+func (m *Module) writeTranscript(ctx context.Context, conv *conversation, user, assistant string, toolCalls any, noExtract bool) {
 	if conv.speakerID == 0 || conv.householdID == "" {
 		return
 	}
@@ -116,8 +145,8 @@ func (m *Module) writeTranscript(ctx context.Context, conv *conversation, user, 
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if _, err := m.deps.DB.Write.ExecContext(wctx, `INSERT INTO cc_conversation_transcripts
-		(user_id, household_id, conversation_id, user_message, assistant_message, tool_calls_json, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`, conv.speakerID, conv.householdID, conv.id, user, am, tc, dbTime(m.now())); err != nil {
+		(user_id, household_id, conversation_id, user_message, assistant_message, tool_calls_json, created_at, is_processed)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, conv.speakerID, conv.householdID, conv.id, user, am, tc, dbTime(m.now()), noExtract); err != nil {
 		m.deps.Log.Warn("cc: transcript write failed (non-fatal)", "conversation_id", conv.id, "err", err)
 	}
 }

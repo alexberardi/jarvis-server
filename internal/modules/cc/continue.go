@@ -289,7 +289,7 @@ func (m *Module) continueBlocking(ctx context.Context, convID string, results []
 	}
 	res = applyExchangeComplete(res)
 	res.Child = m.speakerIsChild(ctx, conv)
-	m.completeTranscript(ctx, conv, res)
+	m.completeTranscript(ctx, conv, results, res)
 	return res, conv, nil
 }
 
@@ -384,7 +384,7 @@ func (m *Module) commitContinueStream(ctx context.Context, plan *continuePlan, a
 	conv.mu.Lock()
 	defer conv.mu.Unlock()
 	if plan.spoken != "" {
-		m.completeTranscript(ctx, conv, engineResult{Stop: stopComplete, Message: plan.spoken})
+		m.completeTranscript(ctx, conv, plan.results, engineResult{Stop: stopComplete, Message: plan.spoken})
 		m.afterTurn(ctx, conv)
 		return
 	}
@@ -396,6 +396,6 @@ func (m *Module) commitContinueStream(ctx context.Context, plan *continuePlan, a
 		}
 		conv.commit(commit)
 	}
-	m.completeTranscript(ctx, conv, engineResult{Stop: stopComplete, Message: answer})
+	m.completeTranscript(ctx, conv, plan.results, engineResult{Stop: stopComplete, Message: answer})
 	m.afterTurn(ctx, conv)
 }
