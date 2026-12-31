@@ -17,7 +17,9 @@ class ShoutCommand(IJarvisCommand):
 
     @property
     def parameters(self) -> List[JarvisParameter]:
-        return [JarvisParameter("text", "string", required=True, description="What to shout")]
+        return [JarvisParameter("text", "string", required=True, description="What to shout"),
+                JarvisParameter("at", "datetime", required=False, description="When to shout"),
+                JarvisParameter("on", "date", required=False, description="Which day")]
 
     @property
     def required_secrets(self) -> list:
@@ -45,7 +47,11 @@ class ShoutCommand(IJarvisCommand):
             resp = CommandResponse.follow_up_response(context_data={"message": "Shout it?"})
             resp.actions = [IJarvisButton("Shout", "shout_click", "primary", "send", "Shouted!")]
             return resp
-        return CommandResponse.success_response(context_data={"message": kwargs["text"].upper(), "user_id": request_info.user_id})
+        data = {"message": kwargs["text"].upper(), "user_id": request_info.user_id}
+        for k in ("at", "on"):
+            if k in kwargs:
+                data[k] = f"{type(kwargs[k]).__name__} {kwargs[k].isoformat()}"
+        return CommandResponse.success_response(context_data=data)
 
     def handle_action(self, action_name, context):
         if action_name == "again":
