@@ -152,11 +152,11 @@ test('Calendar is set on its page: a choice, a setting and a password', async ()
   await page.getByLabel('Calendar Type').selectOption('icloud')
   await page.getByLabel('Apple ID').fill('journey@icloud.example')
   await page.getByLabel('Password', { exact: true }).fill('journey-app-pass')
-  await page.getByLabel('Default Calendar').fill('Family')
+  await page.getByLabel('Calendar for new events').fill('Family')
   await save()
   await page.reload()
   await expect(page.getByLabel('Calendar Type')).toHaveValue('icloud')
-  await expect(page.getByLabel('Default Calendar')).toHaveValue('Family')
+  await expect(page.getByLabel('Calendar for new events')).toHaveValue('Family')
   await expect(page.getByLabel('Password (Set)')).toHaveValue('') // saved, never shown back
   await expect.poll(async () => (await status('CALENDAR_TYPE'))?.CALENDAR_PASSWORD, { timeout: 30_000 }).toBe(true)
   await page.screenshot({ path: test.info().outputPath('calendar-set.png'), fullPage: true })
@@ -180,7 +180,7 @@ test('Calendar reinstalled from the Pantry starts with nothing set', async () =>
   await install('Calendar', 'calendar-reinstalled.png')
   await open('Calendar')
   await expect(page.getByLabel('Calendar Type')).toHaveValue('')
-  await expect(page.getByLabel('Default Calendar')).toHaveValue('')
+  await expect(page.getByLabel('Calendar for new events')).toHaveValue('')
   await expect(page.getByLabel(/\(Set\)$/)).toHaveCount(0)
   // The agent's own report agrees once it has Calendar again: none of its values or passwords came back.
   const setKeys = async () => {
@@ -194,7 +194,7 @@ test('Calendar reinstalled from the Pantry starts with nothing set', async () =>
   await page.getByLabel('Calendar Type').selectOption('google')
   // The package declares it required (the SDK's default), though its help says to leave it empty;
   // an unknown name reads the main calendar, and "primary" is that calendar's id on Google.
-  await page.getByLabel('Default Calendar').fill('primary')
+  await page.getByLabel('Calendar for new events').fill('primary')
   await save()
   await page.reload()
   await expect(page.getByLabel('Calendar Type')).toHaveValue('google')
