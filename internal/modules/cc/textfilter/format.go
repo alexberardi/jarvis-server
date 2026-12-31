@@ -96,6 +96,22 @@ func FastPathMessage(outputs []any) (string, bool) {
 	return strings.Join(parts, " "), true
 }
 
+// FinalReply is the joined messages when every result marks its message as the whole reply
+// ("final_reply": true), else "". Unmarked messages ("Page text.") can't be told from answers.
+func FinalReply(outputs []any) string {
+	for _, out := range outputs {
+		o := asObject(out, true)
+		if o == nil {
+			return ""
+		}
+		if v, _ := objGet(o, "final_reply").(bool); !v {
+			return ""
+		}
+	}
+	msg, _ := FastPathMessage(outputs)
+	return msg
+}
+
 // IsKnowledgeDelegation is _is_knowledge_delegation: the tool context parses as one JSON object
 // whose keys are exactly {query} or {question}, directly or under "context" (answer_question
 // echoes the query; the model answers from its own knowledge).

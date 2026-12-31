@@ -262,6 +262,14 @@ func (m *Module) continueBlocking(ctx context.Context, convID string, results []
 		content := strings.Join(notes, "; ")
 		msgs = append(msgs, chatMsg{Role: "assistant", Content: content})
 		res = engineResult{Stop: stopComplete, Message: content, IslandOnly: true, IslandChoice: choice}
+	} else if spoken := tf.FinalReply(resultOutputs(results)); spoken != "" &&
+		!conv.simpleRoutine && !typingPending(conv, msgs) {
+		// Every command marked its message as the whole reply: say it, with no second model call.
+		if !conv.mode.Native() {
+			msgs = withoutRole(msgs, "tool")
+		}
+		msgs = append(msgs, chatMsg{Role: "assistant", Content: spoken})
+		res = engineResult{Stop: stopComplete, Message: spoken}
 	} else if said, ok := deviceConfirmation(msgs, results); ok && !conv.simpleRoutine {
 		// Device commands that worked: a fixed confirmation, no formatting call (device_confirm.go).
 		if !conv.mode.Native() {
