@@ -22,23 +22,33 @@ for arch in amd64 arm64; do
 		exit 2
 	}
 done
-# The index joins the digests the pushes stored: read back by tag, the registry can still
-# answer with the previous image and republish it (main's :dev stayed stale on 2026-12-31).
+# The index joins the digests the pushes stored, never the tags: right after a push the
+# registry can still answer a tag with the previous image (main's :dev was republished stale
+# on 2026-12-31) and a new digest with "not found", so the join retries until it can read them.
 refs=()
 for arch in amd64 arm64; do
 	gunzip -c "$DIR/jarvisd-image-$arch.tar.gz" | docker load
 	docker tag "jarvisd:release-$arch" "$IMAGE:$BASE-$arch"
-	docker push "$IMAGE:$BASE-$arch"
-	ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$BASE-$arch")
-	[[ $ref == "$IMAGE@sha256:"* ]] || {
-		echo "no pushed digest for $IMAGE:$BASE-$arch (got '$ref')" >&2
+	out=$(docker push "$IMAGE:$BASE-$arch")
+	echo "$out"
+	digest=$(grep -oE 'digest: sha256:[0-9a-f]{64}' <<< "$out" | tail -1 | cut -d' ' -f2)
+	[ -n "$digest" ] || {
+		echo "no digest in the push of $IMAGE:$BASE-$arch" >&2
 		exit 1
 	}
-	refs+=("$ref")
+	refs+=("$IMAGE@$digest")
 done
 tags=()
 for t in "$@"; do
 	tags+=(-t "$IMAGE:$t")
 done
-docker buildx imagetools create "${tags[@]}" "${refs[@]}"
+tries=${PUBLISH_TRIES:-12}
+for i in $(seq 1 "$tries"); do
+	docker buildx imagetools create "${tags[@]}" "${refs[@]}" && break
+	[ "$i" -lt "$tries" ] || {
+		echo "could not join ${refs[*]} after $tries tries" >&2
+		exit 1
+	}
+	sleep "${PUBLISH_RETRY_DELAY:-10}"
+done
 docker buildx imagetools inspect "$IMAGE:$1"
