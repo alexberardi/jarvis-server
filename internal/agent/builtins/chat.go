@@ -35,41 +35,6 @@ func chatText(ctx context.Context, cc *node.CC, prompt string) (string, error) {
 	return *resp.Content, nil
 }
 
-// --- answer_question and chat: the model answers from the conversation ---
-
-// Talk is answer_question and chat (commands/answer_question_command.py, chat_command.py):
-// they hand the question or the message back to the model to answer.
-type Talk struct{}
-
-func (Talk) Available(context.Context) []node.ToolDef {
-	return []node.ToolDef{def("answer_question"), def("chat")}
-}
-
-func (Talk) Call(_ context.Context, name string, args map[string]any, req node.Request) (map[string]any, bool) {
-	if name != "answer_question" && name != "chat" {
-		return nil, false
-	}
-	if out := validated(def(name), args); out != nil {
-		return out, true
-	}
-	if name == "chat" {
-		msg, _ := args["message"].(string)
-		if msg == "" {
-			return failure("Message parameter is required", map[string]any{}), true
-		}
-		return finish(map[string]any{"message": msg}, true, true), true
-	}
-	said := req.VoiceCommand
-	if said == "" {
-		said = "[desktop]" // the sidecar's RequestInformation default
-	}
-	query, ok := args["query"]
-	if !ok {
-		query = said
-	}
-	return finish(map[string]any{"voice_command": said, "query": query}, true, true), true
-}
-
 // --- tell_joke ---
 
 // Joke is tell_joke (commands/tell_a_joke_command.py): the live model riffs one joke in the

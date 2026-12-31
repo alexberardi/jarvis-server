@@ -192,6 +192,9 @@ type Spec struct {
 	// RunWithoutConfirmation: may run in the background without a tap when no household
 	// rule says otherwise (A7). Ignored by the server for risky tools.
 	RunWithoutConfirmation bool
+	// DirectAnswer: the model may answer without calling it (allow_direct_answer), which keeps
+	// it off the prompt's must-call list.
+	DirectAnswer bool
 }
 
 var jsonType = map[string]string{"string": "string", "int": "integer", "float": "number", "bool": "boolean"}
@@ -242,11 +245,11 @@ func (s Spec) Render() ToolDef {
 				"name": s.Name, "description": s.Description,
 				"parameters": map[string]any{"type": "object", "properties": props, "required": required},
 			},
-			"allow_direct_answer": false, "is_risky": s.Risky, "run_without_confirmation": s.RunWithoutConfirmation,
+			"allow_direct_answer": s.DirectAnswer, "is_risky": s.Risky, "run_without_confirmation": s.RunWithoutConfirmation,
 			"keywords": keywords, "examples": examples,
 		},
 		Command: map[string]any{
-			"command_name": s.Name, "description": s.Description, "allow_direct_answer": false,
+			"command_name": s.Name, "description": s.Description, "allow_direct_answer": s.DirectAnswer,
 			"is_risky": s.Risky, "run_without_confirmation": s.RunWithoutConfirmation,
 			"examples": examples, "keywords": keywords, "parameters": params,
 		},

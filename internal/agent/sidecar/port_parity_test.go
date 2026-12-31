@@ -292,16 +292,6 @@ func TestConvertMatchesPython(t *testing.T) {
 	}, builtins.ConvertMatch)
 }
 
-func TestTalkMatchesPython(t *testing.T) {
-	py := nodeCommandsPython(t)
-	sc := pythonBuiltins(t, py, &sdkhost.Host{Timers: &timers.Service{Path: filepath.Join(t.TempDir(), "t.json")}, Alerts: &sdkhost.Alerts{}})
-	checkParity(t, sc, builtins.Talk{}, []parityCase{
-		{"answer_question", map[string]any{"query": "why is the sky blue"}}, {"answer_question", nil},
-		{"answer_question", map[string]any{"query": 42}}, {"chat", map[string]any{"message": "hi there"}},
-		{"chat", map[string]any{"message": ""}}, {"chat", nil}, {"chat", map[string]any{"message": 3}},
-	})
-}
-
 // fakeLLM is jarvisd's node LLM passthrough: it answers reply and records each prompt.
 type fakeLLM struct {
 	mu      sync.Mutex

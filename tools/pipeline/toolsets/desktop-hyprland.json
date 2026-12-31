@@ -1091,7 +1091,7 @@
     "type": "function"
   },
   {
-    "allow_direct_answer": false,
+    "allow_direct_answer": true,
     "examples": [
       {
         "expected_parameters": {},
