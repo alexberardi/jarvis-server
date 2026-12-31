@@ -22,7 +22,7 @@ type Convert struct {
 const convertName = "convert_measurement"
 
 func (c *Convert) Available(context.Context) []node.ToolDef {
-	return []node.ToolDef{def(convertName)}
+	return []node.ToolDef{readOnly(def(convertName))}
 }
 
 func (c *Convert) Call(_ context.Context, name string, args map[string]any, _ node.Request) (map[string]any, bool) {

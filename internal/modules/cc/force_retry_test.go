@@ -210,3 +210,37 @@ func TestDedupeLetsReadToolsRerun(t *testing.T) {
 		t.Fatalf("%d tool_call commands reached the node, want 2", n)
 	}
 }
+
+// A tool that declares itself a read (run_without_confirmation, A7's read-only lookups) and
+// isn't risky is asked again for fresh data: the user's repeated "what's on my calendar" reaches
+// the node instead of costing a [TOOL_DEDUPE] round. A risky tool's declaration doesn't count.
+func TestDedupeLetsDeclaredReadsRerun(t *testing.T) {
+	for _, c := range []struct {
+		decl   string
+		nudged bool
+	}{
+		{`"run_without_confirmation":true`, false},
+		{`"run_without_confirmation":true,"is_risky":true`, true},
+		{`"run_without_confirmation":false`, true},
+	} {
+		ce, cid := forceEnv(t)
+		ce.pub.tools = strings.Replace(ce.pub.tools, `"allow_direct_answer":false`, `"allow_direct_answer":false,`+c.decl, 1)
+		cid = ce.warm("tok-7") // re-read the report with the declaration
+		ce.eng.push(weatherCall("call_a1"))
+		ce.eng.say("Sunny.")
+		ce.chat("tok-7", map[string]any{"message": "check the weather in boston", "conversation_id": cid})
+		clearScript(ce)
+		before := len(ce.eng.requests())
+		ce.eng.push(weatherCall("call_a2"))
+		ce.eng.say("Still sunny.")
+		ce.eng.say("Still sunny.")
+		ce.chat("tok-7", map[string]any{"message": "check the weather in boston", "conversation_id": cid})
+		nudged := false
+		for _, r := range ce.eng.requests()[before:] {
+			nudged = nudged || strings.Contains(fmtMessages(r), nagDedupe)
+		}
+		if nudged != c.nudged {
+			t.Errorf("%s: dedupe nudge %v, want %v", c.decl, nudged, c.nudged)
+		}
+	}
+}
