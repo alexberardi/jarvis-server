@@ -27,8 +27,8 @@ import (
 // the conversation (continueBlocking). The speaker is the authenticated user (JWT), never a
 // voice match.
 //
-// Kept exactly (D32): the answer is replayed word by word as `delta` events with a 20 ms
-// pause per word; the intermediate "Let me check…" delta vanishes when `done.full_text`
+// The answer goes out word by word as `delta` events once it is complete, with no pause since
+// 2026-12-31 (D32 kept a 20 ms one); the intermediate "Let me check…" delta vanishes when `done.full_text`
 // replaces the bubble (D40 Q5). Changed: the warmup's report_tools fetch is skipped for an
 // offline node (Q7), and node tools fail fast with a `status` event on an offline node (Q8).
 // Each SSE event is one write followed by one flush (Q12): both clients drop a `data:` line
@@ -48,9 +48,6 @@ const (
 		`now with what you found so far; if the task needs more steps, offer to finish it as an errand."}`
 	toolBudgetFallback = "I ran out of steps before finishing that. Ask me to run it as an errand and I'll keep going."
 )
-
-// chatWordPause is the fake-streaming pause per word (D32; a var for tests).
-var chatWordPause = 20 * time.Millisecond
 
 // chatToolWait bounds one headless node tool call (a var for tests). It is longer than a node
 // tool's own budget (the desktop agent's browser_fill and browser_click: 10 s), so a slow tool
@@ -495,7 +492,7 @@ func (m *Module) chatStream(ctx context.Context, sse *sseWriter, u authn.User, r
 				req.routine.finish(res, &st)
 			}
 			answer := stripToolData(res.Message)
-			m.replayWords(ctx, sse, answer)
+			m.replayWords(sse, answer)
 			done := servertools.Obj("type", "done", "conversation_id", cid, "full_text", answer,
 				"stop_reason", stopComplete, "trace_summary", tr.summary())
 			if len(st.actions) > 0 {
@@ -624,10 +621,11 @@ func stripToolData(s string) string {
 	return s
 }
 
-// replayWords is the fake streaming kept by D32: one delta per space-separated word (each but
-// the last with its trailing space), pausing chatWordPause after each when there are more
-// than 3 words.
-func (m *Module) replayWords(ctx context.Context, sse *sseWriter, answer string) {
+// replayWords sends the answer as one delta per space-separated word (each but the last with
+// its trailing space), all at once: the answer is complete and its guards have run. D32's
+// 20 ms pause per word is gone (decision 2026-12-31-chat-reply-no-pause): it added up to a
+// second to every turn.
+func (m *Module) replayWords(sse *sseWriter, answer string) {
 	if answer == "" || sse.silent || sse.collect != nil {
 		return
 	}
@@ -638,9 +636,6 @@ func (m *Module) replayWords(ctx context.Context, sse *sseWriter, answer string)
 			text += " "
 		}
 		sse.send(servertools.Obj("type", "delta", "text", text))
-		if len(words) > 3 && !sse.dead && ctx.Err() == nil {
-			time.Sleep(chatWordPause)
-		}
 	}
 }
 
