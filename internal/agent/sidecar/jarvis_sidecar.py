@@ -367,7 +367,7 @@ def register_backends(only=None) -> None:
         """Another loaded command, in this process; it reads its own secrets through storage,
         as the requesting user of the call in progress."""
 
-        def invoke(self, name, request_info, /, **args):
+        def invoke(self, name, request_info, /, **args):  # a package's own Python values: no _iso_dates
             cmd = COMMANDS.get(name)
             return None if cmd is None else cmd.execute(request_info, **_secrets_kwarg(cmd), **args)
 
@@ -2662,8 +2662,13 @@ def _iso_dates(cmd, arguments: dict) -> None:
     """The SDK takes a datetime/date/time parameter only as that Python object, and a tool
     call's JSON carries an ISO string: convert it, as the Python node did. A value that
     isn't ISO stays a string, for the SDK's check to name."""
-    from datetime import date, datetime, time
-    parse = {"datetime": datetime.fromisoformat, "date": date.fromisoformat, "time": time.fromisoformat}
+    from datetime import datetime, time
+
+    def instant(v):  # Python 3.10's fromisoformat refuses a trailing Z
+        return datetime.fromisoformat(v[:-1] + "+00:00" if v.endswith(("Z", "z")) else v)
+
+    # A date parameter also takes a full datetime's day.
+    parse = {"datetime": instant, "date": lambda v: instant(v).date(), "time": time.fromisoformat}
     for p in getattr(cmd, "parameters", None) or []:
         f, v = parse.get(p.param_type), arguments.get(p.name)
         if f and isinstance(v, str):

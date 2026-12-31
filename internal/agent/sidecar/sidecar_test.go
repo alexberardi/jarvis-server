@@ -82,6 +82,10 @@ func TestSidecarLoadsACommandAndAnswersACall(t *testing.T) {
 	if out["at"] != "datetime 2027-01-01T20:00:00+00:00" {
 		t.Fatalf("utc call = %v", out)
 	}
+	out, _ = sc.Call(ctx, "shout", map[string]any{"text": "x", "on": "2027-01-01T15:00:00-05:00"}, node.Request{})
+	if out["on"] != "date 2027-01-01" {
+		t.Fatalf("date from a datetime = %v", out)
+	}
 	out, _ = sc.Call(ctx, "shout", map[string]any{"text": "x", "at": "tomorrow"}, node.Request{})
 	if out["success"] != false || !strings.Contains(fmt.Sprint(out["error"]), "datetime") {
 		t.Fatalf("non-ISO call = %v", out)
