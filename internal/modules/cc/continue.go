@@ -263,7 +263,7 @@ func (m *Module) continueBlocking(ctx context.Context, convID string, results []
 		msgs = append(msgs, chatMsg{Role: "assistant", Content: content})
 		res = engineResult{Stop: stopComplete, Message: content, IslandOnly: true, IslandChoice: choice}
 	} else if spoken := tf.FinalReply(resultOutputs(results)); spoken != "" &&
-		!conv.simpleRoutine && !typingPending(conv, msgs) {
+		!conv.simpleRoutine && !typingPending(conv, msgs) && !moreAskedRE.MatchString(lastUserContent(msgs)) {
 		// Every command marked its message as the whole reply: say it, with no second model call.
 		if !conv.mode.Native() {
 			msgs = withoutRole(msgs, "tool")

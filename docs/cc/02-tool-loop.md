@@ -336,7 +336,7 @@ A server tool's `execute()` is **synchronous**. It runs inline on the event loop
    - **Consequence:** a text-path model can never chain a second client tool after a client result.
 4. Calls `apply_exchange_complete`.
 
-**jarvisd: `final_reply`.** A command whose `message` is the whole reply returns `"final_reply": true` beside it (in `context_data`). When every result in a continue carries it, jarvisd says the joined messages with no second model call, on chat and voice, native and text (`textfilter.FinalReply`, `continueBlocking`). An unmarked `message` still goes to the model, because some are not answers (a web page read returns "Page text."). The voice stream's older fast path, which takes any `message`, is unchanged.
+**jarvisd: `final_reply`.** A command whose `message` is the whole reply returns `"final_reply": true` beside it (in `context_data`). When every result in a continue carries it, jarvisd says the joined messages with no second model call, on chat and voice, native and text (`textfilter.FinalReply`, `continueBlocking`). A request with a follow-on word ("and", "then", "also", "after that") still goes to the model, which may chain another call. An unmarked `message` still goes to the model, because some are not answers (a web page read returns "Page text."). The voice stream's older fast path, which takes any `message`, is unchanged.
 
 The same formatter handles `server_tool_complete` on new turns.
 

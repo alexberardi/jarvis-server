@@ -40,3 +40,17 @@ func TestChatToolWithoutMessageStillAnswered(t *testing.T) {
 		t.Fatalf("done %v", f)
 	}
 }
+
+// "...and text it to Sam" may need another call after the read: the model still gets the turn.
+func TestChatFinalReplyNotWhenMoreAsked(t *testing.T) {
+	ce := newChatEnv(t, prompts.Cloud)
+	cid := ce.warm("tok-7")
+	ce.pub.toolReply = `{"output": {"success": true, "final_reply": true, "message": "You have nothing on your calendar for tomorrow."}}`
+	before := len(ce.eng.requests())
+	ce.eng.push(weatherCall("call_fp3"))
+	ce.eng.say("Nothing tomorrow, so I'll let Sam know.")
+	ce.chat("tok-7", map[string]any{"message": "check my calendar tomorrow and text it to Sam", "conversation_id": cid})
+	if n := len(ce.eng.requests()) - before; n != 2 {
+		t.Fatalf("%d model calls, want 2", n)
+	}
+}
