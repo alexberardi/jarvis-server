@@ -167,7 +167,19 @@ func (f *fakeEngine) serve(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprintf(w, "data: %s\n\n", b)
 			fl.Flush()
 		}
-		b, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"delta": map[string]any{}, "finish_reason": finish}}})
+		for i, c := range rep.toolCalls {
+			tc := map[string]any{"index": i}
+			for k, v := range c {
+				tc[k] = v
+			}
+			b, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"delta": map[string]any{"tool_calls": []any{tc}}}}})
+			fmt.Fprintf(w, "data: %s\n\n", b)
+		}
+		usage := map[string]any{"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
+		if pt := f.promptTokens.Load(); pt > 0 {
+			usage = map[string]any{"prompt_tokens": pt, "completion_tokens": 1, "total_tokens": pt + 1}
+		}
+		b, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"delta": map[string]any{}, "finish_reason": finish}}, "usage": usage})
 		fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", b)
 		return
 	}

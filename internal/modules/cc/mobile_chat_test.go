@@ -313,7 +313,7 @@ func TestMobileChatNeverConnectedNodeFailsFast(t *testing.T) {
 
 // TestMobileChatNodeToolRoundTrip: tool_calls run headlessly on the selected node, actions
 // are harvested, the intermediate message is a vanishing delta, and the continue's answer is
-// replayed (text path, D23 fast path).
+// streamed (native path).
 // stepTraceClock makes every trace clock reading 1 ms later than the last, so each span has
 // a non-zero duration however fast the machine is.
 func stepTraceClock(t *testing.T) {
@@ -353,8 +353,10 @@ func TestMobileChatNodeToolRoundTrip(t *testing.T) {
 		types = append(types, fmt.Sprint(e["type"]))
 	}
 	// The intermediate message is one delta (with a trailing space) that done.full_text then
-	// replaces (D40 Q5).
-	if strings.Join(types, ",") != "delta,status,delta,delta,delta,delta,done" || n[1] != `{"type": "delta", "text": "Let me check. "}` {
+	// replaces (D40 Q5). Both model replies stream as they are written, a sentence per delta,
+	// with no word replay after (reply_stream.go).
+	if strings.Join(types, ",") != "delta,status,delta,done" || n[1] != `{"type": "delta", "text": "Let me check. "}` ||
+		n[3] != `{"type": "delta", "text": "Draft ready: hi mom. "}` {
 		t.Fatalf("event order %v", n)
 	}
 	last := n[len(n)-1]
@@ -815,4 +817,36 @@ func TestMobileChatToolBudget(t *testing.T) {
 			t.Fatalf("wrap %q: the last call never heard the budget was spent", wrap)
 		}
 	}
+}
+
+// TestMobileChatStreamsReply: a native-tools turn shows the model's reply sentence by
+// sentence while it is written, with no word replay after; markup is never streamed; a stream
+// that fails is asked again without streaming and replayed.
+func TestMobileChatStreamsReply(t *testing.T) {
+	ce := newChatEnv(t, prompts.Qwen3_5_9B)
+	cid := ce.warm("tok-7")
+	ce.eng.say("It is sunny. Highs of 70 today.")
+	wantFrames(t, normalize(ce.chat("tok-7", map[string]any{"message": "weather?", "conversation_id": cid}))[1:],
+		`{"type": "delta", "text": "It is sunny. "}`,
+		`{"type": "delta", "text": "Highs of 70 today. "}`,
+		`{"type": "done", "conversation_id": "`+cid+`", "full_text": "It is sunny. Highs of 70 today.", "stop_reason": "complete", "trace_summary": "<ok>"}`)
+	if r := ce.eng.last(); r["stream"] != true {
+		t.Fatalf("the step was not streamed: %v", r["stream"])
+	}
+
+	// The sentinel is markup: nothing reaches the client before done (twice: the double check).
+	ce.eng.say("<not_for_me/>")
+	ce.eng.say("<not_for_me/>")
+	frames := normalize(ce.chat("tok-7", map[string]any{"message": "talking to my wife", "conversation_id": cid}))[1:]
+	if len(frames) != 1 || event(t, frames[0])["stop_reason"] != "not_for_me" {
+		t.Fatalf("not_for_me frames %v", frames)
+	}
+
+	// A stream that fails falls back to a plain call, whose answer is replayed.
+	ce.eng.push(engineReply{status: 500, content: "boom"})
+	ce.eng.say("Recovered fine.")
+	wantFrames(t, normalize(ce.chat("tok-7", map[string]any{"message": "again", "conversation_id": cid}))[1:],
+		`{"type": "delta", "text": "Recovered "}`,
+		`{"type": "delta", "text": "fine."}`,
+		`{"type": "done", "conversation_id": "`+cid+`", "full_text": "Recovered fine.", "stop_reason": "complete", "trace_summary": "<ok>"}`)
 }

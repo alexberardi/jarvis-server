@@ -469,6 +469,21 @@ func (m *Module) chatStream(ctx context.Context, sse *sseWriter, u authn.User, r
 	// Instant acknowledgment: keyword pools, no LLM, before the pipeline starts.
 	sse.send(servertools.Obj("type", "acknowledgment", "text", acknowledgment(req.Message, rand.IntN)))
 
+	// Someone is watching: the model's reply streams to them as it is written (reply_stream.go).
+	var sink *replySink
+	if req.routine == nil && !sse.silent && sse.collect == nil {
+		sink = &replySink{send: func(text string) { sse.send(servertools.Obj("type", "delta", "text", text)) }}
+		llmCtx = withReplySink(llmCtx, sink)
+	}
+	streamed := func() bool { return sink != nil && sink.sent }
+	// Before a step that may answer without the model (a fixed reply, the budget fallback):
+	// that answer is replayed.
+	unsent := func() {
+		if sink != nil {
+			sink.sent = false
+		}
+	}
+
 	end := tr.measure("process_command", "cc", nil)
 	out, err := m.processTurn(llmCtx, nil, turnInput{VoiceCommand: req.Message, ConversationID: cid, Source: "chat", Images: req.Images,
 		SameDevice: req.SameDevice})
@@ -495,7 +510,9 @@ func (m *Module) chatStream(ctx context.Context, sse *sseWriter, u authn.User, r
 				req.routine.finish(res, &st)
 			}
 			answer := stripToolData(res.Message)
-			m.replayWords(ctx, sse, answer)
+			if !streamed() {
+				m.replayWords(ctx, sse, answer)
+			}
 			done := servertools.Obj("type", "done", "conversation_id", cid, "full_text", answer,
 				"stop_reason", stopComplete, "trace_summary", tr.summary())
 			if len(st.actions) > 0 {
@@ -535,6 +552,9 @@ func (m *Module) chatStream(ctx context.Context, sse *sseWriter, u authn.User, r
 			if len(res.ToolCalls) == 0 {
 				break
 			}
+			if iter >= chatMaxToolIterations {
+				unsent()
+			}
 			if iter > chatMaxToolIterations {
 				res = engineResult{Stop: stopComplete, Message: toolBudgetFallback}
 				continue
@@ -548,11 +568,12 @@ func (m *Module) chatStream(ctx context.Context, sse *sseWriter, u authn.User, r
 				res, _, err = m.continueBlocking(llmCtx, cid, results)
 				end(err)
 				if err != nil {
+					unsent()
 					res = engineResult{Stop: stopComplete, Message: toolBudgetFallback}
 				}
 				continue
 			}
-			if intermediate := parse.PyStrip(res.Message); intermediate != "" {
+			if intermediate := parse.PyStrip(res.Message); intermediate != "" && !streamed() {
 				sse.send(servertools.Obj("type", "delta", "text", intermediate+" "))
 			}
 			results := m.runChatTools(ctx, sse, tr, u, row.nodeID, req.Message, res.ToolCalls, res.ImageArgs, &st)
@@ -570,6 +591,7 @@ func (m *Module) chatStream(ctx context.Context, sse *sseWriter, u authn.User, r
 				finish("", "client disconnected")
 				return
 			}
+			unsent()
 			end := tr.measure("continue_conversation", "cc", m.continueMeta(llmCtx, cid, results))
 			res, _, err = m.continueBlocking(llmCtx, cid, results)
 			end(err)
