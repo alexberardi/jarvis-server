@@ -3,6 +3,7 @@ package textfilter
 import (
 	"math/big"
 	"strings"
+	"time"
 
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/dates"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/parse"
@@ -222,4 +223,39 @@ func objGet(o *pyjson.Object, k string) any {
 	}
 	v, _ := o.Get(k)
 	return v
+}
+
+var naiveLayouts = []string{"2006-01-02T15:04:05.999999999", "2006-01-02T15:04"}
+
+// LocalizeDatetimes gives a datetime argument written without an offset ("2026-12-31T12:00:00")
+// the user's zone: the model reads local times, so that is what it meant. Other arguments,
+// and an unparsable or already absolute value, are left as they are.
+func LocalizeDatetimes(tool, arguments string, pm *ParamMaps, loc *time.Location) string {
+	ts, ok := pm.types[tool]
+	if !ok {
+		return arguments
+	}
+	v, err := pyjson.Loads(arguments)
+	args, isObj := v.(*pyjson.Object)
+	if err != nil || !isObj {
+		return arguments
+	}
+	changed := false
+	for _, name := range ts.names {
+		s, isStr := objGet(args, name).(string)
+		if base, isArray, _ := NormalizeParamType(ts.vals[name].(string)); !isStr || base != "datetime" || isArray || dates.IsISODatetime(s) {
+			continue
+		}
+		for _, layout := range naiveLayouts {
+			if t, err := time.ParseInLocation(layout, s, loc); err == nil {
+				args.Set(name, t.Format("2006-01-02T15:04:05.999999999Z07:00"))
+				changed = true
+				break
+			}
+		}
+	}
+	if !changed {
+		return arguments
+	}
+	return pyjson.Compact(args)
 }
