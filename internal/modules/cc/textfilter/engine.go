@@ -20,7 +20,6 @@ import (
 const (
 	TagMustCallRetry       = "[MUST_CALL_RETRY]"
 	TagToolDedupe          = "[TOOL_DEDUPE]"
-	TagInvalidParamRetry   = "[INVALID_PARAM_RETRY]"
 	TagISODateRetry        = "[ISO_DATE_RETRY]"
 	TagNotForMeDoubleCheck = "[NOT_FOR_ME_DOUBLE_CHECK]"
 )

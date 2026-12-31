@@ -526,11 +526,12 @@ The decision is `{"tool_name","score","used": score >= JARVIS_TOOL_CLASSIFIER_MI
    - Nags are standalone `system` messages identified by a **prefix**.
    - `[MUST_CALL_RETRY]` and `[TOOL_DEDUPE]` from earlier turns are scrubbed at entry. `messages[0]` is never touched.
    - `[NOT_FOR_ME_DOUBLE_CHECK]` and `[TOOL_DEDUPE]` are scrubbed as soon as the model replies.
-   - `[INVALID_PARAM_RETRY]` and `[ISO_DATE_RETRY]` are **not** scrubbed, so they persist in history. `[ISO_DATE_RETRY]` is counted by substring (`:312-318`).
+   - `[ISO_DATE_RETRY]` is **not** scrubbed, so it persists in history; it is counted by substring (`:312-318`).
+   - **Go (2026-12-30):** `[INVALID_PARAM_RETRY n/max]` is scrubbed at entry too and counted by the prefix `[INVALID_PARAM_RETRY`. The bare tag never matched it, so a bad argument was nagged until the loop limit.
 3. **Retry budgets.**
    - Force-tools allows 2 retries; must-call allows 1. They share one counter. **Go (2026-10-10):** force-tools allows 1, and none once a tool ran this turn (see the force-tools note after §3.2).
    - ISO-date allows 1, counted conversation-wide because it is never scrubbed.
-   - Invalid-param allows 1–2, counted conversation-wide.
+   - Invalid-param allows 1–2 per turn (Go; legacy counted it conversation-wide). A `datetime` argument without an offset first gets the conversation's zone (`textfilter.LocalizeDatetimes`).
    - Double-check allows 1 per turn, and only while `iteration+1 < max_iterations`.
 4. **Popped-prose restore.** A sentinel after a guard popped real prose restores that prose. It is never treated as silence (`:918-943`).
 5. **Date schemas use the full cached tool list**, not a filtered one (`:1293-1297`). Keep this so validation and injection agree.

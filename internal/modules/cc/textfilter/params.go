@@ -229,7 +229,8 @@ var naiveLayouts = []string{"2006-01-02T15:04:05.999999999", "2006-01-02T15:04"}
 
 // LocalizeDatetimes gives a datetime argument written without an offset ("2026-12-31T12:00:00")
 // the user's zone: the model reads local times, so that is what it meant. Other arguments,
-// and an unparsable or already absolute value, are left as they are.
+// and an unparsable or already absolute value, are left as they are. A time in a DST gap moves
+// forward an hour and a repeated one takes the first offset (time.ParseInLocation).
 func LocalizeDatetimes(tool, arguments string, pm *ParamMaps, loc *time.Location) string {
 	ts, ok := pm.types[tool]
 	if !ok {

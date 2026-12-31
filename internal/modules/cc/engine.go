@@ -175,7 +175,7 @@ func (m *Module) runEngine(ctx context.Context, in engineInput) (engineResult, [
 	if len(msgs) > 1 {
 		head, rest := msgs[:1], msgs[1:]
 		rest = filterMsgs(rest, func(x chatMsg) bool {
-			return isNag(x, nagMustCall) || isNag(x, nagDedupe) || isNag(x, nagFailedClaim) || isFollowThroughNag(x)
+			return isNag(x, nagMustCall) || isNag(x, nagDedupe) || isNag(x, nagInvalid) || isNag(x, nagFailedClaim) || isFollowThroughNag(x)
 		})
 		msgs = append(append([]chatMsg(nil), head...), rest...)
 	}
