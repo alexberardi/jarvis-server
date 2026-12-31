@@ -85,7 +85,10 @@ var spec = node.Spec{
 		{Name: "until_date", Type: "string",
 			Description: "For 'how many days until ...': the date as MM-DD (Christmas '12-25')."},
 	},
-	Keywords: []string{"time", "date", "day", "weekday", "weekend", "month", "year", "tomorrow", "yesterday", "until", "clock", "timezone"},
+	// Local time and date are in the prompt's calendar: answered there, with no tool round
+	// (decision 2026-10-13); must-call would contradict the description and cost a model round.
+	DirectAnswer: true,
+	Keywords:     []string{"time", "date", "day", "weekday", "weekend", "month", "year", "tomorrow", "yesterday", "until", "clock", "timezone"},
 	Examples: []node.Example{
 		{VoiceCommand: "what time is it", Params: map[string]any{}, Primary: true},
 		{VoiceCommand: "what time is it in Tokyo", Params: map[string]any{"location": "Asia/Tokyo"}},

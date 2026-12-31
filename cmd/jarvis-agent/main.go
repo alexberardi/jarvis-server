@@ -1506,8 +1506,10 @@ func (f *toolFlags) addCommon(ctx context.Context, log *slog.Logger, st *nodeset
 			&builtins.ControlNode{Audio: f.host.Audio, Store: st})
 	}
 	if f.pi {
-		// The Pi's model hand-offs, as the Python node had them; a computer's prompt doesn't.
-		tools = append(tools, builtins.Talk{}, builtins.ActOnItems{})
+		// The Pi's model hand-off, as the Python node had it; a computer's prompt doesn't. Not
+		// answer_question or chat: they only echoed the words back, so the model answered after
+		// a wasted round (a cloud model said "the tool returned no fact").
+		tools = append(tools, builtins.ActOnItems{})
 	}
 	tools = append(tools, &clock.Tool{})
 	return tools, closeAll, nil

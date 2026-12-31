@@ -73,5 +73,43 @@
         }
       }
     ]
+  },
+  {
+    "name": "time: local time comes from the calendar, no tool round",
+    "tools": "../toolsets/node-go.json",
+    "turns": [
+      {
+        "say": "what time is it",
+        "expect": {
+          "no_tool": true,
+          "reply": "\\d{1,2}:\\d{2}"
+        }
+      }
+    ]
+  },
+  {
+    "name": "time: another city calls get_current_time",
+    "tools": "../toolsets/node-go.json",
+    "turns": [
+      {
+        "say": "what time is it in Tokyo",
+        "expect": {
+          "tool": "get_current_time"
+        }
+      }
+    ]
+  },
+  {
+    "name": "facts: a fun fact is answered directly",
+    "tools": "../toolsets/node-go.json",
+    "turns": [
+      {
+        "say": "tell me a fun fact about octopuses",
+        "expect": {
+          "no_tool": true,
+          "not_reply": "(?i)tool|sorry|can't"
+        }
+      }
+    ]
   }
 ]
