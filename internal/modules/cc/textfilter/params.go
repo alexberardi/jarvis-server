@@ -229,8 +229,7 @@ var naiveLayouts = []string{"2006-01-02T15:04:05.999999999", "2006-01-02T15:04"}
 
 // LocalizeDatetimes gives a datetime argument written without an offset ("2026-12-31T12:00:00")
 // the user's zone: the model reads local times, so that is what it meant. Other arguments,
-// and an unparsable or already absolute value, are left as they are. A time in a DST gap moves
-// forward an hour and a repeated one takes the first offset (time.ParseInLocation).
+// and an unparsable or already absolute value, are left as they are.
 func LocalizeDatetimes(tool, arguments string, pm *ParamMaps, loc *time.Location) string {
 	ts, ok := pm.types[tool]
 	if !ok {
@@ -248,8 +247,8 @@ func LocalizeDatetimes(tool, arguments string, pm *ParamMaps, loc *time.Location
 			continue
 		}
 		for _, layout := range naiveLayouts {
-			if t, err := time.ParseInLocation(layout, s, loc); err == nil {
-				args.Set(name, t.Format("2006-01-02T15:04:05.999999999Z07:00"))
+			if w, err := time.Parse(layout, s); err == nil {
+				args.Set(name, wallIn(w, loc).Format("2006-01-02T15:04:05.999999999Z07:00"))
 				changed = true
 				break
 			}
@@ -259,4 +258,16 @@ func LocalizeDatetimes(tool, arguments string, pm *ParamMaps, loc *time.Location
 		return arguments
 	}
 	return pyjson.Compact(args)
+}
+
+// wallIn is the wall time w (read as UTC) in loc, by the dates package's rule (zoneinfo fold=0):
+// a repeated time is its first occurrence; one in a spring-forward gap takes the offset before
+// the change, so 02:30 on a 02:00→03:00 day is 03:30.
+func wallIn(w time.Time, loc *time.Location) time.Time {
+	t := time.Date(w.Year(), w.Month(), w.Day(), w.Hour(), w.Minute(), w.Second(), w.Nanosecond(), loc)
+	if time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), t.Nanosecond(), time.UTC).Equal(w) {
+		return t
+	}
+	_, before := t.Add(-12 * time.Hour).Zone()
+	return w.Add(-time.Duration(before) * time.Second).In(loc)
 }

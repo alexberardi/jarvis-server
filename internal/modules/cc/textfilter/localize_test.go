@@ -14,8 +14,10 @@ func TestLocalizeDatetimesStampsANaiveTimeWithTheUsersZone(t *testing.T) {
 	cases := map[string]string{
 		`{"title":"Lunch","start":"2026-12-31T12:00:00"}`:                            `{"title":"Lunch","start":"2026-12-31T12:00:00-05:00"}`,
 		`{"title":"Lunch","start":"2026-07-01T12:00","end":"2026-07-01T13:00:00.5"}`: `{"title":"Lunch","start":"2026-07-01T12:00:00-04:00","end":"2026-07-01T13:00:00.5-04:00"}`,
-		`{"title":"Lunch","start":"2026-12-31T12:00:00Z"}`:                           `{"title":"Lunch","start":"2026-12-31T12:00:00Z"}`,   // already absolute: untouched
-		`{"title":"2026-12-31T12:00:00","start":"tomorrow"}`:                         `{"title":"2026-12-31T12:00:00","start":"tomorrow"}`, // not a datetime param / not a time
+		`{"title":"Lunch","start":"2026-03-08T02:30:00"}`:                            `{"title":"Lunch","start":"2026-03-08T03:30:00-04:00"}`, // DST gap: forward, as dates does
+		`{"title":"Lunch","start":"2026-11-01T01:30:00"}`:                            `{"title":"Lunch","start":"2026-11-01T01:30:00-04:00"}`, // repeated hour: the first
+		`{"title":"Lunch","start":"2026-12-31T12:00:00Z"}`:                           `{"title":"Lunch","start":"2026-12-31T12:00:00Z"}`,      // already absolute: untouched
+		`{"title":"2026-12-31T12:00:00","start":"tomorrow"}`:                         `{"title":"2026-12-31T12:00:00","start":"tomorrow"}`,    // not a datetime param / not a time
 	}
 	for in, want := range cases {
 		got := LocalizeDatetimes("add_event", in, pm, ny)
