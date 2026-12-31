@@ -170,12 +170,20 @@ func TestAdoptSkipsAnIdentityJarvisdSignedOut(t *testing.T) {
 	if !maps.Equal(before, sums(t, p)) {
 		t.Fatal("a Python file changed")
 	}
-	// Another identity (the Python node provisioned again) is adopted as usual.
+	// Another node signed out later:
 	if err := MarkSignedOut(filepath.Dir(creds), "some-other-node"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.Adopt(context.Background(), creds); errors.Is(err, ErrNotProvisioned) {
-		t.Fatalf("another identity's sign-out blocked this one: %v", err)
+	// ...and recording it keeps the first: the Pi re-paired as another node, signed out again.
+	if !SignedOut(filepath.Dir(creds), py.NodeID) || !SignedOut(filepath.Dir(creds), "some-other-node") {
+		t.Fatal("a later sign-out dropped an earlier one")
+	}
+	if _, err := p.Adopt(context.Background(), creds); !errors.Is(err, ErrNotProvisioned) {
+		t.Fatalf("got %v after a second sign-out, want ErrNotProvisioned", err)
+	}
+	// A newly provisioned Python node's identity (not in the list) is adopted as usual.
+	if SignedOut(filepath.Dir(creds), "never-signed-out") {
+		t.Fatal("an unlisted id reads as signed out")
 	}
 }
 
