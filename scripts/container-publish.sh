@@ -22,14 +22,23 @@ for arch in amd64 arm64; do
 		exit 2
 	}
 done
+# The index joins the digests the pushes stored: read back by tag, the registry can still
+# answer with the previous image and republish it (main's :dev stayed stale on 2026-12-31).
+refs=()
 for arch in amd64 arm64; do
 	gunzip -c "$DIR/jarvisd-image-$arch.tar.gz" | docker load
 	docker tag "jarvisd:release-$arch" "$IMAGE:$BASE-$arch"
 	docker push "$IMAGE:$BASE-$arch"
+	ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$BASE-$arch")
+	[[ $ref == "$IMAGE@sha256:"* ]] || {
+		echo "no pushed digest for $IMAGE:$BASE-$arch (got '$ref')" >&2
+		exit 1
+	}
+	refs+=("$ref")
 done
 tags=()
 for t in "$@"; do
 	tags+=(-t "$IMAGE:$t")
 done
-docker buildx imagetools create "${tags[@]}" "$IMAGE:$BASE-amd64" "$IMAGE:$BASE-arm64"
+docker buildx imagetools create "${tags[@]}" "${refs[@]}"
 docker buildx imagetools inspect "$IMAGE:$1"

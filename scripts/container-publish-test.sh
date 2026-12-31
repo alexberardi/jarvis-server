@@ -11,6 +11,10 @@ echo "$*" >> "$LOG"
 if [ "$1" = load ]; then
 	cat > /dev/null
 fi
+# What the push just stored: a tag read back from the registry can still be the old image.
+if [ "$1" = inspect ]; then
+	case "$*" in *-amd64*) echo "example/jarvisd@sha256:aaa" ;; *-arm64*) echo "example/jarvisd@sha256:bbb" ;; esac
+fi
 exit 0
 FAKE
 chmod +x "$t/bin/docker"
@@ -22,17 +26,19 @@ done
 fail=0
 want() {
 	printf '%s\n' load "tag jarvisd:release-amd64 example/jarvisd:$1-amd64" "push example/jarvisd:$1-amd64" \
-		load "tag jarvisd:release-arm64 example/jarvisd:$1-arm64" "push example/jarvisd:$1-arm64" "$2" \
+		"inspect --format {{index .RepoDigests 0}} example/jarvisd:$1-amd64" \
+		load "tag jarvisd:release-arm64 example/jarvisd:$1-arm64" "push example/jarvisd:$1-arm64" \
+		"inspect --format {{index .RepoDigests 0}} example/jarvisd:$1-arm64" "$2" \
 		"buildx imagetools inspect example/jarvisd:$1"
 }
 : > "$LOG"
 if ! "$ROOT/scripts/container-publish.sh" "$t/img" v1.2.3 v1.2.3 latest > /dev/null ||
-	[ "$(cat "$LOG")" != "$(want v1.2.3 "buildx imagetools create -t example/jarvisd:v1.2.3 -t example/jarvisd:latest example/jarvisd:v1.2.3-amd64 example/jarvisd:v1.2.3-arm64")" ]; then
+	[ "$(cat "$LOG")" != "$(want v1.2.3 "buildx imagetools create -t example/jarvisd:v1.2.3 -t example/jarvisd:latest example/jarvisd@sha256:aaa example/jarvisd@sha256:bbb")" ]; then
 	echo "FAIL: release"; fail=1
 fi
 : > "$LOG"
 if ! "$ROOT/scripts/container-publish.sh" "$t/img" dev dev > /dev/null ||
-	[ "$(cat "$LOG")" != "$(want dev "buildx imagetools create -t example/jarvisd:dev example/jarvisd:dev-amd64 example/jarvisd:dev-arm64")" ]; then
+	[ "$(cat "$LOG")" != "$(want dev "buildx imagetools create -t example/jarvisd:dev example/jarvisd@sha256:aaa example/jarvisd@sha256:bbb")" ]; then
 	echo "FAIL: dev"; fail=1
 fi
 : > "$LOG"
