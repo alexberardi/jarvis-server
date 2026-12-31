@@ -71,6 +71,21 @@ func TestSidecarLoadsACommandAndAnswersACall(t *testing.T) {
 	if out["message"] != "HELLO THERE" {
 		t.Fatalf("post-processed call = %v", out)
 	}
+	// A tool call's JSON carries dates as ISO strings; the SDK takes a datetime/date param only
+	// as a Python datetime/date, so the sidecar converts them, as the Python node did.
+	out, _ = sc.Call(ctx, "shout", map[string]any{"text": "dinner", "at": "2027-01-01T15:00:00-05:00", "on": "2027-01-01"}, node.Request{})
+	if out["success"] != true || out["at"] != "datetime 2027-01-01T15:00:00-05:00" || out["on"] != "date 2027-01-01" {
+		t.Fatalf("dated call = %v", out)
+	}
+	// A "Z" instant is UTC; a value that isn't ISO is left for the SDK's check to name.
+	out, _ = sc.Call(ctx, "shout", map[string]any{"text": "x", "at": "2027-01-01T20:00:00Z"}, node.Request{})
+	if out["at"] != "datetime 2027-01-01T20:00:00+00:00" {
+		t.Fatalf("utc call = %v", out)
+	}
+	out, _ = sc.Call(ctx, "shout", map[string]any{"text": "x", "at": "tomorrow"}, node.Request{})
+	if out["success"] != false || !strings.Contains(fmt.Sprint(out["error"]), "datetime") {
+		t.Fatalf("non-ISO call = %v", out)
+	}
 	// A bad call is an output, and the process survives it.
 	out, _ = sc.Call(ctx, "shout", map[string]any{}, node.Request{})
 	if out["success"] != false {

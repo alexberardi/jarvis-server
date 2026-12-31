@@ -2658,6 +2658,21 @@ def _secrets_kwarg(cmd) -> dict:
     return {"secrets": out}
 
 
+def _iso_dates(cmd, arguments: dict) -> None:
+    """The SDK takes a datetime/date/time parameter only as that Python object, and a tool
+    call's JSON carries an ISO string: convert it, as the Python node did. A value that
+    isn't ISO stays a string, for the SDK's check to name."""
+    from datetime import date, datetime, time
+    parse = {"datetime": datetime.fromisoformat, "date": date.fromisoformat, "time": time.fromisoformat}
+    for p in getattr(cmd, "parameters", None) or []:
+        f, v = parse.get(p.param_type), arguments.get(p.name)
+        if f and isinstance(v, str):
+            try:
+                arguments[p.name] = f(v)
+            except ValueError:
+                pass
+
+
 def call(commands: dict, params: dict) -> dict:
     name = params.get("command_name", "")
     cmd = commands.get(name)
@@ -2677,6 +2692,7 @@ def call(commands: dict, params: dict) -> dict:
         arguments = cmd.post_process_tool_call(arguments, req.get("voice_command") or "") or arguments
     except Exception as exc:
         print(f"sidecar: {name}: post_process_tool_call failed: {exc}", file=sys.stderr)
+    _iso_dates(cmd, arguments)
     # User-scoped secrets resolve to the requesting user, as on a Pi.
     set_current_user_id(req.get("user_id"))
     try:
