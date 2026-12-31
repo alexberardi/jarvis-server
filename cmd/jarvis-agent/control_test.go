@@ -15,6 +15,7 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/agent/computer"
 	"github.com/alexberardi/jarvis-server/internal/agent/node"
 	"github.com/alexberardi/jarvis-server/internal/agent/nodekey"
+	"github.com/alexberardi/jarvis-server/internal/agent/pinode"
 )
 
 // The bug behind "no pill on start": install and start ask for the pill the moment the control
@@ -118,6 +119,10 @@ func TestSignedOutKeepsSettingsAndOpensSetup(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "node.json")); !os.IsNotExist(err) {
 		t.Fatalf("node.json still there: %v", err)
+	}
+	// A Pi never adopts the signed-out identity from the Python node again, so it reaches setup mode.
+	if !pinode.SignedOut(dir, "n1") {
+		t.Fatal("the signed-out node id wasn't recorded")
 	}
 	// The node key goes with the sign-in (SETUP-PARITY item 1): file and keychain item.
 	if _, err := os.Stat(filepath.Join(dir, nodekey.File)); !os.IsNotExist(err) {

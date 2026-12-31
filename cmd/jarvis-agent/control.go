@@ -19,6 +19,7 @@ import (
 	"github.com/alexberardi/jarvis-server/internal/agent/island"
 	"github.com/alexberardi/jarvis-server/internal/agent/node"
 	"github.com/alexberardi/jarvis-server/internal/agent/nodekey"
+	"github.com/alexberardi/jarvis-server/internal/agent/pinode"
 )
 
 // listenControl opens this agent's control socket; browser.ErrInUse when another agent of this
@@ -234,6 +235,11 @@ func signedOutToSetup(err error, credsFile, nodeID string, log *slog.Logger, ope
 	if rmErr := os.Remove(credsFile); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
 		log.Error("signed out, but couldn't delete the credentials", "path", credsFile, "err", rmErr)
 		return rmErr
+	}
+	// A Pi must not adopt this identity from the Python node again: jarvisd would refuse it at
+	// once, and the agent would exit until systemd gave up, never reaching setup mode.
+	if mErr := pinode.MarkSignedOut(filepath.Dir(credsFile), nodeID); mErr != nil {
+		log.Warn("signed out, but couldn't record it; a Pi may adopt the old Python identity again", "err", mErr)
 	}
 	// The node key goes with the sign-in: the next enrolment makes a new one for jarvisd to pin.
 	if _, kErr := nodekey.Forget(filepath.Dir(credsFile), agentKeyring); kErr != nil {

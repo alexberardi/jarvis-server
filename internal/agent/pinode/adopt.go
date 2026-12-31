@@ -10,6 +10,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/alexberardi/jarvis-server/internal/agent/node"
@@ -50,11 +52,38 @@ func DefaultPythonNode() (PythonNode, error) {
 // config.json's placeholders (N:config.example.json, N:provisioning/factory_reset.py).
 var placeholders = map[string]bool{"your-node-id": true, "your_api_key_here": true}
 
-// ErrNotProvisioned: there is no provisioned Python node to adopt.
+// ErrNotProvisioned: there is no provisioned Python node to adopt (or only the one jarvisd signed out).
 var ErrNotProvisioned = errors.New("no provisioned Python node")
 
 // ErrEnrolled: the agent has its own node.json already, which is never replaced.
 var ErrEnrolled = errors.New("this agent is enrolled already")
+
+// signedOutFile, in the agent's config dir, holds the node ids jarvisd signed out, one a line. Adopt never
+// takes that identity again: jarvisd would refuse it at once and a Pi would never reach setup
+// mode. It lives in the agent's dir because the Python node's files are only read.
+const signedOutFile = "signed-out-node"
+
+// MarkSignedOut records that jarvisd signed out nodeID (dir: the agent's config dir).
+func MarkSignedOut(dir, nodeID string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(filepath.Join(dir, signedOutFile), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(f, nodeID)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
+// SignedOut is whether jarvisd signed out nodeID, as MarkSignedOut recorded in dir.
+func SignedOut(dir, nodeID string) bool {
+	b, err := os.ReadFile(filepath.Join(dir, signedOutFile))
+	return err == nil && slices.Contains(strings.Fields(string(b)), nodeID)
+}
 
 // Identity is the Python node's credentials, or ErrNotProvisioned: no .provisioned marker, or a
 // config.json without a real node id and key.
@@ -134,6 +163,9 @@ func (p PythonNode) Adopt(ctx context.Context, credsPath string) (node.Creds, er
 	c, err := p.Identity()
 	if err != nil {
 		return c, err
+	}
+	if SignedOut(filepath.Dir(credsPath), c.NodeID) {
+		return node.Creds{}, ErrNotProvisioned
 	}
 	s, err := p.export(ctx)
 	if err != nil {

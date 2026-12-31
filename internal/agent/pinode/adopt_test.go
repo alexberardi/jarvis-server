@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -143,6 +144,46 @@ func TestAdoptPythonNode(t *testing.T) {
 	// Once adopted, node.json is the agent's own and is never replaced.
 	if _, err := p.Adopt(context.Background(), creds); !errors.Is(err, ErrEnrolled) {
 		t.Fatalf("second adoption: %v", err)
+	}
+}
+
+// jarvisd signed the adopted identity out: adopting it again would be refused at once, the
+// agent would exit, and systemd would give up on a Pi with no setup page. That identity is
+// never adopted again; a newly provisioned Python node's is.
+func TestAdoptSkipsAnIdentityJarvisdSignedOut(t *testing.T) {
+	p := pythonNode(t)
+	py, err := p.Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := sums(t, p)
+	creds := filepath.Join(t.TempDir(), "node.json")
+	if err := MarkSignedOut(filepath.Dir(creds), py.NodeID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Adopt(context.Background(), creds); !errors.Is(err, ErrNotProvisioned) {
+		t.Fatalf("got %v, want ErrNotProvisioned", err)
+	}
+	if _, err := os.Stat(creds); !os.IsNotExist(err) {
+		t.Fatalf("node.json written: %v", err)
+	}
+	if !maps.Equal(before, sums(t, p)) {
+		t.Fatal("a Python file changed")
+	}
+	// Another node signed out later:
+	if err := MarkSignedOut(filepath.Dir(creds), "some-other-node"); err != nil {
+		t.Fatal(err)
+	}
+	// ...and recording it keeps the first: the Pi re-paired as another node, signed out again.
+	if !SignedOut(filepath.Dir(creds), py.NodeID) || !SignedOut(filepath.Dir(creds), "some-other-node") {
+		t.Fatal("a later sign-out dropped an earlier one")
+	}
+	if _, err := p.Adopt(context.Background(), creds); !errors.Is(err, ErrNotProvisioned) {
+		t.Fatalf("got %v after a second sign-out, want ErrNotProvisioned", err)
+	}
+	// A newly provisioned Python node's identity (not in the list) is adopted as usual.
+	if SignedOut(filepath.Dir(creds), "never-signed-out") {
+		t.Fatal("an unlisted id reads as signed out")
 	}
 }
 
