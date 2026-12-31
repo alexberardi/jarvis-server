@@ -870,9 +870,10 @@ func toolFailedThisTurn(msgs []chatMsg) bool {
 			break
 		}
 	}
-	// A failure the model fixed with a later round's call of the same tool doesn't count: the
-	// claim is then true, and nudging cost a round and made the reply deny what was done.
-	names := map[string]string{}  // tool_call_id → tool name
+	// A failure the model fixed with a later round's call of the same tool (and action, for a
+	// multi-action tool) doesn't count: the claim is then true, and nudging cost a round and made
+	// the reply deny what was done.
+	names := map[string]string{}  // tool_call_id → tool name + its action
 	failedIn := map[string]int{}  // tool name (else the call id) → round of its last failure
 	succeeded := map[string]int{} // … → round of its last success
 	round := 0
@@ -880,13 +881,17 @@ func toolFailedThisTurn(msgs []chatMsg) bool {
 		if len(m.ToolCalls) > 0 {
 			round++
 			for _, c := range m.ToolCalls {
-				names[c.ID] = c.Function.Name
+				var a struct {
+					Action any `json:"action"`
+				}
+				_ = json.Unmarshal([]byte(c.Function.Arguments), &a)
+				names[c.ID] = c.Function.Name + "\x00" + fmt.Sprint(a.Action)
 			}
 		}
 		if m.Role != "tool" {
 			continue
 		}
-		key := cmp.Or(m.Name, names[m.ToolCallID], m.ToolCallID)
+		key := cmp.Or(names[m.ToolCallID], m.Name, m.ToolCallID)
 		if toolResultFailed(m.Content) {
 			failedIn[key] = round
 		} else {
@@ -951,17 +956,18 @@ func toolResultFailed(content string) bool {
 // being answered from the earlier result: findDuplicate never holds them back.
 var readTools = map[string]bool{"browser_read_page": true, "desktop_read_screen": true}
 
-// declaresRead reports whether the offered tool declares itself a read-only lookup
-// (run_without_confirmation, autonomy A7) and isn't risky: asking it again fetches fresh data,
-// it doesn't repeat an action.
+// declaresRead reports whether the offered tool declares itself a side-effect-free lookup
+// (read_only) and isn't risky: asking it again fetches fresh data, it doesn't repeat an action.
+// run_without_confirmation is not enough: playback_control declares it, and a repeated "next"
+// skips two tracks.
 func declaresRead(tools []prompts.Tool, name string) bool {
 	for _, t := range tools {
 		if toolName(t) != name {
 			continue
 		}
-		free, _ := t.Get("run_without_confirmation")
+		ro, _ := t.Get("read_only")
 		risky, _ := t.Get("is_risky")
-		return free == true && risky != true
+		return ro == true && risky != true
 	}
 	return false
 }

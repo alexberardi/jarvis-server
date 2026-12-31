@@ -963,7 +963,7 @@ func TestReminderMatchesPython(t *testing.T) {
 		t.Fatal(err)
 	}
 	seed(goSt)
-	port := &builtins.Reminder{Store: goSt, Loc: loc}
+	port := &builtins.Reminder{Store: goSt, Loc: func() *time.Location { return loc }}
 	ctx := context.Background()
 
 	// The poller's check: what fires, and the records after (twice: the daily is still behind).

@@ -1494,8 +1494,9 @@ func (f *toolFlags) addCommon(ctx context.Context, log *slog.Logger, st *nodeset
 		// The household's lists, in the node's store as the Python commands kept them.
 		tools = append(tools, &builtins.Shopping{Store: st}, &builtins.Todo{Store: st},
 			&builtins.ExportTodo{Store: st, CC: cc, Log: log}, &builtins.ExportShopping{Store: st, CC: cc, Log: log})
-		f.reminder = &builtins.Reminder{Store: st, CC: cc, Log: log}
 		f.alarm = &builtins.Alarm{Store: st, Log: log}
+		// The household's zone (the alarms' cache): command-center resolves reminder dates in it.
+		f.reminder = &builtins.Reminder{Store: st, CC: cc, Log: log, Loc: f.alarm.Zone}
 		tools = append(tools, f.reminder, f.alarm)
 	}
 	// "What's up": the node's alerts (reminders, the packages' agents), on a Pi and a computer.

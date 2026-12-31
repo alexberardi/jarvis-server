@@ -224,8 +224,8 @@ execute(conversation_id, messages, tools, max_iterations=10, user_utterance, age
                conversation above — answer from them concisely; …", continue. Fail-open everywhere.
                Go: read tools (browser_read_page, desktop_read_screen) are exempt; they return the
                current state, so a follow-up re-reads it. So is any offered tool that declares
-               run_without_confirmation (A7's read-only lookups) and isn't is_risky: the user's
-               repeated "what's on my calendar" runs it again instead of costing a nudge round.
+               read_only and isn't is_risky (run_without_confirmation is not a read: playback
+               declares it): a repeated "how long is left" runs it again, no nudge round.
              - Param validation (types + enums from available_commands); invalid and retries <
                JARVIS_INVALID_PARAM_RETRY_MAX (default 1 if model.small_model_mode else 2) → append
                "[INVALID_PARAM_RETRY n/max] … Invalid: a.b expected datetime, …"; continue
@@ -283,7 +283,7 @@ Every return path attaches "reasoning" (joined think blocks) when any were captu
 > `don't forget`, `keep in mind`; `forget`) when the node's pool is non-empty, and a polite memory
 > request ("can you remember that…") counts as a command, not a question. A short clause ending
 > in a bare participle ("Parking spot B12 noted.") is a claim unless negated. After the must-call
-> guard and `[TOOL_FAILED_CLAIM]` (a failure counts unless a later round's call of the same tool
+> guard and `[TOOL_FAILED_CLAIM]` (a failure counts unless a later round's call of the same tool and action
 > succeeded: the model fixed it, so the claim is true), a prose reply gets at most one of these nudges per engine run
 > (scrubbed like the other nags):
 > - `[NOT_SAVED]`: a memory request, `remember` offered but not called this turn, and the reply

@@ -25,7 +25,7 @@ func newYorkReminder(t *testing.T) (*Reminder, *time.Time) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 10, 27, 12, 0, 0, 0, loc)
-	return &Reminder{Store: st, Loc: loc, Now: func() time.Time { return now }}, &now
+	return &Reminder{Store: st, Loc: func() *time.Location { return loc }, Now: func() time.Time { return now }}, &now
 }
 
 // The deliberate difference from Python: a date past a DST change keeps its local time.
@@ -279,8 +279,34 @@ func TestReadOnlyLookupsDeclareIt(t *testing.T) {
 	}
 	want := map[string]bool{"check_timers": true, "calculate": true, "convert_measurement": true}
 	for _, d := range defs {
-		if got := d.ClientTool["run_without_confirmation"] == true; got != want[d.Name] {
-			t.Errorf("%s: run_without_confirmation %v, want %v", d.Name, got, want[d.Name])
+		if got := d.ClientTool["read_only"] == true; got != want[d.Name] {
+			t.Errorf("%s: read_only %v, want %v", d.Name, got, want[d.Name])
 		}
+	}
+}
+
+// command-center resolves in the household's zone, which wins over the node's. A node whose
+// machine zone is UTC in a New York household reads the instant in the household's zone:
+// "tomorrow" (04:00Z) is a bare day that asks for a time, not 04:00 the next day.
+func TestReminderReadsInstantsInTheHouseholdZone(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skip("no tzdata:", err)
+	}
+	st, err := nodesettings.OpenStore(t.TempDir(), "n1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	al := &Alarm{Loc: func() *time.Location { return ny }}
+	now := time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC) // the machine's zone: UTC
+	r := &Reminder{Store: st, Loc: al.Zone, Now: func() time.Time { return now }}
+	user := int64(1)
+	out := r.set(map[string]any{"action": "set", "text": "call mom", "resolved_datetimes": []any{"2026-10-28T04:00:00Z"}}, &user)
+	if out["due_at"] != nil || out["pending_text"] != "call mom" {
+		t.Fatalf("a bare day in the household's zone should ask for a time: %v", out)
+	}
+	out = r.set(map[string]any{"action": "set", "text": "call mom", "resolved_datetimes": []any{"2026-10-28T04:00:00Z"}, "time": "09:00"}, &user)
+	if out["due_at"] != "2026-10-28T13:00:00+00:00" {
+		t.Fatalf("due_at %v, want 9 EDT", out["due_at"])
 	}
 }

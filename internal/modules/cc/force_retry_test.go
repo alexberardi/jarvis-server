@@ -211,17 +211,19 @@ func TestDedupeLetsReadToolsRerun(t *testing.T) {
 	}
 }
 
-// A tool that declares itself a read (run_without_confirmation, A7's read-only lookups) and
-// isn't risky is asked again for fresh data: the user's repeated "what's on my calendar" reaches
-// the node instead of costing a [TOOL_DEDUPE] round. A risky tool's declaration doesn't count.
+// A tool that declares itself a read (read_only) and isn't risky is asked again for fresh data:
+// the user's repeated "how long is left" reaches the node instead of costing a [TOOL_DEDUPE]
+// round. A risky tool's declaration doesn't count, and run_without_confirmation alone (as
+// playback_control declares) isn't a read: a repeated "next" is still turned back.
 func TestDedupeLetsDeclaredReadsRerun(t *testing.T) {
 	for _, c := range []struct {
 		decl   string
 		nudged bool
 	}{
-		{`"run_without_confirmation":true`, false},
-		{`"run_without_confirmation":true,"is_risky":true`, true},
-		{`"run_without_confirmation":false`, true},
+		{`"read_only":true`, false},
+		{`"read_only":true,"is_risky":true`, true},
+		{`"run_without_confirmation":true`, true},
+		{`"read_only":false`, true},
 	} {
 		ce, cid := forceEnv(t)
 		ce.pub.tools = strings.Replace(ce.pub.tools, `"allow_direct_answer":false`, `"allow_direct_answer":false,`+c.decl, 1)

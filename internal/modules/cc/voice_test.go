@@ -1014,6 +1014,17 @@ func TestToolFailedThisTurn(t *testing.T) {
 	batch := []chatMsg{user, {Role: "assistant", ToolCalls: []parse.ToolCall{{ID: "a", Function: parse.FunctionCall{Name: "lights"}},
 		{ID: "b", Function: parse.FunctionCall{Name: "lights"}}}},
 		{Role: "tool", ToolCallID: "a", Content: bad}, {Role: "tool", ToolCallID: "b", Content: good}}
+	actionCall := func(id, action string) chatMsg {
+		return chatMsg{Role: "assistant", ToolCalls: []parse.ToolCall{{ID: id,
+			Function: parse.FunctionCall{Name: "reminder", Arguments: `{"action": "` + action + `"}`}}}}
+	}
+	otherAction := []chatMsg{user, actionCall("a", "delete"), {Role: "tool", ToolCallID: "a", Content: bad},
+		actionCall("b", "set"), {Role: "tool", ToolCallID: "b", Content: good}}
+	sameAction := []chatMsg{user, actionCall("a", "set"), {Role: "tool", ToolCallID: "a", Content: bad},
+		actionCall("b", "set"), {Role: "tool", ToolCallID: "b", Content: good}}
+	if !toolFailedThisTurn(otherAction) || toolFailedThisTurn(sameAction) {
+		t.Error("a failure is fixed only by a later success of the same tool and action")
+	}
 	if !toolFailedThisTurn(other) || !toolFailedThisTurn(batch) {
 		t.Error("an unfixed failure was dropped")
 	}

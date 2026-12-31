@@ -34,8 +34,8 @@ type Reminder struct {
 	Store *nodesettings.Store
 	CC    CC // the phone pushes (nil: none)
 	Log   *slog.Logger
-	Now   func() time.Time // nil: time.Now
-	Loc   *time.Location   // the node's zone; nil: time.Local
+	Now   func() time.Time      // nil: time.Now
+	Loc   func() *time.Location // the household's zone (the alarms' cache), as command-center resolves dates; nil: time.Local
 	// OnChange is called after a reminder is set, deleted or snoozed (the poller's Wake, so it
 	// re-plans its next poll). nil: none.
 	OnChange func()
@@ -70,7 +70,9 @@ func (r *Reminder) now() time.Time {
 
 func (r *Reminder) loc() *time.Location {
 	if r.Loc != nil {
-		return r.Loc
+		if l := r.Loc(); l != nil {
+			return l
+		}
 	}
 	return time.Local
 }

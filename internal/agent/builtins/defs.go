@@ -234,18 +234,17 @@ func noCreate(command string) error {
 	return &nodesettings.ErrRejected{Message: command + " doesn't create records from the app"}
 }
 
-// withProposable adds or extends a definition's proposable actions after the pinned Python
-// defs (which predate them and offer_after_calls): action is merged into the entry with the
-// same callback, or appended. docs/cc/phone-followups.md.
-// readOnly declares a command a side-effect-free lookup (run_without_confirmation, autonomy A7):
-// it may run in the background without a tap, and command-center runs a repeated call again
-// rather than nudging it as a duplicate action.
+// readOnly declares a command a side-effect-free lookup (read_only): command-center runs a
+// repeated call again rather than nudging it as a duplicate action.
 func readOnly(d node.ToolDef) node.ToolDef {
-	d.ClientTool["run_without_confirmation"] = true
-	d.Command["run_without_confirmation"] = true
+	d.ClientTool["read_only"] = true
+	d.Command["read_only"] = true
 	return d
 }
 
+// withProposable adds or extends a definition's proposable actions after the pinned Python
+// defs (which predate them and offer_after_calls): action is merged into the entry with the
+// same callback, or appended. docs/cc/phone-followups.md.
 func withProposable(d node.ToolDef, action map[string]any) node.ToolDef {
 	list, _ := d.Command["proposable_actions"].([]any)
 	for _, e := range list {
