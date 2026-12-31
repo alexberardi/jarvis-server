@@ -566,6 +566,7 @@ func TestAnthropicThinkingOffPerModel(t *testing.T) {
 		"Claude-Sonnet-5-5":  "between_tools",
 		"claude-fable-5-2":   "",
 		"claude-mythos-5-2":  "",
+		"claude-opus-5-5":    "",
 	} {
 		rec := newRecorder(t, canned{body: messageOK})
 		s := anthropicService(rec, "", model)
@@ -587,6 +588,49 @@ func TestAnthropicThinkingOffPerModel(t *testing.T) {
 		}
 		if got != want {
 			t.Errorf("%s: thinking %q, want %q (%s)", model, got, want, raw)
+		}
+	}
+}
+
+// Thinking off (budget 0, the live default) goes as effort low to the models that take an
+// effort; one that doesn't (Haiku 4.5) gets no key, and thinking on (-1) leaves the default.
+func TestAnthropicEffortPerModelAndBudget(t *testing.T) {
+	off, on := 0, -1
+	for _, tc := range []struct {
+		model  string
+		budget *int
+		want   string
+	}{
+		{"claude-sonnet-5-5", &off, "low"},
+		{"claude-opus-5-5", &off, "low"},
+		{"claude-haiku-5-5", &off, "low"},
+		{"claude-fable-5-2", &off, "low"},
+		{"claude-sonnet-4-6", &off, "low"},
+		{"claude-haiku-4-5", &off, ""},
+		{"claude-sonnet-test", &off, ""},
+		{"claude-sonnet-5-5", &on, ""},
+	} {
+		rec := newRecorder(t, canned{body: messageOK})
+		s := anthropicService(rec, "", tc.model)
+		if _, err := s.Chat(context.Background(), ChatRequest{Messages: []Message{msg("user", "hi")}, ReasoningBudget: tc.budget}); err != nil {
+			t.Fatal(err)
+		}
+		_, _, raw := rec.last()
+		var b struct {
+			OutputConfig *struct {
+				Effort string `json:"effort"`
+			} `json:"output_config"`
+			ReasoningEffort *string `json:"reasoning_effort"`
+		}
+		if err := json.Unmarshal([]byte(raw), &b); err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		if b.OutputConfig != nil {
+			got = b.OutputConfig.Effort
+		}
+		if got != tc.want || b.ReasoningEffort != nil {
+			t.Errorf("%s budget %d: effort %q, want %q (%s)", tc.model, *tc.budget, got, tc.want, raw)
 		}
 	}
 }

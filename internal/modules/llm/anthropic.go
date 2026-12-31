@@ -41,14 +41,21 @@ const anthropicVersion = "2023-06-01"
 const anthropicDefaultMaxTokens = 4096
 
 // alwaysThinkingModels: thinking is always on for these and {"type":"disabled"} is a 400, so
-// the key is omitted. Their tool round trips would need thinking-block replay, which the
-// OpenAI-shaped history can't carry: not supported.
-var alwaysThinkingModels = []string{"fable", "mythos"}
+// the key is omitted (Claude Opus 5.5 too: effort low is its "thinking off"). Their tool round
+// trips would need thinking-block replay, which the OpenAI-shaped history can't carry: not
+// supported.
+var alwaysThinkingModels = []string{"fable", "mythos", "opus-5-5"}
 
 // betweenToolsModels reject {"type":"disabled"} with a 400 and turn thinking off with
-// {"type":"between_tools"} instead (Claude Sonnet 5.5; accepted at effort high or below, and
-// the request sends no effort, so the default high applies).
+// {"type":"between_tools"} instead (Claude Sonnet 5.5; accepted at effort high or below, which
+// is every effort reasoning_effort carries here).
 var betweenToolsModels = []string{"sonnet-5-5"}
+
+// effortModels take output_config.effort, and every one of them takes "low", the only value
+// applyThinking sets. Older models (Haiku 4.5, Sonnet 4.5, 3.x) answer 400 to the key.
+// shortcut: matched by name; add new families here.
+var effortModels = []string{"opus-4-5", "opus-4-6", "opus-4-7", "opus-4-8", "sonnet-4-6",
+	"opus-5", "sonnet-5", "haiku-5", "fable", "mythos"}
 
 // noForcedToolModels reject a forced tool_choice ({"type":"any"} or a named tool) with a 400;
 // a forced choice goes to them as auto, the closest they take.
@@ -56,18 +63,25 @@ var noForcedToolModels = []string{"sonnet-5-5", "opus-5-5", "fable-5-1", "fable-
 
 // anthropicRequest is the POST /v1/messages body.
 type anthropicRequest struct {
-	Model      string             `json:"model"`
-	System     []anthropicBlock   `json:"system,omitempty"`
-	Messages   []anthropicMessage `json:"messages"`
-	MaxTokens  int                `json:"max_tokens"`
-	Stream     bool               `json:"stream"`
-	Thinking   *anthropicThinking `json:"thinking,omitempty"`
-	Tools      []anthropicTool    `json:"tools,omitempty"`
-	ToolChoice json.RawMessage    `json:"tool_choice,omitempty"`
+	Model     string             `json:"model"`
+	System    []anthropicBlock   `json:"system,omitempty"`
+	Messages  []anthropicMessage `json:"messages"`
+	MaxTokens int                `json:"max_tokens"`
+	Stream    bool               `json:"stream"`
+	Thinking  *anthropicThinking `json:"thinking,omitempty"`
+	// OutputConfig carries effort: how much the model thinks and writes (Sonnet 5.5's default
+	// is high; low is Anthropic's advice for chat).
+	OutputConfig *anthropicOutputConfig `json:"output_config,omitempty"`
+	Tools        []anthropicTool        `json:"tools,omitempty"`
+	ToolChoice   json.RawMessage        `json:"tool_choice,omitempty"`
 }
 
 type anthropicThinking struct {
 	Type string `json:"type"`
+}
+
+type anthropicOutputConfig struct {
+	Effort string `json:"effort"`
 }
 
 type anthropicMessage struct {
@@ -138,6 +152,9 @@ func anthropicBody(p *chatPayload) (*anthropicRequest, error) {
 		// Omitted, Claude 5 models think adaptively, and thinking blocks would then have to be
 		// replayed on the tool-result round trip.
 		r.Thinking = &anthropicThinking{Type: "disabled"}
+	}
+	if p.ReasoningEffort != "" && modelIn(p.Model, effortModels) {
+		r.OutputConfig = &anthropicOutputConfig{Effort: p.ReasoningEffort}
 	}
 	if len(p.Tools) > 0 {
 		r.Tools = anthropicTools(p.Tools)

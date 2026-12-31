@@ -103,6 +103,9 @@ func (p *chatPayload) applyThinking(budget *int, ep Endpoint) {
 			}
 			p.Messages = withThoughtSignatures(p.Messages)
 		}
+		if ep.API == APIAnthropic && budget != nil && *budget == 0 {
+			p.ReasoningEffort = "low" // anthropicBody sends it as effort where the model takes one
+		}
 		if !ep.ThinkingControls || ep.API == APIAnthropic {
 			return
 		}
