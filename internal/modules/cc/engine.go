@@ -119,7 +119,7 @@ var thinkCaptureRE = regexp.MustCompile(`(?s)<think>(.*?)</think>`)
 const (
 	nagMustCall    = "[MUST_CALL_RETRY]"
 	nagDedupe      = "[TOOL_DEDUPE]"
-	nagInvalid     = "[INVALID_PARAM_RETRY]"
+	nagInvalid     = "[INVALID_PARAM_RETRY" // the nag reads "[INVALID_PARAM_RETRY n/max]"
 	nagISO         = "[ISO_DATE_RETRY]"
 	nagDoubleCheck = "[NOT_FOR_ME_DOUBLE_CHECK]"
 	nagFailedClaim = "[TOOL_FAILED_CLAIM]"
@@ -175,7 +175,7 @@ func (m *Module) runEngine(ctx context.Context, in engineInput) (engineResult, [
 	if len(msgs) > 1 {
 		head, rest := msgs[:1], msgs[1:]
 		rest = filterMsgs(rest, func(x chatMsg) bool {
-			return isNag(x, nagMustCall) || isNag(x, nagDedupe) || isNag(x, nagFailedClaim) || isFollowThroughNag(x)
+			return isNag(x, nagMustCall) || isNag(x, nagDedupe) || isNag(x, nagInvalid) || isNag(x, nagFailedClaim) || isFollowThroughNag(x)
 		})
 		msgs = append(append([]chatMsg(nil), head...), rest...)
 	}
@@ -607,6 +607,11 @@ func (m *Module) runEngine(ctx context.Context, in engineInput) (engineResult, [
 					}
 					msgs = append(msgs, sysMsg(toolDedupeNudge(name)))
 					continue
+				}
+				pm := tf.BuildParamMaps(objectsAsAny(conv.commands))
+				for i := range clientCalls {
+					clientCalls[i].Function.Arguments = tf.LocalizeDatetimes(clientCalls[i].Function.Name,
+						clientCalls[i].Function.Arguments, pm, dctx.Location())
 				}
 				if invalid := findInvalidParams(clientCalls, conv.commands); len(invalid) > 0 {
 					max := 2
