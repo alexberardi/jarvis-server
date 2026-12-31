@@ -596,6 +596,21 @@ func (l *recLLM) last(t *testing.T) llm.ChatRequest {
 	return l.reqs[len(l.reqs)-1]
 }
 
+// A conversation turn asks for low effort (sent where the provider takes one, with thinking off).
+func TestVoiceTurnAsksForLowEffort(t *testing.T) {
+	rec := &recLLM{}
+	ve := newVoiceEnv(t, prompts.Cloud, func(m *Module) {
+		rec.Service = m.LLM.(*llm.Service)
+		m.LLM = rec
+	})
+	ve.start("eff", weatherTool)
+	ve.eng.say("ok.")
+	ve.turn("/api/v0/voice/command", "eff", "what time is it", nil).want(200)
+	if got := rec.last(t).Effort; got != "low" {
+		t.Errorf("turn effort %q, want low", got)
+	}
+}
+
 // The text mode asks for a text response_format; the native mode never sends one.
 func TestVoiceResponseFormatByMode(t *testing.T) {
 	for _, c := range []struct {

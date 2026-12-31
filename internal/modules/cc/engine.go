@@ -167,6 +167,10 @@ func filterMsgs(msgs []chatMsg, drop func(chatMsg) bool) []chatMsg {
 }
 
 // runEngine executes the loop. It returns the result and the working history.
+// turnEffort is a conversation turn's effort with thinking off: it is chat, which low effort
+// answers as well and sooner. Computer rounds and errand steps leave the model's default.
+const turnEffort = "low"
+
 func (m *Module) runEngine(ctx context.Context, in engineInput) (engineResult, []chatMsg) {
 	conv := in.conv
 	msgs := m.visionGuard(ctx, in.msgs)
@@ -221,7 +225,7 @@ func (m *Module) runEngine(ctx context.Context, in engineInput) (engineResult, [
 		nextMax = baseMax
 		temp := loopTemperature
 		req := llm.ChatRequest{Label: m.conversationSlot(ctx), Messages: toLLM(msgs), MaxTokens: &maxTok, Temperature: &temp,
-			ReasoningBudget: budget, NodeID: conv.nodeID}
+			ReasoningBudget: budget, Effort: turnEffort, NodeID: conv.nodeID}
 		if doubleChecked && maxTok == doubleCheckMaxTokens {
 			b := doubleCheckThinkBudget // the double-check pass ends in /think: let it reason, briefly
 			req.ReasoningBudget = &b

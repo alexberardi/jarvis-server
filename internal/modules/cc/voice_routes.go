@@ -410,7 +410,7 @@ func (m *Module) streamContinueLLM(ctx context.Context, plan *continuePlan, say 
 	tr := traceFrom(ctx)
 	llmStart := tr.since()
 	frames, err := m.LLM.Stream(ctx, llm.ChatRequest{Label: m.conversationSlot(ctx), Messages: toLLM(plan.llmMsgs), MaxTokens: &maxTok,
-		Temperature: &temp, ReasoningBudget: m.thinkingBudget(ctx, conv.householdID), NodeID: conv.nodeID})
+		Temperature: &temp, ReasoningBudget: m.thinkingBudget(ctx, conv.householdID), Effort: turnEffort, NodeID: conv.nodeID})
 	if err != nil {
 		m.deps.Log.Error("cc: continue stream failed", "conversation_id", conv.id, "err", err)
 		return ""

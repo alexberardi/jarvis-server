@@ -7,23 +7,23 @@ import "testing"
 func TestApplyThinkingToARemoteThatTakesIt(t *testing.T) {
 	off, mt := 0, 100
 	p := chatPayload{MaxTokens: &mt}
-	p.applyThinking(&off, Endpoint{Remote: true})
+	p.applyThinking(&off, "", Endpoint{Remote: true})
 	if p.ChatTemplateKwargs != nil || p.ReasoningBudget != nil {
 		t.Errorf("a plain remote got thinking controls: %+v", p)
 	}
 	p = chatPayload{MaxTokens: &mt}
-	p.applyThinking(&off, Endpoint{Remote: true, ThinkingControls: true})
+	p.applyThinking(&off, "", Endpoint{Remote: true, ThinkingControls: true})
 	if p.ChatTemplateKwargs["enable_thinking"] != false || p.ReasoningBudget == nil || *p.ReasoningBudget != 0 {
 		t.Errorf("a remote that takes them got %+v", p)
 	}
 	n := 512
 	p = chatPayload{MaxTokens: &mt}
-	p.applyThinking(&n, Endpoint{Remote: true, ThinkingControls: true})
+	p.applyThinking(&n, "", Endpoint{Remote: true, ThinkingControls: true})
 	if !p.ChatTemplateKwargs["enable_thinking"] || p.ReasoningBudgetTokens == nil || *p.ReasoningBudgetTokens != 512 {
 		t.Errorf("thinking on for a remote that takes it: %+v", p)
 	}
 	p = chatPayload{MaxTokens: &mt}
-	p.applyThinking(&off, Endpoint{Remote: true, ThinkingControls: true, API: APIAnthropic})
+	p.applyThinking(&off, "", Endpoint{Remote: true, ThinkingControls: true, API: APIAnthropic})
 	if p.ChatTemplateKwargs != nil {
 		t.Errorf("the Anthropic API got llama's controls: %+v", p)
 	}
@@ -43,13 +43,13 @@ func TestApplyThinkingGPT6(t *testing.T) {
 		{"tools", []Tool{{Type: "function"}}, nil, "none"},
 	} {
 		p := chatPayload{Model: "gpt-6-luna", Temperature: &temp, Tools: c.tools}
-		p.applyThinking(c.budget, Endpoint{Remote: true})
+		p.applyThinking(c.budget, "", Endpoint{Remote: true})
 		if p.Temperature != nil || p.ReasoningEffort != c.effort {
 			t.Errorf("%s: temperature %v effort %q, want nil %q", c.name, p.Temperature, p.ReasoningEffort, c.effort)
 		}
 	}
 	p := chatPayload{Model: "gpt-5-mini", Tools: []Tool{{Type: "function"}}}
-	p.applyThinking(&off, Endpoint{Remote: true})
+	p.applyThinking(&off, "", Endpoint{Remote: true})
 	if p.ReasoningEffort != "low" {
 		t.Errorf("gpt-5 keeps low: %q", p.ReasoningEffort)
 	}

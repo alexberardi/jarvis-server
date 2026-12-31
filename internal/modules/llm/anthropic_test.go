@@ -566,6 +566,7 @@ func TestAnthropicThinkingOffPerModel(t *testing.T) {
 		"Claude-Sonnet-5-5":  "between_tools",
 		"claude-fable-5-2":   "",
 		"claude-mythos-5-2":  "",
+		"claude-opus-5-5":    "",
 	} {
 		rec := newRecorder(t, canned{body: messageOK})
 		s := anthropicService(rec, "", model)
@@ -587,6 +588,56 @@ func TestAnthropicThinkingOffPerModel(t *testing.T) {
 		}
 		if got != want {
 			t.Errorf("%s: thinking %q, want %q (%s)", model, got, want, raw)
+		}
+	}
+}
+
+// A request's Effort goes as output_config.effort only with thinking off (budget 0), and only to
+// the models that take one (dated and Bedrock-style ids too); Haiku 4.5 answers 400 to the key.
+// No Effort (computer rounds, errand steps) leaves the model's default.
+func TestAnthropicEffortPerModelAndBudget(t *testing.T) {
+	off, on, capped := 0, -1, 1024
+	for _, tc := range []struct {
+		model, effort string
+		budget        *int
+		want          string
+	}{
+		{"claude-sonnet-5-5", "low", &off, "low"},
+		{"claude-opus-5-5", "low", &off, "low"},
+		{"claude-haiku-5-5", "low", &off, "low"},
+		{"claude-fable-5-2", "low", &off, "low"},
+		{"claude-sonnet-4-6", "low", &off, "low"},
+		{"claude-opus-4-5-20251101", "low", &off, "low"},
+		{"anthropic.claude-sonnet-5-5", "low", &off, "low"},
+		{"us.anthropic.claude-opus-5-5", "low", &off, "low"},
+		{"claude-haiku-4-5", "low", &off, ""},
+		{"claude-sonnet-test", "low", &off, ""},
+		{"claude-sonnet-5-5", "", &off, ""},
+		{"claude-sonnet-5-5", "low", &on, ""},
+		{"claude-sonnet-5-5", "low", &capped, ""},
+	} {
+		rec := newRecorder(t, canned{body: messageOK})
+		s := anthropicService(rec, "", tc.model)
+		req := ChatRequest{Messages: []Message{msg("user", "hi")}, ReasoningBudget: tc.budget, Effort: tc.effort}
+		if _, err := s.Chat(context.Background(), req); err != nil {
+			t.Fatal(err)
+		}
+		_, _, raw := rec.last()
+		var b struct {
+			OutputConfig *struct {
+				Effort string `json:"effort"`
+			} `json:"output_config"`
+			ReasoningEffort *string `json:"reasoning_effort"`
+		}
+		if err := json.Unmarshal([]byte(raw), &b); err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		if b.OutputConfig != nil {
+			got = b.OutputConfig.Effort
+		}
+		if got != tc.want || b.ReasoningEffort != nil {
+			t.Errorf("%s effort %q budget %d: sent %q, want %q (%s)", tc.model, tc.effort, *tc.budget, got, tc.want, raw)
 		}
 	}
 }
