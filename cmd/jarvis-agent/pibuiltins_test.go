@@ -108,7 +108,7 @@ func TestDesktopRemindersFire(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 11, 2, 20, 0, 0, 0, time.UTC)
-	rem := &builtins.Reminder{Store: st, Loc: time.UTC, Now: func() time.Time { return now }, Log: log}
+	rem := &builtins.Reminder{Store: st, Loc: func() *time.Location { return time.UTC }, Now: func() time.Time { return now }, Log: log}
 	user := int64(1)
 	if out, _ := rem.Call(ctx, "reminder", map[string]any{"action": "set", "text": "walk the dogs", "relative_minutes": 1},
 		node.Request{UserID: &user}); out["reminder_id"] == nil {

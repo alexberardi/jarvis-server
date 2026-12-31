@@ -21,7 +21,7 @@ type Calculate struct {
 const calculateName = "calculate"
 
 func (c *Calculate) Available(context.Context) []node.ToolDef {
-	return []node.ToolDef{def(calculateName)}
+	return []node.ToolDef{readOnly(def(calculateName))}
 }
 
 func (c *Calculate) Call(_ context.Context, name string, args map[string]any, _ node.Request) (map[string]any, bool) {

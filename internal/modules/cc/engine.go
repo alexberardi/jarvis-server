@@ -1,6 +1,7 @@
 package cc
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -867,14 +868,44 @@ func toolRanThisTurn(msgs []chatMsg) bool {
 // toolFailedThisTurn reports whether a tool result since the turn's user message is a failure:
 // a JSON object with a non-empty "error" or with "success": false.
 func toolFailedThisTurn(msgs []chatMsg) bool {
+	start := 0
 	for i := len(msgs) - 1; i >= 0; i-- {
-		switch {
-		case msgs[i].Role == "tool":
-			if toolResultFailed(msgs[i].Content) {
-				return true
+		if msgs[i].Role == "user" && !strings.HasPrefix(msgs[i].Content, nagDoubleCheck) {
+			start = i + 1
+			break
+		}
+	}
+	// A failure the model fixed with a later round's call of the same tool (and action, for a
+	// multi-action tool) doesn't count: the claim is then true, and nudging cost a round and made
+	// the reply deny what was done.
+	names := map[string]string{}  // tool_call_id → tool name + its action
+	failedIn := map[string]int{}  // tool name (else the call id) → round of its last failure
+	succeeded := map[string]int{} // … → round of its last success
+	round := 0
+	for _, m := range msgs[start:] {
+		if len(m.ToolCalls) > 0 {
+			round++
+			for _, c := range m.ToolCalls {
+				var a struct {
+					Action any `json:"action"`
+				}
+				_ = json.Unmarshal([]byte(c.Function.Arguments), &a)
+				names[c.ID] = c.Function.Name + "\x00" + fmt.Sprint(a.Action)
 			}
-		case msgs[i].Role == "user" && !strings.HasPrefix(msgs[i].Content, nagDoubleCheck):
-			return false
+		}
+		if m.Role != "tool" {
+			continue
+		}
+		key := cmp.Or(names[m.ToolCallID], m.Name, m.ToolCallID)
+		if toolResultFailed(m.Content) {
+			failedIn[key] = round
+		} else {
+			succeeded[key] = round
+		}
+	}
+	for key, r := range failedIn {
+		if succeeded[key] <= r {
+			return true
 		}
 	}
 	return false
@@ -930,9 +961,25 @@ func toolResultFailed(content string) bool {
 // being answered from the earlier result: findDuplicate never holds them back.
 var readTools = map[string]bool{"browser_read_page": true, "desktop_read_screen": true}
 
+// declaresRead reports whether the offered tool declares itself a side-effect-free lookup
+// (read_only) and isn't risky: asking it again fetches fresh data, it doesn't repeat an action.
+// run_without_confirmation is not enough: playback_control declares it, and a repeated "next"
+// skips two tracks.
+func declaresRead(tools []prompts.Tool, name string) bool {
+	for _, t := range tools {
+		if toolName(t) != name {
+			continue
+		}
+		ro, _ := t.Get("read_only")
+		risky, _ := t.Get("is_risky")
+		return ro == true && risky != true
+	}
+	return false
+}
+
 // findDuplicate is _find_duplicate_issued_call: the first client call identical (name +
 // canonical args) to one issued in this conversation within voice.tool_dedupe_window_seconds
-// and not already nudged this turn; read tools are exempt. Every failure passes the call through.
+// and not already nudged this turn; read tools (readTools, declaresRead) are exempt. Every failure passes the call through.
 func (m *Module) findDuplicate(ctx context.Context, conv *conversation, calls []parse.ToolCall, nudged map[[2]string]bool) (string, string, time.Duration, bool) {
 	window := m.settings.Float(ctx, settingDedupeWindow, settings.Scope{})
 	if window <= 0 || len(conv.issued) == 0 {
@@ -940,7 +987,7 @@ func (m *Module) findDuplicate(ctx context.Context, conv *conversation, calls []
 	}
 	now := m.now()
 	for _, c := range calls {
-		if readTools[c.Function.Name] {
+		if readTools[c.Function.Name] || declaresRead(conv.tools, c.Function.Name) {
 			continue
 		}
 		key, ok := canonicalArgsKey(c.Function.Arguments)

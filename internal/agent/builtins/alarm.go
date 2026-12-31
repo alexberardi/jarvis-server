@@ -50,6 +50,9 @@ func (a *Alarm) now() time.Time {
 	return time.Now()
 }
 
+// Zone is the household's zone the alarms use (the reminders share it).
+func (a *Alarm) Zone() *time.Location { return a.loc() }
+
 func (a *Alarm) loc() *time.Location {
 	if a.Loc != nil {
 		if l := a.Loc(); l != nil {

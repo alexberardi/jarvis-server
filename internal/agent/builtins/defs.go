@@ -234,6 +234,14 @@ func noCreate(command string) error {
 	return &nodesettings.ErrRejected{Message: command + " doesn't create records from the app"}
 }
 
+// readOnly declares a command a side-effect-free lookup (read_only): command-center runs a
+// repeated call again rather than nudging it as a duplicate action.
+func readOnly(d node.ToolDef) node.ToolDef {
+	d.ClientTool["read_only"] = true
+	d.Command["read_only"] = true
+	return d
+}
+
 // withProposable adds or extends a definition's proposable actions after the pinned Python
 // defs (which predate them and offer_after_calls): action is merged into the entry with the
 // same callback, or appended. docs/cc/phone-followups.md.

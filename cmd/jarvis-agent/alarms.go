@@ -110,10 +110,8 @@ func loudEnough(ctx context.Context, audio *sdkhost.Audio) (restore func()) {
 // refreshes the household's zone. changed hears the alarm command after a ring is recorded (its
 // tile's next alarm moved). banner, if any, shows the ring in the app and web with Stop and
 // Snooze (D14). tools runs the morning briefing after a stop of an alarm set to (D15).
-func startAlarms(ctx context.Context, al *builtins.Alarm, mic *voice.Mic, audio *sdkhost.Audio, zonePath string,
+func startAlarms(ctx context.Context, al *builtins.Alarm, mic *voice.Mic, audio *sdkhost.Audio, zone *zoneCache,
 	cc func() *node.CC, changed func(string), banner *alarmSource, tools node.Toolset, log *slog.Logger) (connected func(context.Context, *node.CC)) {
-	zone := loadZone(zonePath, log)
-	al.Loc = zone.Loc
 	save := func(a alarms.Alarm) bool {
 		ok := al.Save(a)
 		if ok && changed != nil {

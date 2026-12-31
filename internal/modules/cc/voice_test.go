@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/alexberardi/jarvis-server/internal/modules/cc/parse"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/prompts"
 	"github.com/alexberardi/jarvis-server/internal/modules/cc/servertools"
 	"github.com/alexberardi/jarvis-server/internal/modules/llm"
@@ -996,5 +997,35 @@ func TestToolFailedThisTurn(t *testing.T) {
 	old := []chatMsg{user, {Role: "tool", Content: `{"error": "x"}`}, {Role: "assistant", Content: "sorry"}, user}
 	if toolFailedThisTurn(old) {
 		t.Error("earlier turn's failure counted")
+	}
+	// A failure the model fixed with a later call of the same tool doesn't count (a claim of
+	// success is then true); one beside a success in the same batch, or of another tool, does.
+	call := func(id, name string) chatMsg {
+		return chatMsg{Role: "assistant", ToolCalls: []parse.ToolCall{{ID: id, Function: parse.FunctionCall{Name: name}}}}
+	}
+	bad, good := `{"success": false, "error": "invalid date"}`, `{"success": true}`
+	retried := []chatMsg{user, call("a", "reminder"), {Role: "tool", ToolCallID: "a", Content: bad},
+		call("b", "reminder"), {Role: "tool", ToolCallID: "b", Content: good}}
+	if toolFailedThisTurn(retried) {
+		t.Error("a failure fixed by a retry counted")
+	}
+	other := []chatMsg{user, call("a", "lights"), {Role: "tool", ToolCallID: "a", Content: bad},
+		call("b", "reminder"), {Role: "tool", ToolCallID: "b", Content: good}}
+	batch := []chatMsg{user, {Role: "assistant", ToolCalls: []parse.ToolCall{{ID: "a", Function: parse.FunctionCall{Name: "lights"}},
+		{ID: "b", Function: parse.FunctionCall{Name: "lights"}}}},
+		{Role: "tool", ToolCallID: "a", Content: bad}, {Role: "tool", ToolCallID: "b", Content: good}}
+	actionCall := func(id, action string) chatMsg {
+		return chatMsg{Role: "assistant", ToolCalls: []parse.ToolCall{{ID: id,
+			Function: parse.FunctionCall{Name: "reminder", Arguments: `{"action": "` + action + `"}`}}}}
+	}
+	otherAction := []chatMsg{user, actionCall("a", "delete"), {Role: "tool", ToolCallID: "a", Content: bad},
+		actionCall("b", "set"), {Role: "tool", ToolCallID: "b", Content: good}}
+	sameAction := []chatMsg{user, actionCall("a", "set"), {Role: "tool", ToolCallID: "a", Content: bad},
+		actionCall("b", "set"), {Role: "tool", ToolCallID: "b", Content: good}}
+	if !toolFailedThisTurn(otherAction) || toolFailedThisTurn(sameAction) {
+		t.Error("a failure is fixed only by a later success of the same tool and action")
+	}
+	if !toolFailedThisTurn(other) || !toolFailedThisTurn(batch) {
+		t.Error("an unfixed failure was dropped")
 	}
 }

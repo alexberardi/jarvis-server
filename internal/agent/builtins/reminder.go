@@ -34,8 +34,8 @@ type Reminder struct {
 	Store *nodesettings.Store
 	CC    CC // the phone pushes (nil: none)
 	Log   *slog.Logger
-	Now   func() time.Time // nil: time.Now
-	Loc   *time.Location   // the node's zone; nil: time.Local
+	Now   func() time.Time      // nil: time.Now
+	Loc   func() *time.Location // the household's zone (the alarms' cache), as command-center resolves dates; nil: time.Local
 	// OnChange is called after a reminder is set, deleted or snoozed (the poller's Wake, so it
 	// re-plans its next poll). nil: none.
 	OnChange func()
@@ -70,7 +70,9 @@ func (r *Reminder) now() time.Time {
 
 func (r *Reminder) loc() *time.Location {
 	if r.Loc != nil {
-		return r.Loc
+		if l := r.Loc(); l != nil {
+			return l
+		}
 	}
 	return time.Local
 }
@@ -291,6 +293,10 @@ func (r *Reminder) set(args map[string]any, user *int64) map[string]any {
 		}
 	}
 	clock, _ := args["time"].(string)
+	// An instant command-center resolved ("tomorrow morning": 7:00) carries its time of day.
+	if t, ok := r.firstInstant(keys); ok && clock == "" && (t.Hour() != 0 || t.Minute() != 0) {
+		clock = t.Format("15:04")
+	}
 	rel, _ := pyInt(args["relative_minutes"])
 	var recurrence *string
 	if s, ok := args["recurrence"].(string); ok {
@@ -446,6 +452,9 @@ func (r *Reminder) resolveDue(keys []string, clock string, rel int) (time.Time, 
 	}
 	if len(keys) > 0 {
 		day := now
+		if t, ok := r.firstInstant(keys); ok {
+			day = t
+		}
 		for _, k := range keys {
 			k = strings.ToLower(strings.TrimSpace(k))
 			if off, ok := dateKeyOffsets[k]; ok {
@@ -491,6 +500,24 @@ func (r *Reminder) resolveDue(keys []string, clock string, rel int) (time.Time, 
 		return r.now().UTC().Add(time.Duration(rel) * time.Minute), true, nil
 	}
 	return time.Time{}, false, nil
+}
+
+// firstInstant is the first resolved_datetimes value that is an ISO date or date-time, in the
+// node's zone (a naive one is local wall time). command-center resolves the schema's date-time
+// values before the call reaches the node, so "tomorrow" arrives as tomorrow's local midnight;
+// the date keys stay for the fast paths and older servers.
+func (r *Reminder) firstInstant(keys []string) (time.Time, bool) {
+	for _, k := range keys {
+		t, aware, ok := pyFromISO(strings.TrimSpace(k))
+		if !ok {
+			continue
+		}
+		if aware {
+			return t.In(r.loc()), true
+		}
+		return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), 0, 0, r.loc()), true
+	}
+	return time.Time{}, false
 }
 
 // next is _next_occurrence, on the node's clock: the same local time a day, week, two weeks,

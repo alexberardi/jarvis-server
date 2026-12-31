@@ -25,7 +25,7 @@ func newYorkReminder(t *testing.T) (*Reminder, *time.Time) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 10, 27, 12, 0, 0, 0, loc)
-	return &Reminder{Store: st, Loc: loc, Now: func() time.Time { return now }}, &now
+	return &Reminder{Store: st, Loc: func() *time.Location { return loc }, Now: func() time.Time { return now }}, &now
 }
 
 // The deliberate difference from Python: a date past a DST change keeps its local time.
@@ -236,5 +236,77 @@ func TestReminderNextDueAndOnChange(t *testing.T) {
 	r.save(reminderData{ReminderID: "rem_a", Text: "done", DueAt: "2026-10-27T14:00:00+00:00", CreatedAt: "x", Announced: true})
 	if at, _ := r.NextDue(); !at.Equal(time.Date(2026, 10, 27, 16, 5, 0, 0, time.UTC)) {
 		t.Errorf("with a snoozed and an announced one: next = %v", at)
+	}
+}
+
+// command-center resolves resolved_datetimes (format date-time) to UTC instants before the call
+// reaches the node: "tomorrow" arrives as tomorrow's local midnight, "tomorrow morning" as 7:00.
+// The day and any time of day are the instant's, in the node's zone (staging: "tomorrow at 9am"
+// landed on today at 9, already past, and the model retried for 30 s).
+func TestReminderSetTakesResolvedInstants(t *testing.T) {
+	r, _ := newYorkReminder(t)
+	user := int64(1)
+	for _, c := range []struct {
+		dates []any
+		clock string
+		want  string // due_at, or "" when it asks for a time
+	}{
+		{[]any{"2026-10-28T04:00:00Z"}, "09:00", "2026-10-28T13:00:00+00:00"}, // tomorrow, 9 EDT
+		{[]any{"2026-11-02T05:00:00Z"}, "09:00", "2026-11-02T14:00:00+00:00"}, // next Monday, 9 EST
+		{[]any{"2026-10-28T11:00:00Z"}, "", "2026-10-28T11:00:00+00:00"},      // tomorrow morning: 7 EDT
+		{[]any{"2026-10-28T00:00:00-04:00"}, "15:30", "2026-10-28T19:30:00+00:00"},
+		{[]any{"2026-10-28T04:00:00Z"}, "", ""}, // a bare day: ask for the time
+	} {
+		args := map[string]any{"action": "set", "text": "call mom", "resolved_datetimes": c.dates}
+		if c.clock != "" {
+			args["time"] = c.clock
+		}
+		out := r.set(args, &user)
+		got, _ := out["due_at"].(string)
+		if got != c.want {
+			t.Errorf("%v %q: due_at %q, want %q (%v)", c.dates, c.clock, got, c.want, out)
+		}
+	}
+}
+
+// Lookups declare themselves read-only so a repeated question re-runs them; actions don't.
+func TestReadOnlyLookupsDeclareIt(t *testing.T) {
+	var defs []node.ToolDef
+	for _, ts := range []interface {
+		Available(context.Context) []node.ToolDef
+	}{&Timers{}, &Calculate{}, &Convert{}} {
+		defs = append(defs, ts.Available(context.Background())...)
+	}
+	want := map[string]bool{"check_timers": true, "calculate": true, "convert_measurement": true}
+	for _, d := range defs {
+		if got := d.ClientTool["read_only"] == true; got != want[d.Name] {
+			t.Errorf("%s: read_only %v, want %v", d.Name, got, want[d.Name])
+		}
+	}
+}
+
+// command-center resolves in the household's zone, which wins over the node's. A node whose
+// machine zone is UTC in a New York household reads the instant in the household's zone:
+// "tomorrow" (04:00Z) is a bare day that asks for a time, not 04:00 the next day.
+func TestReminderReadsInstantsInTheHouseholdZone(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skip("no tzdata:", err)
+	}
+	st, err := nodesettings.OpenStore(t.TempDir(), "n1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	al := &Alarm{Loc: func() *time.Location { return ny }}
+	now := time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC) // the machine's zone: UTC
+	r := &Reminder{Store: st, Loc: al.Zone, Now: func() time.Time { return now }}
+	user := int64(1)
+	out := r.set(map[string]any{"action": "set", "text": "call mom", "resolved_datetimes": []any{"2026-10-28T04:00:00Z"}}, &user)
+	if out["due_at"] != nil || out["pending_text"] != "call mom" {
+		t.Fatalf("a bare day in the household's zone should ask for a time: %v", out)
+	}
+	out = r.set(map[string]any{"action": "set", "text": "call mom", "resolved_datetimes": []any{"2026-10-28T04:00:00Z"}, "time": "09:00"}, &user)
+	if out["due_at"] != "2026-10-28T13:00:00+00:00" {
+		t.Fatalf("due_at %v, want 9 EDT", out["due_at"])
 	}
 }

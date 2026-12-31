@@ -38,7 +38,7 @@ func (t *Timers) Available(context.Context) []node.ToolDef {
 	for _, n := range timerNames {
 		d := def(n)
 		if n == "check_timers" {
-			d = withTiles(d, timersTile)
+			d = readOnly(withTiles(d, timersTile))
 		}
 		out = append(out, d)
 	}
