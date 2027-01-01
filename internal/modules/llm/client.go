@@ -12,6 +12,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -90,7 +91,7 @@ func (p *chatPayload) applyThinking(budget *int, effort string, ep Endpoint) {
 				p.ReasoningEffort = "low" // the lowest every family (o-series, gpt-5.x) accepts
 			}
 			if noToolReasoning(p.Model) && (len(p.Tools) > 0 || p.ReasoningEffort != "") {
-				// gpt-6 on /v1/chat/completions: function tools only with reasoning_effort
+				// gpt-5.x/gpt-6 on /v1/chat/completions: function tools only with reasoning_effort
 				// "none" (400 otherwise, even with no effort sent); "none" is also its thinking off.
 				p.ReasoningEffort = "none"
 			}
@@ -132,11 +133,15 @@ func fixedSampling(model string) bool {
 	return slices.ContainsFunc([]string{"gpt-5", "gpt-6", "o1", "o3", "o4"}, func(p string) bool { return strings.HasPrefix(m, p) })
 }
 
-// noToolReasoning: OpenAI's gpt-6 family refuses function tools on chat completions unless
-// reasoning_effort is "none". shortcut: by name; moving OpenAI to /v1/responses would lift it.
+// noToolReasoning: OpenAI's gpt-5.x (5.4 on) and gpt-6 refuse function tools on chat completions
+// unless reasoning_effort is "none"; every gpt-5.x and gpt-6 that takes tools there accepts "none"
+// (probed 2026-12-31). The original gpt-5/-mini/-nano have no "none".
+// shortcut: by name; moving OpenAI to /v1/responses would lift it (and let 6.1-sol/astra use tools).
+var noToolReasoningRE = regexp.MustCompile(`^gpt-(6|5\.\d)`)
+
 func noToolReasoning(model string) bool {
 	m := strings.ToLower(model)
-	return strings.HasPrefix(m[strings.LastIndex(m, "/")+1:], "gpt-6")
+	return noToolReasoningRE.MatchString(m[strings.LastIndex(m, "/")+1:])
 }
 
 // skipThoughtSignature is Google's documented stand-in for a tool call whose signature is
