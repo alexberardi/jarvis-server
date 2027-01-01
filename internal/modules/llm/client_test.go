@@ -29,7 +29,7 @@ func TestApplyThinkingToARemoteThatTakesIt(t *testing.T) {
 	}
 }
 
-// gpt-6 takes no temperature, and function tools only with reasoning_effort "none".
+// gpt-5.x and gpt-6 take no temperature, and function tools only with reasoning_effort "none".
 func TestApplyThinkingGPT6(t *testing.T) {
 	temp, off := 0.4, 0
 	for _, c := range []struct {
@@ -46,6 +46,13 @@ func TestApplyThinkingGPT6(t *testing.T) {
 		p.applyThinking(c.budget, "", Endpoint{Remote: true})
 		if p.Temperature != nil || p.ReasoningEffort != c.effort {
 			t.Errorf("%s: temperature %v effort %q, want nil %q", c.name, p.Temperature, p.ReasoningEffort, c.effort)
+		}
+	}
+	for _, m := range []string{"gpt-5.6-luna", "gpt-5.4-mini", "openai/gpt-6.1-terra"} {
+		p := chatPayload{Model: m, Tools: []Tool{{Type: "function"}}}
+		p.applyThinking(nil, "", Endpoint{Remote: true})
+		if p.ReasoningEffort != "none" {
+			t.Errorf("%s with tools: effort %q, want none", m, p.ReasoningEffort)
 		}
 	}
 	p := chatPayload{Model: "gpt-5-mini", Tools: []Tool{{Type: "function"}}}
